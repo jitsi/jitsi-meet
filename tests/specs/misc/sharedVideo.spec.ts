@@ -1,6 +1,7 @@
 import { extractYoutubeIdOrURL } from '../../../react/features/shared-video/youtube';
 import { Participant } from '../../helpers/Participant';
 import { setTestProperties } from '../../helpers/TestProperties';
+import { expectations } from '../../helpers/expectations';
 import { ensureTwoParticipants, joinThirdParticipant } from '../../helpers/participants';
 
 setTestProperties(__filename, {
@@ -11,6 +12,7 @@ setTestProperties(__filename, {
  * A YouTube id, so remote participants play it without a confirmation dialog.
  */
 const VIDEO_ID = 'xvFZjo5PgG0';
+const YOUTUBE_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 
 describe('Shared video', () => {
     let p1: Participant, p2: Participant;
@@ -36,7 +38,7 @@ describe('Shared video', () => {
     });
 
     it('setup', async () => {
-        await ensureTwoParticipants();
+        await ensureTwoParticipants({}, { name: 'p1', iFrameApi: true });
         p1 = ctx.p1;
         p2 = ctx.p2;
         p1Id = await p1.getEndpointId();
@@ -54,6 +56,83 @@ describe('Shared video', () => {
 
         await waitForSharedVideoParticipant(p1, true);
         await waitForSharedVideoParticipant(p2, true);
+    });
+
+    it('share and stop a video via iframe API commands', async function() {
+        if (!expectations.iframe.enabled) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('startShareVideo', YOUTUBE_URL);
+
+        await p1.switchToIFrame();
+
+        // Wait for the SharedVideo fake participant on both participants
+        await waitForSharedVideoParticipant(p1);
+        await waitForSharedVideoParticipant(p2);
+
+        // Stop via iframe API command
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('stopShareVideo');
+
+        await p1.switchToIFrame();
+
+        await waitForSharedVideoParticipant(p1, true);
+        await waitForSharedVideoParticipant(p2, true);
+    });
+
+    it('handles startShareVideo with non-video domain by not adding fake participant on receivers', async function() {
+        if (!expectations.iframe.enabled) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
+        const invalidUrl = 'https://invalid-non-video-domain.example.com/not-a-video';
+
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('startShareVideo', invalidUrl);
+
+        await p1.switchToIFrame();
+
+        // Sharer plays its own URL regardless of domain
+        await p1.driver.waitUntil(
+            async () => (await getParticipantInfo(p1, invalidUrl)).exists,
+            {
+                timeout: 10_000,
+                timeoutMsg: 'Shared video participant was not added on p1'
+            }
+        );
+
+        // The domain check applies to receivers: verify p2 does not register the shared video participant
+        const okButton = p2.driver.$('#modal-dialog-ok-button');
+
+        await okButton.waitForDisplayed({
+            timeout: 10_000,
+            timeoutMsg: 'Confirm dialog was not shown on p2'
+        });
+
+        expect((await getParticipantInfo(p2, invalidUrl)).exists).toBe(false);
+
+        // Clean up the running video on p1
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('stopShareVideo');
+        await p1.switchToIFrame();
+
+        await p1.driver.waitUntil(
+            async () => !(await getParticipantInfo(p1, invalidUrl)).exists,
+            {
+                timeout: 10_000,
+                timeoutMsg: 'Shared video participant was not removed on p1'
+            }
+        );
+
+        await okButton.waitForDisplayed({
+            reverse: true,
+            timeout: 10_000,
+            timeoutMsg: 'Confirm dialog was not closed on p2'
+        });
     });
 
     it('start with the id of a participant', async () => {
