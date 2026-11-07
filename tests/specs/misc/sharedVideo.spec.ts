@@ -1,7 +1,8 @@
 import { extractYoutubeIdOrURL } from '../../../react/features/shared-video/youtube';
 import { Participant } from '../../helpers/Participant';
 import { setTestProperties } from '../../helpers/TestProperties';
-import { ensureTwoParticipants, joinThirdParticipant } from '../../helpers/participants';
+import { expectations } from '../../helpers/expectations';
+import { ensureOneParticipant, ensureTwoParticipants, joinThirdParticipant } from '../../helpers/participants';
 import { OK_BUTTON } from '../../pageobjects/BaseDialog';
 
 setTestProperties(__filename, {
@@ -12,10 +13,12 @@ setTestProperties(__filename, {
  * A YouTube id, so remote participants play it without a confirmation dialog.
  */
 const VIDEO_ID = 'xvFZjo5PgG0';
+const YOUTUBE_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 
 describe('Shared video', () => {
     let p1: Participant, p2: Participant;
     let p1Id: string, p2Id: string;
+    let iFrameApi: boolean;
 
     it('extracts YouTube ID or URL from various formats', () => {
         const tests = [
@@ -40,6 +43,8 @@ describe('Shared video', () => {
     });
 
     it('setup', async () => {
+        iFrameApi = expectations.iframe.enabled && !multiRemoteBrowser.getInstance('p1').isFirefox;
+        await ensureOneParticipant({}, { name: 'p1', iFrameApi });
         await ensureTwoParticipants();
         p1 = ctx.p1;
         p2 = ctx.p2;
@@ -58,6 +63,76 @@ describe('Shared video', () => {
 
         await waitForSharedVideoParticipant(p1, true);
         await waitForSharedVideoParticipant(p2, true);
+    });
+
+    it('share and stop a video via iframe API commands', async function() {
+        if (!iFrameApi) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('startShareVideo', YOUTUBE_URL);
+
+        await p1.switchToIFrame();
+
+        // Wait for the SharedVideo fake participant on both participants
+        await waitForSharedVideoParticipant(p1);
+        await waitForSharedVideoParticipant(p2);
+
+        // Stop via iframe API command
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('stopShareVideo');
+
+        await p1.switchToIFrame();
+
+        await waitForSharedVideoParticipant(p1, true);
+        await waitForSharedVideoParticipant(p2, true);
+    });
+
+    it('handles startShareVideo with non-video domain by not adding fake participant on receivers', async function() {
+        if (!iFrameApi) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
+        const invalidUrl = new URL('/sounds/outgoingStart.mp3', await p2.driver.getUrl()).href;
+
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('startShareVideo', invalidUrl);
+
+        await p1.switchToIFrame();
+
+        // Sharer plays its own URL regardless of domain
+        await p1.driver.waitUntil(
+            async () => (await getParticipantInfo(p1, invalidUrl)).exists,
+            {
+                timeout: 10_000,
+                timeoutMsg: 'Shared video participant was not added on p1'
+            }
+        );
+
+        // The domain check applies to receivers: verify p2 does not register the shared video participant
+        await waitForConfirmation(p2);
+
+        expect((await getParticipantInfo(p2, invalidUrl)).exists).toBe(false);
+
+        await p1.driver.pause(3000);
+
+        // Clean up the running video on p1
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('stopShareVideo');
+        await p1.switchToIFrame();
+
+        await p1.driver.waitUntil(
+            async () => !(await getParticipantInfo(p1, invalidUrl)).exists,
+            {
+                timeout: 10_000,
+                timeoutMsg: 'Shared video participant was not removed on p1'
+            }
+        );
+
+        await waitForConfirmation(p2, true);
     });
 
     it('start with the id of a participant', async () => {
