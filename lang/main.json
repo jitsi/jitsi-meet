@@ -299,6 +299,8 @@
         "launchWebButton": "Launch in web",
         "noDesktopApp": "You don't have the app?",
         "noMobileApp": "You don't have the app?",
+        "noMobileAppDescription": "Please use {{app}} on desktop to join calls.",
+        "noMobileAppTitle": "Video chat isn't available on mobile.",
         "or": "OR",
         "termsAndConditions": "By continuing you agree to our <0>terms & conditions.</0>",
         "title": "Launching your meeting in {{app}}…",
