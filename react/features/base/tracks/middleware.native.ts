@@ -48,37 +48,37 @@ MiddlewareRegistry.register(store => next => action => {
     return next(action);
 });
 
+type NativeVideoEffectSelection = { effect: string; trackId: string; } | undefined;
+
 /**
- * Applies the native video effect named by `virtualBackground.nativeEffect` to the local
- * front camera track, again whenever the track, the camera or the effect changes. The host app registers the
- * processor with the SDK; react-native-webrtc chains it into the camera capturer.
+ * Applies the native video effect named by `nativeVideoEffect` to the local front camera track,
+ * again whenever the track, the camera or the effect changes, unless `virtualBackground.disabled`.
+ * The host app registers the processor with the SDK; react-native-webrtc chains it into the camera capturer.
  */
 StateListenerRegistry.register(
-    /* selector */ state => {
-        const { virtualBackground } = state['features/base/config'];
+    /* selector */ (state): NativeVideoEffectSelection => {
+        const { nativeVideoEffect, virtualBackground } = state['features/base/config'];
         const frontCamera = state['features/base/media'].video.facingMode !== CAMERA_FACING_MODE.ENVIRONMENT;
-        const effect = virtualBackground?.disabled || !frontCamera ? '' : virtualBackground?.nativeEffect ?? '';
+        const effect = virtualBackground?.disabled || !frontCamera ? '' : nativeVideoEffect ?? '';
         const jitsiTrack = getLocalJitsiVideoTrack(state);
         const track = jitsiTrack?.videoType === VIDEO_TYPE.CAMERA ? jitsiTrack.getTrack() : undefined;
 
-        return track ? `${track.id}|${effect}` : undefined;
+        return track ? { effect, trackId: track.id } : undefined;
     },
-    /* listener */ (selection: string | undefined, store, previousSelection?: string) => {
+    /* listener */ (selection: NativeVideoEffectSelection, store, previousSelection: NativeVideoEffectSelection) => {
         if (!selection) {
             return;
         }
-        const separator = selection.indexOf('|');
-        const trackId = selection.slice(0, separator);
-        const effect = selection.slice(separator + 1);
 
         // A new track starts without effects; only clear one that had an effect.
-        if (!effect && !previousSelection?.startsWith(`${trackId}|`)) {
+        if (!selection.effect && previousSelection?.trackId !== selection.trackId) {
             return;
         }
         const track = getLocalJitsiVideoTrack(store.getState())?.getTrack();
 
-        track?._setVideoEffects?.(effect ? [ effect ] : []);
-    }
+        track?._setVideoEffects?.(selection.effect ? [ selection.effect ] : []);
+    },
+    { deepEquals: true }
 );
 
 /**

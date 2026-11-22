@@ -192,6 +192,7 @@ export default [
     'mainToolbarButtons',
     'maxFullResolutionParticipants',
     'mouseMoveCallbackInterval',
+    'nativeVideoEffect',
     'notifications',
     'notificationTimeouts',
     'notifyOnConferenceDestruction',

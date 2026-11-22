@@ -193,12 +193,6 @@ export interface IVirtualBackgroundConfig {
     disableAddingImages?: boolean;
     disabled?: boolean;
     enableV2?: boolean;
-
-    /**
-     * Mobile only: name of a native video frame processor, registered by the host app with
-     * the SDK, to apply to the local camera track. Empty or absent means no effect.
-     */
-    nativeEffect?: string;
 }
 
 export interface IConfig {
@@ -596,6 +590,13 @@ export interface IConfig {
     microsoftApiApplicationClientID?: string;
     moderatedRoomServiceUrl?: string;
     mouseMoveCallbackInterval?: number;
+
+    /**
+     * Mobile only: name of a native video frame processor, registered by the host app with the SDK,
+     * to apply to the local front camera track. Empty or absent means no effect. Top-level, not in
+     * `virtualBackground`, so a shallow `overwriteConfig` cannot drop `virtualBackground.disabled`.
+     */
+    nativeVideoEffect?: string;
     noiseSuppression?: INoiseSuppressionConfig;
     noticeMessage?: string;
     notificationTimeouts?: {
