@@ -5,6 +5,7 @@ import {
     VIDEO_TYPE
 } from '../media/constants';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
+import StateListenerRegistry from '../redux/StateListenerRegistry';
 
 import {
     TRACK_UPDATED
@@ -14,7 +15,7 @@ import {
     toggleScreensharing,
     trackMuteUnmuteFailed
 } from './actions.native';
-import { getLocalTrack, setTrackMuted } from './functions.any';
+import { getLocalJitsiVideoTrack, getLocalTrack, setTrackMuted } from './functions.any';
 
 import './middleware.any';
 
@@ -45,6 +46,38 @@ MiddlewareRegistry.register(store => next => action => {
 
     return next(action);
 });
+
+/**
+ * Applies the native video effect named by `virtualBackground.nativeEffect` to the local
+ * camera track, again whenever the track or the effect changes. The host app registers the
+ * processor with the SDK; react-native-webrtc chains it into the camera capturer.
+ */
+StateListenerRegistry.register(
+    /* selector */ state => {
+        const { virtualBackground } = state['features/base/config'];
+        const effect = virtualBackground?.disabled ? '' : virtualBackground?.nativeEffect ?? '';
+        const jitsiTrack = getLocalJitsiVideoTrack(state);
+        const track = jitsiTrack?.videoType === VIDEO_TYPE.CAMERA ? jitsiTrack.getTrack() : undefined;
+
+        return track ? `${track.id}|${effect}` : undefined;
+    },
+    /* listener */ (selection: string | undefined, store, previousSelection?: string) => {
+        if (!selection) {
+            return;
+        }
+        const separator = selection.indexOf('|');
+        const trackId = selection.slice(0, separator);
+        const effect = selection.slice(separator + 1);
+
+        // A new track starts without effects; only clear one that had an effect.
+        if (!effect && !previousSelection?.startsWith(`${trackId}|`)) {
+            return;
+        }
+        const track = getLocalJitsiVideoTrack(store.getState())?.getTrack();
+
+        track?._setVideoEffects?.(effect ? [ effect ] : []);
+    }
+);
 
 /**
  * Mutes or unmutes a local track with a specific media type.

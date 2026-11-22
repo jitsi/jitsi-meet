@@ -22,6 +22,8 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 
 import com.facebook.react.ReactHost;
+import com.oney.WebRTCModule.videoEffects.ProcessorProvider;
+import com.oney.WebRTCModule.videoEffects.VideoFrameProcessorFactoryInterface;
 
 import com.splashview.SplashView;
 import org.jitsi.meet.sdk.log.JitsiMeetLogger;
@@ -116,5 +118,18 @@ public class JitsiMeet {
         } catch (Exception e) {
             JitsiMeetLogger.e(e, "Failed to show splash screen");
         }
+    }
+
+    /**
+     * Registers a video frame processor under a name. Set {@code virtualBackground.nativeEffect}
+     * to that name (config override at join, or overwriteConfig during the meeting) to apply it
+     * to the local camera track.
+     */
+    public static void registerVideoFrameProcessor(String name, VideoFrameProcessorFactoryInterface factory) {
+        ProcessorProvider.addProcessor(name, factory);
+    }
+
+    public static void unregisterVideoFrameProcessor(String name) {
+        ProcessorProvider.removeProcessor(name);
     }
 }

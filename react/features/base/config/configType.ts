@@ -193,6 +193,12 @@ export interface IVirtualBackgroundConfig {
     disableAddingImages?: boolean;
     disabled?: boolean;
     enableV2?: boolean;
+
+    /**
+     * Mobile only: name of a native video frame processor, registered by the host app with
+     * the SDK, to apply to the local camera track. Empty or absent means no effect.
+     */
+    nativeEffect?: string;
 }
 
 export interface IConfig {

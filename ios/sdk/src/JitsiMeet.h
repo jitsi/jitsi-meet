@@ -18,6 +18,19 @@
 @import Foundation;
 
 #import <JitsiMeetSDK/JitsiMeetConferenceOptions.h>
+#import <WebRTC/RTCVideoCapturer.h>
+#import <WebRTC/RTCVideoFrame.h>
+
+/**
+ * Changes local camera frames before they are sent, e.g. to replace the background.
+ * Called on the camera capture queue for every frame; return the frame to send.
+ */
+@protocol JitsiVideoFrameProcessor <NSObject>
+
+- (RTCVideoFrame *_Nonnull)capturer:(RTCVideoCapturer *_Nonnull)capturer
+               didCaptureVideoFrame:(RTCVideoFrame *_Nonnull)frame;
+
+@end
 
 // Matches RTCLoggingSeverity from RTCLogging.h
 typedef NS_ENUM(NSInteger, WebRTCLoggingSeverity) {
@@ -98,5 +111,17 @@ typedef NS_ENUM(NSInteger, WebRTCLoggingSeverity) {
  * Shows the splash screen.
  */
 - (void)showSplashScreen;
+
+#pragma mark - Video effects
+
+/**
+ * Registers a processor under a name. Set `virtualBackground.nativeEffect` to that name
+ * (config override at join, or `overwriteConfig` during the meeting) to apply it to the
+ * local camera track.
+ */
+- (void)registerVideoFrameProcessor:(id<JitsiVideoFrameProcessor> _Nonnull)processor
+                            forName:(NSString *_Nonnull)name;
+
+- (void)unregisterVideoFrameProcessorForName:(NSString *_Nonnull)name;
 
 @end
