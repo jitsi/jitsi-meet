@@ -1,6 +1,7 @@
 import { IStore } from '../../app/types';
 import { SET_AUDIO_MUTED } from '../media/actionTypes';
 import {
+    CAMERA_FACING_MODE,
     MEDIA_TYPE,
     VIDEO_TYPE
 } from '../media/constants';
@@ -49,13 +50,14 @@ MiddlewareRegistry.register(store => next => action => {
 
 /**
  * Applies the native video effect named by `virtualBackground.nativeEffect` to the local
- * camera track, again whenever the track or the effect changes. The host app registers the
+ * front camera track, again whenever the track, the camera or the effect changes. The host app registers the
  * processor with the SDK; react-native-webrtc chains it into the camera capturer.
  */
 StateListenerRegistry.register(
     /* selector */ state => {
         const { virtualBackground } = state['features/base/config'];
-        const effect = virtualBackground?.disabled ? '' : virtualBackground?.nativeEffect ?? '';
+        const frontCamera = state['features/base/media'].video.facingMode !== CAMERA_FACING_MODE.ENVIRONMENT;
+        const effect = virtualBackground?.disabled || !frontCamera ? '' : virtualBackground?.nativeEffect ?? '';
         const jitsiTrack = getLocalJitsiVideoTrack(state);
         const track = jitsiTrack?.videoType === VIDEO_TYPE.CAMERA ? jitsiTrack.getTrack() : undefined;
 
