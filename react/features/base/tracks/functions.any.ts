@@ -12,6 +12,7 @@ import {
     isVoiceAgentParticipant
 } from '../participants/functions';
 import { IParticipant } from '../participants/types';
+import { IAudioSettings } from '../settings/reducer';
 
 import logger from './logger';
 import { ITrack } from './types';
@@ -208,6 +209,46 @@ export function getLocalJitsiAudioTrack(state: IReduxState) {
 }
 
 /**
+ * Returns the audio settings that differ from the ones the config asks for.
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @param {IAudioSettings} settings - The audio settings.
+ * @returns {IAudioSettings|undefined}
+ */
+export function getAudioSettingsOverrides(state: IReduxState, settings: IAudioSettings) {
+    const configSettings = getConfigAudioSettings(state);
+    const overrides = Object.fromEntries(Object.entries(settings).filter(([ key, value ]) =>
+        value !== undefined && value !== configSettings[key as keyof IAudioSettings]));
+
+    return Object.keys(overrides).length ? overrides as IAudioSettings : undefined;
+}
+
+/**
+ * Returns the audio settings that the config asks for.
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @returns {IAudioSettings}
+ */
+export function getConfigAudioSettings(state: IReduxState): IAudioSettings {
+    const {
+        audioQuality,
+        disableAEC = false,
+        disableAGC = false,
+        disableAP = false,
+        disableNS = false
+    } = state['features/base/config'] || {};
+
+    const enableStereo = Boolean(audioQuality?.stereo);
+
+    return {
+        autoGainControl: enableStereo ? false : !disableAP && !disableAGC,
+        channelCount: enableStereo ? 2 : 1,
+        echoCancellation: enableStereo ? false : !disableAP && !disableAEC,
+        noiseSuppression: enableStereo ? false : !disableAP && !disableNS
+    };
+}
+
+/**
  * Returns audio settings from the local Jitsi audio track.
  *
  * @param {IReduxState} state - The Redux state.
@@ -216,22 +257,11 @@ export function getLocalJitsiAudioTrack(state: IReduxState) {
 export function getLocalJitsiAudioTrackSettings(state: IReduxState) {
     const jitsiTrack = getLocalJitsiAudioTrack(state);
 
+    // Without a microphone yet, the ones the user chose in the audio settings apply over the config.
     if (!jitsiTrack) {
-        const {
-            audioQuality,
-            disableAEC = false,
-            disableAGC = false,
-            disableAP = false,
-            disableNS = false
-        } = state['features/base/config'] || {};
-
-        const enableStereo = Boolean(audioQuality?.stereo);
-
         return {
-            autoGainControl: enableStereo ? false : !disableAP && !disableAGC,
-            channelCount: enableStereo ? 2 : 1,
-            echoCancellation: enableStereo ? false : !disableAP && !disableAEC,
-            noiseSuppression: enableStereo ? false : !disableAP && !disableNS
+            ...getConfigAudioSettings(state),
+            ...state['features/base/settings'].userSelectedAudioSettings
         };
     }
 
