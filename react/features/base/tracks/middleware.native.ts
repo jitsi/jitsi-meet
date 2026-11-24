@@ -5,6 +5,7 @@ import {
     MEDIA_TYPE,
     VIDEO_TYPE
 } from '../media/constants';
+import Platform from '../react/Platform.native';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import StateListenerRegistry from '../redux/StateListenerRegistry';
 
@@ -76,7 +77,12 @@ StateListenerRegistry.register(
         }
         const track = getLocalJitsiVideoTrack(store.getState())?.getTrack();
 
-        track?._setVideoEffects?.(selection.effect ? [ selection.effect ] : []);
+        // Android: an empty list installs a processor chain that releases every frame twice
+        // (react-native-webrtc 124.0.8 VideoEffectProcessor), which throws on the camera thread;
+        // null removes the chain instead.
+        const noEffects = Platform.OS === 'android' ? null : [];
+
+        track?._setVideoEffects?.(selection.effect ? [ selection.effect ] : noEffects);
     },
     { deepEquals: true }
 );
