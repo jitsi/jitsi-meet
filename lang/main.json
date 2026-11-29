@@ -1796,6 +1796,7 @@
         "noAudioSignalDescSuggestion": "If you did not purposely mute it from system settings or hardware, consider switching to the suggested device.",
         "noAudioSignalDialInDesc": "You can also dial-in using:",
         "noAudioSignalDialInLinkDesc": "Dial-in numbers",
+        "noAudioSignalSwitchTo": "Switch to {{deviceLabel}}",
         "noAudioSignalTitle": "There is no input coming from your mic!",
         "noiseSuppression": "Extra noise suppression",
         "noisyAudioInputDesc": "It sounds like your microphone is making noise, please consider muting or changing the device.",
