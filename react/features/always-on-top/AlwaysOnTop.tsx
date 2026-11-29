@@ -30,6 +30,7 @@ interface IState {
  */
 export default class AlwaysOnTop extends Component<any, IState> {
     _hovered: boolean;
+    _toolbarTimeout: number | undefined;
 
     /**
      * Initializes a new {@code AlwaysOnTop} instance.
@@ -49,6 +50,7 @@ export default class AlwaysOnTop extends Component<any, IState> {
             userID: '',
             visible: true
         };
+        this._hovered = false;
 
         // Bind event handlers so they are only bound once per instance.
         this._avatarChangedListener = this._avatarChangedListener.bind(this);
@@ -97,15 +99,16 @@ export default class AlwaysOnTop extends Component<any, IState> {
      * @returns {void}
      */
     _hideToolbarAfterTimeout() {
-        setTimeout(
-            () => {
-                if (this._hovered) {
-                    this._hideToolbarAfterTimeout();
-                } else {
-                    this.setState({ visible: false });
-                }
-            },
-            TOOLBAR_TIMEOUT);
+        window.clearTimeout(this._toolbarTimeout);
+        this._toolbarTimeout = window.setTimeout(() => {
+            this._toolbarTimeout = undefined;
+
+            if (this._hovered) {
+                this._hideToolbarAfterTimeout();
+            } else {
+                this.setState({ visible: false });
+            }
+        }, TOOLBAR_TIMEOUT);
     }
 
     /**
@@ -136,6 +139,7 @@ export default class AlwaysOnTop extends Component<any, IState> {
      */
     _mouseMove() {
         this.state.visible || this.setState({ visible: true });
+        this._hideToolbarAfterTimeout();
     }
 
     /**
@@ -216,6 +220,7 @@ export default class AlwaysOnTop extends Component<any, IState> {
             this._videoChangedListener);
 
         window.removeEventListener('mousemove', this._mouseMove);
+        window.clearTimeout(this._toolbarTimeout);
     }
 
     /**
