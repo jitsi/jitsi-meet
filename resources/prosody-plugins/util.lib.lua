@@ -51,15 +51,18 @@ local internal_room_jid_cache = cache.new(muc_mapper_cache_size);
 local roomless_iqs = cache.new(muc_mapper_cache_size);
 
 -- Each part of a JID (node, host, resource) has at most 1023 bytes, so a valid JID has at most 3071 with the
--- two separators. The caches have a limit of entries and not of bytes, so the three JID caches keep a key only
--- when it has at most 3071 bytes. extract_subdomain_cache has a node as its key and uses the same limit.
+-- two separators. The caches have a limit of entries and not of bytes, so each cache keeps a key only when it
+-- has the size of what the key is: at most 3071 bytes for a JID, and at most 1023 bytes for the node that is the
+-- key of extract_subdomain_cache. The [subdomain] prefix of an internal node can make it longer than a JID part.
+-- Such a node is not kept.
 local MAX_JID_PART_LENGTH = 1023;
 local MAX_JID_LENGTH = 3 * MAX_JID_PART_LENGTH + 2;
 
--- Stores a value in one of the JID caches, unless the key is missing or longer than a valid JID. The callers
--- still compute the result for such a key, it is only not kept.
-local function cache_set(jid_cache, key, value)
-    if type(key) == 'string' and #key <= MAX_JID_LENGTH then
+-- Stores a value in one of the JID caches, unless the key is missing or longer than max_length bytes. The
+-- callers still compute the result for such a key, it is only not kept.
+-- @param max_length the longest key to keep, MAX_JID_LENGTH when not given
+local function cache_set(jid_cache, key, value, max_length)
+    if type(key) == 'string' and #key <= (max_length or MAX_JID_LENGTH) then
         jid_cache:set(key, value);
     end
 end
@@ -362,7 +365,7 @@ function extract_subdomain(room_node)
 
     local customer_id = subdomain and subdomain:match("^vpaas%-magic%-cookie%-(.*)$") or nil;
     local cache_value = { subdomain=subdomain, room=room_name, customer_id=customer_id };
-    cache_set(extract_subdomain_cache, room_node, cache_value);
+    cache_set(extract_subdomain_cache, room_node, cache_value, MAX_JID_PART_LENGTH);
     return subdomain, room_name, customer_id;
 end
 

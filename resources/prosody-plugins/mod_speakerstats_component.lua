@@ -141,20 +141,21 @@ function on_message(event)
     local newFaceLandmarks = event.stanza:get_child('faceLandmarks', 'http://jitsi.org/jitmeet');
 
     if newFaceLandmarks then
-        local room, occupant = get_room_and_occupant(newFaceLandmarks.attr.room, from);
+        local roomAddress = newFaceLandmarks.attr.room;
+        local room, occupant = get_room_and_occupant(roomAddress, from);
 
         if not room then
             return false;
         end
 
         if not room.speakerStats[occupant.jid] then
-            module:log("warn", "No speaker stats of occupant %s found for %s", from, room.jid);
+            module:log("warn", "No speaker stats of occupant %s found for %s", from, roomAddress);
             return false;
         end
 
         local faceExpression = newFaceLandmarks.attr.faceExpression;
         if faceExpression and #faceExpression > MAX_FACE_EXPRESSION_LENGTH then
-            module:log("warn", "Too long face expression from %s in %s", from, room.jid);
+            module:log("warn", "Too long face expression from %s in %s", from, roomAddress);
             return false;
         end
 

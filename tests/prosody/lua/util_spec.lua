@@ -661,13 +661,33 @@ describe("util.lib", function()
             assert.equal(before, cached_entries())
         end)
 
-        it("do not keep a room node that is longer than a valid JID", function()
+        it("do not keep a room node that is longer than a JID part", function()
             local before = cached_entries()
 
             local subdomain, room = M.extract_subdomain("[bar]" .. LONG)
             assert.equal("bar", subdomain)
             assert.equal(LONG, room)
 
+            assert.equal(before, cached_entries())
+        end)
+
+        it("keep a room node that has the length of the longest JID part", function()
+            local longest = "[bar]" .. string.rep("d", 1023 - #"[bar]")
+            assert.equal(1023, #longest)
+
+            local before = cached_entries()
+            M.extract_subdomain(longest)
+            assert.equal(before + 1, cached_entries())
+        end)
+
+        it("do not keep a room node that is one byte longer than the longest JID part", function()
+            local too_long = "[bar]" .. string.rep("e", 1024 - #"[bar]")
+            assert.equal(1024, #too_long)
+
+            local before = cached_entries()
+            local subdomain, room = M.extract_subdomain(too_long)
+            assert.equal("bar", subdomain)
+            assert.equal(string.rep("e", 1024 - #"[bar]"), room)
             assert.equal(before, cached_entries())
         end)
 
