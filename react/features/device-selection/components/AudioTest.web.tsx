@@ -479,27 +479,27 @@ const AudioTest = ({
     }, []);
 
     // The devices may be listed only after the test shows, e.g. on the pre-join screen, or go away while it shows.
-    const userSelectedDevices = useSelector((state: IReduxState) => {
-        const { userSelectedAudioOutputDeviceId, userSelectedMicDeviceId } = state['features/base/settings'];
+    const userSelectedMicId = useSelector((state: IReduxState) =>
+        state['features/base/settings'].userSelectedMicDeviceId);
+    const userSelectedSpeakerId = useSelector((state: IReduxState) =>
+        state['features/base/settings'].userSelectedAudioOutputDeviceId);
 
-        return [ userSelectedMicDeviceId, userSelectedAudioOutputDeviceId ];
-    }, shallowEqual);
+    // On the pre-join screen the user can pick another mic or other speakers while the test shows, which then follows
+    // only the one that changed. A recording of the previous mic no longer counts.
+    const followsPrejoin = inline && step !== 'done';
 
-    // On the pre-join screen the user can pick other devices while the test shows. A recording of the previous mic no
-    // longer counts.
     useEffect(() => {
-        if (!inline || step === 'done') {
-            return;
-        }
-
         const devices = getStartDevices();
 
-        if (devices.micId !== micId) {
+        if (followsPrejoin && devices.micId !== micId) {
             setMicId(devices.micId);
             setStep(current => (current === 'intro' ? current : 'choose'));
         }
-        setSpeakerId(devices.speakerId);
-    }, userSelectedDevices);
+    }, [ userSelectedMicId ]);
+
+    useEffect(() => {
+        followsPrejoin && setSpeakerId(getStartDevices().speakerId);
+    }, [ userSelectedSpeakerId ]);
 
     useEffect(() => {
         const defaults = getStartDevices();
