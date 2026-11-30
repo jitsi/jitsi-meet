@@ -5,8 +5,14 @@
     <string name="media_projection_notification_text">You are currently sharing your screen.</string>
     <string name="ongoing_notification_title">Ongoing meeting</string>
     <string name="ongoing_notification_text">You are currently in a meeting. Tap to return to it.</string>
+    <string name="ongoing_notification_waiting_title">Joining meeting</string>
+    <string name="ongoing_notification_waiting_text">Waiting to join the meeting. Tap to return to it.</string>
     <string name="ongoing_notification_action_hang_up">Hang up</string>
     <string name="ongoing_notification_action_mute">Mute</string>
     <string name="ongoing_notification_action_unmute">Unmute</string>
     <string name="ongoing_notification_channel_name">Ongoing Conference Notifications</string>
+    <string name="attribution_camera">Camera for video calls</string>
+    <string name="attribution_microphone">Microphone for audio calls</string>
+    <string name="attribution_screen_share">Screen sharing</string>
+    <string name="attribution_bluetooth">Bluetooth audio routing</string>
 </resources>
