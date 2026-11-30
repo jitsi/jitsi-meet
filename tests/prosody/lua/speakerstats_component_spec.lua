@@ -1,12 +1,12 @@
 -- Unit tests for SpeakerStats in mod_speakerstats_component.lua
 -- Run with busted from resources/prosody-plugins/:
---   busted spec/lua/
+--   LUA_PATH="../../tests/prosody/?.lua;;" busted ../../tests/prosody/lua/speakerstats_component_spec.lua
 --
 -- Stubs every Prosody dependency so no Prosody installation is needed.
 -- The tests cover the pure SpeakerStats class (new_SpeakerStats / setDominantSpeaker /
--- isDominantSpeaker / isSilent) and what on_message does with the attributes of a
--- message, with a stub room. Functions that depend on live rooms or XMPP routing
--- (occupant_joined, room_destroyed) are not exercised here.
+-- isDominantSpeaker / isSilent), what on_message does with the attributes of a message,
+-- and the table that occupant_joined encodes for an occupant that joins. The room is a
+-- stub. The routing of the stanza and room_destroyed are not exercised here.
 
 -- ---------------------------------------------------------------------------
 -- Controllable clock
@@ -47,7 +47,7 @@ package.preload['util.jid'] = function()
 end
 
 package.preload['util.stanza'] = function()
-    -- Only used by occupant_joined (route_stanza) — not exercised here.
+    -- Only used by occupant_joined, which gives the stanza to route_stanza of the stub room.
     return {
         message = function()
             local s = {}
@@ -59,30 +59,66 @@ package.preload['util.stanza'] = function()
     }
 end
 
+-- Every table that the module gives to json.encode, in order. The occupant_joined tests read it.
+local encoded = {}
+
+-- True when the value, or a value inside it, is a number that cjson cannot encode.
+local function has_invalid_number(value)
+    if type(value) == 'number' then
+        return value ~= value or value == math.huge or value == -math.huge
+    end
+    if type(value) == 'table' then
+        for _, v in pairs(value) do
+            if has_invalid_number(v) then return true end
+        end
+    end
+    return false
+end
+
 package.preload['cjson.safe'] = function()
     return {
-        encode = function(_) return '{}', nil end,
+        -- Like cjson.safe, encode returns nil and an error for a NaN or an infinite number.
+        encode = function(value)
+            if has_invalid_number(value) then
+                return nil, 'Cannot serialise number: must not be NaN or Inf'
+            end
+            encoded[#encoded + 1] = value
+            return '{}', nil
+        end,
         decode = function(_) return {},   nil end,
     }
 end
 
 package.preload['util.queue'] = function()
     return {
-        new = function(max_size)
+        -- Like Prosody's util.queue:
+        --  - A full queue refuses a push, unless it was created with allow_wrapping. Then the
+        --    push removes the oldest item. Such a push fails on a queue of size 0, because
+        --    util.queue takes the modulo of the size.
+        --  - items() is for a generic for. Each step gives the position and then the item.
+        new = function(max_size, allow_wrapping)
             local items = {}
             local q = {}
             function q:push(v)
-                table.insert(items, v)
-                while #items > max_size do
+                if #items >= max_size then
+                    if not allow_wrapping then
+                        return nil, 'queue full'
+                    end
+                    if max_size < 1 then
+                        error('push to a queue of size 0 that has allow_wrapping')
+                    end
                     table.remove(items, 1)
                 end
+                table.insert(items, v)
+                return true
             end
             function q:items()
-                local i = 0
-                return function()
-                    i = i + 1
-                    return items[i]
-                end
+                return function(_, pos)
+                    if pos >= #items then
+                        return nil
+                    end
+                    return pos + 1, items[pos + 1]
+                end, self, 0
             end
             function q:count() return #items end
             return q
@@ -91,14 +127,23 @@ package.preload['util.queue'] = function()
 end
 
 package.preload['util.array'] = function()
-    -- Prosody's util.array module is itself callable as a constructor.
+    -- Prosody's util.array module is itself callable as a constructor. Like array.collect,
+    -- it keeps only the first value of each step of an iterator.
     local arr_mt = {}
     arr_mt.__index = arr_mt
+    function arr_mt:push(v)
+        self[#self + 1] = v
+        return self
+    end
     return setmetatable({}, {
-        __call = function(_, iter)
+        __call = function(_, f, s, var)
             local t = setmetatable({}, arr_mt)
-            if iter then
-                for v in iter do t[#t + 1] = v end
+            if type(f) == 'function' then
+                while true do
+                    var = f(s, var)
+                    if var == nil then break end
+                    t[#t + 1] = var
+                end
             end
             return t
         end,
@@ -130,6 +175,7 @@ local util_stub = {
     is_jibri             = function() return false end,
     is_healthcheck_room  = function() return false end,
     is_transcriber       = function() return false end,
+    is_focus_nick        = function(nick) return nick == 'focus' end,
     -- noop: prevents hook registration against live muc components
     process_host_module  = function() end,
 }
@@ -145,7 +191,15 @@ mod.get_option_string = function(_, key, default)
     if key == 'muc_mapper_domain_base' then return 'test.example.com' end
     return default
 end
-mod.get_option_number = function(_, _, default) return default end
+-- The values of the number options of the module. An option that is not here has its default.
+local options = {}
+
+mod.get_option_number = function(_, key, default)
+    if options[key] ~= nil then
+        return options[key]
+    end
+    return default
+end
 mod.hook        = function() end
 mod.fire_event  = function() end
 mod.context     = function() return { fire_event = function() end } end
@@ -182,6 +236,23 @@ local function new_stats(nick)
     return new_SpeakerStats(nick or 'testnick', nil)
 end
 
+-- Loads the module again, with the given values for its number options. The functions of the
+-- module are globals, so the new copy replaces them. With no argument, the options have
+-- their defaults again.
+local function reload_module(new_options)
+    options = new_options or {}
+    dofile('mod_speakerstats_component.lua')
+end
+
+-- The timestamps of the face landmarks that a SpeakerStats object holds, oldest first.
+local function face_landmark_timestamps(stats)
+    local result = {}
+    for _, item in stats.faceLandmarks:items() do
+        result[#result + 1] = item.timestamp
+    end
+    return result
+end
+
 -- ---------------------------------------------------------------------------
 -- Tests
 -- ---------------------------------------------------------------------------
@@ -204,6 +275,53 @@ describe('SpeakerStats', function()
 
         it('has zero total speaking time', function()
             assert.equal(0, new_stats().totalDominantSpeakerTime)
+        end)
+
+    end)
+
+    -- -----------------------------------------------------------------------
+    describe('faceLandmarks history', function()
+
+        -- the default of faceLandmarks_history_size
+        local HISTORY_SIZE = 20
+
+        after_each(function() reload_module() end)
+
+        it('keeps every entry while it is not full', function()
+            local s = new_stats()
+
+            for i = 1, HISTORY_SIZE do
+                s.faceLandmarks:push({ timestamp = i })
+            end
+
+            local kept = face_landmark_timestamps(s)
+            assert.equal(HISTORY_SIZE, #kept)
+            assert.equal(1, kept[1])
+            assert.equal(HISTORY_SIZE, kept[HISTORY_SIZE])
+        end)
+
+        it('keeps the most recent entries when it is full', function()
+            local s = new_stats()
+
+            for i = 1, HISTORY_SIZE + 5 do
+                s.faceLandmarks:push({ timestamp = i })
+            end
+
+            local kept = face_landmark_timestamps(s)
+            assert.equal(HISTORY_SIZE, #kept)
+            assert.equal(6, kept[1])
+            assert.equal(HISTORY_SIZE + 5, kept[HISTORY_SIZE])
+        end)
+
+        it('has the size that faceLandmarks_history_size gives', function()
+            reload_module({ faceLandmarks_history_size = 3 })
+            local s = new_stats()
+
+            for i = 1, 5 do
+                s.faceLandmarks:push({ timestamp = i })
+            end
+
+            assert.same({ 3, 4, 5 }, face_landmark_timestamps(s))
         end)
 
     end)
@@ -373,7 +491,7 @@ describe('on_message', function()
     -- The face landmarks that the room stores for SENDER, as a list.
     local function stored_face_landmarks()
         local stored = {}
-        for item in room.speakerStats[SENDER].faceLandmarks:items() do
+        for _, item in room.speakerStats[SENDER].faceLandmarks:items() do
             stored[#stored + 1] = item
         end
         return stored
@@ -535,3 +653,231 @@ describe('on_message', function()
     end)
 
 end) -- on_message
+
+-- ---------------------------------------------------------------------------
+-- occupant_joined: sends the speaker stats of the room to an occupant that joins.
+-- The room is a stub. The tests read the table that the handler gives to json.encode.
+-- ---------------------------------------------------------------------------
+describe('occupant_joined', function()
+    local ROOM_JID = 'room1@conference.test.example.com'
+    local room
+
+    -- Adds an occupant with the given id to the room and runs the join handler for it.
+    -- Returns the occupant, and the table that the handler encoded for it (nil when it sent nothing).
+    local function join(id)
+        local occupant = {
+            jid = id .. '@test.example.com/res',
+            bare_jid = id .. '@test.example.com',
+            nick = ROOM_JID .. '/' .. id,
+        }
+        room.occupants[occupant.jid] = occupant
+
+        local before = #encoded
+        occupant_joined({ room = room, occupant = occupant, origin = {} })
+
+        return occupant, encoded[before + 1]
+    end
+
+    -- Sends a faceLandmarks message from the occupant to the component. The duration is '1' when not given.
+    local function send_face_landmarks(occupant, timestamp, duration)
+        local child = { attr = {
+            room = ROOM_JID, faceExpression = 'happy', timestamp = tostring(timestamp), duration = duration or '1',
+        } }
+
+        return on_message({
+            origin = {},
+            stanza = {
+                attr = { from = occupant.jid, type = 'chat' },
+                get_child = function(_, name) return name == 'faceLandmarks' and child or nil end,
+            },
+        })
+    end
+
+    -- Sends a speakerstats message from the occupant to the component: the occupant is the dominant speaker.
+    local function send_dominant_speaker(occupant)
+        local child = { attr = { room = ROOM_JID } }
+
+        return on_message({
+            origin = {},
+            stanza = {
+                attr = { from = occupant.jid, type = 'chat' },
+                get_child = function(_, name) return name == 'speakerstats' and child or nil end,
+            },
+        })
+    end
+
+    local function new_room()
+        for k in pairs(rooms) do rooms[k] = nil end
+        set_clock(0)
+
+        room = {
+            jid = ROOM_JID,
+            _data = { meetingId = 'meeting-1' },
+            occupants = {},
+            -- the number of stanzas that the module sent through the room
+            routed = 0,
+            get_occupant_by_real_jid = function(self, real_jid) return self.occupants[real_jid] end,
+            get_occupant_jid = function(self, real_jid)
+                return self.occupants[real_jid] and self.occupants[real_jid].nick
+            end,
+            route_stanza = function(self) self.routed = self.routed + 1 end,
+        }
+        rooms[ROOM_JID] = room
+        room_created({ room = room })
+    end
+
+    before_each(new_room)
+
+    it('sends the face landmarks of an occupant to an occupant that joins later', function()
+        local sender = join('sender01')
+
+        for i = 1, 3 do
+            assert.is_true(send_face_landmarks(sender, i))
+        end
+
+        local _, payload = join('joiner02')
+
+        assert.is_table(payload)
+        assert.equal(1, room.routed)
+        assert.equal('speakerstats', payload.type)
+        assert.same({
+            { faceExpression = 'happy', timestamp = 1, duration = 1 },
+            { faceExpression = 'happy', timestamp = 2, duration = 1 },
+            { faceExpression = 'happy', timestamp = 3, duration = 1 },
+        }, payload.users['sender01'].faceLandmarks)
+    end)
+
+    it('sends the most recent face landmarks when the history is full', function()
+        local history_size = 20
+        local sender = join('sender01')
+
+        for i = 1, history_size + 5 do
+            send_face_landmarks(sender, i)
+        end
+
+        local _, payload = join('joiner02')
+        local history = payload.users['sender01'].faceLandmarks
+
+        assert.equal(history_size, #history)
+        assert.equal(6, history[1].timestamp)
+        assert.equal(history_size + 5, history[history_size].timestamp)
+    end)
+
+    it('sends the join message when a timestamp or a duration is not a finite number', function()
+        local sender = join('sender01')
+
+        -- tonumber gives an infinite number for these values
+        assert.is_true(send_face_landmarks(sender, '1e999', '-1e999'))
+        assert.is_true(send_face_landmarks(sender, '0x1p99999', '2'))
+        assert.is_true(send_face_landmarks(sender, 3))
+
+        local _, payload = join('joiner02')
+
+        assert.is_table(payload)
+        assert.same({
+            { faceExpression = 'happy' },
+            { faceExpression = 'happy', duration = 2 },
+            { faceExpression = 'happy', timestamp = 3, duration = 1 },
+        }, payload.users['sender01'].faceLandmarks)
+    end)
+
+    it('does not list an occupant that has no speaking time and no face landmarks', function()
+        join('sender01')
+
+        local _, payload = join('joiner02')
+
+        assert.is_nil(payload)
+        assert.equal(0, room.routed)
+    end)
+
+    it('lists an occupant that has speaking time and no face landmarks', function()
+        local first = join('sender01')
+        local second = join('sender02')
+
+        set_clock(0)
+        send_dominant_speaker(first)
+        set_clock(1000)
+        send_dominant_speaker(second) -- the first one stops, after 1000 ms
+
+        room.speakerStats[second.jid]:setDominantSpeaker(false, false)
+
+        local _, payload = join('joiner03')
+
+        assert.is_table(payload)
+        assert.equal(1000, payload.users['sender01'].totalDominantSpeakerTime)
+        assert.same({}, payload.users['sender01'].faceLandmarks)
+        assert.is_nil(payload.users['sender02'])
+    end)
+
+    it('lists the dominant speaker with the speaking time up to the join', function()
+        local sender = join('sender01')
+
+        set_clock(0)
+        send_dominant_speaker(sender)
+        set_clock(700)
+
+        local _, payload = join('joiner02')
+
+        assert.is_table(payload)
+        assert.equal(700, payload.users['sender01'].totalDominantSpeakerTime)
+        assert.same({}, payload.users['sender01'].faceLandmarks)
+    end)
+
+    it('lists an occupant that left the room', function()
+        local sender = join('sender01')
+        room.occupants[sender.jid] = nil
+
+        local _, payload = join('joiner02')
+
+        assert.is_table(payload)
+        assert.equal(0, payload.users['sender01'].totalDominantSpeakerTime)
+        assert.same({}, payload.users['sender01'].faceLandmarks)
+    end)
+
+    describe('with a faceLandmarks_history_size of 1', function()
+
+        before_each(function()
+            reload_module({ faceLandmarks_history_size = 1 })
+            new_room()
+        end)
+
+        after_each(function() reload_module() end)
+
+        it('sends only the last face landmarks', function()
+            local sender = join('sender01')
+
+            send_face_landmarks(sender, 1)
+            send_face_landmarks(sender, 2)
+
+            local _, payload = join('joiner02')
+
+            assert.same({ { faceExpression = 'happy', timestamp = 2, duration = 1 } },
+                payload.users['sender01'].faceLandmarks)
+        end)
+
+    end)
+
+    describe('with a faceLandmarks_history_size of 0', function()
+
+        before_each(function()
+            reload_module({ faceLandmarks_history_size = 0 })
+            new_room()
+        end)
+
+        after_each(function() reload_module() end)
+
+        it('accepts a faceLandmarks message and stores nothing', function()
+            local sender = join('sender01')
+
+            assert.is_true(send_face_landmarks(sender, 1))
+            assert.is_true(send_face_landmarks(sender, 2))
+            assert.equal(0, room.speakerStats[sender.jid].faceLandmarks:count())
+
+            local _, payload = join('joiner02')
+
+            assert.is_nil(payload)
+        end)
+
+    end)
+
+end) -- occupant_joined
