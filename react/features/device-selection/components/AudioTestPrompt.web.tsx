@@ -1,29 +1,15 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDispatch } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
-import { openDialog } from '../../base/dialog/actions';
 import Button from '../../base/ui/components/web/Button';
-
-import AudioTest from './AudioTest.web';
 
 interface IProps {
 
     /**
-     * Whether the settings are open on the welcome page.
+     * Starts the test.
      */
-    isDisplayedOnWelcomePage: boolean;
-
-    /**
-     * The microphone chosen in the settings.
-     */
-    micId?: string;
-
-    /**
-     * The speakers chosen in the settings.
-     */
-    speakerId?: string;
+    onStart: () => void;
 }
 
 const useStyles = makeStyles()(theme => {
@@ -60,16 +46,9 @@ const useStyles = makeStyles()(theme => {
  * @param {IProps} props - The component's props.
  * @returns {JSX.Element}
  */
-const AudioTestPrompt = ({ isDisplayedOnWelcomePage, micId, speakerId }: IProps) => {
+const AudioTestPrompt = ({ onStart }: IProps) => {
     const { classes } = useStyles();
     const { t } = useTranslation();
-    const dispatch = useDispatch();
-
-    const openTest = useCallback(() => dispatch(openDialog('AudioTest', AudioTest, {
-        isDisplayedOnWelcomePage,
-        micId,
-        speakerId
-    })), [ isDisplayedOnWelcomePage, micId, speakerId ]);
 
     return (
         <div className = { classes.card }>
@@ -80,7 +59,7 @@ const AudioTestPrompt = ({ isDisplayedOnWelcomePage, micId, speakerId }: IProps)
             <Button
                 accessibilityLabel = { t('audioTest.promptButton') }
                 labelKey = 'audioTest.promptButton'
-                onClick = { openTest }
+                onClick = { onStart }
                 size = 'small' />
         </div>
     );

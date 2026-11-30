@@ -46,26 +46,16 @@ export function getAudioDeviceSelectionDialogProps(stateful: IStateful, isDispla
     const state = toState(stateful);
     const settings = state['features/base/settings'];
     const { permissions } = state['features/base/devices'];
-    const inputDeviceChangeSupported = JitsiMeetJS.mediaDevices.isDeviceChangeAvailable('input');
     const speakerChangeSupported = JitsiMeetJS.mediaDevices.isDeviceChangeAvailable('output');
     const userSelectedMic = getUserSelectedMicDeviceId(state);
     const noiseSuppressionEnabled = isNoiseSuppressionEnabled(state);
     const hideNoiseSuppression = isPrejoinPageVisible(state) || isDisplayedOnWelcomePage;
     const audioSettings = state['features/settings'].audioSettings ?? getLocalJitsiAudioTrackSettings(state);
-
-    // When the previews are disabled we don't need multiple audio input support in order to change the mic. This is the
-    // case for Safari on iOS.
-    let disableAudioInputChange
-        = !JitsiMeetJS.mediaDevices.isMultipleAudioInputSupported() && !(disablePreviews && inputDeviceChangeSupported);
     let selectedAudioInputId = settings.micDeviceId;
     let selectedAudioOutputId = getAudioOutputDeviceId();
 
-    // audio input change will be a problem only when we are in a
-    // conference and this is not supported, when we open device selection on
-    // welcome page changing input devices will not be a problem
     // on welcome page we also show only what we have saved as user selected devices
     if (isDisplayedOnWelcomePage) {
-        disableAudioInputChange = false;
         selectedAudioInputId = userSelectedMic;
         selectedAudioOutputId = getUserSelectedOutputDeviceId(state);
     }
@@ -74,10 +64,10 @@ export function getAudioDeviceSelectionDialogProps(stateful: IStateful, isDispla
     // used or if none are currently used with what we have in settings(user selected)
     return {
         audioSettings,
-        disableAudioInputChange,
+        disableAudioInputChange: isAudioInputChangeDisabled(isDisplayedOnWelcomePage),
         disableDeviceChange: !JitsiMeetJS.mediaDevices.isDeviceChangeAvailable(),
         hasAudioPermission: permissions.audio,
-        hideAudioInputPreview: disableAudioInputChange || !JitsiMeetJS.isCollectingLocalStats() || disablePreviews,
+        hideAudioInputPreview: isAudioInputPreviewHidden(isDisplayedOnWelcomePage),
         hideAudioOutputPreview: !speakerChangeSupported || disablePreviews,
         hideAudioOutputSelect: !speakerChangeSupported,
         hideNoiseSuppression,
@@ -171,6 +161,30 @@ export function getVideoDeviceSelectionDialogProps(stateful: IStateful, isDispla
 }
 
 /**
+ * Whether the microphone can't be changed in the audio settings.
+ *
+ * @param {boolean} isDisplayedOnWelcomePage - Whether the settings are open on the welcome page.
+ * @returns {boolean}
+ */
+function isAudioInputChangeDisabled(isDisplayedOnWelcomePage: boolean) {
+    // On the welcome page no microphone is in use, so changing it is not a problem. When the previews are disabled,
+    // which is the case for Safari on iOS, we don't need multiple audio input support in order to change the mic.
+    return !isDisplayedOnWelcomePage && !JitsiMeetJS.mediaDevices.isMultipleAudioInputSupported()
+        && !(isIosMobileBrowser() && JitsiMeetJS.mediaDevices.isDeviceChangeAvailable('input'));
+}
+
+/**
+ * Whether the audio settings show no microphone level.
+ *
+ * @param {boolean} isDisplayedOnWelcomePage - Whether the settings are open on the welcome page.
+ * @returns {boolean}
+ */
+function isAudioInputPreviewHidden(isDisplayedOnWelcomePage: boolean) {
+    return isAudioInputChangeDisabled(isDisplayedOnWelcomePage) || !JitsiMeetJS.isCollectingLocalStats()
+        || isIosMobileBrowser();
+}
+
+/**
  * Whether the audio test can run: it records from a microphone track of its own, with a level meter.
  *
  * @param {IStateful} stateful - The (whole) redux state, or redux's {@code getState} function.
@@ -179,10 +193,9 @@ export function getVideoDeviceSelectionDialogProps(stateful: IStateful, isDispla
  */
 export function isAudioTestSupported(stateful: IStateful, isDisplayedOnWelcomePage = false) {
     const state = toState(stateful);
-    const { hasAudioPermission, hideAudioInputPreview }
-        = getAudioDeviceSelectionDialogProps(state, isDisplayedOnWelcomePage);
 
-    return Boolean(hasAudioPermission) && !hideAudioInputPreview && !iAmVisitor(state)
+    return Boolean(state['features/base/devices'].permissions.audio)
+        && !isAudioInputPreviewHidden(isDisplayedOnWelcomePage) && !iAmVisitor(state)
         && typeof MediaRecorder !== 'undefined';
 }
 

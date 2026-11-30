@@ -8,6 +8,7 @@ import { withStyles } from 'tss-react/mui';
 import { IReduxState, IStore } from '../../app/types';
 import { isAdvancedAudioSettingsEnabled } from '../../base/config/functions.any';
 import { getAvailableDevices } from '../../base/devices/actions.web';
+import { getDefaultDeviceId } from '../../base/devices/functions.web';
 import AbstractDialogTab, {
     type IProps as AbstractDialogTabProps
 } from '../../base/dialog/components/web/AbstractDialogTab';
@@ -15,6 +16,7 @@ import { translate } from '../../base/i18n/functions';
 import { createLocalTrack } from '../../base/lib-jitsi-meet/functions.web';
 import { IAudioSettings } from '../../base/settings/reducer';
 import Checkbox from '../../base/ui/components/web/Checkbox';
+import { isPrejoinPageVisible } from '../../prejoin/functions';
 import { setPreviewAudioTrack } from '../../settings/actions.web';
 import { disposeTrack } from '../../settings/functions.web';
 import { iAmVisitor as iAmVisitorCheck } from '../../visitors/functions';
@@ -23,6 +25,7 @@ import logger from '../logger';
 
 import AudioInputPreview from './AudioInputPreview.web';
 import AudioOutputPreview from './AudioOutputPreview.web';
+import AudioTest from './AudioTest.web';
 import AudioTestPrompt from './AudioTestPrompt.web';
 import DeviceSelector from './DeviceSelector.web';
 
@@ -31,6 +34,12 @@ import DeviceSelector from './DeviceSelector.web';
  * The type of the React {@code Component} props of {@link AudioDevicesSelection}.
  */
 interface IProps extends AbstractDialogTabProps, WithTranslation {
+
+    /**
+     * In the meeting, the microphone that the OS default stands for: the meeting opens it by its own id, which the
+     * settings then show.
+     */
+    _defaultMicId?: string;
 
     /**
      * The audio local track settings.
@@ -141,6 +150,14 @@ interface IProps extends AbstractDialogTabProps, WithTranslation {
     selectedAudioOutputId: string;
 }
 
+interface IState {
+
+    /**
+     * Whether the audio test shows instead of the settings.
+     */
+    testing: boolean;
+}
+
 
 const styles = (theme: Theme) => {
     return {
@@ -192,7 +209,7 @@ const styles = (theme: Theme) => {
  *
  * @augments Component
  */
-class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
+class AudioDevicesSelection extends AbstractDialogTab<IProps, IState> {
 
     /**
      * Whether current component is mounted or not.
@@ -215,6 +232,9 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
         super(props);
 
         this._unMounted = true;
+        this.state = {
+            testing: false
+        };
     }
 
     /**
@@ -241,6 +261,11 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
      * @returns {void}
      */
     override componentDidUpdate(prevProps: IProps) {
+        // The test has a microphone of its own.
+        if (this.state.testing) {
+            return;
+        }
+
         if (prevProps.selectedAudioInputId
             !== this.props.selectedAudioInputId) {
             this._createAudioInputTrack(this.props.selectedAudioInputId);
@@ -263,6 +288,45 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
         this._unMounted = true;
         disposeTrack(this.props.previewAudioTrack);
     }
+
+    /**
+     * Selects the devices that the user accepted in the audio test, which applied them already, so that saving the
+     * settings keeps them.
+     *
+     * @param {string} [micId] - The microphone.
+     * @param {string} [speakerId] - The speakers.
+     * @returns {void}
+     */
+    _onAudioTestAccept = (micId?: string, speakerId?: string) => {
+        const { _defaultMicId, selectedAudioInputId, selectedAudioOutputId } = this.props;
+
+        super._onChange({
+            selectedAudioInputId: (micId === 'default' && _defaultMicId) || (micId ?? selectedAudioInputId),
+            selectedAudioOutputId: speakerId ?? selectedAudioOutputId
+        });
+    };
+
+    /**
+     * Shows the settings again after the audio test.
+     *
+     * @returns {void}
+     */
+    _onAudioTestClose = () => {
+        this.setState({ testing: false });
+        this._createAudioInputTrack(this.props.selectedAudioInputId);
+    };
+
+    /**
+     * Shows the audio test instead of the settings, without the microphone preview.
+     *
+     * @returns {void}
+     */
+    _onAudioTestStart = () => {
+        const { dispatch, previewAudioTrack } = this.props;
+
+        this.setState({ testing: true });
+        disposeTrack(previewAudioTrack).then(() => dispatch(setPreviewAudioTrack(null)));
+    };
 
     /**
      * Toggles the audio settings based on the input change event and updates the state.
@@ -331,6 +395,19 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
         const { audioInput, audioOutput } = this._getSelectors();
 
         const classes = withStyles.getClasses(this.props);
+
+        if (this.state.testing) {
+            return (
+                <div className = { classes.container }>
+                    <AudioTest
+                        isDisplayedOnWelcomePage = { isDisplayedOnWelcomePage }
+                        micId = { selectedAudioInputId }
+                        onAccept = { this._onAudioTestAccept }
+                        onClose = { this._onAudioTestClose }
+                        speakerId = { selectedAudioOutputId } />
+                </div>
+            );
+        }
 
         const isAudioSettingsEnabled = Boolean(audioSettings?.autoGainControl || audioSettings?.channelCount === 2 || audioSettings?.echoCancellation || audioSettings?.noiseSuppression);
 
@@ -409,10 +486,7 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
                             className = { classes.outputButton }
                             deviceId = { selectedAudioOutputId } />}
                 </div>
-                {isAudioTestSupported && <AudioTestPrompt
-                    isDisplayedOnWelcomePage = { isDisplayedOnWelcomePage }
-                    micId = { selectedAudioInputId }
-                    speakerId = { selectedAudioOutputId } />}
+                {isAudioTestSupported && <AudioTestPrompt onStart = { this._onAudioTestStart } />}
             </div>
         );
     }
@@ -434,7 +508,7 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
         return disposeTrack(previewAudioTrack)
             .then(() => createLocalTrack('audio', deviceId, 5000))
             .then(jitsiLocalTrack => {
-                if (this._unMounted) {
+                if (this._unMounted || this.state.testing) {
                     jitsiLocalTrack.dispose();
 
                     return;
@@ -506,6 +580,8 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, {}> {
 
 const mapStateToProps = (state: IReduxState, ownProps: { isDisplayedOnWelcomePage: boolean; }) => {
     return {
+        _defaultMicId: ownProps.isDisplayedOnWelcomePage || isPrejoinPageVisible(state)
+            ? undefined : getDefaultDeviceId(state, 'audioInput'),
         availableDevices: state['features/base/devices'].availableDevices ?? {},
         isAdvancedAudioSettingsConfigEnabled: isAdvancedAudioSettingsEnabled(state),
         isAudioTestSupported: isAudioTestSupportedCheck(state, ownProps.isDisplayedOnWelcomePage),

@@ -77,6 +77,7 @@
         "recordStep": "Record",
         "recordTitle": "Listening…",
         "recording": "Recording · {{seconds}} seconds",
+        "recordingError": "Couldn't record from this microphone. Try again, or choose another one.",
         "recordingProgress": "Recording progress",
         "replay": "Replay",
         "retry": "Try again",

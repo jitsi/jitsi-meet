@@ -9,7 +9,6 @@ import { makeStyles } from 'tss-react/mui';
 import { IReduxState } from '../../app/types';
 import { isAdvancedAudioSettingsEnabled } from '../../base/config/functions.any';
 import { formatDeviceLabel, getDefaultDeviceId, getDeviceLabelById } from '../../base/devices/functions.web';
-import { hideDialog } from '../../base/dialog/actions';
 import Icon from '../../base/icons/components/Icon';
 import {
     IconCheck,
@@ -27,17 +26,14 @@ import { MEDIA_TYPE } from '../../base/media/constants';
 import { updateSettings } from '../../base/settings/actions';
 import { getUserSelectedMicDeviceId, getUserSelectedOutputDeviceId } from '../../base/settings/functions.web';
 import { getLocalJitsiAudioTrackSettings, isLocalTrackMuted } from '../../base/tracks/functions.any';
-import BaseDialog from '../../base/ui/components/web/BaseDialog';
 import Button from '../../base/ui/components/web/Button';
 import ClickableIcon from '../../base/ui/components/web/ClickableIcon';
 import Select from '../../base/ui/components/web/Select';
 import { BUTTON_TYPES } from '../../base/ui/constants.web';
 import { isNoiseSuppressionEnabled } from '../../noise-suppression/functions';
-import { openSettingsDialog } from '../../settings/actions.web';
-import { SETTINGS_TABS } from '../../settings/constants';
 import { isButtonEnabled } from '../../toolbox/functions.any';
 import { iAmVisitor } from '../../visitors/functions';
-import { openAudioSettingsWhenApplied, submitAudioTestDevices } from '../actions.web';
+import { submitAudioTestDevices } from '../actions.web';
 import { getAudioTestDevices } from '../functions.web';
 import logger from '../logger';
 
@@ -46,7 +42,7 @@ import AudioInputPreview from './AudioInputPreview.web';
 interface IProps {
 
     /**
-     * Whether the test is shown in the page, e.g. in the pre-join preview, instead of in a dialog.
+     * Whether the test is shown in the pre-join preview, instead of in the audio settings.
      */
     inline?: boolean;
 
@@ -59,6 +55,16 @@ interface IProps {
      * The microphone to start with, e.g. the one chosen in the audio settings.
      */
     micId?: string;
+
+    /**
+     * Called with the devices that the user accepted, once they are applied.
+     */
+    onAccept?: (micId?: string, speakerId?: string) => void;
+
+    /**
+     * Called when the user closes or finishes the test.
+     */
+    onClose?: () => void;
 
     /**
      * The speakers to start with, e.g. the ones chosen in the audio settings.
@@ -146,6 +152,12 @@ const useStyles = makeStyles()(theme => {
             minHeight: 0,
             overflowY: 'auto',
             padding: theme.spacing(4)
+        },
+
+        // The settings dialog has its own padding and scrolling.
+        contentInSettings: {
+            overflowY: 'visible',
+            padding: 0
         },
         description: {
             ...theme.typography.bodyLongRegular,
@@ -382,6 +394,8 @@ const AudioTest = ({
     inline = false,
     isDisplayedOnWelcomePage = false,
     micId: initialMicId,
+    onAccept,
+    onClose,
     speakerId: initialSpeakerId
 }: IProps) => {
     const { classes, cx, theme } = useStyles();
@@ -435,6 +449,7 @@ const AudioTest = ({
     const [ micId, setMicId ] = useState(() => getStartDevices().micId);
     const [ playbackError, setPlaybackError ] = useState<string>();
     const [ playbackTime, setPlaybackTime ] = useState(0);
+    const [ recordError, setRecordError ] = useState<string>();
     const [ recording, setRecording ] = useState<{ duration: number; levels: number[]; url: string; }>();
     const [ recordingTime, setRecordingTime ] = useState(0);
     const [ speakerId, setSpeakerId ] = useState(() => getStartDevices().speakerId);
@@ -444,7 +459,9 @@ const AudioTest = ({
     const [ track, setTrack ] = useState<any>(null);
     const [ trackAttempt, setTrackAttempt ] = useState(0);
     const [ trackError, setTrackError ] = useState<string>();
-    const isIntro = step === 'intro';
+
+    // The steps that use the microphone, so that it isn't captured twice once the devices are applied.
+    const needsTrack = step === 'choose' || step === 'record' || step === 'troubleshoot';
     const audioRef = useRef<HTMLAudioElement>(null);
     const recorderRef = useRef<MediaRecorder>();
     const speakerName = useSelector((state: IReduxState) => {
@@ -462,6 +479,28 @@ const AudioTest = ({
     }, []);
 
     // The devices may be listed only after the test shows, e.g. on the pre-join screen, or go away while it shows.
+    const userSelectedDevices = useSelector((state: IReduxState) => {
+        const { userSelectedAudioOutputDeviceId, userSelectedMicDeviceId } = state['features/base/settings'];
+
+        return [ userSelectedMicDeviceId, userSelectedAudioOutputDeviceId ];
+    }, shallowEqual);
+
+    // On the pre-join screen the user can pick other devices while the test shows. A recording of the previous mic no
+    // longer counts.
+    useEffect(() => {
+        if (!inline || step === 'done') {
+            return;
+        }
+
+        const devices = getStartDevices();
+
+        if (devices.micId !== micId) {
+            setMicId(devices.micId);
+            setStep(current => (current === 'intro' ? current : 'choose'));
+        }
+        setSpeakerId(devices.speakerId);
+    }, userSelectedDevices);
+
     useEffect(() => {
         const defaults = getStartDevices();
 
@@ -473,16 +512,16 @@ const AudioTest = ({
     }, [ availableDevices ]);
 
     useEffect(() => {
-        if (isIntro) {
+        setTrack(null);
+        setTrackError(undefined);
+
+        if (!needsTrack) {
             return;
         }
 
         const state = store.getState();
         let created: any;
         let replaced = false;
-
-        setTrack(null);
-        setTrackError(undefined);
 
         // The same audio processing as the meeting's microphone, but not its noise suppression: the effect shares an
         // audio context with the meeting's microphone, and stopping it here would stop that one too.
@@ -501,9 +540,9 @@ const AudioTest = ({
                 jitsiTrack.on(JitsiTrackEvents.LOCAL_TRACK_STOPPED, restartTrack);
                 setTrack(jitsiTrack);
             })
-            .catch((error: any) => {
+            .catch((error: { name?: string; }) => {
                 logger.warn('Failed to create the audio test track', error);
-                replaced || setTrackError(MIC_ERRORS[error?.name] ?? 'dialog.micUnknownError');
+                replaced || setTrackError(MIC_ERRORS[error?.name ?? ''] ?? 'dialog.micUnknownError');
             });
 
         return () => {
@@ -511,7 +550,7 @@ const AudioTest = ({
             created?.off(JitsiTrackEvents.LOCAL_TRACK_STOPPED, restartTrack);
             created?.dispose();
         };
-    }, [ isIntro, micId, trackAttempt ]);
+    }, [ needsTrack, micId, trackAttempt ]);
 
     useEffect(() => {
         if (step !== 'record' || !track) {
@@ -526,6 +565,7 @@ const AudioTest = ({
         } catch (error) {
             // E.g. the microphone stopped after its track was created.
             logger.warn('Failed to start recording the audio test', error);
+            setRecordError('audioTest.recordingError');
             restartTrack();
 
             return;
@@ -622,33 +662,20 @@ const AudioTest = ({
     // Applied as soon as the user is happy with them, so that the meeting uses them even if the user then joins, or
     // closes the test, without pressing Done.
     const acceptDevices = useCallback(() => {
-        dispatch(submitAudioTestDevices(micId, canSelectSpeaker ? speakerId : undefined, isDisplayedOnWelcomePage));
-        setStep('done');
-    }, [ canSelectSpeaker, isDisplayedOnWelcomePage, micId, speakerId ]);
+        const speaker = canSelectSpeaker ? speakerId : undefined;
 
-    // Finished or skipped, so that the pre-join screen doesn't offer it again. Opened from the settings, it goes back
-    // to them.
+        dispatch(submitAudioTestDevices(micId, speaker, isDisplayedOnWelcomePage));
+        onAccept?.(micId, speaker);
+        setStep('done');
+    }, [ canSelectSpeaker, isDisplayedOnWelcomePage, micId, onAccept, speakerId ]);
+
+    // Finished or skipped, so that the pre-join screen doesn't offer it again.
     const close = useCallback(() => {
         dispatch(updateSettings({ audioTestDone: true }));
-        inline || dispatch(openSettingsDialog(SETTINGS_TABS.AUDIO, isDisplayedOnWelcomePage));
-    }, [ inline, isDisplayedOnWelcomePage ]);
-    const finish = useCallback(() => {
-        dispatch(updateSettings({ audioTestDone: true }));
-        if (!inline) {
-            dispatch(hideDialog());
-            dispatch(openAudioSettingsWhenApplied(micId, canSelectSpeaker ? speakerId : undefined,
-                isDisplayedOnWelcomePage));
-        }
-    }, [ canSelectSpeaker, inline, isDisplayedOnWelcomePage, micId, speakerId ]);
+        onClose?.();
+    }, [ onClose ]);
 
-    // The user may have changed the devices while the intro showed, e.g. on the pre-join screen.
-    const leaveIntro = useCallback(() => {
-        const devices = getStartDevices();
-
-        setMicId(devices.micId);
-        setSpeakerId(devices.speakerId);
-        setStep('choose');
-    }, []);
+    const leaveIntro = useCallback(() => setStep('choose'), []);
     const onIssueChange = useCallback((e: ChangeEvent<HTMLInputElement>) => setIssue(e.target.value as Issue), []);
     const onMicChange = useCallback((e: ChangeEvent<HTMLSelectElement>) => setMicId(e.target.value), []);
     const onPlaybackEnded = useCallback(() => setPlaybackTime(recording?.duration ?? 0), [ recording ]);
@@ -659,26 +686,15 @@ const AudioTest = ({
     const showTroubleshoot = useCallback(() => setStep('troubleshoot'), []);
     const stop = useCallback(() => recorderRef.current?.stop(), []);
 
-    // On the last step the devices are applied already, so closing the test there finishes it.
-    const dismiss = step === 'done' ? finish : close;
-
     const start = useCallback(() => {
+        setRecordError(undefined);
         setRecordingTime(0);
         setStep('record');
     }, []);
 
-    const Heading = inline ? 'h2' : 'h1';
-
-    // The ids of the dialogs, which the inline test leaves to them.
-    const headingId = inline ? undefined : 'dialog-title';
-
     const renderHeading = (title: string, description: string) => (
         <div className = { classes.heading }>
-            <Heading
-                className = { classes.title }
-                id = { headingId }>
-                { title }
-            </Heading>
+            <h2 className = { classes.title }>{ title }</h2>
             <p className = { classes.description }>{ description }</p>
         </div>
     );
@@ -715,19 +731,23 @@ const AudioTest = ({
         </div>
     );
 
-    const renderProgress = (value: number, labelKey: string) => (
-        <div
-            aria-label = { t(labelKey) }
-            aria-valuemax = { 100 }
-            aria-valuemin = { 0 }
-            aria-valuenow = { Math.round(value * 100) }
-            className = { classes.progress }
-            role = 'progressbar'>
+    const renderProgress = (value: number, labelKey: string) => {
+        const percent = Math.round(Math.min(value, 1) * 100);
+
+        return (
             <div
-                className = { classes.progressFill }
-                style = {{ width: `${Math.min(value, 1) * 100}%` }} />
-        </div>
-    );
+                aria-label = { t(labelKey) }
+                aria-valuemax = { 100 }
+                aria-valuemin = { 0 }
+                aria-valuenow = { percent }
+                className = { classes.progress }
+                role = 'progressbar'>
+                <div
+                    className = { classes.progressFill }
+                    style = {{ width: `${percent}%` }} />
+            </div>
+        );
+    };
 
     const selects = {
         mic: {
@@ -781,6 +801,8 @@ const AudioTest = ({
                             type = { BUTTON_TYPES.SECONDARY } />
                     </div>
                 )) }
+                { kind === 'mic' && !trackError && step === 'choose' && recordError
+                    && renderTip(IconWarning, t(recordError)) }
                 { kind === 'mic' && !trackError && step === 'choose' && renderMeter() }
             </div>
         );
@@ -804,11 +826,7 @@ const AudioTest = ({
                     size = { 32 }
                     src = { icon } />
             </div>
-            <Heading
-                className = { classes.title }
-                id = { headingId }>
-                { title }
-            </Heading>
+            <h2 className = { classes.title }>{ title }</h2>
             <p className = { classes.description }>{ description }</p>
         </div>
     );
@@ -970,7 +988,7 @@ const AudioTest = ({
                             accessibilityLabel = { t('audioTest.done') }
                             fullWidth = { true }
                             labelKey = 'audioTest.done'
-                            onClick = { finish } />
+                            onClick = { close } />
                     </div>
                 </>
             );
@@ -1024,7 +1042,7 @@ const AudioTest = ({
 
     const stepIndex = STEPS.indexOf(step);
     const content = (
-        <div className = { classes.content }>
+        <div className = { cx(classes.content, !inline && classes.contentInSettings) }>
             <div className = { classes.header }>
                 { stepIndex >= 0 ? (
                     <div className = { classes.heading }>
@@ -1050,8 +1068,7 @@ const AudioTest = ({
                 <ClickableIcon
                     accessibilityLabel = { t('dialog.accessibilityLabel.close') }
                     icon = { IconCloseLarge }
-                    id = { inline ? undefined : 'modal-header-close-button' }
-                    onClick = { dismiss } />
+                    onClick = { close } />
             </div>
             { renderStep() }
         </div>
@@ -1070,13 +1087,7 @@ const AudioTest = ({
         );
     }
 
-    return (
-        <BaseDialog
-            onClose = { dismiss }
-            title = { title }>
-            { content }
-        </BaseDialog>
-    );
+    return <section aria-label = { title }>{ content }</section>;
 };
 
 export default AudioTest;
