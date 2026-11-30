@@ -146,6 +146,7 @@ describe('mod_jiconop', () => {
         await prosodyShell('module:load("test_add_feature", "conference.localhost")');
 
         const { msg } = await connectAndGetJiconop();
+
         assert.ok(serverFeatures(msg).includes(LOADED_FEATURE),
             'the server features must contain the feature of the loaded module');
 
