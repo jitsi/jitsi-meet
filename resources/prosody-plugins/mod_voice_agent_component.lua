@@ -190,7 +190,8 @@ end
 
 -- A key repo of this API's own, when set: a key published in it is not accepted by the other system routes.
 local ASAP_KEY_SERVER = module:get_option_string('voice_agent_asap_key_server', '');
-if ASAP_KEY_SERVER == '' then
+local OWN_KEY_SERVER = ASAP_KEY_SERVER ~= '';
+if not OWN_KEY_SERVER then
     ASAP_KEY_SERVER = module:get_option_string('prosody_password_public_key_repo_url', '');
 end
 local token_util;
@@ -205,6 +206,17 @@ else
             .. 'provisioning tokens cannot be verified. '
             .. 'Disabling /voice-agent (set voice_agent_insecure_skip_auth only on a dev rig).');
         return;
+    end
+    if not OWN_KEY_SERVER then
+        module:log('warn', 'voice_agent_asap_key_server is not set: provisioning tokens are verified against '
+            .. 'prosody_password_public_key_repo_url, whose keys the other system routes accept too; set it to give '
+            .. 'this API a key repo of its own');
+    elseif STATUS_SECRET == '' then
+        -- Without a shared secret these callers need a key in the new repo, and agents connect only through them.
+        module:log('warn', 'voice_agent_asap_key_server is set without %s: /voice-agent/status and /voice-agent/dial '
+            .. 'accept ASAP tokens from that repo only, so agents do not connect unless jicofo and the media relay '
+            .. 'present a shared secret', DIAL_SECRET == '' and 'voice_agent_status_secret and voice_agent_dial_secret'
+            or 'voice_agent_status_secret');
     end
     token_util = module:require 'token/util'.new(module);
     token_util:set_asap_key_server(ASAP_KEY_SERVER);
