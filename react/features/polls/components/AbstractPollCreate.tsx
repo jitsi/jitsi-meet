@@ -7,8 +7,10 @@ import { useDispatch, useSelector } from 'react-redux';
 import { createPollEvent } from '../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../analytics/functions';
 import { IReduxState } from '../../app/types';
+import { isServerFeatureSupported } from '../../base/connection/functions';
 import { getLocalParticipant } from '../../base/participants/functions';
 import { savePoll } from '../actions';
+import { POLLS_SINGLE_ANSWER_FEATURE } from '../constants';
 import { hasIdenticalAnswers } from '../functions';
 import { IAnswerData, IPollData } from '../types';
 
@@ -34,6 +36,9 @@ export type AbstractProps = InputProps & {
     removeAnswer: (index: number) => void;
     setAnswer: (index: number, value: IAnswerData) => void;
     setQuestion: (question: string) => void;
+    setSingleAnswer: (singleAnswer: boolean) => void;
+    showSingleAnswer: boolean;
+    singleAnswer: boolean;
     t: Function;
 };
 
@@ -85,6 +90,12 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
     const [ question, setQuestion ] = useState(questionResult);
 
     const [ answers, setAnswers ] = useState(answerResults);
+
+    const [ singleAnswer, setSingleAnswer ] = useState(Boolean(editingPoll?.[1].singleAnswer));
+
+    const showSingleAnswer = useSelector(
+        (state: IReduxState) => Boolean(state['features/base/config'].showPollSingleAnswerSetting)
+            && isServerFeatureSupported(state, POLLS_SINGLE_ANSWER_FEATURE));
 
     const setAnswer = useCallback((i: number, answer: IAnswerData) => {
         setAnswers(currentAnswers => {
@@ -144,6 +155,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
             lastVote: null,
             question,
             answers: filteredAnswers,
+            singleAnswer,
             saved: true,
             editing: false,
             pollId: editingPoll ? editingPoll[0] : pollId
@@ -153,7 +165,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
         setCreateMode(false);
 
-    }, [ conference, question, answers ]);
+    }, [ conference, question, answers, singleAnswer ]);
 
     // Check if the poll create form can be submitted i.e. if the send button should be disabled.
     const isSubmitDisabled
@@ -175,6 +187,9 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
         setAnswer = { setAnswer }
         setCreateMode = { setCreateMode }
         setQuestion = { setQuestion }
+        setSingleAnswer = { setSingleAnswer }
+        showSingleAnswer = { showSingleAnswer }
+        singleAnswer = { singleAnswer }
         t = { t } />);
 
 };
