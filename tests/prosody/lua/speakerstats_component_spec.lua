@@ -3,9 +3,10 @@
 --   busted spec/lua/
 --
 -- Stubs every Prosody dependency so no Prosody installation is needed.
--- Only the pure SpeakerStats class (new_SpeakerStats / setDominantSpeaker /
--- isDominantSpeaker / isSilent) is exercised here. Functions that depend on
--- live rooms, stanzas, or XMPP routing are covered by the integration tests.
+-- The tests cover the pure SpeakerStats class (new_SpeakerStats / setDominantSpeaker /
+-- isDominantSpeaker / isSilent) and what on_message does with the attributes of a
+-- message, with a stub room. Functions that depend on live rooms or XMPP routing
+-- (occupant_joined, room_destroyed) are not exercised here.
 
 -- ---------------------------------------------------------------------------
 -- Controllable clock
@@ -112,11 +113,20 @@ package.preload['util.async'] = function() return {} end
 
 _G.prosody = { hosts = {}, version = 'test' }
 
+-- The rooms that get_room_from_jid finds, the addresses that reached room_jid_match_rewrite
+-- and the arguments of every module:log call. The on_message tests fill and read them.
+local rooms = {}
+local rewritten = {}
+local logged = {}
+
 -- Stub for the util library loaded via module:require "util"
 local util_stub = {
     is_admin             = function() return false end,
-    get_room_from_jid    = function() return nil  end,
-    room_jid_match_rewrite = function(jid) return jid end,
+    get_room_from_jid    = function(jid) return rooms[jid] end,
+    room_jid_match_rewrite = function(jid)
+        rewritten[#rewritten + 1] = jid or false -- a missing address counts as a call too
+        return jid
+    end,
     is_jibri             = function() return false end,
     is_healthcheck_room  = function() return false end,
     is_transcriber       = function() return false end,
@@ -125,7 +135,11 @@ local util_stub = {
 }
 
 local mod = { host = 'speakerstats.test.example.com' }
-mod.log = function() end
+mod.log = function(_, ...)
+    for _, arg in ipairs({ ... }) do
+        logged[#logged + 1] = arg
+    end
+end
 mod.get_option_string = function(_, key, default)
     if key == 'muc_component'        then return 'conference.test.example.com' end
     if key == 'muc_mapper_domain_base' then return 'test.example.com' end
@@ -327,3 +341,197 @@ describe('SpeakerStats', function()
     end) -- setDominantSpeaker
 
 end) -- SpeakerStats
+
+-- ---------------------------------------------------------------------------
+-- on_message: the handler of the messages that clients send to the component.
+-- The room and the util functions are stubs, so these tests cover only what the
+-- handler does with the attributes of the message.
+-- ---------------------------------------------------------------------------
+describe('on_message', function()
+    local ROOM_JID = 'room1@conference.test.example.com'
+    local SENDER = 'sender@test.example.com/res'
+    local room, occupant
+
+    -- A message from SENDER with the given children, by element name.
+    local function message(children)
+        return {
+            origin = {},
+            stanza = {
+                attr = { from = SENDER, type = 'chat' },
+                get_child = function(_, name) return children[name] end,
+            },
+        }
+    end
+
+    local function was_logged(value)
+        for _, arg in ipairs(logged) do
+            if arg == value then return true end
+        end
+        return false
+    end
+
+    -- The face landmarks that the room stores for SENDER, as a list.
+    local function stored_face_landmarks()
+        local stored = {}
+        for item in room.speakerStats[SENDER].faceLandmarks:items() do
+            stored[#stored + 1] = item
+        end
+        return stored
+    end
+
+    before_each(function()
+        for k in pairs(rooms) do rooms[k] = nil end
+        for i = #rewritten, 1, -1 do rewritten[i] = nil end
+        for i = #logged, 1, -1 do logged[i] = nil end
+
+        occupant = { jid = SENDER, nick = ROOM_JID .. '/abcd1234' }
+        room = {
+            jid = ROOM_JID,
+            speakerStats = { [SENDER] = new_SpeakerStats('abcd1234', nil) },
+            get_occupant_by_real_jid = function(_, real_jid)
+                return real_jid == SENDER and occupant or nil
+            end,
+        }
+        rooms[ROOM_JID] = room
+    end)
+
+    describe('speakerstats', function()
+
+        it('marks the sender as the dominant speaker of the room', function()
+            local result = on_message(message({ speakerstats = { attr = { room = ROOM_JID } } }))
+
+            assert.is_true(result)
+            assert.equal(SENDER, room.speakerStats.dominantSpeakerId)
+            assert.is_true(room.speakerStats[SENDER]:isDominantSpeaker())
+        end)
+
+        it('does not look up a room when the room address is missing', function()
+            local result = on_message(message({ speakerstats = { attr = {} } }))
+
+            assert.is_false(result)
+            assert.equal(0, #rewritten)
+        end)
+
+        it('does not look up or log a room address that is longer than a bare JID', function()
+            local long_address = string.rep('a', 2048)
+            local result = on_message(message({ speakerstats = { attr = { room = long_address } } }))
+
+            assert.is_false(result)
+            assert.equal(0, #rewritten)
+            assert.is_false(was_logged(long_address))
+        end)
+
+        it('looks up a room address that has the length of the longest bare JID', function()
+            local host = '@conference.test.example.com'
+            local address = string.rep('a', 2047 - #host) .. host
+            assert.equal(2047, #address)
+            rooms[address] = room
+
+            assert.is_true(on_message(message({ speakerstats = { attr = { room = address } } })))
+            assert.equal(SENDER, room.speakerStats.dominantSpeakerId)
+        end)
+
+        it('ignores a message for a room that does not exist', function()
+            local result = on_message(message(
+                { speakerstats = { attr = { room = 'other@conference.test.example.com' } } }))
+
+            assert.is_false(result)
+        end)
+
+        it('ignores a message for a room that has no speaker stats', function()
+            room.speakerStats = nil
+
+            assert.is_false(on_message(message({ speakerstats = { attr = { room = ROOM_JID } } })))
+        end)
+
+        it('ignores a message from a sender that is not an occupant of the room', function()
+            occupant = nil
+
+            assert.is_false(on_message(message({ speakerstats = { attr = { room = ROOM_JID } } })))
+            assert.is_nil(room.speakerStats.dominantSpeakerId)
+        end)
+
+    end)
+
+    describe('faceLandmarks', function()
+
+        local function face_landmarks(attr)
+            return message({ faceLandmarks = { attr = attr } })
+        end
+
+        it('stores the face expression, the timestamp and the duration of the sender', function()
+            local result = on_message(face_landmarks(
+                { room = ROOM_JID, faceExpression = 'happy', timestamp = '10', duration = '2' }))
+
+            assert.is_true(result)
+            assert.same({ { faceExpression = 'happy', timestamp = 10, duration = 2 } }, stored_face_landmarks())
+        end)
+
+        it('stores a face expression that has the length of the limit', function()
+            local expression = string.rep('x', 64)
+            local result = on_message(face_landmarks({ room = ROOM_JID, faceExpression = expression }))
+
+            assert.is_true(result)
+            assert.equal(1, #stored_face_landmarks())
+            assert.equal(expression, stored_face_landmarks()[1].faceExpression)
+        end)
+
+        it('stores face landmarks that have no face expression', function()
+            local result = on_message(face_landmarks({ room = ROOM_JID, timestamp = '10', duration = '2' }))
+
+            assert.is_true(result)
+            assert.equal(1, room.speakerStats[SENDER].faceLandmarks:count())
+        end)
+
+        it('ignores a message for a room that does not exist', function()
+            assert.is_false(on_message(face_landmarks(
+                { room = 'other@conference.test.example.com', faceExpression = 'happy' })))
+        end)
+
+        it('ignores a message for a room that has no speaker stats', function()
+            room.speakerStats = nil
+
+            assert.is_false(on_message(face_landmarks({ room = ROOM_JID, faceExpression = 'happy' })))
+        end)
+
+        it('ignores a message from a sender that is not an occupant of the room', function()
+            occupant = nil
+
+            assert.is_false(on_message(face_landmarks({ room = ROOM_JID, faceExpression = 'happy' })))
+            assert.equal(0, room.speakerStats[SENDER].faceLandmarks:count())
+        end)
+
+        it('ignores face landmarks from an occupant that has no speaker stats', function()
+            room.speakerStats[SENDER] = nil
+
+            assert.is_false(on_message(face_landmarks({ room = ROOM_JID, faceExpression = 'happy' })))
+        end)
+
+        it('does not look up a room when the room address is missing', function()
+            local result = on_message(face_landmarks({ faceExpression = 'happy' }))
+
+            assert.is_false(result)
+            assert.equal(0, #rewritten)
+        end)
+
+        it('does not look up or log a room address that is longer than a bare JID', function()
+            local long_address = string.rep('a', 2048)
+            local result = on_message(face_landmarks({ room = long_address, faceExpression = 'happy' }))
+
+            assert.is_false(result)
+            assert.equal(0, #rewritten)
+            assert.is_false(was_logged(long_address))
+        end)
+
+        it('does not store a face expression that is longer than the limit', function()
+            local long_expression = string.rep('x', 65)
+            local result = on_message(face_landmarks({ room = ROOM_JID, faceExpression = long_expression }))
+
+            assert.is_false(result)
+            assert.equal(0, room.speakerStats[SENDER].faceLandmarks:count())
+            assert.is_false(was_logged(long_expression))
+        end)
+
+    end)
+
+end) -- on_message

@@ -104,10 +104,22 @@ package.preload['util.jid'] = function()
     }
 end
 
+-- Every cache that util.lib.lua creates, so that a test can count what the module keeps.
+local caches = {}
+
+local function cached_entries()
+    local count = 0
+    for _, t in ipairs(caches) do
+        for _ in pairs(t) do count = count + 1 end
+    end
+    return count
+end
+
 package.preload['util.cache'] = function()
     return {
         new = function(_size)
             local t = {}
+            caches[#caches + 1] = t
             return {
                 get = function(_, k) return t[k] end,
                 set = function(_, k, v) t[k] = v end,
@@ -586,6 +598,115 @@ describe("util.lib", function()
                 send(stanza)
                 assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-9")))
             end)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- The caches keep the JIDs they see. A valid JID has three parts of at most
+    -- 1023 bytes each, so a longer value is processed but not kept.
+    -- -----------------------------------------------------------------------
+    describe("JID caches", function()
+        local LONG = string.rep("a", 4000)
+
+        it("keep a room JID", function()
+            local before = cached_entries()
+            M.room_jid_split_subdomain("cached-room@conference.foo.test.example.com")
+            assert.equal(before + 1, cached_entries())
+        end)
+
+        it("do not keep a room JID that is longer than a valid JID", function()
+            local before = cached_entries()
+            local long_jid = LONG .. "@conference.foo.test.example.com"
+
+            local node, host, _, subdomain = M.room_jid_split_subdomain(long_jid)
+            assert.equal(LONG, node)
+            assert.equal("conference.foo.test.example.com", host)
+            assert.equal("foo", subdomain)
+            assert.equal("[foo]" .. LONG .. "@" .. MUC_DOMAIN, M.room_jid_match_rewrite(long_jid))
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("keep a room JID that has the length of the longest valid JID", function()
+            local host = "conference.foo.test.example.com"
+            local longest = string.rep("b", 3071 - #host - 1) .. "@" .. host
+            assert.equal(3071, #longest)
+
+            local before = cached_entries()
+            M.room_jid_split_subdomain(longest)
+            assert.equal(before + 1, cached_entries())
+        end)
+
+        it("do not keep a room JID that is one byte longer than the longest valid JID", function()
+            local host = "conference.foo.test.example.com"
+            local too_long = string.rep("c", 3072 - #host - 1) .. "@" .. host
+            assert.equal(3072, #too_long)
+
+            local before = cached_entries()
+            M.room_jid_split_subdomain(too_long)
+            assert.equal(before, cached_entries())
+        end)
+
+        it("do not keep an internal room JID that is longer than a valid JID", function()
+            local before = cached_entries()
+
+            assert.equal(LONG .. "@" .. MUC_PREFIX .. ".foo." .. MUC_BASE,
+                M.internal_room_jid_match_rewrite("[foo]" .. LONG .. "@" .. MUC_DOMAIN))
+            assert.equal(LONG .. "@other.domain.com",
+                M.internal_room_jid_match_rewrite(LONG .. "@other.domain.com"))
+            -- on the MUC host, with a node that has no [subdomain] prefix
+            assert.equal(LONG .. "@" .. MUC_DOMAIN,
+                M.internal_room_jid_match_rewrite(LONG .. "@" .. MUC_DOMAIN))
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("do not keep a room node that is longer than a valid JID", function()
+            local before = cached_entries()
+
+            local subdomain, room = M.extract_subdomain("[bar]" .. LONG)
+            assert.equal("bar", subdomain)
+            assert.equal(LONG, room)
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("do not keep a missing room JID", function()
+            local before = cached_entries()
+
+            assert.is_nil(M.room_jid_match_rewrite(nil))
+            assert.is_nil((M.room_jid_split_subdomain(nil)))
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("keep a roomless IQ whose id has the length of the longest JID part", function()
+            local virtual_host = "conference.qux.test.example.com"
+            local requester = "user@test.example.com/r"
+            local id = string.rep("j", 1023)
+
+            local request = { name = "iq", attr = { type = "get", id = id, from = requester, to = virtual_host } }
+            assert.equal(MUC_DOMAIN, M.room_jid_match_rewrite(virtual_host, request))
+
+            local reply = { name = "iq", attr = { type = "result", id = id, from = MUC_DOMAIN, to = requester } }
+            assert.equal(virtual_host, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply))
+        end)
+
+        it("do not keep a roomless IQ whose id is longer than a JID part", function()
+            local virtual_host = "conference.baz.test.example.com"
+            local requester = "user@test.example.com/r"
+            local long_id = string.rep("i", 1024)
+
+            -- the host itself is kept, so look it up once before the count
+            M.room_jid_split_subdomain(virtual_host)
+            local before = cached_entries()
+
+            local request = { name = "iq", attr = { type = "get", id = long_id, from = requester, to = virtual_host } }
+            assert.equal(MUC_DOMAIN, M.room_jid_match_rewrite(virtual_host, request))
+            assert.equal(before, cached_entries())
+
+            local reply = { name = "iq", attr = { type = "result", id = long_id, from = MUC_DOMAIN, to = requester } }
+            assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply))
         end)
     end)
 
