@@ -8,7 +8,12 @@ import {
     KICKED_OUT
 } from '../base/conference/actionTypes';
 import { SET_CONFIG } from '../base/config/actionTypes';
-import { NOTIFY_CAMERA_ERROR, NOTIFY_MIC_ERROR } from '../base/devices/actionTypes';
+import { getPageUnloadEventName } from '../base/config/functions.any';
+import {
+    DEVICE_PERMISSION_STATUS_CHANGED,
+    NOTIFY_CAMERA_ERROR,
+    NOTIFY_MIC_ERROR
+} from '../base/devices/actionTypes';
 import { JitsiConferenceErrors } from '../base/lib-jitsi-meet';
 import {
     DOMINANT_SPEAKER_CHANGED,
@@ -29,9 +34,18 @@ import { getBaseUrl } from '../base/util/helpers';
 import { appendSuffix } from '../display-name/functions';
 import { SUBMIT_FEEDBACK_ERROR, SUBMIT_FEEDBACK_SUCCESS } from '../feedback/actionTypes';
 import { SET_FILMSTRIP_VISIBLE } from '../filmstrip/actionTypes';
+import { SET_LOBBY_MODE_ENABLED } from '../lobby/actionTypes';
 import { iAmVisitor } from '../visitors/functions';
 
 import './subscriber';
+
+let pageUnloadEventType: 'beforeunload' | 'pagehide' | undefined;
+
+function onPageUnload() {
+    APP.API.notifyConferenceLeft(APP.conference.roomName);
+    APP.API.dispose();
+    getJitsiMeetTransport().dispose();
+}
 
 /**
  * The middleware of the feature {@code external-api}.
@@ -160,6 +174,10 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
 
+    case DEVICE_PERMISSION_STATUS_CHANGED:
+        APP.API.notifyDevicePermissionsChanged(action.permissionStatus);
+        break;
+
     case NOTIFY_CAMERA_ERROR:
         if (action.error) {
             APP.API.notifyOnCameraError(
@@ -238,23 +256,29 @@ MiddlewareRegistry.register(store => next => action => {
         break;
 
     case SET_CONFIG: {
-        const state = store.getState();
-        const { disableBeforeUnloadHandlers = false } = state['features/base/config'];
+        const eventType = getPageUnloadEventName(store.getState());
 
-        /**
-         * Disposing the API when the user closes the page.
-         */
-        window.addEventListener(disableBeforeUnloadHandlers ? 'unload' : 'beforeunload', () => {
-            APP.API.notifyConferenceLeft(APP.conference.roomName);
-            APP.API.dispose();
-            getJitsiMeetTransport().dispose();
-        });
+        if (eventType !== pageUnloadEventType) {
+            if (pageUnloadEventType) {
+                window.removeEventListener(pageUnloadEventType, onPageUnload);
+            }
+
+            /**
+             * Disposing the API when the user closes the page.
+             */
+            window.addEventListener(eventType, onPageUnload);
+            pageUnloadEventType = eventType;
+        }
 
         break;
     }
 
     case SET_FILMSTRIP_VISIBLE:
         APP.API.notifyFilmstripDisplayChanged(action.visible);
+        break;
+
+    case SET_LOBBY_MODE_ENABLED:
+        APP.API.notifyLobbyModeChanged(action.enabled);
         break;
 
     case SUBMIT_FEEDBACK_ERROR:
