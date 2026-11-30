@@ -7,6 +7,7 @@ import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
 import {
     CONFERENCE_FAILED,
     CONFERENCE_JOINED,
+    CONFERENCE_LEFT,
     ENDPOINT_MESSAGE_RECEIVED
 } from '../base/conference/actionTypes';
 import { conferenceWillJoin } from '../base/conference/actions';
@@ -69,6 +70,7 @@ import {
 import { updateLobbyParticipantOnLeave } from './actions.any';
 import { KNOCKING_PARTICIPANT_SOUND_ID } from './constants';
 import { getKnockingParticipants, showLobbyChatButton } from './functions';
+import logger from './logger';
 import { KNOCKING_PARTICIPANT_FILE } from './sounds';
 import { IKnockingParticipant } from './types';
 
@@ -85,6 +87,13 @@ MiddlewareRegistry.register(store => next => action => {
         return _conferenceFailed(store, next, action);
     case CONFERENCE_JOINED:
         return _conferenceJoined(store, next, action);
+    case CONFERENCE_LEFT: {
+        if (getKnockingParticipants(store.getState()).length) {
+            store.dispatch(hideNotification(LOBBY_NOTIFICATION_ID));
+        }
+
+        break;
+    }
     case ENDPOINT_MESSAGE_RECEIVED: {
         const { participant, data } = action;
 
@@ -405,6 +414,15 @@ function _findLoadableAvatarForKnockingParticipant(store: IStore, { id }: { id: 
  */
 function _maybeSendLobbyNotification(origin: any, message: any, { dispatch, getState }: IStore) {
     if (!origin?._id || message?.type !== 'lobby-notify') {
+        return;
+    }
+
+    // Prosody sends this notification with the moderator which performed the action as the sender, and only a
+    // moderator can enable or disable the lobby, or admit or reject a participant. Check the role, so that the
+    // client shows a notification only for an action which the sender is able to perform.
+    if (!origin.isModerator?.()) {
+        logger.warn(`Ignoring a lobby notification from a non-moderator: ${origin._id}`);
+
         return;
     }
 
