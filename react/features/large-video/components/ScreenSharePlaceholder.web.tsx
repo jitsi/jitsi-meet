@@ -4,6 +4,7 @@ import { useStore } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
 import { translate } from '../../base/i18n/functions';
+import { onActivationKey } from '../../base/ui/functions.web';
 import { setSeeWhatIsBeingShared } from '../actions.web';
 
 const useStyles = makeStyles()(theme => {
@@ -91,7 +92,9 @@ const ScreenSharePlaceholder: React.FC<WithTranslation> = ({ t }) => {
                 <span
                     className = { classes.showSharing }
                     onClick = { updateShowMeWhatImSharing }
-                    role = 'button'>{ t('largeVideo.showMeWhatImSharing') }</span>
+                    onKeyDown = { onActivationKey(updateShowMeWhatImSharing) }
+                    role = 'button'
+                    tabIndex = { 0 }>{ t('largeVideo.showMeWhatImSharing') }</span>
             </div>
         </div>
     );
