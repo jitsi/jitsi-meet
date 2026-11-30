@@ -95,6 +95,8 @@ local verify_room_calls = {};
 local require_room_claim_calls = {};
 -- The key servers the module gave set_asap_key_server, in load order.
 local key_server_calls = {};
+-- The key server each verified token was checked against, in request order.
+local token_key_servers = {};
 -- A breakout room the room lookups return for its JID, when a test sets one.
 local breakout_room = nil;
 -- Room JIDs the lookups no longer find, as after a room is destroyed.
@@ -182,14 +184,20 @@ local key_cached = true;
 
 local token_util_stub = {
     new = function()
+        -- The key server of this instance, as the real token/util keeps one per instance.
+        local instance_key_server;
         return {
             enableDomainVerification = true,
             requireRoomClaim = false,
-            set_asap_key_server = function(_, key_server) table.insert(key_server_calls, key_server); end,
+            set_asap_key_server = function(_, key_server)
+                instance_key_server = key_server;
+                table.insert(key_server_calls, key_server);
+            end,
             set_asap_require_room_claim = function(_, required)
                 table.insert(require_room_claim_calls, required);
             end,
             process_and_verify_token = function(_, session)
+                token_key_servers[#token_key_servers + 1] = instance_key_server;
                 if not key_cached then
                     require('util.async').waiter();
                 end
@@ -1722,11 +1730,24 @@ describe('mod_voice_agent_component', function()
             for k in pairs(shared_store) do shared_store[k] = nil; end
             logs = {};
             key_server_calls = {};
+            token_key_servers = {};
             assert(pcall(dofile, 'mod_voice_agent_component.lua'));
         end
         after_each(function()
             reload_with({});
         end)
+
+        -- Whether the load logged a line of that level holding every given text.
+        local function logged(level, ...)
+            for _, entry in ipairs(logs) do
+                local matches = entry.level == level;
+                for _, text in ipairs({ ... }) do
+                    matches = matches and entry.text:find(text, 1, true) ~= nil;
+                end
+                if matches then return true; end
+            end
+            return false;
+        end
 
         it('shares streams across the hosts the module is loaded on: a destroy seen by another instance reaches them', function()
             reload_with({});
@@ -1794,10 +1815,42 @@ describe('mod_voice_agent_component', function()
             assert.are.same({ 'https://keys.example.com/' }, key_server_calls, 'an empty option counts as unset');
         end)
 
-        it('uses voice_agent_asap_key_server when it is set, and never the shared key repository', function()
+        it('verifies every token against voice_agent_asap_key_server alone when it is set', function()
             reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/' });
             assert.are.same({ 'https://agent-keys.example.com/' }, key_server_calls);
-            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot' }).status_code);
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+            -- An ASAP token on the internal routes takes the same path as one on the provisioning routes.
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'connecting' }, { token = 'Bearer asap' });
+            dial('conference=r&agentId=agent-support', { token = 'Bearer asap' });
+            assert.are.same({ 'https://agent-keys.example.com/', 'https://agent-keys.example.com/',
+                'https://agent-keys.example.com/' }, token_key_servers);
+        end)
+
+        it('warns when it falls back to the shared key repository, and not when it has its own', function()
+            reload_with({});
+            assert.is_true(logged('warn', 'voice_agent_asap_key_server is not set',
+                'prosody_password_public_key_repo_url'));
+            reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/' });
+            assert.is_false(logged('warn', 'voice_agent_asap_key_server is not set'));
+        end)
+
+        it('warns when its own key repository is set and jicofo or the relay has no shared secret', function()
+            local own = 'https://agent-keys.example.com/';
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_status_secret = '';
+                voice_agent_dial_secret = '' });
+            assert.is_true(logged('warn', 'is set without voice_agent_status_secret and voice_agent_dial_secret'));
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_status_secret = '' });
+            assert.is_true(logged('warn', 'is set without voice_agent_status_secret:'));
+            -- The relay falls back to jicofo's secret, and with both set nobody depends on ASAP there.
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_dial_secret = '' });
+            assert.is_false(logged('warn', 'is set without'));
+            reload_with({ voice_agent_asap_key_server = own });
+            assert.is_false(logged('warn', 'is set without'));
+        end)
+
+        it('does not warn about missing shared secrets while the shared key repository is in use', function()
+            reload_with({ voice_agent_status_secret = ''; voice_agent_dial_secret = '' });
+            assert.is_false(logged('warn', 'is set without'));
         end)
 
         it('loads with voice_agent_asap_key_server as the only key repository', function()
