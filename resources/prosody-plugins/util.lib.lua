@@ -829,6 +829,28 @@ local function filter_identity_from_presence(orig_stanza)
     return stanza;
 end
 
+-- The children of a message that the client handles as an action of the room when the
+-- message is from the room jid: a room subject, a moderation (apply-to, XEP-0425) and
+-- a json-message. The main prosody sends the chat of visitors from the room jid.
+local ROOM_ACTION_CHILDREN = {
+    ['apply-to'] = true;
+    ['json-message'] = true;
+    ['subject'] = true;
+};
+
+-- Returns the name of the first child of the message that is a room action, see
+-- ROOM_ACTION_CHILDREN, or nil. The namespace of the child is not checked, the client
+-- does not check it for a subject.
+local function get_room_action_child(stanza)
+    for _, child in ipairs(stanza.tags) do
+        if ROOM_ACTION_CHILDREN[child.name] then
+            return child.name;
+        end
+    end
+
+    return nil;
+end
+
 return {
     OUTBOUND_SIP_JIBRI_PREFIXES = OUTBOUND_SIP_JIBRI_PREFIXES;
     INBOUND_SIP_JIBRI_PREFIXES = INBOUND_SIP_JIBRI_PREFIXES;
@@ -849,6 +871,7 @@ return {
     get_room_from_jid = get_room_from_jid;
     get_room_by_name_and_subdomain = get_room_by_name_and_subdomain;
     get_occupant_by_real_jid = get_occupant_by_real_jid;
+    get_room_action_child = get_room_action_child;
     refuse_mediated_invite = refuse_mediated_invite;
     get_sip_jibri_email_prefix = get_sip_jibri_email_prefix;
     async_handler_wrapper = async_handler_wrapper;
