@@ -14,7 +14,8 @@ const LogoutDialog: React.FC<ILogoutDialogProps> = ({ onLogout }: ILogoutDialogP
         cancelLabel = 'dialog.Cancel'
         confirmLabel = 'dialog.Yes'
         descriptionKey = 'dialog.logoutQuestion'
-        onSubmit = { onLogout } />
+        onSubmit = { onLogout }
+        title = 'dialog.logoutTitle' />
 );
 
 export default LogoutDialog;
