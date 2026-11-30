@@ -38,12 +38,12 @@ const LOAD_RETRY_DELAY = 5000;
 const libraryLoads = new Map();
 
 /**
- * The URLs of the libraries whose load failed and can be tried again.
+ * The retry timers for libraries whose load failed.
  *
  * @private
- * @type {Set<string>}
+ * @type {Map<string, ReturnType<typeof setTimeout>>}
  */
-const failedLibraryLoads = new Set();
+const failedLibraryLoadTimers = new Map();
 
 /**
  * A singleton for loading and interacting with the Google API.
@@ -59,7 +59,7 @@ const googleApi = {
      */
     get(retryFailedLoads = false) {
         if (retryFailedLoads) {
-            failedLibraryLoads.forEach(url => this._clearFailedLoad(url));
+            failedLibraryLoadTimers.forEach((_, url) => this._clearFailedLoad(url));
         }
 
         const globalGoogleApi = this._getGoogleApiClient();
@@ -240,8 +240,9 @@ const googleApi = {
         if (!libraryLoads.has(url)) {
             libraryLoads.set(url, load().catch(error => {
                 logger.error('Error loading a Google library', error);
-                failedLibraryLoads.add(url);
-                setTimeout(() => this._clearFailedLoad(url), LOAD_RETRY_DELAY);
+                const timer = setTimeout(() => this._clearFailedLoad(url), LOAD_RETRY_DELAY);
+
+                failedLibraryLoadTimers.set(url, timer);
 
                 throw error;
             }));
@@ -258,7 +259,11 @@ const googleApi = {
      * @returns {void}
      */
     _clearFailedLoad(url) {
-        if (failedLibraryLoads.delete(url)) {
+        const timer = failedLibraryLoadTimers.get(url);
+
+        if (timer !== undefined) {
+            clearTimeout(timer);
+            failedLibraryLoadTimers.delete(url);
             libraryLoads.delete(url);
         }
     },
