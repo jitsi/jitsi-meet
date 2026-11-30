@@ -149,5 +149,16 @@ so `internal_hashed`, LDAP and other account-based authentication on the main pr
 If visitors need to authenticate, the only option is to use tokens (JWT) on the visitor prosodies as well:
 - In each visitor prosody config, switch the visitor virtual host to `authentication = 'token'` and use the same
   `app_id` and `app_secret` (or `asap_key_server`) as the main prosody.
+- Do not set `allow_empty_token = true` on the visitor virtual host. With it, clients without a token can still join
+  as visitors, unless the room has `allowUnauthenticatedAccess` set to `false`.
 - Add `"token_verification";` to the `modules_enabled` of the visitor MUC component
   (`Component 'conference.vX.meet.jitsi' 'muc'`).
+- Check the `sub` claim of the tokens. On a visitor prosody the room address is `room@conference.vX.meet.jitsi`.
+  With domain verification on (`enable_domain_verification`, default `true`), a token with `sub` set to the main
+  domain (`jitmeet.example.com`) is refused, because its rooms are expected at `conference.jitmeet.example.com`.
+  Tokens are accepted on the visitor prosodies when one of these is true:
+  - `sub` is `*`;
+  - the rooms are in tenants (`[tenant]room`, with `muc_domain_mapper` on the visitor MUC component) and `sub` is
+    the tenant;
+  - `enable_domain_verification = false` is set on the visitor virtual host. The `room` claim of the token is still
+    checked.
