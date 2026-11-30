@@ -832,18 +832,23 @@ end
 -- The children of a message that the client handles as an action of the room when the
 -- message is from the room jid: a room subject, a moderation (apply-to, XEP-0425) and
 -- a json-message. The main prosody sends the chat of visitors from the room jid.
+-- They are matched by name only, the client does not check the namespace of a subject.
 local ROOM_ACTION_CHILDREN = {
     ['apply-to'] = true;
     ['json-message'] = true;
     ['subject'] = true;
 };
 
--- Returns the name of the first child of the message that is a room action, see
--- ROOM_ACTION_CHILDREN, or nil. The namespace of the child is not checked, the client
--- does not check it for a subject.
+local MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
+
+-- Returns the name of the first child of the message that is a room action, or nil: one
+-- of ROOM_ACTION_CHILDREN, or an x of the muc#user namespace with content, such as a
+-- mediated invite or a status. The muc adds an empty x of that namespace to each private
+-- message (XEP-0045), which is not a room action.
 local function get_room_action_child(stanza)
     for _, child in ipairs(stanza.tags) do
-        if ROOM_ACTION_CHILDREN[child.name] then
+        if ROOM_ACTION_CHILDREN[child.name]
+            or (child.name == 'x' and child.attr.xmlns == MUC_USER_NS and #child.tags > 0) then
             return child.name;
         end
     end

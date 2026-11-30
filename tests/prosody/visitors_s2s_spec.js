@@ -52,9 +52,27 @@ const ROOM_ACTIONS = [
     }
 ];
 
+const MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
+
+// An x of the muc#user namespace is a room action too: a mediated invite, or the status that
+// the room configuration changed. The muc of the visitor node removes it from the messages of
+// a visitor, so only the main prosody is tested with it as sent by the visitor node.
+const MUC_USER_ACTIONS = [
+    {
+        name: 'invite',
+        xml: () => xml('x', { xmlns: MUC_USER_NS }, xml('invite', { from: 'someone@main.test' })),
+        lua: `:tag("x", { xmlns = "${MUC_USER_NS}" }):tag("invite", { from = "someone@main.test" }):up():up()`
+    },
+    {
+        name: 'status 104',
+        xml: () => xml('x', { xmlns: MUC_USER_NS }, xml('status', { code: '104' })),
+        lua: `:tag("x", { xmlns = "${MUC_USER_NS}" }):tag("status", { code = "104" }):up():up()`
+    }
+];
+
 /**
- * Whether the message carries one of ROOM_ACTIONS. The room sends its empty subject to a
- * participant that joins, which is not one of them.
+ * Whether the message carries one of ROOM_ACTIONS or MUC_USER_ACTIONS. The room sends its
+ * empty subject to a participant that joins, which is not one of them.
  *
  * @param {object} stanza - The message.
  * @returns {boolean}
@@ -62,7 +80,19 @@ const ROOM_ACTIONS = [
 function hasRoomAction(stanza) {
     return stanza.getChildText('subject') === 'New subject'
         || Boolean(stanza.getChild('apply-to'))
-        || Boolean(stanza.getChild('json-message'));
+        || Boolean(stanza.getChild('json-message'))
+        || hasMucUserContent(stanza);
+}
+
+/**
+ * Whether the message has an x of the muc#user namespace with content. The muc adds an
+ * empty one to each private message.
+ *
+ * @param {object} stanza - The message.
+ * @returns {boolean}
+ */
+function hasMucUserContent(stanza) {
+    return stanza.getChildren('x', MUC_USER_NS).some(x => x.getChildElements().length > 0);
 }
 
 let _roomCounter = 0;
@@ -493,6 +523,22 @@ describe('visitor node s2s to the main prosody', () => {
                 assertRefused(await v.waitForMessage(s => s.attrs.id === id), `${action.name} in a private message`);
             }
 
+            // The muc of the visitor node removes an x of the muc#user namespace, and relays the rest.
+            for (const action of MUC_USER_ACTIONS) {
+                const text = `with ${action.name}`;
+
+                await v.sendGroupchat(visitorRoom, text, [ action.xml() ]);
+                await v.sendRaw(xml('message', { to: `${visitorRoom}/${participant.nick}`,
+                    type: 'chat' }, xml('body', {}, text), action.xml()));
+
+                for (const type of [ 'groupchat', 'chat' ]) {
+                    const message = await participant.waitForMessage(
+                        s => s.attrs.type === type && s.getChildText('body') === text);
+
+                    assert.ok(!hasMucUserContent(message), `${action.name} in a ${type} message: ${message}`);
+                }
+            }
+
             // Sent after the others: when it arrives, none of the others is on its way.
             await v.sendGroupchat(visitorRoom, 'last');
             await participant.waitForMessage(s => s.getChildText('body') === 'last');
@@ -506,10 +552,23 @@ describe('visitor node s2s to the main prosody', () => {
             const from = `${visitorRoom}/visitor1`;
             const to = `${room}/${participant.nick}`;
 
-            for (const action of ROOM_ACTIONS) {
+            for (const action of [ ...ROOM_ACTIONS, ...MUC_USER_ACTIONS ]) {
                 await relayFromVisitorNode(from, room, 'groupchat', action.lua);
                 await relayFromVisitorNode(from, to, 'chat', action.lua);
             }
+
+            // An x of another namespace is not a room action.
+            await relayFromVisitorNode(from, to, 'chat',
+                ':tag("body"):text("with oob"):up():tag("x", { xmlns = "jabber:x:oob" }):up()');
+
+            const oob = await participant.waitForMessage(s => s.getChildText('body') === 'with oob');
+
+            assert.ok(oob.getChild('x', 'jabber:x:oob'), `the x must be relayed: ${oob}`);
+
+            // The muc of the visitor node adds an empty x of the muc#user namespace to each private message.
+            await relayFromVisitorNode(from, to, 'chat',
+                `:tag("body"):text("with empty x"):up():tag("x", { xmlns = "${MUC_USER_NS}" }):up()`);
+            await participant.waitForMessage(s => s.getChildText('body') === 'with empty x');
 
             // Sent after the others, on the same stream: when they arrive, none of the others is on its way.
             await relayFromVisitorNode(from, room, 'groupchat', ':tag("body"):text("last"):up()');
