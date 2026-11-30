@@ -1,7 +1,7 @@
-import React, { Component } from 'react';
-import { WithTranslation } from 'react-i18next';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { translate } from '../../base/i18n/functions';
+import AbstractAudio from '../../base/media/components/AbstractAudio';
 import { Audio } from '../../base/media/components/index';
 import Button from '../../base/ui/components/web/Button';
 import { BUTTON_TYPES } from '../../base/ui/constants.any';
@@ -11,7 +11,7 @@ const TEST_SOUND_PATH = 'sounds/ring.mp3';
 /**
  * The type of the React {@code Component} props of {@link AudioOutputPreview}.
  */
-interface IProps extends WithTranslation {
+interface IProps {
 
     /**
      * Button className.
@@ -27,94 +27,66 @@ interface IProps extends WithTranslation {
 /**
  * React component for playing a test sound through a specified audio device.
  *
- * @augments Component
+ * @param {IProps} props - The component's props.
+ * @returns {ReactElement}
  */
-class AudioOutputPreview extends Component<IProps> {
-    _audioElement: HTMLAudioElement | null;
-
-    /**
-     * Initializes a new AudioOutputPreview instance.
-     *
-     * @param {Object} props - The read-only React Component props with which
-     * the new instance is to be initialized.
-     */
-    constructor(props: IProps) {
-        super(props);
-
-        this._audioElement = null;
-
-        this._audioElementReady = this._audioElementReady.bind(this);
-        this._onClick = this._onClick.bind(this);
-    }
-
-    /**
-     * Updates the audio element when the target output device changes and the
-     * audio element has re-rendered.
-     *
-     * @inheritdoc
-     * @returns {void}
-     */
-    override componentDidUpdate() {
-        this._setAudioSink();
-    }
-
-    /**
-     * Implements React's {@link Component#render()}.
-     *
-     * @inheritdoc
-     * @returns {ReactElement}
-     */
-    override render() {
-        return (
-            <>
-                <Button
-                    accessibilityLabel = { this.props.t('deviceSelection.testAudio') }
-                    className = { this.props.className }
-                    labelKey = 'deviceSelection.testAudio'
-                    onClick = { this._onClick }
-                    type = { BUTTON_TYPES.SECONDARY } />
-                <Audio
-                    setRef = { this._audioElementReady }
-                    src = { TEST_SOUND_PATH } />
-            </>
-        );
-    }
-
-    /**
-     * Sets the instance variable for the component's audio element so it can be
-     * accessed directly.
-     *
-     * @param {Object} element - The DOM element for the component's audio.
-     * @private
-     * @returns {void}
-     */
-    _audioElementReady(element: HTMLAudioElement) {
-        this._audioElement = element;
-
-        this._setAudioSink();
-    }
-
-    /**
-     * Plays a test sound.
-     *
-     * @private
-     * @returns {void}
-     */
-    _onClick() {
-        this._audioElement?.play();
-    }
+const AudioOutputPreview = ({ className, deviceId }: IProps) => {
+    const { t } = useTranslation();
+    const audioElement = useRef<AbstractAudio | null>(null);
 
     /**
      * Updates the target output device for playing the test sound.
      *
-     * @private
      * @returns {void}
      */
-    _setAudioSink() {
-        this._audioElement
-            && this.props.deviceId
-            && this._audioElement.setSinkId(this.props.deviceId);
-    }
-}
+    const _setAudioSink = useCallback(() => {
+        audioElement.current
+            && deviceId
+            && audioElement.current.setSinkId(deviceId);
+    }, [ deviceId ]);
 
-export default translate(AudioOutputPreview);
+    /**
+     * Updates the audio element when the target output device changes.
+     */
+    useEffect(() => {
+        _setAudioSink();
+    }, [ _setAudioSink ]);
+
+    /**
+     * Sets the ref for the component's audio element so it can be
+     * accessed directly.
+     *
+     * @param {AbstractAudio | null} element - The audio element instance for the component.
+     * @returns {void}
+     */
+    const _audioElementReady = useCallback((element: AbstractAudio | null) => {
+        audioElement.current = element;
+
+        _setAudioSink();
+    }, [ _setAudioSink ]);
+
+    /**
+     * Plays a test sound.
+     *
+     * @returns {void}
+     */
+    const _onClick = useCallback(() => {
+        audioElement.current?.play();
+    }, []);
+
+    return (
+        <>
+            <Button
+                accessibilityLabel = { t('deviceSelection.testAudio') }
+                className = { className }
+                labelKey = 'deviceSelection.testAudio'
+                onClick = { _onClick }
+                type = { BUTTON_TYPES.SECONDARY } />
+            <Audio
+                setRef = { _audioElementReady }
+                src = { TEST_SOUND_PATH } />
+        </>
+    );
+};
+
+export default AudioOutputPreview;
