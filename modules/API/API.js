@@ -133,7 +133,7 @@ import { grantRecordingConsent, grantRecordingConsentAndUnmute } from '../../rea
 import { RECORDING_METADATA_ID, RECORDING_TYPES } from '../../react/features/recording/constants';
 import { getActiveSession, supportsLocalRecording } from '../../react/features/recording/functions';
 import { startAudioScreenShareFlow, startScreenShareFlow } from '../../react/features/screen-share/actions';
-import { isScreenAudioSupported } from '../../react/features/screen-share/functions';
+import { isScreenAudioSupported, isScreenVideoShared } from '../../react/features/screen-share/functions';
 import {
     openCameraCaptureDialog,
     toggleScreenshotCaptureSummary
@@ -187,6 +187,21 @@ let audioAvailable = true;
  * @type {boolean}
  */
 let videoAvailable = true;
+
+/**
+ * Returns the error to reject an iframe API request with. The transport serializes its messages with
+ * JSON.stringify, which turns an Error object into {}, so a plain object with the same name and message is sent:
+ * the embedder can read error.message from it.
+ *
+ * @param {string} message - The error message.
+ * @returns {Object}
+ */
+function requestError(message) {
+    return {
+        name: 'Error',
+        message
+    };
+}
 
 /**
  * Initializes supported commands.
@@ -314,6 +329,12 @@ function initCommands() {
                     password
                 ));
             } else {
+                if (!conference) {
+                    logger.error('The password can only be set after the conference is joined');
+
+                    return;
+                }
+
                 sendAnalytics(createApiEvent('password.changed'));
 
                 APP.store.dispatch(setPassword(
@@ -541,7 +562,7 @@ function initCommands() {
         },
         'toggle-share-audio': () => {
             sendAnalytics(createApiEvent('audio.screen.sharing.toggled'));
-            if (isScreenAudioSupported()) {
+            if (isScreenAudioSupported(APP.store.getState())) {
                 APP.store.dispatch(startAudioScreenShareFlow());
 
                 return;
@@ -1083,16 +1104,13 @@ function initCommands() {
         case 'capture-largevideo-screenshot' :
             APP.store.dispatch(captureLargeVideoScreenshot())
                 .then(dataURL => {
-                    let error;
-
                     if (!dataURL) {
-                        error = new Error('No large video found!');
+                        callback(undefined, transportError('No large video found!'));
+
+                        return;
                     }
 
-                    callback({
-                        error,
-                        dataURL
-                    });
+                    callback({ dataURL });
                 });
             break;
         case 'capture-camera-picture' : {
@@ -1100,8 +1118,8 @@ function initCommands() {
 
             if (!isMobileBrowser()) {
                 logger.error('This feature is only supported on mobile');
-
-                return;
+                callback(undefined, requestError('This feature is only supported on mobile'));
+                break;
             }
 
             APP.store.dispatch(openCameraCaptureDialog(callback, { cameraFacingMode,
@@ -1110,6 +1128,13 @@ function initCommands() {
             break;
         }
         case 'connection-stats': {
+            // getStats() reads the room of conference.js, which is only set while in a conference.
+            if (!APP.conference._room) {
+                logger.error('Conference is not defined');
+                callback(undefined, requestError('Conference is not defined'));
+                break;
+            }
+
             callback({
                 ...APP.conference.getStats(),
                 iceConnected: APP.conference.getConnectionState() === 'connected'
@@ -1117,15 +1142,13 @@ function initCommands() {
             break;
         }
         case 'deployment-info':
-            callback(APP.store.getState()['features/base/config'].deploymentInfo);
+            callback(APP.store.getState()['features/base/config'].deploymentInfo ?? {});
             break;
         case 'invite': {
             const { invitees } = request;
 
             if (!Array.isArray(invitees) || invitees.length === 0) {
-                callback({
-                    error: new Error('Unexpected format of invitees')
-                });
+                callback(undefined, transportError('Unexpected format of invitees'));
 
                 break;
             }
@@ -1135,19 +1158,13 @@ function initCommands() {
             APP.store.dispatch(
                 invite(invitees, true))
                 .then(failedInvitees => {
-                    let error;
-                    let result;
-
                     if (failedInvitees.length) {
-                        error = new Error('One or more invites failed!');
-                    } else {
-                        result = true;
+                        callback(undefined, transportError('One or more invites failed!'));
+
+                        return;
                     }
 
-                    callback({
-                        error,
-                        result
-                    });
+                    callback({ result: true });
                 });
             break;
         }
@@ -1187,7 +1204,7 @@ function initCommands() {
             callback(videoAvailable);
             break;
         case 'is-sharing-screen':
-            callback(Boolean(APP.conference.isSharingScreen));
+            callback(Boolean(isScreenVideoShared(APP.store.getState())));
             break;
         case 'is-lobby-enabled':
             callback(Boolean(getLobbyEnabled(APP.store.getState())));
@@ -1237,9 +1254,9 @@ function initCommands() {
             break;
         }
         case 'get-shared-document-url': {
-            const { etherpad } = APP.store.getState()['features/etherpad'];
+            const { documentUrl } = APP.store.getState()['features/etherpad'];
 
-            callback(etherpad?.documentUrl || '');
+            callback(documentUrl || '');
             break;
         }
         case 'get-p2p-status': {
@@ -1274,7 +1291,7 @@ function initCommands() {
             break;
         }
         default:
-            callback({ error: new Error('UnknownRequestError') });
+            callback(undefined, transportError('UnknownRequestError'));
 
             return false;
         }
@@ -1313,6 +1330,17 @@ function toggleScreenSharing(enable) {
     if (JitsiMeetJS.isDesktopSharingEnabled()) {
         APP.store.dispatch(startScreenShareFlow(enable));
     }
+}
+
+/**
+ * Builds an error that survives the transport, which serializes an Error object to {}.
+ *
+ * @param {string} message - The error message.
+ * @returns {{name: string, message: string}}
+ */
+function transportError(message) {
+    return { name: 'Error',
+        message };
 }
 
 /**
@@ -1813,6 +1841,22 @@ class API {
         this._sendEvent({
             name: 'device-list-changed',
             devices
+        });
+    }
+
+    /**
+     * Notify external application (if API is enabled) that the permission status of the camera or the microphone
+     * changed.
+     *
+     * @param {Object} permissions - The status by media type, audio and video, each missing while unknown:
+     * {@code { state, reason }} where state is granted, denied or prompt, and the optional reason (user, browser, os
+     * or policy) says why access was denied, or with prompt, that the user dismissed the browser's prompt.
+     * @returns {void}
+     */
+    notifyDevicePermissionsChanged(permissions) {
+        this._sendEvent({
+            name: 'device-permissions-changed',
+            permissions
         });
     }
 

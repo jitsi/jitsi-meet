@@ -202,6 +202,16 @@ function get_occupant_by_real_jid(room, real_jid)
     return nil, nil;
 end
 
+-- A muc-pre-invite handler that refuses every mediated invite (XEP-0045 §7.8.2) to a room. For MUC components
+-- where no Jitsi flow sends one: the lobby, breakout rooms and visitor nodes. The main MUC handles invites in
+-- mod_muc_lobby_rooms.
+-- @param event the muc-pre-invite event
+-- @return true, so that the invite is not sent
+function refuse_mediated_invite(event)
+    event.origin.send(st.error_reply(event.stanza, 'auth', 'forbidden', nil, event.room.jid));
+    return true;
+end
+
 function async_handler_wrapper(event, handler)
     if not have_async then
         module:log("error", "requires a version of Prosody with util.async");
@@ -399,14 +409,16 @@ function is_healthcheck_room(room_jid)
 end
 
 --- Returns true when the given occupant nick is the Jitsi focus participant.
--- The focus occupant always has a nick ending in "/focus".
--- @param nick the full occupant nick (resource part of the MUC JID)
+-- The focus occupant always joins with the resource "focus". The resource must
+-- match exactly: a resource such as "x/focus" belongs to another occupant.
+-- @param nick the full occupant nick (the MUC JID, e.g. room@conference.example.com/focus)
 -- @return boolean
 function is_focus(nick)
     if nick == nil then
         return false;
     end
-    return string.sub(nick, -string.len("/focus")) == "/focus";
+    local _, _, resource = jid.split(nick);
+    return resource == 'focus';
 end
 
 --- Returns true when the given bare resource/nick string is the focus nick.
@@ -837,6 +849,7 @@ return {
     get_room_from_jid = get_room_from_jid;
     get_room_by_name_and_subdomain = get_room_by_name_and_subdomain;
     get_occupant_by_real_jid = get_occupant_by_real_jid;
+    refuse_mediated_invite = refuse_mediated_invite;
     get_sip_jibri_email_prefix = get_sip_jibri_email_prefix;
     async_handler_wrapper = async_handler_wrapper;
     build_room_address = build_room_address;

@@ -442,7 +442,7 @@
         "somebody": "कुणीतरी",
         "startSilentDescription": "ऑडिओ सक्षम करण्यासाठी संमेलनात पुन्हा सामील व्हा",
         "startSilentTitle": "आपण ऑडिओ आउटपुटसह सामील झालात!",
-        "suboptimalBrowserWarning": " आम्हाला भीती वाटते की येथे आपल्या भेटीचा अनुभव इतका उत्कृष्ट होणार नाही. आम्ही यामध्ये सुधारणा करण्याचे मार्ग शोधत आहोत, परंतु तोपर्यंत कृपया त्यापैकी एक वापरून पहा <a href='static/recommendedBrowsers.html' target='_blank'>fully supported browsers</a>.",
+        "suboptimalBrowserWarning": " आम्हाला भीती वाटते की येथे आपल्या भेटीचा अनुभव इतका उत्कृष्ट होणार नाही. आम्ही यामध्ये सुधारणा करण्याचे मार्ग शोधत आहोत, परंतु तोपर्यंत कृपया त्यापैकी एक वापरून पहा <0>fully supported browsers</0>.",
         "suboptimalExperienceTitle": "ब्राउझर चेतावणी",
         "unmute": "सशब्द करा"
     },
@@ -455,8 +455,6 @@
     },
     "poweredby": "द्वारा समर्थित",
     "prejoin": {
-        "audioAndVideoError": "ऑडिओ आणि व्हिडिओ त्रुटी:",
-        "audioOnlyError": "ऑडिओ त्रुटी:",
         "audioTrackError": "ऑडिओ ट्रॅक तयार करू शकलो नाही.",
         "callMe": "मला कॉल करा",
         "callMeAtNumber": "मला या नंबरवर कॉल करा:",
@@ -477,7 +475,6 @@
         "or": "किंवा",
         "screenSharingError": "स्क्रीन सामायिकरण त्रुटी:",
         "startWithPhone": "फोन ऑडिओसह प्रारंभ करा",
-        "videoOnlyError": "व्हिडिओ त्रुटी:",
         "videoTrackError": "व्हिडिओ ट्रॅक तयार करू शकलो नाही.",
         "viewAllNumbers": "सर्व संख्या पहा"
     },

@@ -61,6 +61,7 @@ import {
     getAvailableDevices,
     notifyCameraError,
     notifyMicError,
+    setAudioOutputDevice,
     updateDeviceList
 } from './react/features/base/devices/actions.web';
 import {
@@ -68,8 +69,7 @@ import {
     filterIgnoredDevices,
     flattenAvailableDevices,
     getDefaultDeviceId,
-    logDevices,
-    setAudioOutputDeviceId
+    logDevices
 } from './react/features/base/devices/functions.web';
 import {
     JitsiConferenceErrors,
@@ -140,6 +140,7 @@ import { getLocalJitsiAudioTrackSettings } from './react/features/base/tracks/fu
 import { downloadJSON } from './react/features/base/util/downloadJSON';
 import { getJitsiMeetGlobalNSConnectionTimes } from './react/features/base/util/helpers';
 import { openLeaveReasonDialog } from './react/features/conference/actions.web';
+import { explainBeforePrompt, ignoreTrackEnd } from './react/features/device-permissions/actions';
 import { appendSuffix } from './react/features/display-name/functions';
 import { maybeOpenFeedbackDialog, submitFeedback } from './react/features/feedback/actions';
 import { maybeSetLobbyChatMessageListener } from './react/features/lobby/actions.any';
@@ -388,8 +389,6 @@ export default {
      */
     isCreatingLocalTrack: false,
 
-    isSharingScreen: false,
-
     /**
      * Returns an object containing a promise which resolves with the created tracks &
      * the errors resulting from that process.
@@ -467,10 +466,25 @@ export default {
                     return [];
                 });
         } else if (requestedAudio || requestedVideo) {
-            tryCreateLocalTracks = APP.store.dispatch(createInitialAVTracks({
-                devices: initialDevices,
-                timeout
-            }, recordTimeMetrics)).then(({ tracks, errors: pErrors }) => {
+            const explained = isPrejoinPageVisible(APP.store.getState())
+                ? APP.store.dispatch(explainBeforePrompt(initialDevices))
+                : Promise.resolve(initialDevices);
+
+            tryCreateLocalTracks = explained.then(devices => {
+                // The devices that the user goes without stay off.
+                requestedAudio && !devices.includes(MEDIA_TYPE.AUDIO) && APP.store.dispatch(setAudioMuted(true));
+                requestedVideo && !devices.includes(MEDIA_TYPE.VIDEO) && APP.store.dispatch(setVideoMuted(true));
+
+                return devices.length
+                    ? APP.store.dispatch(createInitialAVTracks({
+                        devices,
+                        timeout
+                    }, recordTimeMetrics))
+                    : {
+                        errors: {},
+                        tracks: []
+                    };
+            }).then(({ tracks, errors: pErrors }) => {
                 Object.assign(errors, pErrors);
 
                 return tracks;
@@ -1038,13 +1052,40 @@ export default {
         const localTracks = await tryCreateLocalTracks;
 
         APP.store.dispatch(displayErrorsForCreateInitialLocalTracks(errors));
-        localTracks.forEach(track => {
-            if ((track.isAudioTrack() && this.isLocalAudioMuted())
+
+        // options.startWithAudioMuted is the mute state of the audio track in the previous room, and true when there
+        // was no audio track there, for example after joining with startWithAudioMuted or disableInitialGUM and no
+        // pre-join page. base/media can still say unmuted in that case, so check both. The move always creates a new
+        // audio track and it must not be sent unmuted.
+        const audioMuted = Boolean(options?.startWithAudioMuted) || this.isLocalAudioMuted();
+        let tracks = localTracks;
+
+        // Like handleInitialTracks: stop a muted audio track instead of keeping it, so that the microphone is released
+        // (except on Safari, see there).
+        if (audioMuted && !browser.isWebKitBased()) {
+            tracks = localTracks.filter(track => {
+                if (track.isAudioTrack()) {
+                    track.stopStream();
+
+                    return false;
+                }
+
+                return true;
+            });
+        }
+
+        // createInitialAVTracks set the requested types to PENDING_UNMUTE. Clear it for the types without a track (the
+        // stopped audio track, or a failed getUserMedia), like the initial join does. Otherwise the toolbar shows them
+        // as unmuted.
+        setGUMPendingStateOnFailedTracks(tracks, APP.store.dispatch);
+
+        tracks.forEach(track => {
+            if ((track.isAudioTrack() && audioMuted)
                 || (track.isVideoTrack() && this.isLocalVideoMuted())) {
                 track.mute();
             }
         });
-        this._createRoom(localTracks);
+        this._createRoom(tracks);
 
         return new Promise((resolve, reject) => {
             new ConferenceConnector(resolve, reject, this).connect();
@@ -2000,14 +2041,7 @@ export default {
         };
 
         if (typeof newDevices.audiooutput !== 'undefined') {
-            const { dispatch } = APP.store;
-            const setAudioOutputPromise
-                = setAudioOutputDeviceId(newDevices.audiooutput, dispatch)
-                    .catch(err => {
-                        logger.error(`Failed to set the audio output device to ${newDevices.audiooutput} - ${err}`);
-                    });
-
-            promises.push(setAudioOutputPromise);
+            promises.push(APP.store.dispatch(setAudioOutputDevice(newDevices.audiooutput, false)));
         }
 
         // The camera is stopped before the new one is opened, some machines can't open two cameras at once.
@@ -2015,6 +2049,7 @@ export default {
         // to the new one, so the mic keeps sending if the new track can't be created or used. For a changed default mic
         // gUM gets the real device id (see hasDefaultMicChanged below), or is skipped if it can't be resolved.
         if (requestedInput.video && localVideo) {
+            ignoreTrackEnd(localVideo);
             localVideo.stopStream();
         }
 

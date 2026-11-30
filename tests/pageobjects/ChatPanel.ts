@@ -1,3 +1,5 @@
+import { Key } from 'webdriverio';
+
 import BasePageObject from './BasePageObject';
 
 /**
@@ -24,14 +26,19 @@ export default class ChatPanel extends BasePageObject {
         if (!await this.isOpen()) {
             await this.pressShortcut();
         }
-        if (!await this.isOpen()) {
-            throw new Error('Chat panel failed to open');
-        }
+
+        await this.participant.driver.$('#sideToolbarContainer').waitForExist({
+            timeout: 3000,
+            timeoutMsg: 'Chat panel failed to open'
+        });
 
         const inputField = this.participant.driver.$('#chat-input');
 
         await inputField.click();
-        await this.participant.driver.keys(`${message}\n`);
+        await this.participant.driver.keys(message);
+
+        // A typed '\n' sends the message in Chrome only. Firefox needs the Return key.
+        await this.participant.driver.keys(Key.Return);
     }
 
     /**

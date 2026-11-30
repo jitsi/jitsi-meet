@@ -219,6 +219,10 @@ export interface IConfig {
     apiLogLevels?: Array<'warn' | 'log' | 'error' | 'info' | 'debug'>;
     appId?: string;
     audioLevelsInterval?: number;
+    audioOutput?: {
+        manager?: boolean;
+        switchTimeout?: number;
+    };
     audioQuality?: {
         enableAdvancedAudioSettings?: boolean;
         opusMaxAverageBitrate?: number | null;
@@ -319,6 +323,7 @@ export interface IConfig {
         max?: number;
         min?: number;
     };
+    desktopSharingMacOSSystemAudio?: boolean;
     desktopSharingSources?: Array<DesktopSharingSourceType>;
     dialInConfCodeUrl?: string;
     dialInNumbersUrl?: string;
@@ -357,6 +362,8 @@ export interface IConfig {
     disableLocalVideoFlip?: boolean;
     disableModeratorIndicator?: boolean;
     disableNS?: boolean;
+    disablePermissionGuidanceDialog?: boolean;
+    disablePermissionPromptDialog?: boolean;
     disablePolls?: boolean;
     disableProfile?: boolean;
     disableReactions?: boolean;
@@ -653,6 +660,7 @@ export interface IConfig {
         hideDisplayName?: boolean;
         hideExtraJoinButtons?: Array<string>;
         preCallTestEnabled?: boolean;
+        preCallTestHelpUrl?: string;
         preCallTestICEUrl?: string;
         showHangUp?: boolean;
     };

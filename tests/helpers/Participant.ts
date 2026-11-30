@@ -143,6 +143,11 @@ export class Participant {
                 }
             }
         },
+
+        // Firefox reports the devices as not yet allowed although the tests turn its prompts off, so the explanation
+        // would wait for an answer.
+        disablePermissionPromptDialog: true,
+
         resolution: process.env.VIDEO_CAPTURE_FILE ? undefined : 360,
 
         requireDisplayName: false,
@@ -407,13 +412,13 @@ export class Participant {
             );
 
             // @ts-ignore
-            if (!await this.execute(() => config.prejoinConfig?.enabled === false)) {
+            if (await this.execute(() => Boolean(config.prejoinConfig?.enabled ?? true))) {
                 // if prejoin is enabled we want to click the join button
                 const p1PreJoinScreen = this.getPreJoinScreen();
 
                 await p1PreJoinScreen.waitForLoading();
 
-                await this._clickPrejoinJoinButton(p1PreJoinScreen);
+                await this.clickPrejoinJoinButton(p1PreJoinScreen);
             }
         }
 
@@ -492,7 +497,7 @@ export class Participant {
      * @param {PreJoinScreen} prejoinScreen - The prejoin screen page object.
      * @returns {Promise<void>}
      */
-    private async _clickPrejoinJoinButton(prejoinScreen: PreJoinScreen): Promise<void> {
+    async clickPrejoinJoinButton(prejoinScreen: PreJoinScreen): Promise<void> {
         const MAX_ATTEMPTS = 3;
         let previousElementId: string | undefined;
 
@@ -779,8 +784,8 @@ export class Participant {
      */
     async waitForSendReceiveData(timeout = 15_000, msg?: string): Promise<boolean> {
         const values = await Promise.all([
-            await this.waitForSendMedia(timeout, msg ? `${msg} (send)` : undefined),
-            await this.waitForReceiveMedia(timeout, msg ? `${msg} (receive)` : undefined)
+            this.waitForSendMedia(timeout, msg ? `${msg} (send)` : undefined),
+            this.waitForReceiveMedia(timeout, msg ? `${msg} (receive)` : undefined)
         ]);
 
         return values[0] && values[1];
@@ -1210,7 +1215,7 @@ export class Participant {
 
         await localVideoContainer.moveTo();
 
-        return localVideoContainer.$('span[id="localDisplayName"]');
+        return localVideoContainer.$('[id="localDisplayName"]');
     }
 
     /**
