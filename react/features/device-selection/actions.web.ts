@@ -36,10 +36,12 @@ export function submitAudioDeviceSelectionTab(newState: any, isDisplayedOnWelcom
         const isAudioSettingsChanged = !isEqual(newState.audioSettings, currentState.audioSettings);
         const isNoiseSuppressionChanged = newState.noiseSuppressionEnabled !== currentState.noiseSuppressionEnabled;
 
-        // Kept for the next meetings where they differ from the config, so that the config still applies otherwise.
+        // What the user changed is kept for the next meetings, unless it's what the config asks for, so that the config
+        // still applies otherwise.
         if (isAudioSettingsChanged) {
             dispatch(updateSettings({
-                userSelectedAudioSettings: getAudioSettingsOverrides(getState(), newState.audioSettings)
+                userSelectedAudioSettings:
+                    getAudioSettingsOverrides(getState(), currentState.audioSettings, newState.audioSettings)
             }));
         }
 

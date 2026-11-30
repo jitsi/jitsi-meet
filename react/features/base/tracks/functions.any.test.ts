@@ -41,24 +41,44 @@ describe('getLocalJitsiAudioTrackSettings', () => {
 describe('getAudioSettingsOverrides', () => {
     const allOn = { autoGainControl: true, channelCount: 1 as const, echoCancellation: true, noiseSuppression: true };
 
-    it('keeps only what differs from the config', () => {
-        expect(getAudioSettingsOverrides(createState(), { ...allOn, echoCancellation: false }))
+    it('keeps what the user changed', () => {
+        expect(getAudioSettingsOverrides(createState(), allOn, { ...allOn, echoCancellation: false }))
             .toEqual({ echoCancellation: false });
     });
 
-    it('keeps nothing when it matches the config, so that the config applies again', () => {
-        expect(getAudioSettingsOverrides(createState(), allOn)).toBeUndefined();
+    it('keeps the earlier choices that this meeting\'s config happens to match', () => {
+        const previous = { ...allOn, echoCancellation: false };
+
+        expect(getAudioSettingsOverrides(createState({ disableAEC: true }, { echoCancellation: false }), previous,
+            { ...previous, noiseSuppression: false }))
+            .toEqual({ echoCancellation: false, noiseSuppression: false });
+    });
+
+    it('drops a choice set back to the config, so that the config applies again', () => {
+        const previous = { ...allOn, echoCancellation: false };
+
+        expect(getAudioSettingsOverrides(createState({}, { echoCancellation: false }), previous, allOn))
+            .toBeUndefined();
+    });
+
+    it('doesn\'t keep what the microphone reports but the user didn\'t change', () => {
+        const previous = { ...allOn, noiseSuppression: false };
+
+        expect(getAudioSettingsOverrides(createState(), previous, { ...previous, autoGainControl: false }))
+            .toEqual({ autoGainControl: false });
     });
 
     it('compares with the config of the meeting', () => {
-        expect(getAudioSettingsOverrides(createState({ audioQuality: { stereo: true } }), {
-            ...allOn,
-            autoGainControl: false,
-            noiseSuppression: false
-        })).toEqual({ channelCount: 1, echoCancellation: true });
+        const stereo = { autoGainControl: false, channelCount: 2 as const, echoCancellation: false,
+            noiseSuppression: false };
+
+        expect(getAudioSettingsOverrides(createState({ audioQuality: { stereo: true } }), stereo,
+            { ...stereo, channelCount: 1, echoCancellation: true }))
+            .toEqual({ channelCount: 1, echoCancellation: true });
     });
 
     it('ignores what the microphone doesn\'t report', () => {
-        expect(getAudioSettingsOverrides(createState(), { ...allOn, channelCount: undefined })).toBeUndefined();
+        expect(getAudioSettingsOverrides(createState(), allOn, { ...allOn, channelCount: undefined }))
+            .toBeUndefined();
     });
 });

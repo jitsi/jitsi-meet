@@ -209,18 +209,33 @@ export function getLocalJitsiAudioTrack(state: IReduxState) {
 }
 
 /**
- * Returns the audio settings that differ from the ones the config asks for.
+ * Returns the audio settings to keep for the next meetings: the ones kept already, with the ones the user changed, and
+ * without the ones set back to what the config asks for.
  *
  * @param {IReduxState} state - The Redux state.
- * @param {IAudioSettings} settings - The audio settings.
+ * @param {IAudioSettings} previous - The audio settings before the change.
+ * @param {IAudioSettings} settings - The audio settings after the change.
  * @returns {IAudioSettings|undefined}
  */
-export function getAudioSettingsOverrides(state: IReduxState, settings: IAudioSettings) {
+export function getAudioSettingsOverrides(state: IReduxState, previous: IAudioSettings, settings: IAudioSettings) {
     const configSettings = getConfigAudioSettings(state);
-    const overrides = Object.fromEntries(Object.entries(settings).filter(([ key, value ]) =>
-        value !== undefined && value !== configSettings[key as keyof IAudioSettings]));
+    const overrides: IAudioSettings = { ...state['features/base/settings'].userSelectedAudioSettings };
 
-    return Object.keys(overrides).length ? overrides as IAudioSettings : undefined;
+    for (const key of Object.keys(settings) as Array<keyof IAudioSettings>) {
+        const value = settings[key];
+
+        if (value === undefined || value === previous[key]) {
+            continue;
+        }
+
+        if (value === configSettings[key]) {
+            delete overrides[key];
+        } else {
+            Object.assign(overrides, { [key]: value });
+        }
+    }
+
+    return Object.keys(overrides).length ? overrides : undefined;
 }
 
 /**
