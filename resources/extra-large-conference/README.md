@@ -140,3 +140,14 @@ To enable promotion where visitors need to be approved by a moderator to join th
   - You need to enable http requests to jicofo by editing config.js and adding a nginx rule for it. 
     - In /etc/jitsi/meet/jitmeet.example.com-config.js uncomment conferenceRequestUrl.
     - In jitsi-meet nginx config make sure you have the conference-request location rules.
+
+# Authentication
+The template configures the visitor virtual host (`vX.meet.jitsi`) with `authentication = 'jitsi-anonymous'`,
+whatever authentication the main prosody uses. Visitor prosodies do not have the user accounts of the main prosody,
+so `internal_hashed`, LDAP and other account-based authentication on the main prosody does not apply to visitors.
+
+If visitors need to authenticate, the only option is to use tokens (JWT) on the visitor prosodies as well:
+- In each visitor prosody config, switch the visitor virtual host to `authentication = 'token'` and use the same
+  `app_id` and `app_secret` (or `asap_key_server`) as the main prosody.
+- Add `"token_verification";` to the `modules_enabled` of the visitor MUC component
+  (`Component 'conference.vX.meet.jitsi' 'muc'`).
