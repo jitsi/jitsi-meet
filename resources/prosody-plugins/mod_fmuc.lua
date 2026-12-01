@@ -26,6 +26,7 @@ local is_vpaas = util.is_vpaas;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local get_room_from_jid = util.get_room_from_jid;
 local get_focus_occupant = util.get_focus_occupant;
+local get_room_action_child = util.get_room_action_child;
 local is_focus_jid = util.is_focus_jid;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local presence_check_status = util.presence_check_status;
@@ -637,6 +638,13 @@ module:hook('muc-occupant-groupchat', function(event)
 
         -- we manage nick only for visitors
         if occupant_host ~= main_domain then
+            -- A visitor can send only chat. The main prosody sends the chat of visitors from
+            -- the room jid, and this handler skips the subject and moderation checks of the muc.
+            if get_room_action_child(stanza) then
+                event.origin.send(st.error_reply(stanza, 'auth', 'forbidden', 'Not allowed for visitors'));
+                return true;
+            end
+
             process_display_name(stanza, occupant);
         end
 
@@ -692,6 +700,13 @@ module:hook('muc-private-message', function(event)
 
     -- If sender is local (visitor node) and recipient is from main prosody, forward to main prosody
     if sender_domain == local_domain and recipient_domain == main_domain then
+        -- The main prosody sends a private message of a visitor from the room jid, see the
+        -- group chat of visitors above.
+        if get_room_action_child(stanza) then
+            event.origin.send(st.error_reply(stanza, 'auth', 'forbidden', 'Not allowed for visitors'));
+            return false;
+        end
+
         local original_to = stanza.attr.to;
         local original_from = stanza.attr.from;
 
