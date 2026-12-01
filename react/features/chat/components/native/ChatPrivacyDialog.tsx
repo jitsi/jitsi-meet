@@ -22,7 +22,8 @@ class ChatPrivacyDialog extends AbstractChatPrivacyDialog {
                 confirmLabel = 'dialog.sendPrivateMessageOk'
                 descriptionKey = 'dialog.sendPrivateMessage'
                 onCancel = { this._onSendGroupMessage }
-                onSubmit = { this._onSendPrivateMessage } />
+                onSubmit = { this._onSendPrivateMessage }
+                title = 'dialog.sendPrivateMessageTitle' />
         );
     }
 }
