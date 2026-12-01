@@ -149,7 +149,7 @@ Component "conference-allowners.localhost" "muc"
     }
     muc_mapper_domain_base = "localhost"
     muc_mapper_domain_prefix = "conference"
-    allowners_moderated_rooms = { "moderated-room-1"; "moderated-room-2" }
+    allowners_moderated_rooms = { "moderated-room-1"; "moderated-room-2"; "moderated-room-3" }
 
 -- MUC component paired with VirtualHost "noregex.test". Its parent host
 -- (derived from the component name by mod_token_verification) sets

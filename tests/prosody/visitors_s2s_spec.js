@@ -287,6 +287,18 @@ describe('visitor node s2s to the main prosody', () => {
         const sender = await connectVisitor();
         const invitee = await connectVisitor();
 
+        // Prosody's own muc-pre-invite handler runs before the one of mod_fmuc. It refuses an invite from
+        // a user who is not in the room (not-acceptable) and from a visitor (forbidden), and mod_fmuc
+        // gives a client of the visitor node the visitor role. The sender joins and is made a moderator,
+        // as a moderator of the main room is on the visitor node, so that only mod_fmuc refuses the invite.
+        const presence = await sender.joinRoom(room);
+
+        assert.notEqual(presence.attrs.type, 'error', 'the sender must join the room');
+        assert.equal(await runLua(visitor,
+            `return prosody.hosts["${VISITOR_MUC}"].modules.muc.get_room_from_jid("${room}")`
+            + `:set_role(true, "${presence.attrs.from}", "moderator") == true`), 'true',
+            'the sender must be made a moderator');
+
         await sender.sendRaw(xml('message', { to: room },
             xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('invite', { to: invitee.jid }))));
 

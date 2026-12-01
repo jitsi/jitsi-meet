@@ -133,7 +133,8 @@ export function handleEndedTrack(jitsiTrack: any) {
                 notifyError(error);
             });
 
-        if (endedTracks.has(jitsiTrack) || !isCurrent()) {
+        // lib-jitsi-meet also reports a stream it replaced itself, e.g. to apply new audio constraints.
+        if (endedTracks.has(jitsiTrack) || !isCurrent() || !jitsiTrack.isEnded()) {
             return;
         }
         endedTracks.add(jitsiTrack);

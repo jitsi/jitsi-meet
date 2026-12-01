@@ -39,6 +39,12 @@ end
 local breakout_room_component_host = "breakout." .. main_virtual_host;
 local face_landmarks_history_size = module:get_option_number('faceLandmarks_history_size', 20);
 
+-- A room address is a bare JID: a node and a host of at most 1023 bytes each, and the '@'.
+local MAX_ROOM_ADDRESS_LENGTH = 2047;
+-- A face expression is a short name, for example 'happy' or 'neutral'. The room stores up to
+-- faceLandmarks_history_size entries for each occupant, and sends them to each participant that joins.
+local MAX_FACE_EXPRESSION_LENGTH = 64;
+
 module:log("info", "Starting speakerstats for %s", muc_component_host);
 
 local main_muc_service;
@@ -60,6 +66,39 @@ local function get_main_room(breakout_room)
     end
 end
 
+-- Finds the room that a client names in the 'room' attribute of its message, and the occupant of the sender in it.
+-- A room address is a bare JID, so it has at most MAX_ROOM_ADDRESS_LENGTH bytes.
+-- @param roomAddress the value of the 'room' attribute
+-- @param from the real JID of the sender
+-- @return the room and the occupant, or nil when the address is missing or too long, when there is no such room
+-- with speaker stats, or when the sender is not in the room
+local function get_room_and_occupant(roomAddress, from)
+    if not roomAddress or #roomAddress > MAX_ROOM_ADDRESS_LENGTH then
+        module:log("warn", "Missing or too long room address from %s", from);
+        return nil;
+    end
+
+    local room = get_room_from_jid(room_jid_match_rewrite(roomAddress));
+
+    if not room then
+        module:log("warn", "No room found %s", roomAddress);
+        return nil;
+    end
+
+    if not room.speakerStats then
+        module:log("warn", "No speakerStats found for %s", roomAddress);
+        return nil;
+    end
+
+    local occupant = room:get_occupant_by_real_jid(from);
+    if not occupant then
+        module:log("warn", "No occupant %s found for %s", from, roomAddress);
+        return nil;
+    end
+
+    return room, occupant;
+end
+
 -- receives messages from client currently connected to the room
 -- clients indicates their own dominant speaker events
 function on_message(event)
@@ -68,31 +107,19 @@ function on_message(event)
         return; -- We do not want to reply to these, so leave.
     end
 
+    local from = event.stanza.attr.from;
+
     local speakerStats
         = event.stanza:get_child('speakerstats', 'http://jitsi.org/jitmeet');
     if speakerStats then
-        local roomAddress = speakerStats.attr.room;
         local silence = speakerStats.attr.silence == 'true';
-        local room = get_room_from_jid(room_jid_match_rewrite(roomAddress));
+        local room, occupant = get_room_and_occupant(speakerStats.attr.room, from);
 
         if not room then
-            module:log("warn", "No room found %s", roomAddress);
-            return false;
-        end
-
-        if not room.speakerStats then
-            module:log("warn", "No speakerStats found for %s", roomAddress);
             return false;
         end
 
         local roomSpeakerStats = room.speakerStats;
-        local from = event.stanza.attr.from;
-
-        local occupant = room:get_occupant_by_real_jid(from);
-        if not occupant then
-            module:log("warn", "No occupant %s found for %s", from, roomAddress);
-            return false;
-        end
 
         local newDominantSpeaker = roomSpeakerStats[occupant.jid];
         local oldDominantSpeakerId = roomSpeakerStats['dominantSpeakerId'];
@@ -115,27 +142,27 @@ function on_message(event)
 
     if newFaceLandmarks then
         local roomAddress = newFaceLandmarks.attr.room;
-        local room = get_room_from_jid(room_jid_match_rewrite(roomAddress));
+        local room, occupant = get_room_and_occupant(roomAddress, from);
 
         if not room then
-            module:log("warn", "No room found %s", roomAddress);
             return false;
         end
-         if not room.speakerStats then
-            module:log("warn", "No speakerStats found for %s", roomAddress);
-            return false;
-        end
-        local from = event.stanza.attr.from;
 
-        local occupant = room:get_occupant_by_real_jid(from);
-        if not occupant or not room.speakerStats[occupant.jid] then
-            module:log("warn", "No occupant %s found for %s", from, roomAddress);
+        if not room.speakerStats[occupant.jid] then
+            module:log("warn", "No speaker stats of occupant %s found for %s", from, roomAddress);
             return false;
         end
+
+        local faceExpression = newFaceLandmarks.attr.faceExpression;
+        if faceExpression and #faceExpression > MAX_FACE_EXPRESSION_LENGTH then
+            module:log("warn", "Too long face expression from %s in %s", from, roomAddress);
+            return false;
+        end
+
         local faceLandmarks = room.speakerStats[occupant.jid].faceLandmarks;
         faceLandmarks:push(
             {
-                faceExpression = newFaceLandmarks.attr.faceExpression,
+                faceExpression = faceExpression,
                 timestamp = tonumber(newFaceLandmarks.attr.timestamp),
                 duration = tonumber(newFaceLandmarks.attr.duration),
             })
