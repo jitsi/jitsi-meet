@@ -8,8 +8,8 @@
 -- An IQ receives a modify/bad-request error reply when its action is not start or stop,
 -- when its recording_mode is not file or stream (both in any ASCII case), or when its
 -- sipaddress is not blank and has no visible ASCII character.
--- The module handles only get and set IQs. A result or an error IQ is an answer, it is passed
--- through.
+-- The module handles only get and set IQs. It does not check a result IQ or an error IQ, which
+-- is an answer. It passes them through.
 -- Rate-limited per IP and per room.
 -- This module is enabled under the main virtual host.
 local cache = require 'util.cache';

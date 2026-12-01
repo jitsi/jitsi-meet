@@ -343,32 +343,41 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
                 'client session must remain alive after IQ to non-existent room');
         });
 
-        it('handles only get and set IQs', async () => {
-            // An occupant answers the IQ of another occupant through the room, and the
-            // answer can carry a copy of any payload. The module does not act on an
-            // answer: here an error IQ with a jibri child goes on to the focus.
-            const JIBRI_NS = 'http://jitsi.org/protocol/jibri';
-            const PROBE_NS = 'urn:example:probe';
-            const { client: c, focus, room } = await setup({ context: { features: { recording: false } } });
+        // An occupant answers the IQ of another occupant through the room, and the
+        // answer can carry a copy of any payload. The module handles only get and set
+        // IQs: an answer with a jibri child goes on to the focus, whatever its action.
+        for (const [ type, action ] of [ [ 'error', 'status' ], [ 'error', 'start' ], [ 'result', 'start' ] ]) {
 
-            await focus.sendRaw(xml('iq', { type: 'get',
-                to: `${room}/${c.nick}`,
-                id: 'probe-1' }, xml('query', { xmlns: PROBE_NS })));
+            it(`passes ${type === 'error' ? 'an' : 'a'} ${type} IQ with action=${action} through`, async () => {
+                const JIBRI_NS = 'http://jitsi.org/protocol/jibri';
+                const PROBE_NS = 'urn:example:probe';
+                const { client: c, focus, room } = await setup({ context: { features: { recording: false } } });
 
-            const request = await c.waitForIq(s => s.attrs.type === 'get' && s.getChild('query', PROBE_NS), 2000);
+                await focus.sendRaw(xml('iq', { type: 'get',
+                    to: `${room}/${c.nick}`,
+                    id: 'probe-1' }, xml('query', { xmlns: PROBE_NS })));
 
-            await c.sendRaw(xml('iq', { type: 'error',
-                to: request.attrs.from,
-                id: request.attrs.id },
-                xml('jibri', { xmlns: JIBRI_NS,
-                    action: 'status' }),
-                xml('error', { type: 'cancel' },
-                    xml('feature-not-implemented', { xmlns: 'urn:ietf:params:xml:ns:xmpp-stanzas' }))));
+                const request = await c.waitForIq(
+                    s => s.attrs.type === 'get' && s.getChild('query', PROBE_NS), 2000);
+                const children = [ xml('jibri', { xmlns: JIBRI_NS,
+                    action,
+                    // eslint-disable-next-line camelcase
+                    recording_mode: 'file' }) ];
 
-            const answer = await focus.waitForIq(s => s.attrs.type === 'error' && s.getChild('jibri', JIBRI_NS), 2000);
+                if (type === 'error') {
+                    children.push(xml('error', { type: 'cancel' },
+                        xml('feature-not-implemented', { xmlns: 'urn:ietf:params:xml:ns:xmpp-stanzas' })));
+                }
 
-            assert.strictEqual(answer.getChild('jibri', JIBRI_NS).attrs.action, 'status');
-        });
+                await c.sendRaw(xml('iq', { type,
+                    to: request.attrs.from,
+                    id: request.attrs.id }, ...children));
+
+                const answer = await focus.waitForIq(s => s.attrs.type === type && s.getChild('jibri', JIBRI_NS), 2000);
+
+                assert.strictEqual(answer.getChild('jibri', JIBRI_NS).attrs.action, action);
+            });
+        }
 
         it('returns item-not-found error reply for Jibri IQ targeting a non-existent room', async () => {
             // When the room does not exist, get_room_from_jid should return <item-not-found/> (as opposed to nil which
