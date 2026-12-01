@@ -1,3 +1,4 @@
+import { xml } from '@xmpp/client';
 import assert from 'assert';
 import http from 'http';
 
@@ -59,6 +60,32 @@ async function sendAndCollect(client, roomJid, action, recordingMode) {
     return getJibriIqs();
 }
 
+/**
+ * Sends a Jibri IQ with the given <jibri/> attributes to the focus occupant
+ * and returns the Jibri IQs that reached the MUC component.
+ */
+async function sendAttrsAndCollect(client, roomJid, attrs) {
+    await clearJibriIqs();
+    await client.sendJibriIqTo(`${roomJid}/focus`, attrs);
+    await new Promise(r => setTimeout(r, 300));
+
+    return getJibriIqs();
+}
+
+/**
+ * Shows a test value in ASCII, with a \uXXXX escape for each other character.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function show(value) {
+    return JSON.stringify(value).replace(/[^\x20-\x7e]/g, c => {
+        const hex = c.charCodeAt(0).toString(16);
+
+        return `\\u${hex.toUpperCase().padStart(4, '0')}`;
+    });
+}
+
 // ─── Test setup ──────────────────────────────────────────────────────────────
 
 describe('mod_filter_iq_jibri (feature-based authorization)', () => {
@@ -72,10 +99,10 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
 
     /**
      * Creates a test client with a token scoped to a fresh room, joins that room
-     * (focus joins first to unlock the jicofo lock), and returns { client, room }.
+     * (focus joins first to unlock the jicofo lock), and returns { client, focus, room }.
      *
      * @param {object} [overrides] JWT payload overrides merged into the token.
-     * @returns {Promise<{client: object, room: string}>}
+     * @returns {Promise<{client: object, focus: object, room: string}>}
      */
     async function setup(overrides = {}) {
         const room = nextRoom();
@@ -92,6 +119,7 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
         await c.joinRoom(room);
 
         return { client: c,
+            focus,
             room };
     }
 
@@ -135,9 +163,10 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
             });
         }
 
-        it('passes status IQ regardless of features (only start/stop are gated)', async () => {
+        it('passes an IQ with no action regardless of features (only start/stop are gated)', async () => {
             const { client: c, room } = await setup({ context: { features: { recording: false } } });
-            const iqs = await sendAndCollect(c, room, 'status', 'file');
+            // eslint-disable-next-line camelcase
+            const iqs = await sendAttrsAndCollect(c, room, { recording_mode: 'file' });
 
             assert.strictEqual(iqs.length, 1);
         });
@@ -180,9 +209,10 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
             });
         }
 
-        it('passes status IQ regardless of features (only start/stop are gated)', async () => {
+        it('passes an IQ with no action regardless of features (only start/stop are gated)', async () => {
             const { client: c, room } = await setup({ context: { features: { livestreaming: false } } });
-            const iqs = await sendAndCollect(c, room, 'status', 'stream');
+            // eslint-disable-next-line camelcase
+            const iqs = await sendAttrsAndCollect(c, room, { recording_mode: 'stream' });
 
             assert.strictEqual(iqs.length, 1);
         });
@@ -197,18 +227,6 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
     describe('SIP gateway (sipaddress)', () => {
 
         const SIP_ADDRESS = 'sip:room@example.com';
-
-        /**
-         * Sends a Jibri IQ with the given <jibri/> attributes to the focus
-         * occupant and returns the Jibri IQs that reached the MUC component.
-         */
-        async function sendAttrsAndCollect(client, roomJid, attrs) {
-            await clearJibriIqs();
-            await client.sendJibriIqTo(`${roomJid}/focus`, attrs);
-            await new Promise(r => setTimeout(r, 300));
-
-            return getJibriIqs();
-        }
 
         for (const action of [ 'start', 'stop' ]) {
 
@@ -325,6 +343,42 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
                 'client session must remain alive after IQ to non-existent room');
         });
 
+        // An occupant answers the IQ of another occupant through the room, and the
+        // answer can carry a copy of any payload. The module handles only get and set
+        // IQs: an answer with a jibri child goes on to the focus, whatever its action.
+        for (const [ type, action ] of [ [ 'error', 'status' ], [ 'error', 'start' ], [ 'result', 'start' ] ]) {
+
+            it(`passes ${type === 'error' ? 'an' : 'a'} ${type} IQ with action=${action} through`, async () => {
+                const JIBRI_NS = 'http://jitsi.org/protocol/jibri';
+                const PROBE_NS = 'urn:example:probe';
+                const { client: c, focus, room } = await setup({ context: { features: { recording: false } } });
+
+                await focus.sendRaw(xml('iq', { type: 'get',
+                    to: `${room}/${c.nick}`,
+                    id: 'probe-1' }, xml('query', { xmlns: PROBE_NS })));
+
+                const request = await c.waitForIq(
+                    s => s.attrs.type === 'get' && s.getChild('query', PROBE_NS), 2000);
+                const children = [ xml('jibri', { xmlns: JIBRI_NS,
+                    action,
+                    // eslint-disable-next-line camelcase
+                    recording_mode: 'file' }) ];
+
+                if (type === 'error') {
+                    children.push(xml('error', { type: 'cancel' },
+                        xml('feature-not-implemented', { xmlns: 'urn:ietf:params:xml:ns:xmpp-stanzas' })));
+                }
+
+                await c.sendRaw(xml('iq', { type,
+                    to: request.attrs.from,
+                    id: request.attrs.id }, ...children));
+
+                const answer = await focus.waitForIq(s => s.attrs.type === type && s.getChild('jibri', JIBRI_NS), 2000);
+
+                assert.strictEqual(answer.getChild('jibri', JIBRI_NS).attrs.action, action);
+            });
+        }
+
         it('returns item-not-found error reply for Jibri IQ targeting a non-existent room', async () => {
             // When the room does not exist, get_room_from_jid should return <item-not-found/> (as opposed to nil which
             // may be returned if an internal error is triggered).
@@ -349,6 +403,107 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
             );
         });
 
+    });
+
+    // ─── attribute values ────────────────────────────────────────────────────
+    //
+    // The module accepts only the values that it knows for action (start, stop)
+    // and recording_mode (file, stream), in any ASCII case. jicofo reads these
+    // attributes with its own rules. So any other value gets a bad-request
+    // reply and does not reach the MUC, whatever the token allows. An attribute
+    // that is absent is not a value: the IQ passes this check.
+
+    describe('attribute values', () => {
+
+        const ALL_FEATURES = { context: { features: { livestreaming: true,
+            recording: true,
+            'sip-outbound-call': true } } };
+
+        /**
+         * Sends a Jibri IQ with the given attributes from a client that has
+         * all the features (or the given token payload). Asserts a
+         * modify/bad-request reply and no IQ on the MUC.
+         */
+        async function assertBadRequest(attrs, overrides = ALL_FEATURES) {
+            const { client: c, room } = await setup(overrides);
+            const iqs = await sendAttrsAndCollect(c, room, attrs);
+
+            assert.strictEqual(iqs.length, 0, 'IQ must not reach the MUC');
+
+            const error = (await c.waitForIq(s => s.attrs.type === 'error', 2000)).getChild('error');
+
+            assert.strictEqual(error?.attrs.type, 'modify');
+            assert.ok(error.getChild('bad-request'), 'expected a bad-request error');
+        }
+
+        for (const action of [ '', 'status', 'pause', 'starts', 'start ', '\u017Ftart', '\uFB06art', '\u017Ftop',
+            '\uFB06op' ]) {
+
+            it(`replies with bad-request to action=${show(action)}`, async () => {
+                await assertBadRequest({ action,
+                    // eslint-disable-next-line camelcase
+                    recording_mode: 'file' });
+            });
+        }
+
+        for (const recordingMode of [ '', 'audio', 'files', 'file ', '\uFB01le', 'f\u0131le', '\u017Ftream' ]) {
+
+            it(`replies with bad-request to recording_mode=${show(recordingMode)}`, async () => {
+                await assertBadRequest({ action: 'start',
+                    // eslint-disable-next-line camelcase
+                    recording_mode: recordingMode });
+            });
+        }
+
+        // The module accepts a sipaddress only when it is blank (ASCII white space
+        // only) or has at least one visible ASCII character. These values are neither.
+        for (const sipaddress of [ '\u3000', '\u2003 \u2003', '\u65E5\u672C' ]) {
+
+            it(`replies with bad-request to sipaddress=${show(sipaddress)}`, async () => {
+                await assertBadRequest({ action: 'start',
+                    // eslint-disable-next-line camelcase
+                    recording_mode: 'file',
+                    sipaddress });
+            });
+        }
+
+        it('replies with bad-request before it checks the features', async () => {
+            await assertBadRequest({ action: 'status',
+                // eslint-disable-next-line camelcase
+                recording_mode: 'file' }, { context: { features: { recording: false } } });
+        });
+
+        it('replies with bad-request to a recording_mode that it does not know on an IQ with no action', async () => {
+            // eslint-disable-next-line camelcase
+            await assertBadRequest({ recording_mode: 'audio' });
+        });
+
+        it('passes an IQ with no attributes', async () => {
+            const { client: c, room } = await setup({ context: { features: { recording: false } } });
+            const iqs = await sendAttrsAndCollect(c, room, {});
+
+            assert.strictEqual(iqs.length, 1);
+        });
+
+        it('passes a sipaddress that has other characters next to ASCII ones', async () => {
+            const { client: c, room } = await setup({ context: { features: { 'sip-outbound-call': true } } });
+            const iqs = await sendAttrsAndCollect(c, room, { action: 'start',
+                sipaddress: 'sip:\u65E5\u672C@example.com' });
+
+            assert.strictEqual(iqs.length, 1);
+        });
+
+        it('gates a start IQ with no recording_mode by livestreaming', async () => {
+            const allowed = await setup({ context: { features: { livestreaming: true } } });
+            const passed = await sendAttrsAndCollect(allowed.client, allowed.room, { action: 'start' });
+
+            assert.strictEqual(passed.length, 1);
+
+            const blocked = await setup({ context: { features: { recording: true } } });
+            const filtered = await sendAttrsAndCollect(blocked.client, blocked.room, { action: 'start' });
+
+            assert.strictEqual(filtered.length, 0);
+        });
     });
 
     // ─── attribute case normalisation ────────────────────────────────────────
@@ -386,6 +541,55 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
             const iqs = await sendAndCollect(c, room, 'START', 'FILE');
 
             assert.strictEqual(iqs.length, 0);
+
+            const reply = await c.waitForIq(s => s.attrs.type === 'error', 2000);
+
+            assert.ok(reply.getChild('error')?.getChild('forbidden'), 'expected a forbidden error');
+        });
+
+        it('passes START (recording_mode=FILE) when features.recording = true', async () => {
+            const { client: c, room } = await setup({ context: { features: { recording: true } } });
+            const iqs = await sendAndCollect(c, room, 'START', 'FILE');
+
+            assert.strictEqual(iqs.length, 1);
+        });
+
+        it('passes Stop (recording_mode=Stream) when features.livestreaming = true', async () => {
+            const { client: c, room } = await setup({ context: { features: { livestreaming: true } } });
+            const iqs = await sendAndCollect(c, room, 'Stop', 'Stream');
+
+            assert.strictEqual(iqs.length, 1);
+        });
+    });
+
+    // ─── rate limit ──────────────────────────────────────────────────────────
+    //
+    // max_number_room_attempts_per_minute has its default value (3) in the test
+    // config. A bad-request reply does not count.
+
+    describe('rate limit per room', () => {
+
+        it('replies with policy-violation to the fourth start IQ in a room', async () => {
+            const { client: c, room } = await setup({ context: { features: { recording: true } } });
+
+            const refused = await sendAndCollect(c, room, 'pause', 'file');
+
+            assert.strictEqual(refused.length, 0);
+
+            for (let i = 0; i < 3; i++) {
+                const iqs = await sendAndCollect(c, room, 'start', 'file');
+
+                assert.strictEqual(iqs.length, 1, `start IQ ${i + 1} should reach the MUC`);
+            }
+
+            const iqs = await sendAndCollect(c, room, 'start', 'file');
+
+            assert.strictEqual(iqs.length, 0);
+
+            // the queue also has the reply to the first IQ and the replies of the focus test client
+            const reply = await c.waitForIq(s => s.getChild('error')?.getChild('policy-violation'), 2000);
+
+            assert.strictEqual(reply.getChild('error').attrs.type, 'wait');
         });
     });
 });
