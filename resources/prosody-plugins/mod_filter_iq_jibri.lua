@@ -8,6 +8,8 @@
 -- An IQ receives a modify/bad-request error reply when its action is not start or stop,
 -- when its recording_mode is not file or stream (both in any ASCII case), or when its
 -- sipaddress is not blank and has no visible ASCII character.
+-- The module handles only get and set IQs. A result or an error IQ is an answer, it is passed
+-- through.
 -- Rate-limited per IP and per room.
 -- This module is enabled under the main virtual host.
 local cache = require 'util.cache';
@@ -45,7 +47,8 @@ load_config();
 -- has features in the user context, but without feature for recording
 module:hook("pre-iq/full", function(event)
     local stanza = event.stanza;
-    if stanza.name == "iq" then
+    -- only a request gets a reply from this module, an error IQ must not get an error reply
+    if stanza.name == "iq" and (stanza.attr.type == 'get' or stanza.attr.type == 'set') then
         local jibri = stanza:get_child('jibri', 'http://jitsi.org/protocol/jibri');
         if jibri then
             local session = event.origin;
@@ -66,7 +69,7 @@ module:hook("pre-iq/full", function(event)
             if (action_lower and not ACTIONS[action_lower])
                 or (recording_mode_lower and not RECORDING_MODES[recording_mode_lower])
                 or (has_sipaddress and not sipaddress:find('[\33-\126]')) then
-                module:log('info', 'Filtering jibri iq with a value that is not known, from:%s room:%s',
+                module:log('debug', 'Filtering jibri iq with a value that is not known, from:%s room:%s',
                     stanza.attr.from, room.jid);
                 session.send(st.error_reply(stanza, 'modify', 'bad-request'));
                 return true;
