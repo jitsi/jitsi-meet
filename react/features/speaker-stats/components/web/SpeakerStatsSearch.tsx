@@ -86,11 +86,6 @@ function SpeakerStatsSearch({ onSearch }: IProps) {
         setSearchValue(value);
         onSearch?.(value);
     }, []);
-    const preventDismiss = useCallback((evt: React.KeyboardEvent) => {
-        if (evt.key === 'Enter') {
-            evt.preventDefault();
-        }
-    }, []);
 
     if (disableSpeakerStatsSearch) {
         return null;
@@ -114,7 +109,6 @@ function SpeakerStatsSearch({ onSearch }: IProps) {
                 id = { inputId }
                 name = 'speakerStatsSearch'
                 onChange = { onChange }
-                onKeyPress = { preventDismiss }
                 placeholder = { t('speakerStats.search') }
                 tabIndex = { 0 }
                 value = { searchValue } />
