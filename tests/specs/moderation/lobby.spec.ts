@@ -203,7 +203,7 @@ describe('Lobby', () => {
     it('change of moderators in lobby', async function() {
         // The test below is only correct when the environment is configured to automatically elect a new moderator
         // when the moderator leaves. For environments where this is not the case, the test is skipped.
-        if (!expectations.autoModerator) {
+        if (!expectations.moderation.autoModerator) {
             // eslint-disable-next-line @typescript-eslint/no-invalid-this
             this.skip();
         }
@@ -297,7 +297,7 @@ describe('Lobby', () => {
     it('moderator leaves while lobby enabled', async function() {
         // The test below is only correct when the environment is configured to automatically elect a new moderator
         // when the moderator leaves. For environments where this is not the case, the test is skipped.
-        if (!expectations.autoModerator) {
+        if (!expectations.moderation.autoModerator) {
             // eslint-disable-next-line @typescript-eslint/no-invalid-this
             this.skip();
         }
