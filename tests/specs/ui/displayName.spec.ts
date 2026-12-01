@@ -26,7 +26,7 @@ describe('Display name', () => {
 
         await p2.setLocalDisplayName(randomName);
         expect(await p2.getLocalDisplayName()).toBe(randomName);
-        expect(await p1.getFilmstrip().getRemoteDisplayName(p2EndpointId)).toBe(randomName);
+        await p1.getFilmstrip().waitForRemoteDisplayName(p2EndpointId, randomName);
     });
 
     it('check keyboard change', async () => {
@@ -74,7 +74,7 @@ describe('Display name', () => {
         await p2.driver.keys(Key.Return);
 
         expect(await p2.getLocalDisplayName()).toBe(randomName);
-        expect(await p1.getFilmstrip().getRemoteDisplayName(endpointId)).toBe(randomName);
+        await p1.getFilmstrip().waitForRemoteDisplayName(endpointId, randomName);
     });
 
     it('check persistence', async () => {
