@@ -41,6 +41,7 @@ const DEFAULT_STATE: ISettingsState = {
     startWithAudioMuted: false,
     startWithVideoMuted: false,
     userSelectedAudioOutputDeviceId: undefined,
+    userSelectedAudioSettings: undefined,
     userSelectedCameraDeviceId: undefined,
     userSelectedMicDeviceId: undefined,
     userSelectedAudioOutputDeviceLabel: undefined,
@@ -91,6 +92,11 @@ export interface ISettingsState {
     startWithVideoMuted?: boolean;
     userSelectedAudioOutputDeviceId?: string;
     userSelectedAudioOutputDeviceLabel?: string;
+
+    /**
+     * The audio processing the user chose in the audio settings, where it differs from the config.
+     */
+    userSelectedAudioSettings?: IAudioSettings;
     userSelectedCameraDeviceId?: string;
     userSelectedCameraDeviceLabel?: string;
 

@@ -49,7 +49,6 @@ export function getAudioDeviceSelectionDialogProps(stateful: IStateful, isDispla
     const speakerChangeSupported = JitsiMeetJS.mediaDevices.isDeviceChangeAvailable('output');
     const userSelectedMic = getUserSelectedMicDeviceId(state);
     const noiseSuppressionEnabled = isNoiseSuppressionEnabled(state);
-    const hideNoiseSuppression = isPrejoinPageVisible(state) || isDisplayedOnWelcomePage;
     const audioSettings = state['features/settings'].audioSettings ?? getLocalJitsiAudioTrackSettings(state);
     let selectedAudioInputId = settings.micDeviceId;
     let selectedAudioOutputId = getAudioOutputDeviceId();
@@ -70,7 +69,6 @@ export function getAudioDeviceSelectionDialogProps(stateful: IStateful, isDispla
         hideAudioInputPreview: isAudioInputPreviewHidden(isDisplayedOnWelcomePage),
         hideAudioOutputPreview: !speakerChangeSupported || disablePreviews,
         hideAudioOutputSelect: !speakerChangeSupported,
-        hideNoiseSuppression,
         isDisplayedOnWelcomePage,
         noiseSuppressionEnabled,
         selectedAudioInputId,
