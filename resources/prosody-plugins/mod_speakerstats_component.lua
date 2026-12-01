@@ -105,7 +105,8 @@ end
 local function to_finite_number(value)
     local number = tonumber(value);
 
-    if number and number == number and number > -math.huge and number < math.huge then
+    -- a NaN is not in the range either, each comparison with it is false
+    if number and number > -math.huge and number < math.huge then
         return number;
     end
 
@@ -172,14 +173,19 @@ function on_message(event)
             return false;
         end
 
-        -- a history size of 0 stores nothing, and util.queue cannot wrap a queue of that size
-        if face_landmarks_history_size > 0 then
+        local timestamp = to_finite_number(newFaceLandmarks.attr.timestamp);
+        local duration = to_finite_number(newFaceLandmarks.attr.duration);
+
+        -- The client needs the timestamp and the duration to show an entry. An entry without one of them is
+        -- not stored, so that it does not take a place in the history.
+        -- A history size of 0 stores nothing, and util.queue cannot wrap a queue of that size.
+        if timestamp and duration and face_landmarks_history_size > 0 then
             local faceLandmarks = room.speakerStats[occupant.jid].faceLandmarks;
             faceLandmarks:push(
                 {
                     faceExpression = faceExpression,
-                    timestamp = to_finite_number(newFaceLandmarks.attr.timestamp),
-                    duration = to_finite_number(newFaceLandmarks.attr.duration),
+                    timestamp = timestamp,
+                    duration = duration,
                 })
         end
     end

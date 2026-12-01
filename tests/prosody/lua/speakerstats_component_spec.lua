@@ -587,7 +587,8 @@ describe('on_message', function()
 
         it('stores a face expression that has the length of the limit', function()
             local expression = string.rep('x', 64)
-            local result = on_message(face_landmarks({ room = ROOM_JID, faceExpression = expression }))
+            local result = on_message(face_landmarks(
+                { room = ROOM_JID, faceExpression = expression, timestamp = '10', duration = '2' }))
 
             assert.is_true(result)
             assert.equal(1, #stored_face_landmarks())
@@ -599,6 +600,20 @@ describe('on_message', function()
 
             assert.is_true(result)
             assert.equal(1, room.speakerStats[SENDER].faceLandmarks:count())
+        end)
+
+        it('does not store face landmarks that have no timestamp', function()
+            local result = on_message(face_landmarks({ room = ROOM_JID, faceExpression = 'happy', duration = '2' }))
+
+            assert.is_true(result)
+            assert.equal(0, room.speakerStats[SENDER].faceLandmarks:count())
+        end)
+
+        it('does not store face landmarks that have no duration', function()
+            local result = on_message(face_landmarks({ room = ROOM_JID, faceExpression = 'happy', timestamp = '10' }))
+
+            assert.is_true(result)
+            assert.equal(0, room.speakerStats[SENDER].faceLandmarks:count())
         end)
 
         it('ignores a message for a room that does not exist', function()
@@ -763,20 +778,21 @@ describe('occupant_joined', function()
         assert.equal(history_size + 5, history[history_size].timestamp)
     end)
 
-    it('sends the join message when a timestamp or a duration is not a finite number', function()
+    it('does not store face landmarks whose timestamp or duration is not a finite number', function()
         local sender = join('sender01')
 
-        -- tonumber gives an infinite number for these values
-        assert.is_true(send_face_landmarks(sender, '1e999', '-1e999'))
+        -- tonumber gives an infinite number for '1e999', '-1e999' and '0x1p99999', and nil for 'abc'
+        assert.is_true(send_face_landmarks(sender, '1e999', '1'))
+        assert.is_true(send_face_landmarks(sender, 1, '-1e999'))
         assert.is_true(send_face_landmarks(sender, '0x1p99999', '2'))
+        assert.is_true(send_face_landmarks(sender, 'abc', '1'))
+        assert.is_true(send_face_landmarks(sender, 2, 'abc'))
         assert.is_true(send_face_landmarks(sender, 3))
 
         local _, payload = join('joiner02')
 
         assert.is_table(payload)
         assert.same({
-            { faceExpression = 'happy' },
-            { faceExpression = 'happy', duration = 2 },
             { faceExpression = 'happy', timestamp = 3, duration = 1 },
         }, payload.users['sender01'].faceLandmarks)
     end)
