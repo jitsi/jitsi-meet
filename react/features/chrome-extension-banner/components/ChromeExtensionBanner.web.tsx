@@ -259,7 +259,7 @@ class ChromeExtensionBanner extends PureComponent<IProps, IState> {
             return null;
         }
 
-        if (!this.props.notEnoughAvailableWidth) {
+        if (this.props.notEnoughAvailableWidth) {
             return null;
         }
 
