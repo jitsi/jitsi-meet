@@ -8,6 +8,7 @@ import { PrejoinAudio } from './constants';
 import {
     getPreCallTestDescriptionKey,
     getPrejoinAudioChoice,
+    isPhoneAudioActive,
     isPrejoinAudioChoiceEnabled,
     isPrejoinCallMeAvailable,
     isPrejoinComputerAudioOff,
@@ -157,5 +158,16 @@ describe('audio choice switch', () => {
         [ PrejoinAudio.NONE, false, false ]
     ])('computer audio is off for %s on the prejoin screen: %s → %s', (audioChoice, showPrejoin, off) => {
         expect(isPrejoinComputerAudioOff(stateWith({ audioChoice, showPrejoin }))).toBe(off);
+    });
+});
+
+describe('isPhoneAudioActive', () => {
+    it('is false without the prejoin state, as on mobile', () => {
+        expect(isPhoneAudioActive({} as IReduxState)).toBe(false);
+    });
+
+    it('follows the prejoin state', () => {
+        expect(isPhoneAudioActive({ 'features/prejoin': { phoneAudioActive: true } } as unknown as IReduxState))
+            .toBe(true);
     });
 });

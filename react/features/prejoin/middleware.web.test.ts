@@ -29,7 +29,9 @@ const mocks = vi.hoisted(() => {
     return { connect: vi.fn() };
 });
 
-vi.mock('../base/conference/functions', () => ({}));
+vi.mock('../base/conference/functions', () => ({
+    getCurrentConference: (state: any) => state['features/base/conference'].conference
+}));
 vi.mock('../base/config/actions', () => ({
     updateConfig: (config: object) => ({ config, type: 'UPDATE_CONFIG' })
 }));
@@ -42,14 +44,18 @@ vi.mock('../base/config/functions.any', () => ({
     getDialOutUrl: (state: any) => state['features/base/config'].guestDialOutUrl
 }));
 vi.mock('../base/connection/actions', () => ({ connect: mocks.connect }));
-vi.mock('../base/dialog/actions', () => ({ openDialog: (name: string) => ({ name, type: 'OPEN_DIALOG' }) }));
+vi.mock('../base/dialog/actions', () => ({
+    hideDialog: (name: string) => ({ name, type: 'HIDE_DIALOG' }),
+    openDialog: (name: string) => ({ name, type: 'OPEN_DIALOG' })
+}));
 vi.mock('../base/flags/functions', () => ({}));
 vi.mock('../base/jwt/functions', () => ({
     isJwtFeatureEnabled: (state: any, feature: string, ifNotInFeatures: boolean) =>
         feature === 'outbound-call' ? state.outboundCall ?? ifNotInFeatures : false
 }));
 vi.mock('../base/lib-jitsi-meet', () => ({
-    JitsiMediaConnectivityStatus: { DEGRADED: 'degraded', GOOD: 'good' },
+    JitsiConferenceEvents: { MEDIA_CONNECTIVITY_CHANGED: 'media-connectivity-changed' },
+    JitsiMediaConnectivityStatus: { DEGRADED: 'degraded', FAILED: 'failed', GOOD: 'good' },
     JitsiMediaRecovery: { NONE: 'none', RESTART_ONLY: 'restart-only' }
 }));
 vi.mock('../base/lib-jitsi-meet/functions', () => ({}));
@@ -90,7 +96,9 @@ interface IFixture {
     dialIn?: boolean;
     disableAudioChoice?: boolean;
     guestDialOut?: boolean;
+    knocking?: boolean;
     media?: string;
+    mediaRecovery?: boolean;
     moderator?: boolean;
     outboundCall?: boolean;
     sip?: boolean;
@@ -108,22 +116,26 @@ const realReducers = ReducerRegistry.combineReducers();
 function setUp({
     dialIn = true,
     disableAudioChoice = false,
-    media,
     guestDialOut = false,
+    knocking = false,
+    media,
+    mediaRecovery = true,
     moderator = true,
     outboundCall = true,
     sip = true
 }: IFixture = {}) {
     const sent: AnyAction[] = [];
     const dial = vi.fn(() => Promise.resolve());
+    const listeners: Function[] = [];
     const setMediaRecovery = vi.fn();
     const fixture: any = {
         'features/base/conference': {
             conference: {
                 dial,
-                getMediaConnectivity: () => media && { status: media },
+                getMediaConnectivity: () => fixture.media && { status: fixture.media },
                 isSIPCallingSupported: () => sip,
-                setMediaRecovery
+                on: (_: string, listener: Function) => listeners.push(listener),
+                setMediaRecovery: mediaRecovery ? setMediaRecovery : undefined
             }
         },
         'features/base/config': {
@@ -133,6 +145,8 @@ function setUp({
         },
         'features/base/tracks': [],
         'features/invite': { available: dialIn },
+        'features/lobby': { knocking },
+        media,
         moderator,
         outboundCall,
         sip
@@ -151,10 +165,14 @@ function setUp({
     const store = createStore(reducer, MiddlewareRegistry.applyMiddleware(thunk)) as unknown as IStore;
     const types = (type: string) => sent.filter(a => a.type === type);
     const titles = () => sent.filter(a => a.type.endsWith('NOTIFICATION')).map(a => a.props.titleKey);
+    const connectivity = (status?: string) => {
+        fixture.media = status;
+        listeners.forEach(listener => listener());
+    };
 
     store.dispatch({ type: SET_DIALOUT_COUNTRY, value: { code: 'gb', dialCode: '44', name: 'United Kingdom' } });
 
-    return { dial, fixture, sent, setMediaRecovery, store, titles, types };
+    return { connectivity, dial, fixture, sent, setMediaRecovery, store, titles, types };
 }
 
 const result = (status: string, connected?: boolean) => {
@@ -243,6 +261,23 @@ describe('prejoin phone audio middleware', () => {
             store.dispatch(result(PreCallTestStatus.FINISHED, true));
 
             expect(choice(store)).toBe(PrejoinAudio.CALL_ME);
+        });
+
+        it('leaves the choice alone while knocking in the lobby, and offers phone audio once admitted', () => {
+            const { fixture, sent, store } = setUp({ knocking: true, media: 'failed' });
+            const { conference } = fixture['features/base/conference'];
+
+            fixture['features/base/conference'] = {};
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+
+            expect(choice(store)).toBe(PrejoinAudio.COMPUTER);
+            expect(store.getState()['features/prejoin'].phoneAudioOffer).toBe('due');
+
+            fixture['features/base/conference'] = { conference };
+            fixture['features/lobby'] = { knocking: false };
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(sent.filter(a => a.props?.uid === 'PHONE_AUDIO_OFFER_ID')).toHaveLength(1);
         });
 
         it('does nothing with the audio choice disabled', () => {
@@ -455,6 +490,53 @@ describe('prejoin phone audio middleware', () => {
             expect(store.getState()['features/prejoin'].phoneAudioActive).toBe(true);
             expect(dial).toHaveBeenCalledWith('+442071234567');
         });
+
+        it('calls the phone once, however often the switch is confirmed', async () => {
+            const { dial, store } = setUp();
+
+            store.dispatch({ type: SET_DIALOUT_NUMBER, value: '2071234567' });
+            store.dispatch(switchToPhoneAudio(PrejoinAudio.CALL_ME));
+            store.dispatch(switchToPhoneAudio(PrejoinAudio.CALL_ME));
+            await Promise.resolve();
+
+            expect(dial).toHaveBeenCalledTimes(1);
+        });
+
+        it('waits for moderator rights once, however often the switch is confirmed', () => {
+            vi.useFakeTimers();
+
+            const { dial, fixture, store, types } = setUp({ moderator: false });
+
+            store.dispatch(switchToPhoneAudio(PrejoinAudio.CALL_ME));
+            store.dispatch(switchToPhoneAudio(PrejoinAudio.CALL_ME));
+            fixture.moderator = true;
+            store.dispatch({ participant: { id: 'local', role: 'moderator' }, type: PARTICIPANT_UPDATED });
+            vi.advanceTimersByTime(5000);
+
+            expect(dial).toHaveBeenCalledTimes(1);
+            expect(types('OPEN_DIALOG')).toEqual([]);
+        });
+
+        it.each([
+            [ 'chosen on the prejoin screen', 'restart-only', (store: IStore) => {
+                store.dispatch(setPrejoinAudioChoice(PrejoinAudio.DIAL_IN, true));
+                store.dispatch(setPhoneAudioPending(PrejoinAudio.DIAL_IN));
+                store.dispatch({ type: CONFERENCE_JOINED });
+            } ],
+            [ 'switched to in the meeting', 'none', (store: IStore) => {
+                store.dispatch({ type: CONFERENCE_JOINED });
+                store.dispatch(switchToPhoneAudio(PrejoinAudio.DIAL_IN));
+            } ]
+        ])('recovers the next conference, e.g. a breakout room, as the first one for phone audio %s',
+            (_, recovery, start) => {
+                const { setMediaRecovery, store } = setUp();
+
+                start(store);
+                store.dispatch({ type: CONFERENCE_WILL_LEAVE });
+                store.dispatch({ type: CONFERENCE_JOINED });
+
+                expect(setMediaRecovery.mock.calls).toEqual([ [ recovery ], [ recovery ] ]);
+            });
     });
 
     describe('offering phone audio after joining', () => {
@@ -464,19 +546,57 @@ describe('prejoin phone audio middleware', () => {
         };
         const offers = (sent: AnyAction[]) => sent.filter(a => a.props?.uid === 'PHONE_AUDIO_OFFER_ID');
 
-        it('offers it once when calls are found blocked after joining', () => {
-            const { sent, store } = setUp();
+        it('offers it once audio and video fail to connect, after calls were found blocked', () => {
+            const { connectivity, sent, store, types } = setUp();
 
             join(store);
             store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            connectivity('at-risk');
+            expect(offers(sent)).toEqual([]);
+
+            connectivity('failed');
+            connectivity('failed');
             store.dispatch(result(PreCallTestStatus.FINISHED, false));
 
             expect(offers(sent)).toHaveLength(1);
             expect(offers(sent)[0].props.titleKey).toBe('prejoin.connection.blocked.title');
+            expect(types('HIDE_NOTIFICATION').map(a => a.uid)).toEqual([ 'MEDIA_CONNECTIVITY' ]);
         });
 
-        it('offers it on joining when the result came while joining', () => {
-            const { fixture, sent, store } = setUp();
+        it('withdraws it once audio and video connect, and offers it again if they fail', () => {
+            const { connectivity, sent, store, types } = setUp({ media: 'failed' });
+
+            join(store);
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            connectivity('good');
+
+            expect(types('HIDE_NOTIFICATION').map(a => a.uid)).toEqual([ 'MEDIA_CONNECTIVITY', 'PHONE_AUDIO_OFFER_ID' ]);
+            expect(types('HIDE_DIALOG').map(a => a.name)).toEqual([ 'PhoneAudioDialog' ]);
+
+            connectivity('failed');
+
+            expect(offers(sent)).toHaveLength(2);
+        });
+
+        it('withdraws it when the conference ends, and offers it in the next one once audio and video fail', () => {
+            const { connectivity, fixture, sent, store, types } = setUp({ media: 'failed' });
+
+            join(store);
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            store.dispatch({ type: CONFERENCE_WILL_LEAVE });
+            fixture.media = undefined;
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(types('HIDE_NOTIFICATION').map(a => a.uid)).toEqual([ 'MEDIA_CONNECTIVITY', 'PHONE_AUDIO_OFFER_ID' ]);
+            expect(offers(sent)).toHaveLength(1);
+
+            connectivity('failed');
+
+            expect(offers(sent)).toHaveLength(2);
+        });
+
+        it('offers it on joining when the result came while joining and audio and video failed', () => {
+            const { fixture, sent, store } = setUp({ media: 'failed' });
             const { conference } = fixture['features/base/conference'];
 
             fixture['features/base/conference'] = {};
@@ -491,7 +611,7 @@ describe('prejoin phone audio middleware', () => {
         });
 
         it('doesn\'t offer it again for a result the prejoin screen already showed', () => {
-            const { sent, store } = setUp();
+            const { sent, store } = setUp({ media: 'failed' });
 
             store.dispatch(result(PreCallTestStatus.FINISHED, false));
             store.dispatch(setPrejoinAudioChoice(PrejoinAudio.COMPUTER, true));
@@ -503,8 +623,10 @@ describe('prejoin phone audio middleware', () => {
         it.each([
             [ 'audio and video connected', { media: 'good' } ],
             [ 'only over TCP', { media: 'degraded' } ],
-            [ 'no dial-in', { dialIn: false } ],
-            [ 'the audio choice disabled', { disableAudioChoice: true } ]
+            [ 'audio and video still connecting', { media: 'at-risk' } ],
+            [ 'no dial-in', { dialIn: false, media: 'failed' } ],
+            [ 'the audio choice disabled', { disableAudioChoice: true, media: 'failed' } ],
+            [ 'a lib-jitsi-meet that can\'t stay in the meeting', { media: 'failed', mediaRecovery: false } ]
         ])('doesn\'t offer it with %s', (_, options) => {
             const { sent, store } = setUp(options);
 
@@ -515,7 +637,7 @@ describe('prejoin phone audio middleware', () => {
         });
 
         it('doesn\'t offer it to a user who joined without audio', () => {
-            const { sent, store } = setUp();
+            const { sent, store } = setUp({ media: 'failed' });
 
             store.dispatch(setPrejoinAudioChoice(PrejoinAudio.NONE, true));
             join(store);
@@ -525,17 +647,17 @@ describe('prejoin phone audio middleware', () => {
         });
 
         it('lets the user choose Call me or dial-in where the meeting can call out', () => {
-            const { sent, store, types } = setUp();
+            const { sent, store, types } = setUp({ media: 'failed' });
 
             join(store);
             store.dispatch(result(PreCallTestStatus.FINISHED, false));
-            offers(sent)[0].props.customActionHandler[0]();
 
+            expect(offers(sent)[0].props.customActionHandler[0]()).toBe(true);
             expect(types('OPEN_DIALOG').map(a => a.name)).toEqual([ 'PhoneAudioDialog' ]);
         });
 
         it('goes straight to dial-in where the meeting can\'t call out', () => {
-            const { sent, setMediaRecovery, store, types } = setUp({ outboundCall: false });
+            const { sent, setMediaRecovery, store, types } = setUp({ media: 'failed', outboundCall: false });
 
             join(store);
             store.dispatch(result(PreCallTestStatus.FINISHED, false));

@@ -34,7 +34,7 @@ import {
     SET_SKIP_PREJOIN_RELOAD,
     SWITCH_TO_PHONE_AUDIO
 } from './actionTypes';
-import { PrejoinAudio } from './constants';
+import { PhoneAudio, PhoneAudioOffer, PrejoinAudio } from './constants';
 import {
     getDialOutConferenceUrl,
     getDialOutCountry,
@@ -491,13 +491,13 @@ export function setPhoneAudioActive(value: boolean) {
 }
 
 /**
- * Sets whether phone audio is due to be offered in the meeting, because the pre-call test found calls blocked after
- * the prejoin screen closed, or was offered.
+ * Sets whether phone audio waits to be offered in the meeting, because the pre-call test found calls blocked after
+ * the prejoin screen closed, or is offered.
  *
- * @param {string} value - 'due' or 'shown'.
+ * @param {PhoneAudioOffer} value - 'due' or 'shown'.
  * @returns {Object}
  */
-export function setPhoneAudioOffer(value: 'due' | 'shown') {
+export function setPhoneAudioOffer(value: PhoneAudioOffer) {
     return {
         type: SET_PHONE_AUDIO_OFFER,
         value
@@ -507,10 +507,10 @@ export function setPhoneAudioOffer(value: 'due' | 'shown') {
 /**
  * Sets the phone audio chosen on the prejoin screen that still needs to be set up once the conference is joined.
  *
- * @param {PrejoinAudio} [value] - Call me or dial in, or nothing left to set up.
+ * @param {PhoneAudio} [value] - Call me or dial in, or nothing left to set up.
  * @returns {Object}
  */
-export function setPhoneAudioPending(value?: PrejoinAudio) {
+export function setPhoneAudioPending(value?: PhoneAudio) {
     return {
         type: SET_PHONE_AUDIO_PENDING,
         value
@@ -562,10 +562,10 @@ export function setPrejoinPageVisibility(value: boolean) {
 /**
  * Switches the meeting's audio to the user's phone, after the pre-call test found calls blocked once joined.
  *
- * @param {PrejoinAudio} value - Call me or dial in.
+ * @param {PhoneAudio} value - Call me or dial in.
  * @returns {Object}
  */
-export function switchToPhoneAudio(value: PrejoinAudio) {
+export function switchToPhoneAudio(value: PhoneAudio) {
     return {
         type: SWITCH_TO_PHONE_AUDIO,
         value

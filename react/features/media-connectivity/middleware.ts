@@ -1,4 +1,4 @@
-import { IStore } from '../app/types';
+import { IReduxState, IStore } from '../app/types';
 import { getCurrentConference } from '../base/conference/functions';
 import { IJitsiConference } from '../base/conference/reducer';
 import { JitsiConferenceEvents, JitsiMediaConnectivityStatus } from '../base/lib-jitsi-meet';
@@ -9,7 +9,7 @@ import {
     NOTIFICATION_TIMEOUT_TYPE,
     NOTIFICATION_TYPE
 } from '../notifications/constants';
-import { isPhoneAudioActive } from '../prejoin/functions.any';
+import { isPhoneAudioActive, isPhoneAudioOffered } from '../prejoin/functions.any';
 
 /**
  * How long a status has to last before it is notified, so that short drops and the switch from P2P to the bridge
@@ -95,6 +95,17 @@ function _clear(dispatch: IStore['dispatch']) {
 }
 
 /**
+ * Whether the meeting's audio is on the user's phone or phone audio is offered, so the computer's audio and video
+ * connecting or not needs no notification.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+function _isPhoneAudio(state: IReduxState) {
+    return isPhoneAudioActive(state) || isPhoneAudioOffered(state);
+}
+
+/**
  * Shows the notification of the current status, replacing the shown one.
  *
  * @param {Function} dispatch - The redux dispatch function.
@@ -125,8 +136,8 @@ function _notify(dispatch: IStore['dispatch']) {
  * @returns {void}
  */
 function _onStatusChanged({ dispatch, getState }: IStore, newStatus: string) {
-    // The audio is on the phone, so the computer's audio and video connecting or not isn't news.
-    if (isPhoneAudioActive(getState())) {
+    // The audio is on the phone, or the offer of phone audio stands in for these notifications.
+    if (_isPhoneAudio(getState())) {
         _clear(dispatch);
 
         return;
@@ -165,7 +176,7 @@ function _onStatusChanged({ dispatch, getState }: IStore, newStatus: string) {
         window.clearTimeout(delayTimeout);
         delayTimeout = window.setTimeout(() => {
             delayTimeout = undefined;
-            isPhoneAudioActive(getState()) || _notify(dispatch);
+            _isPhoneAudio(getState()) || _notify(dispatch);
         }, NOTIFICATION_DELAY);
     }
 }

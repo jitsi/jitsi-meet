@@ -226,7 +226,7 @@ export interface IJitsiConference {
     setIsSilent: Function;
     setLocalParticipantProperty: Function;
     setMediaEncryptionKey: Function;
-    setMediaRecovery?: (recovery: string) => void;
+    setMediaRecovery?: (recovery: 'full' | 'none' | 'restart-only') => void;
     setParticipantTranslationLanguage: (participantId: string, language: string | null) => void;
     setReceiverConstraints: Function;
     setReceiverTranslationLanguage: (language: string | null) => void;

@@ -9,7 +9,7 @@ import { getFeatureFlag } from '../base/flags/functions';
 import { isAudioMuted, isVideoMutedByUser } from '../base/media/functions';
 import { getLobbyConfig } from '../lobby/functions';
 
-import { PrejoinAudio } from './constants';
+import { PHONE_AUDIO_OFFER_ID, PrejoinAudio } from './constants';
 
 
 /**
@@ -163,13 +163,25 @@ export function isJoinByPhoneDialogVisible(state: IReduxState): boolean {
 }
 
 /**
- * Whether the meeting's audio is on the user's phone.
+ * Whether the meeting's audio was switched to the user's phone, which may not have connected yet. Only on web, where
+ * the prejoin state exists.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
  */
 export function isPhoneAudioActive(state: IReduxState): boolean {
-    return Boolean(state['features/prejoin'].phoneAudioActive);
+    return Boolean(state['features/prejoin']?.phoneAudioActive);
+}
+
+/**
+ * Whether phone audio is offered in the meeting, the offer standing in for the notifications that audio and video
+ * can't connect.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPhoneAudioOffered(state: IReduxState): boolean {
+    return state['features/notifications'].notifications.some(n => n.uid === PHONE_AUDIO_OFFER_ID);
 }
 
 /**

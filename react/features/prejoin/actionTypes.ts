@@ -40,14 +40,14 @@ export const SET_DIALOUT_STATUS = 'SET_DIALOUT_STATUS';
 export const SET_JOIN_BY_PHONE_DIALOG_VISIBLITY = 'SET_JOIN_BY_PHONE_DIALOG_VISIBLITY';
 
 /**
- * Action type to set whether phone audio is due to be offered in the meeting, or was.
- */
-export const SET_PHONE_AUDIO_OFFER = 'SET_PHONE_AUDIO_OFFER';
-
-/**
  * Action type to mark that the meeting's audio is on the user's phone.
  */
 export const SET_PHONE_AUDIO_ACTIVE = 'SET_PHONE_AUDIO_ACTIVE';
+
+/**
+ * Action type to set whether phone audio waits to be offered in the meeting, or is offered.
+ */
+export const SET_PHONE_AUDIO_OFFER = 'SET_PHONE_AUDIO_OFFER';
 
 /**
  * Action type to set the phone audio chosen on the prejoin screen that still needs to be set up once the conference

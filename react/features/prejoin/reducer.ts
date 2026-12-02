@@ -17,7 +17,7 @@ import {
     SET_PREJOIN_PAGE_VISIBILITY,
     SET_SKIP_PREJOIN_RELOAD
 } from './actionTypes';
-import { PrejoinAudio } from './constants';
+import { PhoneAudio, PhoneAudioOffer, PrejoinAudio } from './constants';
 
 const DEFAULT_STATE = {
     audioChoice: PrejoinAudio.COMPUTER,
@@ -54,8 +54,8 @@ export interface IPrejoinState {
     joiningInProgress?: boolean;
     name: string;
     phoneAudioActive?: boolean;
-    phoneAudioOffer?: 'due' | 'shown';
-    phoneAudioPending?: PrejoinAudio;
+    phoneAudioOffer?: PhoneAudioOffer;
+    phoneAudioPending?: PhoneAudio;
     rawError: string;
     showJoinByPhoneDialog: boolean;
     showPrejoin: boolean;

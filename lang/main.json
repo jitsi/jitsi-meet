@@ -1381,7 +1381,7 @@
             "dialInOption": "Dial in",
             "dialInTitle": "Connect your audio by phone",
             "dialedIn": "I've dialed in",
-            "lateDescription": "The network check finished after you joined. Phone audio is more reliable on this network.",
+            "lateDescription": "Audio and video couldn't connect. You can hear the meeting and talk by phone instead.",
             "notNow": "Not now",
             "number": "Number",
             "pin": "PIN",

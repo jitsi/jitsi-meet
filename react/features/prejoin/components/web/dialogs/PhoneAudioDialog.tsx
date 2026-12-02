@@ -3,10 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
-import { hideDialog } from '../../../../base/dialog/actions';
 import Dialog from '../../../../base/ui/components/web/Dialog';
 import { switchToPhoneAudio } from '../../../actions.web';
-import { PrejoinAudio } from '../../../constants';
+import { PhoneAudio, PrejoinAudio } from '../../../constants';
 import { getDialOutNumber } from '../../../functions';
 import CountryPicker from '../country-picker/CountryPicker';
 
@@ -31,8 +30,8 @@ const useStyles = makeStyles()(theme => {
 });
 
 /**
- * Lets the user switch the meeting's audio to their phone, by having the meeting call them or by dialing in, after
- * the pre-call test found calls blocked once they joined.
+ * Lets the user switch the meeting's audio to their phone, by having the meeting call them or by dialing in, once
+ * audio and video failed to connect on a network that blocks calls.
  *
  * @returns {ReactElement}
  */
@@ -41,7 +40,7 @@ const PhoneAudioDialog = () => {
     const { t } = useTranslation();
     const dispatch = useDispatch();
     const number = useSelector(getDialOutNumber);
-    const [ audio, setAudio ] = useState(PrejoinAudio.CALL_ME);
+    const [ audio, setAudio ] = useState<PhoneAudio>(PrejoinAudio.CALL_ME);
     const missingNumber = audio === PrejoinAudio.CALL_ME && !number;
 
     const onCallMe = useCallback(() => setAudio(PrejoinAudio.CALL_ME), []);
@@ -50,17 +49,10 @@ const PhoneAudioDialog = () => {
         missingNumber || dispatch(switchToPhoneAudio(audio));
     }, [ audio, missingNumber ]);
 
-    // Enter in the number doesn't go through the dialog's submit, which closes it.
-    const onNumberEnter = useCallback(() => {
-        if (!missingNumber) {
-            dispatch(hideDialog());
-            dispatch(switchToPhoneAudio(audio));
-        }
-    }, [ audio, missingNumber ]);
-
     return (
         <Dialog
             cancel = {{ translationKey: 'prejoin.phoneAudio.notNow' }}
+            disableEnter = { missingNumber }
             ok = {{
                 disabled: missingNumber,
                 translationKey: audio === PrejoinAudio.CALL_ME ? 'prejoin.callMe' : 'prejoin.phoneAudio.showNumber'
@@ -78,7 +70,7 @@ const PhoneAudioDialog = () => {
             </label>
             { audio === PrejoinAudio.CALL_ME && (
                 <div className = { classes.picker }>
-                    <CountryPicker onSubmit = { onNumberEnter } />
+                    <CountryPicker />
                 </div>
             ) }
             <label className = { classes.option }>
