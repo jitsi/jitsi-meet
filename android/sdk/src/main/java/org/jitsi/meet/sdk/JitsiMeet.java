@@ -135,6 +135,11 @@ public class JitsiMeet {
     }
 
     public static void unregisterVideoFrameProcessor(String name) {
-        ProcessorProvider.removeProcessor(name);
+        try {
+            ProcessorProvider.removeProcessor(name);
+        } catch (RuntimeException e) {
+            // ProcessorProvider throws for a name that is not registered.
+            JitsiMeetLogger.w(e, "No video frame processor registered as " + name);
+        }
     }
 }
