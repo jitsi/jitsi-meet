@@ -200,7 +200,7 @@ describe('mod_room_metadata_component', () => {
             'allownersEnabled', 'asyncTranscription', 'conferencePresetsServiceEnabled',
             'dialinEnabled', 'moderators', 'participants', 'participantsSoftLimit',
             'recordingParams', 'services', 'transcriberType', 'transcription',
-            'visitorsEnabled'
+            'translation', 'visitorsEnabled'
         ]) {
             it(`moderator cannot set blocked key "${key}"`, () => assertKeyBlocked(key));
         }
