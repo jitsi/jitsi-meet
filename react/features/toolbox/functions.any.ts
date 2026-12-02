@@ -4,6 +4,7 @@ import { isJwtFeatureEnabledStateless } from '../base/jwt/functions';
 import { IGUMPendingState } from '../base/media/types';
 import { IParticipantFeatures } from '../base/participants/types';
 import { toState } from '../base/redux/functions';
+import { isPrejoinComputerAudioOff } from '../prejoin/functions.any';
 import { iAmVisitor } from '../visitors/functions';
 
 import { VISITORS_MODE_BUTTONS } from './constants';
@@ -19,7 +20,7 @@ export function isAudioMuteButtonDisabled(state: IReduxState) {
     const { startSilent } = state['features/base/config'];
 
     return Boolean(!available || startSilent || (muted && unmuteBlocked) || gumPending !== IGUMPendingState.NONE
-        || iAmVisitor(state));
+        || iAmVisitor(state) || isPrejoinComputerAudioOff(state));
 }
 
 /**

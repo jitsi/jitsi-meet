@@ -40,6 +40,17 @@ export const SET_DIALOUT_STATUS = 'SET_DIALOUT_STATUS';
 export const SET_JOIN_BY_PHONE_DIALOG_VISIBLITY = 'SET_JOIN_BY_PHONE_DIALOG_VISIBLITY';
 
 /**
+ * Action type to mark that the phone audio chosen on the prejoin screen still needs to be set up once the conference
+ * is joined.
+ */
+export const SET_PHONE_AUDIO_PENDING = 'SET_PHONE_AUDIO_PENDING';
+
+/**
+ * Action type to set where the meeting's audio comes from.
+ */
+export const SET_PREJOIN_AUDIO_CHOICE = 'SET_PREJOIN_AUDIO_CHOICE';
+
+/**
  * Action type to set the errors while creating the prejoin streams.
  */
 export const SET_PREJOIN_DEVICE_ERRORS = 'SET_PREJOIN_DEVICE_ERRORS';

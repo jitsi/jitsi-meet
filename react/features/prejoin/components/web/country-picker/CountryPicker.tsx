@@ -16,6 +16,11 @@ const PREFIX_REG = /^(00)|\+/;
 interface IProps {
 
     /**
+     * Whether to focus the number when shown. Defaults to true.
+     */
+    autoFocus?: boolean;
+
+    /**
      * The country to dial out to.
      */
     dialOutCountry: { code: string; dialCode: string; name: string; };
@@ -68,7 +73,7 @@ const CountryPicker = (props: IProps) => {
     const { classes } = useStyles();
 
     useEffect(() => {
-        inputRef.current?.focus();
+        props.autoFocus !== false && inputRef.current?.focus();
     }, []);
 
     const onChange = ({ target: { value: newValue } }: React.ChangeEvent<HTMLInputElement>) => {

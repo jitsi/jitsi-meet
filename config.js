@@ -943,6 +943,11 @@ var config = {
 
     // Configs for prejoin page.
     // prejoinConfig: {
+    //     // The prejoin screen asks where the meeting's audio comes from: the computer, the phone (the meeting calls
+    //     // the user, or they dial in after joining) or none. Phone audio is preselected when the pre-call test finds
+    //     // calls blocked.
+    //     // Set to true to show the previous prejoin screen instead.
+    //     disableAudioChoice: false,
     //     // When 'true', it shows an intermediate page before joining, where the user can configure their devices.
     //     enabled: true,
     //     // Hides the participant name editing field in the prejoin screen.

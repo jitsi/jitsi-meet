@@ -25,14 +25,19 @@ import {
     SET_DIALOUT_NUMBER,
     SET_DIALOUT_STATUS,
     SET_JOIN_BY_PHONE_DIALOG_VISIBLITY,
+    SET_PHONE_AUDIO_PENDING,
+    SET_PREJOIN_AUDIO_CHOICE,
     SET_PREJOIN_DEVICE_ERRORS,
     SET_PREJOIN_PAGE_VISIBILITY,
     SET_SKIP_PREJOIN_RELOAD
 } from './actionTypes';
+import { PrejoinAudio } from './constants';
 import {
     getDialOutConferenceUrl,
     getDialOutCountry,
     getFullDialOutNumber,
+    getPrejoinAudioChoice,
+    isJoinByPhoneButtonVisible,
     isJoinByPhoneDialogVisible
 } from './functions.any';
 import logger from './logger';
@@ -266,6 +271,39 @@ export function joinConferenceWithoutAudio() {
 }
 
 /**
+ * Joins the meeting with the audio chosen on the prejoin screen.
+ *
+ * @returns {Function}
+ */
+export function joinWithAudioChoice() {
+    return function(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+        const state = getState();
+
+        switch (getPrejoinAudioChoice(state)) {
+        case PrejoinAudio.CALL_ME:
+            dispatch(setPhoneAudioPending(true));
+
+            if (isJoinByPhoneButtonVisible(state)) {
+                // The guest dial-out service calls before joining, and the dialog joins once the call connects.
+                dispatch(setJoinByPhoneDialogVisiblity(true));
+            } else {
+                dispatch(joinConferenceWithoutAudio());
+            }
+            break;
+        case PrejoinAudio.DIAL_IN:
+            dispatch(setPhoneAudioPending(true));
+            dispatch(joinConferenceWithoutAudio());
+            break;
+        case PrejoinAudio.NONE:
+            dispatch(joinConferenceWithoutAudio());
+            break;
+        default:
+            dispatch(joinConference());
+        }
+    };
+}
+
+/**
  * Opens an external page with all the dial in numbers.
  *
  * @returns {Function}
@@ -433,6 +471,34 @@ export function setSkipPrejoinOnReload(value: boolean) {
 export function setJoinByPhoneDialogVisiblity(value: boolean) {
     return {
         type: SET_JOIN_BY_PHONE_DIALOG_VISIBLITY,
+        value
+    };
+}
+
+/**
+ * Marks whether the phone audio chosen on the prejoin screen still needs to be set up once the conference is joined.
+ *
+ * @param {boolean} value - Whether it does.
+ * @returns {Object}
+ */
+export function setPhoneAudioPending(value: boolean) {
+    return {
+        type: SET_PHONE_AUDIO_PENDING,
+        value
+    };
+}
+
+/**
+ * Sets where the meeting's audio comes from.
+ *
+ * @param {PrejoinAudio} value - The audio.
+ * @param {boolean} byUser - Whether the user chose it, rather than the app from the pre-call test result.
+ * @returns {Object}
+ */
+export function setPrejoinAudioChoice(value: PrejoinAudio, byUser = true) {
+    return {
+        byUser,
+        type: SET_PREJOIN_AUDIO_CHOICE,
         value
     };
 }

@@ -1307,6 +1307,16 @@
     },
     "poweredby": "powered by",
     "prejoin": {
+        "audioChoice": {
+            "callMe": "Call me at",
+            "computer": "Computer audio",
+            "dialIn": "I'll dial in after joining",
+            "legend": "Audio",
+            "moreReliable": "More reliable on this network",
+            "none": "Don't use audio",
+            "phone": "Phone audio",
+            "recommended": "Best for your network"
+        },
         "audioDeviceProblem": "There is a problem with your audio device",
         "audioTrackError": "Could not create audio track.",
         "callMe": "Call me",
@@ -1317,6 +1327,10 @@
         "connection": {
             "blocked": {
                 "description": "We couldn't reach our servers. A firewall, VPN or proxy may be blocking them. Try another network, or ask your IT team for help.",
+                "descriptionComputer": "Computer audio may not connect. Phone audio is more reliable.",
+                "descriptionNone": "If you need audio, phone audio is more reliable.",
+                "descriptionPhone": "Phone audio is more reliable on this network.",
+                "descriptionPhonePicked": "So we've picked phone audio.",
                 "title": "Your network may be blocking calls"
             },
             "checkAgain": "Check again",
@@ -1324,6 +1338,7 @@
             "helpLink": "Run a full network test",
             "udpBlocked": {
                 "description": "It blocks the faster connection that calls normally use, so audio and video may lag. If you have trouble in the call, try another network or turn off your VPN.",
+                "descriptionPhone": "Audio and video may lag. If they do, phone audio is more reliable.",
                 "title": "Your network may affect call quality"
             }
         },
@@ -1345,6 +1360,7 @@
         "errorValidation": "Number validation failed",
         "iWantToDialIn": "I want to dial in",
         "initiated": "Call initiated",
+        "joinAndCallMe": "Join and call me",
         "joinAudioByPhone": "Join with phone audio",
         "joinMeeting": "Join meeting",
         "joinMeetingInLowBandwidthMode": "Join in low bandwidth mode",
@@ -1354,6 +1370,16 @@
         "linkCopied": "Link copied to clipboard",
         "lookGood": "Your devices are working properly",
         "or": "or",
+        "phoneAudio": {
+            "calling": "We're calling your phone",
+            "description": "Your phone carries the meeting's audio. This computer's microphone and speakers are off.",
+            "dialInDescription": "Call this number, then enter the PIN followed by #.",
+            "dialInTitle": "Connect your audio by phone",
+            "dialedIn": "I've dialed in",
+            "number": "Number",
+            "pin": "PIN",
+            "title": "You're on phone audio"
+        },
         "premeeting": "Pre meeting",
         "proceedAnyway": "Proceed anyway",
         "recordingWarning": "Other participants may be recording this call",
