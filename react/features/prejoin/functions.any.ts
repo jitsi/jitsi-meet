@@ -163,6 +163,16 @@ export function isJoinByPhoneDialogVisible(state: IReduxState): boolean {
 }
 
 /**
+ * Whether the meeting's audio is on the user's phone.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPhoneAudioActive(state: IReduxState): boolean {
+    return Boolean(state['features/prejoin'].phoneAudioActive);
+}
+
+/**
  * Whether the prejoin screen lets the user choose where the meeting's audio comes from.
  *
  * @param {IReduxState} state - The state of the app.

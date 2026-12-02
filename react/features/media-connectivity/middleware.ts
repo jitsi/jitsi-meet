@@ -9,6 +9,7 @@ import {
     NOTIFICATION_TIMEOUT_TYPE,
     NOTIFICATION_TYPE
 } from '../notifications/constants';
+import { isPhoneAudioActive } from '../prejoin/functions.any';
 
 /**
  * How long a status has to last before it is notified, so that short drops and the switch from P2P to the bridge
@@ -124,6 +125,13 @@ function _notify(dispatch: IStore['dispatch']) {
  * @returns {void}
  */
 function _onStatusChanged({ dispatch, getState }: IStore, newStatus: string) {
+    // The audio is on the phone, so the computer's audio and video connecting or not isn't news.
+    if (isPhoneAudioActive(getState())) {
+        _clear(dispatch);
+
+        return;
+    }
+
     // Once the notification timed out or was dismissed, the next status has to last the delay again.
     if (notifiedStatus && !getState()['features/notifications'].notifications.some(
             n => n.uid === MEDIA_CONNECTIVITY_NOTIFICATION_ID)) {
@@ -157,7 +165,7 @@ function _onStatusChanged({ dispatch, getState }: IStore, newStatus: string) {
         window.clearTimeout(delayTimeout);
         delayTimeout = window.setTimeout(() => {
             delayTimeout = undefined;
-            _notify(dispatch);
+            isPhoneAudioActive(getState()) || _notify(dispatch);
         }, NOTIFICATION_DELAY);
     }
 }

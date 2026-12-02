@@ -5,6 +5,7 @@ import { CONFERENCE_FAILED, CONFERENCE_JOINED, CONFERENCE_WILL_LEAVE } from '../
 import { SET_CONFIG } from '../base/config/actionTypes';
 import { CONNECTION_FAILED } from '../base/connection/actionTypes';
 import { openDialog } from '../base/dialog/actions';
+import { JitsiMediaConnectivityStatus, JitsiMediaRecovery } from '../base/lib-jitsi-meet';
 import { SET_AUDIO_MUTED, SET_VIDEO_MUTED } from '../base/media/actionTypes';
 import { PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
 import { isLocalParticipantModerator } from '../base/participants/functions';
@@ -20,23 +21,35 @@ import {
 } from '../base/tracks/actionTypes';
 import { preloadZxcvbn } from '../base/util/isInsecureRoomName';
 import { UPDATE_DIAL_IN_NUMBERS_SUCCESS } from '../invite/actionTypes';
-import { showErrorNotification, showNotification } from '../notifications/actions';
-import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
+import { isDialOutEnabled } from '../invite/functions';
+import { hideNotification, showErrorNotification, showNotification } from '../notifications/actions';
+import {
+    MEDIA_CONNECTIVITY_NOTIFICATION_ID,
+    NOTIFICATION_ICON,
+    NOTIFICATION_TIMEOUT_TYPE
+} from '../notifications/constants';
+import { iAmVisitor } from '../visitors/functions';
 
-import { SET_DIALOUT_NUMBER } from './actionTypes';
+import { SET_DIALOUT_NUMBER, SWITCH_TO_PHONE_AUDIO } from './actionTypes';
 import {
     setDeviceStatusOk,
     setDeviceStatusWarning,
     setJoiningInProgress,
+    setPhoneAudioActive,
+    setPhoneAudioOffer,
     setPhoneAudioPending,
-    setPrejoinAudioChoice
+    setPrejoinAudioChoice,
+    switchToPhoneAudio
 } from './actions';
+import PhoneAudioDialog from './components/web/dialogs/PhoneAudioDialog';
 import PhoneDialInDialog from './components/web/dialogs/PhoneDialInDialog';
 import { PrejoinAudio } from './constants';
 import { isPrejoinPageVisible, isUnsafeRoomWarningEnabled } from './functions.any';
 import {
     getFullDialOutNumber,
+    getPrejoinAudioChoice,
     isJoinByPhoneButtonVisible,
+    isPhoneAudioActive,
     isPrejoinAudioChoiceEnabled,
     isPrejoinCallMeAvailable,
     isPrejoinDialInAvailable
@@ -48,6 +61,11 @@ import logger from './logger';
  * arrive just after joining, before offering dial-in instead of calling the user's phone.
  */
 const MODERATOR_WAIT_MS = 5000;
+
+/**
+ * The id of the notification that offers phone audio in the meeting.
+ */
+const PHONE_AUDIO_OFFER_ID = 'PHONE_AUDIO_OFFER_ID';
 
 let moderatorWait: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,11 +101,23 @@ MiddlewareRegistry.register(store => next => action => {
     case SET_PRECALL_TEST_RESULTS:
     case UPDATE_DIAL_IN_NUMBERS_SUCCESS: {
         const result = next(action);
+        const state = store.getState();
 
         _followPreCallTest(store);
 
+        if (action.type === SET_PRECALL_TEST_RESULTS && !isPrejoinPageVisible(state)
+                && state['features/base/premeeting'].preCallTestState.status === PreCallTestStatus.FINISHED
+                && getPreCallTestProblem(state) === PRE_CALL_TEST_PROBLEM.BLOCKED
+                && !state['features/prejoin'].phoneAudioOffer) {
+            store.dispatch(setPhoneAudioOffer('due'));
+            _offerPhoneAudio(store);
+        }
+
         return result;
     }
+    case SWITCH_TO_PHONE_AUDIO:
+        _switchToPhoneAudio(store, action.value);
+        break;
     case SET_AUDIO_MUTED: {
         if (isPrejoinPageVisible(store.getState())) {
             store.dispatch(updateSettings({
@@ -189,22 +219,28 @@ function _conferenceJoined(store: IStore, next: Function, action: AnyAction) {
 
     if (phoneAudioPending) {
         dispatch(setPhoneAudioPending(undefined));
-        _connectPhoneAudio(store, phoneAudioPending);
+        dispatch(setPhoneAudioActive(true));
+
+        // Video may still connect, so keep restarting, but don't reload the meeting when the restarts run out.
+        _setMediaRecovery(store, JitsiMediaRecovery?.RESTART_ONLY);
+        _connectPhoneAudio(store, phoneAudioPending, isJoinByPhoneButtonVisible(getState()));
+    } else {
+        _offerPhoneAudio(store);
     }
 
     return result;
 }
 
 /**
- * Sets up the phone audio chosen on the prejoin screen once the conference is joined. Dial-in shows the number and
- * PIN. Call me dials the user's phone from the meeting once they are a moderator, unless the guest dial-out service
- * already called before joining, and falls back to dial-in when the meeting can't call out.
+ * Sets up phone audio in the joined meeting. Dial-in shows the number and PIN. Call me dials the user's phone from the
+ * meeting once they are a moderator, and falls back to dial-in when the meeting can't call out.
  *
  * @param {Store} store - The redux store.
- * @param {PrejoinAudio} audio - The phone audio chosen when joining.
+ * @param {PrejoinAudio} audio - Call me or dial in.
+ * @param {boolean} calledBeforeJoining - Whether the guest dial-out service already called before joining.
  * @returns {void}
  */
-function _connectPhoneAudio(store: IStore, audio: PrejoinAudio) {
+function _connectPhoneAudio(store: IStore, audio: PrejoinAudio, calledBeforeJoining: boolean) {
     const state = store.getState();
 
     if (audio === PrejoinAudio.DIAL_IN) {
@@ -213,8 +249,7 @@ function _connectPhoneAudio(store: IStore, audio: PrejoinAudio) {
         return;
     }
 
-    if (isJoinByPhoneButtonVisible(state)) {
-        // The join by phone dialog set up the phone before joining.
+    if (calledBeforeJoining) {
         _notify(store, 'prejoin.phoneAudio.title', 'prejoin.phoneAudio.description');
 
         return;
@@ -296,6 +331,45 @@ function _notify({ dispatch }: IStore, titleKey: string, descriptionKey: string)
 }
 
 /**
+ * Offers phone audio once in the meeting, when the pre-call test finds calls blocked after the prejoin screen closed:
+ * it reports that only after its timeout, so users who join quickly get the result in the meeting. Only for users who
+ * joined with computer audio and whose audio and video haven't connected, as the test only checks the TURN servers.
+ *
+ * @param {Store} store - The redux store.
+ * @returns {void}
+ */
+function _offerPhoneAudio({ dispatch, getState }: IStore) {
+    const state = getState();
+    const { conference } = state['features/base/conference'];
+    const status = conference?.getMediaConnectivity?.()?.status;
+    const connected = status === JitsiMediaConnectivityStatus.GOOD || status === JitsiMediaConnectivityStatus.DEGRADED;
+
+    if (state['features/prejoin'].phoneAudioOffer !== 'due' || !conference || connected || isPhoneAudioActive(state)
+            || !isPrejoinAudioChoiceEnabled(state) || getPrejoinAudioChoice(state) !== PrejoinAudio.COMPUTER
+            || !isPrejoinDialInAvailable(state) || state['features/base/config'].iAmRecorder || iAmVisitor(state)) {
+        return;
+    }
+
+    dispatch(setPhoneAudioOffer('shown'));
+    // A warning appearance would replace the action with an OK button, so only the icon warns.
+    dispatch(showNotification({
+        customActionHandler: [ () => {
+            dispatch(hideNotification(PHONE_AUDIO_OFFER_ID));
+
+            // Call me from the meeting has dial-in to fall back to, so without it there is nothing to choose.
+            isDialOutEnabled(getState())
+                ? dispatch(openDialog('PhoneAudioDialog', PhoneAudioDialog))
+                : dispatch(switchToPhoneAudio(PrejoinAudio.DIAL_IN));
+        } ],
+        customActionNameKey: [ 'prejoin.phoneAudio.use' ],
+        descriptionKey: 'prejoin.phoneAudio.lateDescription',
+        icon: NOTIFICATION_ICON.WARNING,
+        titleKey: 'prejoin.connection.blocked.title',
+        uid: PHONE_AUDIO_OFFER_ID
+    }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
+}
+
+/**
  * Shows the number and PIN to dial in, or, if the meeting offers no dial-in, tells the user that phone audio isn't
  * available.
  *
@@ -316,4 +390,32 @@ function _openDialIn({ dispatch, getState }: IStore) {
     dispatch(openDialog('PhoneDialInDialog', PhoneDialInDialog));
 
     return true;
+}
+
+/**
+ * Sets how the conference recovers its media session when ICE fails, with a lib-jitsi-meet that supports it.
+ *
+ * @param {Store} store - The redux store.
+ * @param {string} [recovery] - One of {@code JitsiMediaRecovery}.
+ * @returns {void}
+ */
+function _setMediaRecovery({ getState }: IStore, recovery?: string) {
+    recovery && getState()['features/base/conference'].conference?.setMediaRecovery?.(recovery);
+}
+
+/**
+ * Switches the meeting's audio to the user's phone. Audio and video haven't connected and won't, so the computer
+ * stops trying instead of restarting and reloading the meeting. It stays in the meeting for chat and the participant
+ * list.
+ *
+ * @param {Store} store - The redux store.
+ * @param {PrejoinAudio} audio - Call me or dial in.
+ * @returns {void}
+ */
+function _switchToPhoneAudio(store: IStore, audio: PrejoinAudio) {
+    logger.info(`Switching to ${audio} phone audio in the meeting.`);
+    store.dispatch(setPhoneAudioActive(true));
+    store.dispatch(hideNotification(MEDIA_CONNECTIVITY_NOTIFICATION_ID));
+    _setMediaRecovery(store, JitsiMediaRecovery?.NONE);
+    _connectPhoneAudio(store, audio, false);
 }

@@ -9,6 +9,8 @@ import {
     SET_DIALOUT_NUMBER,
     SET_DIALOUT_STATUS,
     SET_JOIN_BY_PHONE_DIALOG_VISIBLITY,
+    SET_PHONE_AUDIO_ACTIVE,
+    SET_PHONE_AUDIO_OFFER,
     SET_PHONE_AUDIO_PENDING,
     SET_PREJOIN_AUDIO_CHOICE,
     SET_PREJOIN_DEVICE_ERRORS,
@@ -51,6 +53,8 @@ export interface IPrejoinState {
     dialOutStatus: string;
     joiningInProgress?: boolean;
     name: string;
+    phoneAudioActive?: boolean;
+    phoneAudioOffer?: 'due' | 'shown';
     phoneAudioPending?: PrejoinAudio;
     rawError: string;
     showJoinByPhoneDialog: boolean;
@@ -133,6 +137,20 @@ ReducerRegistry.register<IPrejoinState>(
             return {
                 ...state,
                 showJoinByPhoneDialog: action.value
+            };
+        }
+
+        case SET_PHONE_AUDIO_ACTIVE: {
+            return {
+                ...state,
+                phoneAudioActive: action.value
+            };
+        }
+
+        case SET_PHONE_AUDIO_OFFER: {
+            return {
+                ...state,
+                phoneAudioOffer: action.value
             };
         }
 

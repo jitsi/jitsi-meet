@@ -159,6 +159,7 @@ export interface IJitsiConference {
     getFileSharing: Function;
     getLocalParticipantProperty: Function;
     getLocalTracks: Function;
+    getMediaConnectivity: Function;
     getMeetingUniqueId: Function;
     getMetadataHandler: Function;
     getName: Function;
@@ -225,6 +226,7 @@ export interface IJitsiConference {
     setIsSilent: Function;
     setLocalParticipantProperty: Function;
     setMediaEncryptionKey: Function;
+    setMediaRecovery?: (recovery: string) => void;
     setParticipantTranslationLanguage: (participantId: string, language: string | null) => void;
     setReceiverConstraints: Function;
     setReceiverTranslationLanguage: (language: string | null) => void;

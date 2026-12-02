@@ -25,11 +25,14 @@ import {
     SET_DIALOUT_NUMBER,
     SET_DIALOUT_STATUS,
     SET_JOIN_BY_PHONE_DIALOG_VISIBLITY,
+    SET_PHONE_AUDIO_ACTIVE,
+    SET_PHONE_AUDIO_OFFER,
     SET_PHONE_AUDIO_PENDING,
     SET_PREJOIN_AUDIO_CHOICE,
     SET_PREJOIN_DEVICE_ERRORS,
     SET_PREJOIN_PAGE_VISIBILITY,
-    SET_SKIP_PREJOIN_RELOAD
+    SET_SKIP_PREJOIN_RELOAD,
+    SWITCH_TO_PHONE_AUDIO
 } from './actionTypes';
 import { PrejoinAudio } from './constants';
 import {
@@ -475,6 +478,33 @@ export function setJoinByPhoneDialogVisiblity(value: boolean) {
 }
 
 /**
+ * Marks whether the meeting's audio is on the user's phone.
+ *
+ * @param {boolean} value - Whether it is.
+ * @returns {Object}
+ */
+export function setPhoneAudioActive(value: boolean) {
+    return {
+        type: SET_PHONE_AUDIO_ACTIVE,
+        value
+    };
+}
+
+/**
+ * Sets whether phone audio is due to be offered in the meeting, because the pre-call test found calls blocked after
+ * the prejoin screen closed, or was offered.
+ *
+ * @param {string} value - 'due' or 'shown'.
+ * @returns {Object}
+ */
+export function setPhoneAudioOffer(value: 'due' | 'shown') {
+    return {
+        type: SET_PHONE_AUDIO_OFFER,
+        value
+    };
+}
+
+/**
  * Sets the phone audio chosen on the prejoin screen that still needs to be set up once the conference is joined.
  *
  * @param {PrejoinAudio} [value] - Call me or dial in, or nothing left to set up.
@@ -525,6 +555,19 @@ export function setPrejoinDeviceErrors(value: Object) {
 export function setPrejoinPageVisibility(value: boolean) {
     return {
         type: SET_PREJOIN_PAGE_VISIBILITY,
+        value
+    };
+}
+
+/**
+ * Switches the meeting's audio to the user's phone, after the pre-call test found calls blocked once joined.
+ *
+ * @param {PrejoinAudio} value - Call me or dial in.
+ * @returns {Object}
+ */
+export function switchToPhoneAudio(value: PrejoinAudio) {
+    return {
+        type: SWITCH_TO_PHONE_AUDIO,
         value
     };
 }

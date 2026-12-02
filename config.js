@@ -947,7 +947,8 @@ var config = {
     //     // offering the extra join options: the computer, the phone (the meeting calls the user, or they dial in
     //     // after joining) or none. Phone audio needs the guest dial-out service (guestDialOutUrl), or dial-in numbers
     //     // (dialInNumbersUrl) that the deployment returns; with dial-in, a token that allows outbound calls also
-    //     // offers Call me. Phone audio is preselected when the pre-call test finds calls blocked.
+    //     // offers Call me. Phone audio is preselected when the pre-call test finds calls blocked, and offered once in
+    //     // the meeting when that result only arrives after joining.
     //     // Set to true to keep the join options dropdown.
     //     disableAudioChoice: false,
     //     // When 'true', it shows an intermediate page before joining, where the user can configure their devices.

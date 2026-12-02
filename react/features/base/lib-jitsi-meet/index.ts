@@ -18,6 +18,7 @@ export const JitsiDetectionEvents = JitsiMeetJS.events.detection;
 export const JitsiE2ePingEvents = JitsiMeetJS.events.e2eping;
 export const JitsiIceRestartReason = JitsiMeetJS.constants.iceRestartReason;
 export const JitsiMediaConnectivityStatus = JitsiMeetJS.constants.mediaConnectivityStatus;
+export const JitsiMediaRecovery = JitsiMeetJS.constants.mediaRecovery;
 export const JitsiMediaDevicesEvents = JitsiMeetJS.events.mediaDevices;
 export const JitsiTrackStreamingStatus = JitsiMeetJS.constants.trackStreamingStatus;
 export const JitsiRecordingConstants = JitsiMeetJS.constants.recording;
