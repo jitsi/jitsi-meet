@@ -18,6 +18,7 @@ import {
     trackMuteUnmuteFailed
 } from './actions.native';
 import { getLocalJitsiVideoTrack, getLocalTrack, setTrackMuted } from './functions.any';
+import logger from './logger';
 
 import './middleware.any';
 
@@ -77,12 +78,19 @@ StateListenerRegistry.register(
         }
         const track = getLocalJitsiVideoTrack(store.getState())?.getTrack();
 
-        // Android: an empty list installs a processor chain that releases every frame twice
-        // (react-native-webrtc 124.0.8 VideoEffectProcessor), which throws on the camera thread;
-        // null removes the chain instead.
+        if (typeof track?._setVideoEffects !== 'function') {
+            logger.warn(`Cannot set native video effect "${selection.effect}" on track ${selection.trackId}`);
+
+            return;
+        }
+
+        // Android: null removes the processor chain; iOS accepts only a list.
         const noEffects = Platform.OS === 'android' ? null : [];
 
-        track?._setVideoEffects?.(selection.effect ? [ selection.effect ] : noEffects);
+        logger.info(selection.effect
+            ? `Applying native video effect "${selection.effect}" to track ${selection.trackId}`
+            : `Removing native video effect from track ${selection.trackId}`);
+        track._setVideoEffects(selection.effect ? [ selection.effect ] : noEffects);
     },
     { deepEquals: true }
 );
