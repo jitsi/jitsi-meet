@@ -597,6 +597,21 @@ describe('mod_muc_breakout_rooms', () => {
                 assert.notEqual(presence.attrs.type, 'error', 'join after a move must be allowed');
             });
 
+        it('a moderator cannot move a participant of another conference', async () => {
+            const { participant } = await setup(false);
+            const other = await setup(false);
+
+            await other.moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_MOVE, {
+                participantJid: participant.jid,
+                roomJid: other.room1
+            });
+
+            await assert.rejects(
+                participant.waitForMessage(s => parseJsonMessage(s)?.event === OP_MOVE, 2000),
+                /Timeout waiting for message stanza/,
+                'a participant of another conference must not get the move request');
+        });
+
         it('a move to one breakout room does not allow joining another one', async () => {
             const { moderator, participant, room1, room2 } = await setup(true);
 
