@@ -59,6 +59,7 @@ import {
     getLocalVideoTrack,
     isLocalTrackMuted
 } from '../../react/features/base/tracks/functions';
+import { isEmbedded } from '../../react/features/base/util/embedUtils';
 import {
     autoAssignToBreakoutRooms,
     closeBreakoutRoom,
@@ -1306,6 +1307,12 @@ function initCommands() {
  * @returns {boolean}
  */
 function shouldBeEnabled() {
+    // The API talks to the window that embeds the app. A top-level page has no such window, and the window that
+    // opened it (window.opener) can be any site.
+    if (!isEmbedded()) {
+        return false;
+    }
+
     return (
         typeof API_ID === 'number'
 
