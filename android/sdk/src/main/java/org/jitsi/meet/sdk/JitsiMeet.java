@@ -125,10 +125,14 @@ public class JitsiMeet {
      * that name (config override at join, or overwriteConfig during the meeting) to apply it to the
      * local front camera track; {@code virtualBackground.disabled} on the server turns it off.
      *
-     * Register before the meeting starts and keep the processor registered until it ends: a factory
-     * registered later is only used on the next camera or effect change, and registering while a
-     * meeting starts can race react-native-webrtc's reads. Set {@code nativeVideoEffect} to an empty
-     * string to stop the effect.
+     * Register before you set {@code nativeVideoEffect}: the SDK looks up the name only when the
+     * track, the camera or the effect changes. If you set it first, set it to an empty string and
+     * then to the name again. Do not register during such a change: react-native-webrtc reads the
+     * registry with no lock. Set {@code nativeVideoEffect} to an empty string to stop the effect.
+     *
+     * react-native-webrtc calls {@code factory.build()} each time the SDK applies the effect, and
+     * never releases the old processor. Return one shared processor from the factory, and release
+     * its resources after {@code CONFERENCE_TERMINATED}.
      */
     public static void registerVideoFrameProcessor(String name, VideoFrameProcessorFactoryInterface factory) {
         ProcessorProvider.addProcessor(name, factory);

@@ -119,9 +119,10 @@ typedef NS_ENUM(NSInteger, WebRTCLoggingSeverity) {
  * override at join, or `overwriteConfig` during the meeting) to apply it to the local front camera
  * track; `virtualBackground.disabled` on the server turns it off.
  *
- * Register before the meeting starts and keep the processor registered until it ends: a processor
- * registered later is only picked up on the next camera or effect change, an unregistered one keeps
- * running until then, and registering while a meeting starts can race react-native-webrtc's reads.
+ * Register before you set `nativeVideoEffect`: the SDK looks up the name only when the track, the
+ * camera or the effect changes. If you set it first, set it to an empty string and then to the name
+ * again. Do not register during such a change: react-native-webrtc reads the registry with no lock.
+ * An unregistered processor keeps running until the next such change.
  * Set `nativeVideoEffect` to an empty string to stop the effect.
  */
 - (void)registerVideoFrameProcessor:(id<JitsiVideoFrameProcessor> _Nonnull)processor
