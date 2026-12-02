@@ -12,6 +12,12 @@ import {
     rejectParticipantDesktop,
     rejectParticipantVideo
 } from '../av-moderation/actions';
+import {
+    MediaType as AVModerationMediaType,
+    MEDIA_TYPE as AV_MODERATION_MEDIA_TYPE
+} from '../av-moderation/constants';
+import { canRejectParticipant } from '../av-moderation/functions';
+import { getCurrentConference } from '../base/conference/functions';
 import { setAudioMuted, setScreenshareMuted, setVideoMuted } from '../base/media/actions';
 import {
     MEDIA_TYPE,
@@ -20,9 +26,17 @@ import {
     VIDEO_MUTISM_AUTHORITY
 } from '../base/media/constants';
 import { muteRemoteParticipant } from '../base/participants/actions';
-import { getRemoteParticipants } from '../base/participants/functions';
+import { getParticipantById, getRemoteParticipants } from '../base/participants/functions';
+import { isParticipantMediaMuted } from '../base/tracks/functions.any';
 
+import { MUTE_ALL_IQS_PER_SECOND, MUTE_ALL_MESSAGES_PER_SECOND } from './constants';
 import logger from './logger';
+
+/**
+ * The pending {@link muteAllParticipants} send per media type, so that a second request replaces the first one
+ * instead of sending at twice the rate.
+ */
+const pendingMuteAll = new Map<MediaType, ReturnType<typeof setTimeout>>();
 
 /**
  * Mutes the local participant.
@@ -106,20 +120,71 @@ export function muteRemoteAndReject(participantId: string, mediaType: MediaType)
 /**
  * Mutes all participants.
  *
+ * Each participant costs one mute IQ to jicofo and, when A/V moderation allowed it to unmute, one reject message to
+ * the A/V moderation component. Prosody closes a session that sends these faster than its rate limit, so the
+ * requests go out in batches of {@link MUTE_ALL_IQS_PER_SECOND} IQs and {@link MUTE_ALL_MESSAGES_PER_SECOND}
+ * messages per second. A participant that is already muted and has nothing to reject is skipped.
+ *
  * @param {Array<string>} exclude - Array of participant IDs to not mute.
  * @param {MEDIA_TYPE} mediaType - The media type to mute.
  * @returns {Function}
  */
 export function muteAllParticipants(exclude: Array<string>, mediaType: MediaType) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const state = getState();
+        const conference = getCurrentConference(getState());
+        const queue = Array.from(getRemoteParticipants(getState()).keys()).filter(id => !exclude.includes(id));
+        const moderationMediaType = mediaType === MEDIA_TYPE.SCREENSHARE
+            ? AV_MODERATION_MEDIA_TYPE.DESKTOP : mediaType as AVModerationMediaType;
 
-        getRemoteParticipants(state).forEach((p, id) => {
-            if (exclude.includes(id)) {
+        clearTimeout(pendingMuteAll.get(mediaType));
+        pendingMuteAll.delete(mediaType);
+
+        const sendBatch = () => {
+            const state = getState();
+
+            if (getCurrentConference(state) !== conference) {
+                pendingMuteAll.delete(mediaType);
+
                 return;
             }
 
-            dispatch(muteRemoteAndReject(id, mediaType));
-        });
+            let iqs = 0;
+            let messages = 0;
+
+            while (queue.length) {
+                const participant = getParticipantById(state, queue[0]);
+                const reject = canRejectParticipant(participant, moderationMediaType, state);
+
+                // The mute IQ goes out after a reject even for a muted participant. Jicofo mutes on the bridge only
+                // a participant that is not allowed to unmute when the mute IQ arrives.
+                if (!participant || participant.fakeParticipant
+                        || (!reject && isParticipantMediaMuted(participant, mediaType, state))) {
+                    queue.shift();
+                    continue;
+                }
+
+                if (iqs >= MUTE_ALL_IQS_PER_SECOND || (reject && messages >= MUTE_ALL_MESSAGES_PER_SECOND)) {
+                    break;
+                }
+
+                queue.shift();
+                iqs++;
+
+                if (reject) {
+                    messages++;
+                    dispatch(muteRemoteAndReject(participant.id, mediaType));
+                } else {
+                    dispatch(muteRemote(participant.id, mediaType));
+                }
+            }
+
+            if (queue.length) {
+                pendingMuteAll.set(mediaType, setTimeout(sendBatch, 1000));
+            } else {
+                pendingMuteAll.delete(mediaType);
+            }
+        };
+
+        sendBatch();
     };
 }
