@@ -99,6 +99,20 @@ local function get_room_and_occupant(roomAddress, from)
     return room, occupant;
 end
 
+-- Returns the number that an attribute of a client message holds, or nil when the attribute is missing or is
+-- not a finite number. tonumber gives an infinite number for a value such as '1e999', and json.encode fails
+-- for a table that holds one. The face landmarks go into the message for an occupant that joins.
+local function to_finite_number(value)
+    local number = tonumber(value);
+
+    -- a NaN is not in the range either, each comparison with it is false
+    if number and number > -math.huge and number < math.huge then
+        return number;
+    end
+
+    return nil;
+end
+
 -- receives messages from client currently connected to the room
 -- clients indicates their own dominant speaker events
 function on_message(event)
@@ -159,13 +173,21 @@ function on_message(event)
             return false;
         end
 
-        local faceLandmarks = room.speakerStats[occupant.jid].faceLandmarks;
-        faceLandmarks:push(
-            {
-                faceExpression = faceExpression,
-                timestamp = tonumber(newFaceLandmarks.attr.timestamp),
-                duration = tonumber(newFaceLandmarks.attr.duration),
-            })
+        local timestamp = to_finite_number(newFaceLandmarks.attr.timestamp);
+        local duration = to_finite_number(newFaceLandmarks.attr.duration);
+
+        -- The client needs the timestamp and the duration to show an entry. An entry without one of them is
+        -- not stored, so that it does not take a place in the history.
+        -- A history size of 0 stores nothing, and util.queue cannot wrap a queue of that size.
+        if timestamp and duration and face_landmarks_history_size > 0 then
+            local faceLandmarks = room.speakerStats[occupant.jid].faceLandmarks;
+            faceLandmarks:push(
+                {
+                    faceExpression = faceExpression,
+                    timestamp = timestamp,
+                    duration = duration,
+                })
+        end
     end
 
     return true
@@ -184,7 +206,8 @@ function new_SpeakerStats(nick, context_user)
         nick = nick;
         context_user = context_user;
         displayName = nil;
-        faceLandmarks = queue.new(face_landmarks_history_size);
+        -- holds the last face_landmarks_history_size entries, a push to a full queue removes the oldest one
+        faceLandmarks = queue.new(face_landmarks_history_size, true);
     }, SpeakerStats);
 end
 
@@ -230,6 +253,19 @@ function SpeakerStats:isSilent()
     return self._isSilent;
 end
 --- End SpeakerStats
+
+-- Returns the entries of a faceLandmarks queue as an array, oldest first. Each step of the items()
+-- iterator of util.queue gives the position and then the entry, so array(queue:items()) would
+-- collect the positions.
+local function get_face_landmarks(faceLandmarks)
+    local entries = array();
+
+    for _, entry in faceLandmarks:items() do
+        entries:push(entry);
+    end
+
+    return entries;
+end
 
 -- create speakerStats for the room
 function room_created(event)
@@ -280,7 +316,7 @@ function occupant_joined(event)
                     local totalDominantSpeakerTime = values.totalDominantSpeakerTime;
                     local faceLandmarks = values.faceLandmarks;
                     if totalDominantSpeakerTime > 0 or room:get_occupant_jid(jid) == nil or values:isDominantSpeaker()
-                        or next(faceLandmarks) ~= nil then
+                        or faceLandmarks:count() > 0 then
                         -- before sending we need to calculate current dominant speaker state
                         if values:isDominantSpeaker() and not values:isSilent() then
                             local timeElapsed = math.floor(socket.gettime()*1000 - values._dominantSpeakerStart);
@@ -290,7 +326,7 @@ function occupant_joined(event)
                         users_json[values.nick] =  {
                             displayName = values.displayName,
                             totalDominantSpeakerTime = totalDominantSpeakerTime,
-                            faceLandmarks = array(faceLandmarks:items())
+                            faceLandmarks = get_face_landmarks(faceLandmarks)
                         };
                     end
                 end
