@@ -173,7 +173,8 @@ export function isPrejoinAudioChoiceEnabled(state: IReduxState): boolean {
 }
 
 /**
- * Whether the prejoin screen has the computer's audio off, because the meeting's audio won't come from it.
+ * Whether the user has chosen, on the prejoin screen, audio that won't come from the computer, so its audio settings
+ * and the audio test aren't offered.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}

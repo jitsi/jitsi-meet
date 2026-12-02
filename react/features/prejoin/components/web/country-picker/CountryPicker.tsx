@@ -110,7 +110,7 @@ const CountryPicker = (props: IProps) => {
     };
 
     const onKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === ' ' || e.key === 'Enter') {
+        if (e.key === 'Enter') {
             e.preventDefault();
             props.onSubmit();
         }

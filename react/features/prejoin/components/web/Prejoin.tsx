@@ -1,5 +1,5 @@
 /* eslint-disable react/jsx-no-bind */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { connect, useDispatch } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
@@ -23,6 +23,7 @@ import isInsecureRoomName from '../../../base/util/isInsecureRoomName';
 import AudioTest from '../../../device-selection/components/AudioTest.web';
 import { shouldShowAudioTestOnPrejoin } from '../../../device-selection/functions.web';
 import { openDisplayNamePrompt } from '../../../display-name/actions';
+import { updateDialInNumbers } from '../../../invite/actions.web';
 import { isUnsafeRoomWarningEnabled } from '../../../prejoin/functions';
 import {
     joinConference as joinConferenceAction,
@@ -40,7 +41,8 @@ import {
     isJoinByPhoneDialogVisible,
     isPrejoinAudioChoiceEnabled,
     isPrejoinComputerAudioOff,
-    isPrejoinDisplayNameVisible
+    isPrejoinDisplayNameVisible,
+    isPrejoinPhoneAudioAvailable
 } from '../../functions';
 import logger from '../../logger';
 import { hasDisplayName } from '../../utils';
@@ -59,6 +61,11 @@ interface IProps {
      * Where the meeting's audio comes from, when the prejoin screen offers the choice.
      */
     audioChoice?: PrejoinAudio;
+
+    /**
+     * Whether the config lets the prejoin screen offer the audio choice, once phone audio turns out to be available.
+     */
+    audioChoiceEnabled: boolean;
 
     /**
      * Flag signaling if the device status is visible or not.
@@ -240,6 +247,7 @@ const useStyles = makeStyles()(theme => {
 
 const Prejoin = ({
     audioChoice,
+    audioChoiceEnabled,
     deviceStatusVisible,
     hasJoinByPhoneButton,
     isDisplayNameVisible,
@@ -273,6 +281,15 @@ const Prejoin = ({
     const { t } = useTranslation();
     const dispatch = useDispatch();
     const join = audioChoice ? () => dispatch(joinWithAudioChoice()) : joinConference;
+    const joinDisabled = joiningInProgress
+        || (showUnsafeRoomWarning && !unsafeRoomConsent)
+        || showErrorOnField
+        || missingPhoneNumber;
+
+    useEffect(() => {
+        // Whether the deployment really offers dial-in is only known once the numbers are fetched.
+        audioChoiceEnabled && dispatch(updateDialInNumbers());
+    }, [ audioChoiceEnabled ]);
 
     /**
      * Handler for the join button.
@@ -281,16 +298,16 @@ const Prejoin = ({
      * @returns {void}
      */
     const onJoinButtonClick = () => {
+        if (joinDisabled) {
+            return;
+        }
+
         if (showErrorOnJoin) {
             dispatch(openDisplayNamePrompt({
                 onPostSubmit: join,
                 validateInput: hasDisplayName
             }));
 
-            return;
-        }
-
-        if (missingPhoneNumber) {
             return;
         }
 
@@ -510,10 +527,7 @@ const Prejoin = ({
                             ariaDropDownLabel = { t('prejoin.joinOptions') }
                             ariaExpanded = { showJoinByPhoneButtons }
                             ariaLabel = { joinLabel }
-                            disabled = { joiningInProgress
-                                || (showUnsafeRoomWarning && !unsafeRoomConsent)
-                                || showErrorOnField
-                                || missingPhoneNumber }
+                            disabled = { joinDisabled }
                             hasOptions = { hasExtraJoinButtons }
                             onClick = { onJoinButtonClick }
                             onOptionsClick = { onOptionsClick }
@@ -526,7 +540,7 @@ const Prejoin = ({
             </div>
             {showDialog && (
                 <JoinByPhoneDialog
-                    callOnOpen = { Boolean(audioChoice) }
+                    callOnOpen = { audioChoice === PrejoinAudio.CALL_ME }
                     joinConferenceWithoutAudio = { joinConferenceWithoutAudio }
                     onClose = { closeDialog } />
             )}
@@ -550,10 +564,13 @@ function mapStateToProps(state: IReduxState) {
     const { unsafeRoomConsent } = state['features/base/premeeting'];
     const config = state['features/base/config'];
     const { showPrejoinWarning: showRecordingWarning } = config.recordings ?? {};
-    const audioChoice = isPrejoinAudioChoiceEnabled(state) ? getPrejoinAudioChoice(state) : undefined;
+    const audioChoiceEnabled = isPrejoinAudioChoiceEnabled(state);
+    const audioChoice = audioChoiceEnabled && isPrejoinPhoneAudioAvailable(state)
+        ? getPrejoinAudioChoice(state) : undefined;
 
     return {
         audioChoice,
+        audioChoiceEnabled,
         deviceStatusVisible: isDeviceStatusVisible(state),
         hasJoinByPhoneButton: isJoinByPhoneButtonVisible(state),
         isDisplayNameVisible: isPrejoinDisplayNameVisible(state),

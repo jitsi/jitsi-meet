@@ -1311,6 +1311,7 @@
             "callMe": "Call me at",
             "computer": "Computer audio",
             "dialIn": "I'll dial in after joining",
+            "dialInHint": "You'll get a number and PIN to call after you join.",
             "legend": "Audio",
             "moreReliable": "More reliable on this network",
             "none": "Don't use audio",
@@ -1330,7 +1331,7 @@
                 "descriptionComputer": "Computer audio may not connect. Phone audio is more reliable.",
                 "descriptionNone": "If you need audio, phone audio is more reliable.",
                 "descriptionPhone": "Phone audio is more reliable on this network.",
-                "descriptionPhonePicked": "So we've picked phone audio.",
+                "descriptionPhonePicked": "We've picked phone audio, which is more reliable on this network.",
                 "title": "Your network may be blocking calls"
             },
             "checkAgain": "Check again",
@@ -1338,7 +1339,7 @@
             "helpLink": "Run a full network test",
             "udpBlocked": {
                 "description": "It blocks the faster connection that calls normally use, so audio and video may lag. If you have trouble in the call, try another network or turn off your VPN.",
-                "descriptionPhone": "Audio and video may lag. If they do, phone audio is more reliable.",
+                "descriptionPhone": "Audio and video may lag. Phone audio is more reliable on this network.",
                 "title": "Your network may affect call quality"
             }
         },
@@ -1371,14 +1372,19 @@
         "lookGood": "Your devices are working properly",
         "or": "or",
         "phoneAudio": {
+            "callFailed": "The meeting can't call your phone",
             "calling": "We're calling your phone",
+            "callingDescription": "Answer it to hear the meeting. This computer's microphone and speakers are off.",
             "description": "Your phone carries the meeting's audio. This computer's microphone and speakers are off.",
             "dialInDescription": "Call this number, then enter the PIN followed by #.",
+            "dialInInstead": "Dial in with the number and PIN instead.",
             "dialInTitle": "Connect your audio by phone",
             "dialedIn": "I've dialed in",
             "number": "Number",
             "pin": "PIN",
-            "title": "You're on phone audio"
+            "title": "You're on phone audio",
+            "unavailable": "Phone audio isn't available in this meeting",
+            "unavailableDescription": "This computer's microphone and speakers are off. Rejoin the meeting to use them."
         },
         "premeeting": "Pre meeting",
         "proceedAnyway": "Proceed anyway",

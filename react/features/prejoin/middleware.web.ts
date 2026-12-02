@@ -1,14 +1,17 @@
 import { AnyAction } from 'redux';
 
 import { IStore } from '../app/types';
-import { CONFERENCE_FAILED, CONFERENCE_JOINED } from '../base/conference/actionTypes';
+import { CONFERENCE_FAILED, CONFERENCE_JOINED, CONFERENCE_WILL_LEAVE } from '../base/conference/actionTypes';
 import { SET_CONFIG } from '../base/config/actionTypes';
 import { CONNECTION_FAILED } from '../base/connection/actionTypes';
 import { openDialog } from '../base/dialog/actions';
 import { SET_AUDIO_MUTED, SET_VIDEO_MUTED } from '../base/media/actionTypes';
+import { PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
+import { isLocalParticipantModerator } from '../base/participants/functions';
 import { SET_PRECALL_TEST_RESULTS } from '../base/premeeting/actionTypes';
 import { PRE_CALL_TEST_PROBLEM } from '../base/premeeting/constants';
 import { getPreCallTestProblem } from '../base/premeeting/functions';
+import { PreCallTestStatus } from '../base/premeeting/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { updateSettings } from '../base/settings/actions';
 import {
@@ -16,9 +19,11 @@ import {
     TRACK_NO_DATA_FROM_SOURCE
 } from '../base/tracks/actionTypes';
 import { preloadZxcvbn } from '../base/util/isInsecureRoomName';
+import { UPDATE_DIAL_IN_NUMBERS_SUCCESS } from '../invite/actionTypes';
 import { showErrorNotification, showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
 
+import { SET_DIALOUT_NUMBER } from './actionTypes';
 import {
     setDeviceStatusOk,
     setDeviceStatusWarning,
@@ -31,13 +36,20 @@ import { PrejoinAudio } from './constants';
 import { isPrejoinPageVisible, isUnsafeRoomWarningEnabled } from './functions.any';
 import {
     getFullDialOutNumber,
-    getPrejoinAudioChoice,
     isJoinByPhoneButtonVisible,
     isPrejoinAudioChoiceEnabled,
     isPrejoinCallMeAvailable,
     isPrejoinDialInAvailable
 } from './functions.web';
 import logger from './logger';
+
+/**
+ * How long to wait after joining for moderator rights, which only moderators have to call out and which usually
+ * arrive just after joining, before offering dial-in instead of calling the user's phone.
+ */
+const MODERATOR_WAIT_MS = 5000;
+
+let moderatorWait: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * The redux middleware for {@link PrejoinPage}.
@@ -56,7 +68,20 @@ MiddlewareRegistry.register(store => next => action => {
 
         return result;
     }
-    case SET_PRECALL_TEST_RESULTS: {
+    case SET_DIALOUT_NUMBER: {
+        const result = next(action);
+        const state = store.getState();
+        const { audioChoice, audioChosenByUser } = state['features/prejoin'];
+
+        // Typing a number to be called confirms phone audio, even if the app preselected it.
+        if (isPrejoinPageVisible(state) && audioChoice === PrejoinAudio.CALL_ME && !audioChosenByUser) {
+            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.CALL_ME, true));
+        }
+
+        return result;
+    }
+    case SET_PRECALL_TEST_RESULTS:
+    case UPDATE_DIAL_IN_NUMBERS_SUCCESS: {
         const result = next(action);
 
         _followPreCallTest(store);
@@ -110,13 +135,44 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     case CONFERENCE_JOINED:
         return _conferenceJoined(store, next, action);
+    case CONFERENCE_WILL_LEAVE:
+        clearTimeout(moderatorWait);
+        moderatorWait = undefined;
+        break;
+    case PARTICIPANT_UPDATED: {
+        const result = next(action);
+
+        if (moderatorWait && isLocalParticipantModerator(store.getState())) {
+            clearTimeout(moderatorWait);
+            moderatorWait = undefined;
+            _callPhone(store);
+        }
+
+        return result;
+    }
     }
 
     return next(action);
 });
 
 /**
- * Handles cleanup of prejoin state when a conference is joined.
+ * Calls the user's phone from the meeting, and offers dial-in instead if the call is refused.
+ *
+ * @param {Store} store - The redux store.
+ * @returns {void}
+ */
+function _callPhone(store: IStore) {
+    const state = store.getState();
+    const { conference } = state['features/base/conference'];
+
+    conference?.dial(getFullDialOutNumber(state))
+        .then(() => _notify(store, 'prejoin.phoneAudio.calling', 'prejoin.phoneAudio.callingDescription'))
+        .catch((error: Element | Error) => _dialInInstead(store, 'the call was refused',
+            error instanceof Element ? error.outerHTML : error));
+}
+
+/**
+ * Clears the joining flag and sets up the phone audio chosen on the prejoin screen, if any.
  *
  * @param {Object} store - The Redux store.
  * @param {Function} next - The Redux next function.
@@ -129,70 +185,75 @@ function _conferenceJoined(store: IStore, next: Function, action: AnyAction) {
     dispatch(setJoiningInProgress(false));
 
     const result = next(action);
+    const { phoneAudioPending } = getState()['features/prejoin'];
 
-    if (getState()['features/prejoin'].phoneAudioPending) {
-        dispatch(setPhoneAudioPending(false));
-        _connectPhoneAudio(store);
+    if (phoneAudioPending) {
+        dispatch(setPhoneAudioPending(undefined));
+        _connectPhoneAudio(store, phoneAudioPending);
     }
 
     return result;
 }
 
 /**
- * Sets up the phone audio chosen on the prejoin screen once the conference is joined: dials the user's phone, or shows
- * the number and PIN to dial in, which is also the fallback when the call can't be made.
+ * Sets up the phone audio chosen on the prejoin screen once the conference is joined. Dial-in shows the number and
+ * PIN. Call me dials the user's phone from the meeting once they are a moderator, unless the guest dial-out service
+ * already called before joining, and falls back to dial-in when the meeting can't call out.
  *
  * @param {Store} store - The redux store.
+ * @param {PrejoinAudio} audio - The phone audio chosen when joining.
  * @returns {void}
  */
-function _connectPhoneAudio({ dispatch, getState }: IStore) {
-    const state = getState();
-    const choice = getPrejoinAudioChoice(state);
-    const showDialIn = () => isPrejoinDialInAvailable(state) && dispatch(openDialog('PhoneDialInDialog', PhoneDialInDialog));
-    const notify = (titleKey: string) => dispatch(showNotification({
-        descriptionKey: 'prejoin.phoneAudio.description',
-        titleKey
-    }, NOTIFICATION_TIMEOUT_TYPE.LONG));
+function _connectPhoneAudio(store: IStore, audio: PrejoinAudio) {
+    const state = store.getState();
 
-    if (choice === PrejoinAudio.DIAL_IN) {
-        showDialIn();
+    if (audio === PrejoinAudio.DIAL_IN) {
+        _openDialIn(store);
 
-        return;
-    }
-
-    if (choice !== PrejoinAudio.CALL_ME) {
         return;
     }
 
     if (isJoinByPhoneButtonVisible(state)) {
-        // The guest dial-out service connected the call before joining.
-        notify('prejoin.phoneAudio.title');
+        // The join by phone dialog set up the phone before joining.
+        _notify(store, 'prejoin.phoneAudio.title', 'prejoin.phoneAudio.description');
 
         return;
     }
 
-    const { conference } = state['features/base/conference'];
-
-    if (!conference?.isSIPCallingSupported()) {
-        logger.warn('Cannot call the phone: the meeting has no SIP gateway');
-        dispatch(showErrorNotification({ titleKey: 'prejoin.errorDialOut' }));
-        showDialIn();
+    if (!state['features/base/conference'].conference?.isSIPCallingSupported()) {
+        _dialInInstead(store, 'the meeting has no SIP gateway');
 
         return;
     }
 
-    conference.dial(getFullDialOutNumber(state))
-        .then(() => notify('prejoin.phoneAudio.calling'))
-        .catch((error: Error) => {
-            logger.error('Failed to call the phone', error);
-            dispatch(showErrorNotification({ titleKey: 'prejoin.errorDialOutFailed' }));
-            showDialIn();
-        });
+    if (isLocalParticipantModerator(state)) {
+        _callPhone(store);
+
+        return;
+    }
+
+    moderatorWait = setTimeout(() => {
+        moderatorWait = undefined;
+        _dialInInstead(store, 'only moderators can call out');
+    }, MODERATOR_WAIT_MS);
+}
+
+/**
+ * Offers dial-in because the meeting can't call the user's phone.
+ *
+ * @param {Store} store - The redux store.
+ * @param {string} reason - Why, for the logs.
+ * @param {unknown} [error] - The error, if any.
+ * @returns {void}
+ */
+function _dialInInstead(store: IStore, reason: string, error?: unknown) {
+    logger.warn(`Cannot call the phone (${reason}), offering dial-in instead.`, error);
+    _openDialIn(store) && _notify(store, 'prejoin.phoneAudio.callFailed', 'prejoin.phoneAudio.dialInInstead');
 }
 
 /**
  * Preselects phone audio while the pre-call test finds calls blocked, and computer audio otherwise, until the user
- * chooses the audio themselves.
+ * chooses the audio themselves. A check that fails to run says nothing about the network, so it changes nothing.
  *
  * @param {Store} store - The redux store.
  * @returns {void}
@@ -201,7 +262,8 @@ function _followPreCallTest({ dispatch, getState }: IStore) {
     const state = getState();
     const { audioChoice, audioChosenByUser, joiningInProgress } = state['features/prejoin'];
 
-    if (audioChosenByUser || joiningInProgress || !isPrejoinPageVisible(state) || !isPrejoinAudioChoiceEnabled(state)) {
+    if (audioChosenByUser || joiningInProgress || !isPrejoinPageVisible(state) || !isPrejoinAudioChoiceEnabled(state)
+            || state['features/base/premeeting'].preCallTestState.status !== PreCallTestStatus.FINISHED) {
         return;
     }
 
@@ -216,4 +278,42 @@ function _followPreCallTest({ dispatch, getState }: IStore) {
     }
 
     choice !== audioChoice && dispatch(setPrejoinAudioChoice(choice, false));
+}
+
+/**
+ * Shows a phone audio notification.
+ *
+ * @param {Store} store - The redux store.
+ * @param {string} titleKey - The title.
+ * @param {string} descriptionKey - The description.
+ * @returns {void}
+ */
+function _notify({ dispatch }: IStore, titleKey: string, descriptionKey: string) {
+    dispatch(showNotification({
+        descriptionKey,
+        titleKey
+    }, NOTIFICATION_TIMEOUT_TYPE.LONG));
+}
+
+/**
+ * Shows the number and PIN to dial in, or, if the meeting offers no dial-in, tells the user that phone audio isn't
+ * available.
+ *
+ * @param {Store} store - The redux store.
+ * @returns {boolean} Whether dial-in is shown.
+ */
+function _openDialIn({ dispatch, getState }: IStore) {
+    if (!isPrejoinDialInAvailable(getState())) {
+        logger.warn('Phone audio was chosen, but the meeting offers no dial-in.');
+        dispatch(showErrorNotification({
+            descriptionKey: 'prejoin.phoneAudio.unavailableDescription',
+            titleKey: 'prejoin.phoneAudio.unavailable'
+        }));
+
+        return false;
+    }
+
+    dispatch(openDialog('PhoneDialInDialog', PhoneDialInDialog));
+
+    return true;
 }

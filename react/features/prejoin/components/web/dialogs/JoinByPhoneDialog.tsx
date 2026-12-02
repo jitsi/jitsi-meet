@@ -100,8 +100,8 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
         super(props);
 
         this.state = {
-            isCalling: false,
-            showDialOut: true,
+            isCalling: Boolean(props.callOnOpen),
+            showDialOut: !props.callOnOpen,
             showDialIn: false
         };
 

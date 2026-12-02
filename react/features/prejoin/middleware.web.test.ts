@@ -1,0 +1,408 @@
+// @vitest-environment happy-dom
+
+import { AnyAction, createStore } from 'redux';
+import thunk from 'redux-thunk';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { IStore } from '../app/types';
+import { CONFERENCE_JOINED, CONFERENCE_WILL_LEAVE } from '../base/conference/actionTypes';
+import { PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
+import { SET_PRECALL_TEST_RESULTS } from '../base/premeeting/actionTypes';
+import '../base/premeeting/reducer.web';
+import { PreCallTestStatus } from '../base/premeeting/types';
+import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
+import ReducerRegistry from '../base/redux/ReducerRegistry';
+import { UPDATE_DIAL_IN_NUMBERS_SUCCESS } from '../invite/actionTypes';
+
+import { SET_DIALOUT_COUNTRY, SET_DIALOUT_NUMBER } from './actionTypes';
+import { joinWithAudioChoice, setPhoneAudioPending, setPrejoinAudioChoice } from './actions.web';
+import { PrejoinAudio } from './constants';
+import './middleware.web';
+import './reducer';
+
+const mocks = vi.hoisted(() => {
+    return { connect: vi.fn() };
+});
+
+vi.mock('../base/conference/functions', () => ({}));
+vi.mock('../base/config/actions', () => ({
+    updateConfig: (config: object) => ({ config, type: 'UPDATE_CONFIG' })
+}));
+vi.mock('../base/config/functions', () => ({
+    getDialOutStatusUrl: (state: any) => state['features/base/config'].guestDialOutStatusUrl,
+    getDialOutUrl: (state: any) => state['features/base/config'].guestDialOutUrl
+}));
+vi.mock('../base/config/functions.any', () => ({
+    getDialOutStatusUrl: (state: any) => state['features/base/config'].guestDialOutStatusUrl,
+    getDialOutUrl: (state: any) => state['features/base/config'].guestDialOutUrl
+}));
+vi.mock('../base/connection/actions', () => ({ connect: mocks.connect }));
+vi.mock('../base/dialog/actions', () => ({ openDialog: (name: string) => ({ name, type: 'OPEN_DIALOG' }) }));
+vi.mock('../base/flags/functions', () => ({}));
+vi.mock('../base/jwt/functions', () => ({
+    isJwtFeatureEnabled: (state: any, feature: string, ifNotInFeatures: boolean) =>
+        feature === 'outbound-call' ? state.outboundCall ?? ifNotInFeatures : false
+}));
+vi.mock('../base/lib-jitsi-meet', () => ({}));
+vi.mock('../base/lib-jitsi-meet/functions', () => ({}));
+vi.mock('../base/media/functions', () => ({}));
+vi.mock('../base/participants/functions', () => ({
+    isLocalParticipantModerator: (state: any) => Boolean(state.moderator)
+}));
+vi.mock('../base/redux/PersistenceRegistry', () => ({ default: { register: vi.fn() } }));
+vi.mock('../base/settings/actions', () => ({ updateSettings: () => ({ type: 'UPDATE_SETTINGS' }) }));
+vi.mock('../base/tracks/actions', () => ({}));
+vi.mock('../base/tracks/actions.any', () => ({}));
+vi.mock('../base/tracks/functions', () => ({ getLocalAudioTrack: () => undefined }));
+vi.mock('../base/util/isInsecureRoomName', () => ({ preloadZxcvbn: vi.fn() }));
+vi.mock('../base/util/openURLInBrowser', () => ({}));
+vi.mock('../device-permissions/functions', () => ({ isPermissionDenied: () => false }));
+vi.mock('../invite/functions', () => ({
+    isDialInEnabled: () => true,
+    shouldDisplayDialIn: (dialIn: { available?: boolean; }) => Boolean(dialIn.available)
+}));
+vi.mock('../lobby/functions', () => ({}));
+vi.mock('../notifications/actions', () => ({
+    showErrorNotification: (props: object) => ({ props, type: 'ERROR_NOTIFICATION' }),
+    showNotification: (props: object) => ({ props, type: 'NOTIFICATION' })
+}));
+vi.mock('../notifications/constants', () => ({ NOTIFICATION_TIMEOUT_TYPE: { LONG: 'long' } }));
+vi.mock('./components/web/dialogs/PhoneDialInDialog', () => ({ default: () => null }));
+vi.mock('./logger', () => ({ default: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+
+interface IFixture {
+    dialIn?: boolean;
+    disableAudioChoice?: boolean;
+    guestDialOut?: boolean;
+    moderator?: boolean;
+    outboundCall?: boolean;
+    sip?: boolean;
+}
+
+const realReducers = ReducerRegistry.combineReducers();
+
+/**
+ * Creates a store with the real prejoin and premeeting reducers and the prejoin middleware, the rest of the state
+ * coming from a fixture that tests can change, and records the actions that reach the reducer.
+ *
+ * @param {IFixture} options - The fixture.
+ * @returns {Object}
+ */
+function setUp({
+    dialIn = true,
+    disableAudioChoice = false,
+    guestDialOut = false,
+    moderator = true,
+    outboundCall = true,
+    sip = true
+}: IFixture = {}) {
+    const sent: AnyAction[] = [];
+    const dial = vi.fn(() => Promise.resolve());
+    const fixture: any = {
+        'features/base/conference': { conference: { dial, isSIPCallingSupported: () => sip } },
+        'features/base/config': {
+            guestDialOutStatusUrl: guestDialOut ? 'https://example.com/status' : undefined,
+            guestDialOutUrl: guestDialOut ? 'https://example.com/call' : undefined,
+            prejoinConfig: { disableAudioChoice }
+        },
+        'features/base/tracks': [],
+        'features/invite': { available: dialIn },
+        moderator,
+        outboundCall
+    };
+    const reducer = (state: any, action: AnyAction) => {
+        sent.push(action);
+
+        return {
+            ...fixture,
+            ...realReducers({
+                'features/base/premeeting': state?.['features/base/premeeting'],
+                'features/prejoin': state?.['features/prejoin']
+            }, action)
+        };
+    };
+    const store = createStore(reducer, MiddlewareRegistry.applyMiddleware(thunk)) as unknown as IStore;
+    const types = (type: string) => sent.filter(a => a.type === type);
+    const titles = () => sent.filter(a => a.type.endsWith('NOTIFICATION')).map(a => a.props.titleKey);
+
+    store.dispatch({ type: SET_DIALOUT_COUNTRY, value: { code: 'gb', dialCode: '44', name: 'United Kingdom' } });
+
+    return { dial, fixture, sent, store, titles, types };
+}
+
+const result = (status: string, connected?: boolean) => {
+    return {
+        type: SET_PRECALL_TEST_RESULTS,
+        value: { result: connected === undefined ? undefined : { connected, durationMs: 10000 }, status }
+    };
+};
+const choice = (store: IStore) => store.getState()['features/prejoin'].audioChoice;
+
+describe('prejoin phone audio middleware', () => {
+    beforeEach(() => {
+        mocks.connect.mockReset();
+        mocks.connect.mockImplementation(() => () => Promise.resolve());
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    describe('preselecting from the pre-call test', () => {
+        it('picks Call me when calls are blocked and Call me is offered', () => {
+            const { store } = setUp();
+
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+
+            expect(store.getState()['features/prejoin']).toMatchObject({
+                audioChoice: PrejoinAudio.CALL_ME,
+                audioChosenByUser: false
+            });
+        });
+
+        it('picks dial-in when it is the only phone audio', () => {
+            const { store } = setUp({ outboundCall: false });
+
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+
+            expect(choice(store)).toBe(PrejoinAudio.DIAL_IN);
+        });
+
+        it('waits for the dial-in numbers before picking phone audio', () => {
+            const { fixture, store } = setUp({ dialIn: false });
+
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            expect(choice(store)).toBe(PrejoinAudio.COMPUTER);
+
+            fixture['features/invite'] = { available: true };
+            store.dispatch({ type: UPDATE_DIAL_IN_NUMBERS_SUCCESS });
+
+            expect(choice(store)).toBe(PrejoinAudio.CALL_ME);
+        });
+
+        it('never overrides a choice the user made', () => {
+            const { store } = setUp();
+
+            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.NONE, true));
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+
+            expect(choice(store)).toBe(PrejoinAudio.NONE);
+        });
+
+        it('treats typing a number to call as the user choosing Call me', () => {
+            const { store } = setUp();
+
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            store.dispatch({ type: SET_DIALOUT_NUMBER, value: '2071234567' });
+            store.dispatch(result(PreCallTestStatus.FINISHED, true));
+
+            expect(choice(store)).toBe(PrejoinAudio.CALL_ME);
+        });
+
+        it('keeps phone audio when a check fails to run', () => {
+            const { store } = setUp();
+
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            store.dispatch(result(PreCallTestStatus.FAILED));
+
+            expect(choice(store)).toBe(PrejoinAudio.CALL_ME);
+        });
+
+        it('leaves the choice alone while joining', () => {
+            const { store } = setUp();
+
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            store.dispatch({ type: 'PREJOIN_JOINING_IN_PROGRESS', value: true });
+            store.dispatch(result(PreCallTestStatus.FINISHED, true));
+
+            expect(choice(store)).toBe(PrejoinAudio.CALL_ME);
+        });
+
+        it('does nothing with the audio choice disabled', () => {
+            const { store } = setUp({ disableAudioChoice: true });
+
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+
+            expect(choice(store)).toBe(PrejoinAudio.COMPUTER);
+        });
+    });
+
+    describe('joining with the chosen audio', () => {
+        it('joins with the computer audio as before', () => {
+            const { store, types } = setUp();
+
+            store.dispatch(joinWithAudioChoice());
+
+            expect(mocks.connect).toHaveBeenCalledTimes(1);
+            expect(types('UPDATE_CONFIG')).toEqual([]);
+            expect(store.getState()['features/prejoin'].phoneAudioPending).toBeUndefined();
+        });
+
+        it.each([
+            [ 'no audio', PrejoinAudio.NONE, undefined ],
+            [ 'dial-in', PrejoinAudio.DIAL_IN, PrejoinAudio.DIAL_IN ],
+            [ 'Call me from the meeting', PrejoinAudio.CALL_ME, PrejoinAudio.CALL_ME ]
+        ])('joins silent for %s', (_, audio, pending) => {
+            const { store, types } = setUp();
+
+            store.dispatch({ type: SET_DIALOUT_NUMBER, value: '2071234567' });
+            store.dispatch(setPrejoinAudioChoice(audio, true));
+            store.dispatch(joinWithAudioChoice());
+
+            expect(types('UPDATE_CONFIG')[0].config).toEqual({ startSilent: true });
+            expect(mocks.connect).toHaveBeenCalledTimes(1);
+            expect(store.getState()['features/prejoin'].phoneAudioPending).toBe(pending);
+        });
+
+        it('lets the guest dial-out dialog call before joining', () => {
+            const { store, types } = setUp({ guestDialOut: true });
+
+            store.dispatch({ type: SET_DIALOUT_NUMBER, value: '2071234567' });
+            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.CALL_ME, true));
+            store.dispatch(joinWithAudioChoice());
+
+            expect(types('SET_JOIN_BY_PHONE_DIALOG_VISIBLITY')[0].value).toBe(true);
+            expect(mocks.connect).not.toHaveBeenCalled();
+        });
+
+        it('does not join to call an empty number', () => {
+            const { store } = setUp();
+
+            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.CALL_ME, true));
+            store.dispatch(joinWithAudioChoice());
+
+            expect(mocks.connect).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('setting up phone audio once joined', () => {
+        it('does nothing when no phone audio is pending', () => {
+            const { dial, store, titles, types } = setUp();
+
+            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.DIAL_IN, true));
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(types('OPEN_DIALOG')).toEqual([]);
+            expect(titles()).toEqual([]);
+            expect(dial).not.toHaveBeenCalled();
+        });
+
+        it('shows the dial-in number once, even if the meeting is joined again', () => {
+            const { store, types } = setUp();
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.DIAL_IN));
+            store.dispatch({ type: CONFERENCE_JOINED });
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(types('OPEN_DIALOG')).toHaveLength(1);
+        });
+
+        it('follows the audio chosen when joining, not a later change', () => {
+            const { store, types } = setUp();
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.DIAL_IN));
+            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.COMPUTER, true));
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(types('OPEN_DIALOG')).toHaveLength(1);
+        });
+
+        it('says phone audio is unavailable when the meeting has no dial-in', () => {
+            const { fixture, store, titles, types } = setUp();
+
+            fixture['features/invite'] = { available: false };
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.DIAL_IN));
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(types('OPEN_DIALOG')).toEqual([]);
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.unavailable' ]);
+        });
+
+        it('leaves the call to the guest dial-out service', () => {
+            const { dial, store, titles } = setUp({ guestDialOut: true });
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.CALL_ME));
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(dial).not.toHaveBeenCalled();
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.title' ]);
+        });
+
+        it('calls the number from the meeting as a moderator', async () => {
+            const { dial, store, titles } = setUp();
+
+            store.dispatch({ type: SET_DIALOUT_NUMBER, value: '2071234567' });
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.CALL_ME));
+            store.dispatch({ type: CONFERENCE_JOINED });
+            await Promise.resolve();
+
+            expect(dial).toHaveBeenCalledWith('+442071234567');
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.calling' ]);
+        });
+
+        it('calls once moderator rights arrive after joining', () => {
+            vi.useFakeTimers();
+
+            const { dial, fixture, store } = setUp({ moderator: false });
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.CALL_ME));
+            store.dispatch({ type: CONFERENCE_JOINED });
+            expect(dial).not.toHaveBeenCalled();
+
+            fixture.moderator = true;
+            store.dispatch({ participant: { id: 'local', role: 'moderator' }, type: PARTICIPANT_UPDATED });
+
+            expect(dial).toHaveBeenCalledTimes(1);
+        });
+
+        it('offers dial-in to a participant who stays without moderator rights', () => {
+            vi.useFakeTimers();
+
+            const { dial, store, titles, types } = setUp({ moderator: false });
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.CALL_ME));
+            store.dispatch({ type: CONFERENCE_JOINED });
+            vi.advanceTimersByTime(5000);
+
+            expect(dial).not.toHaveBeenCalled();
+            expect(types('OPEN_DIALOG')).toHaveLength(1);
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.callFailed' ]);
+        });
+
+        it('stops waiting for moderator rights when leaving', () => {
+            vi.useFakeTimers();
+
+            const { store, types } = setUp({ moderator: false });
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.CALL_ME));
+            store.dispatch({ type: CONFERENCE_JOINED });
+            store.dispatch({ type: CONFERENCE_WILL_LEAVE });
+            vi.advanceTimersByTime(5000);
+
+            expect(types('OPEN_DIALOG')).toEqual([]);
+        });
+
+        it('offers dial-in when the meeting has no SIP gateway', () => {
+            const { dial, store, titles, types } = setUp({ sip: false });
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.CALL_ME));
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(dial).not.toHaveBeenCalled();
+            expect(types('OPEN_DIALOG')).toHaveLength(1);
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.callFailed' ]);
+        });
+
+        it('offers dial-in when the call is refused', async () => {
+            const { dial, store, titles, types } = setUp();
+
+            dial.mockImplementation(() => Promise.reject(new Error('forbidden')));
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.CALL_ME));
+            store.dispatch({ type: CONFERENCE_JOINED });
+            await new Promise(resolve => setTimeout(resolve));
+
+            expect(types('OPEN_DIALOG')).toHaveLength(1);
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.callFailed' ]);
+        });
+    });
+});

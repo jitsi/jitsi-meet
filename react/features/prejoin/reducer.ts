@@ -51,7 +51,7 @@ export interface IPrejoinState {
     dialOutStatus: string;
     joiningInProgress?: boolean;
     name: string;
-    phoneAudioPending?: boolean;
+    phoneAudioPending?: PrejoinAudio;
     rawError: string;
     showJoinByPhoneDialog: boolean;
     showPrejoin: boolean;

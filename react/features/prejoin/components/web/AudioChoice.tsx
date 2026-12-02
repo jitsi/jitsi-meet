@@ -104,17 +104,13 @@ const AudioChoice = ({ onSubmit }: IProps) => {
     const dispatch = useDispatch();
     const choice = useSelector(getPrejoinAudioChoice);
     const chosenByUser = useSelector((state: IReduxState) => Boolean(state['features/prejoin'].audioChosenByUser));
+    const joining = useSelector((state: IReduxState) => Boolean(state['features/prejoin'].joiningInProgress));
     const callMe = useSelector(isPrejoinCallMeAvailable);
     const dialIn = useSelector(isPrejoinDialInAvailable);
     const noAudio = useSelector(isPrejoinNoAudioAvailable);
     const problem = useSelector(getPreCallTestProblem);
     const phone = choice === PrejoinAudio.CALL_ME || choice === PrejoinAudio.DIAL_IN;
-
-    if (!callMe && !dialIn && !noAudio) {
-        return null;
-    }
-
-    const pick = (value: PrejoinAudio) => () => dispatch(setPrejoinAudioChoice(value));
+    const pick = (value: PrejoinAudio) => () => dispatch(setPrejoinAudioChoice(value, true));
     const radio = (name: string, value: PrejoinAudio, checked = choice === value) => (
         <input
             checked = { checked }
@@ -125,7 +121,9 @@ const AudioChoice = ({ onSubmit }: IProps) => {
     );
 
     return (
-        <fieldset className = { classes.choice }>
+        <fieldset
+            className = { classes.choice }
+            disabled = { joining }>
             <legend className = { classes.legend }>{ t('prejoin.audioChoice.legend') }</legend>
             <div className = { cx(classes.option, choice === PrejoinAudio.COMPUTER && classes.selected) }>
                 <label className = { classes.optionLabel }>
@@ -153,6 +151,7 @@ const AudioChoice = ({ onSubmit }: IProps) => {
                                     { t('prejoin.audioChoice.callMe') }
                                 </label>
                             ) }
+                            { !dialIn && <span className = { classes.hint }>{ t('prejoin.audioChoice.callMe') }</span> }
                             { choice === PrejoinAudio.CALL_ME && (
                                 <CountryPicker
                                     autoFocus = { chosenByUser }
@@ -164,7 +163,7 @@ const AudioChoice = ({ onSubmit }: IProps) => {
                                     { t('prejoin.audioChoice.dialIn') }
                                 </label>
                             ) }
-                            { !callMe && <span className = { classes.hint }>{ t('prejoin.audioChoice.dialIn') }</span> }
+                            { !callMe && <span className = { classes.hint }>{ t('prejoin.audioChoice.dialInHint') }</span> }
                         </div>
                     ) }
                 </div>

@@ -35,6 +35,7 @@ import { PrejoinAudio } from './constants';
 import {
     getDialOutConferenceUrl,
     getDialOutCountry,
+    getDialOutNumber,
     getFullDialOutNumber,
     getPrejoinAudioChoice,
     isJoinByPhoneButtonVisible,
@@ -278,27 +279,25 @@ export function joinConferenceWithoutAudio() {
 export function joinWithAudioChoice() {
     return function(dispatch: IStore['dispatch'], getState: IStore['getState']) {
         const state = getState();
+        const audio = getPrejoinAudioChoice(state);
+        const phone = audio === PrejoinAudio.CALL_ME || audio === PrejoinAudio.DIAL_IN;
 
-        switch (getPrejoinAudioChoice(state)) {
-        case PrejoinAudio.CALL_ME:
-            dispatch(setPhoneAudioPending(true));
+        if (audio === PrejoinAudio.CALL_ME && !getDialOutNumber(state)) {
+            logger.warn('Not joining: there is no phone number to call.');
 
-            if (isJoinByPhoneButtonVisible(state)) {
-                // The guest dial-out service calls before joining, and the dialog joins once the call connects.
-                dispatch(setJoinByPhoneDialogVisiblity(true));
-            } else {
-                dispatch(joinConferenceWithoutAudio());
-            }
-            break;
-        case PrejoinAudio.DIAL_IN:
-            dispatch(setPhoneAudioPending(true));
-            dispatch(joinConferenceWithoutAudio());
-            break;
-        case PrejoinAudio.NONE:
-            dispatch(joinConferenceWithoutAudio());
-            break;
-        default:
+            return;
+        }
+
+        logger.info(`Joining with ${audio} audio from the prejoin screen.`);
+        dispatch(setPhoneAudioPending(phone ? audio : undefined));
+
+        if (audio === PrejoinAudio.COMPUTER) {
             dispatch(joinConference());
+        } else if (audio === PrejoinAudio.CALL_ME && isJoinByPhoneButtonVisible(state)) {
+            // The guest dial-out service calls before joining, and the dialog joins once the call connects.
+            dispatch(setJoinByPhoneDialogVisiblity(true));
+        } else {
+            dispatch(joinConferenceWithoutAudio());
         }
     };
 }
@@ -476,12 +475,12 @@ export function setJoinByPhoneDialogVisiblity(value: boolean) {
 }
 
 /**
- * Marks whether the phone audio chosen on the prejoin screen still needs to be set up once the conference is joined.
+ * Sets the phone audio chosen on the prejoin screen that still needs to be set up once the conference is joined.
  *
- * @param {boolean} value - Whether it does.
+ * @param {PrejoinAudio} [value] - Call me or dial in, or nothing left to set up.
  * @returns {Object}
  */
-export function setPhoneAudioPending(value: boolean) {
+export function setPhoneAudioPending(value?: PrejoinAudio) {
     return {
         type: SET_PHONE_AUDIO_PENDING,
         value
@@ -492,10 +491,11 @@ export function setPhoneAudioPending(value: boolean) {
  * Sets where the meeting's audio comes from.
  *
  * @param {PrejoinAudio} value - The audio.
- * @param {boolean} byUser - Whether the user chose it, rather than the app from the pre-call test result.
+ * @param {boolean} byUser - Whether the user chose it, rather than the app from the pre-call test result. Once the
+ * user has chosen, the app no longer changes the choice.
  * @returns {Object}
  */
-export function setPrejoinAudioChoice(value: PrejoinAudio, byUser = true) {
+export function setPrejoinAudioChoice(value: PrejoinAudio, byUser: boolean) {
     return {
         byUser,
         type: SET_PREJOIN_AUDIO_CHOICE,

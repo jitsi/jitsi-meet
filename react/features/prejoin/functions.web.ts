@@ -6,7 +6,7 @@ import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { PRE_CALL_TEST_PROBLEM } from '../base/premeeting/constants';
 import { getPreCallTestProblem } from '../base/premeeting/functions';
 import { trackAdded } from '../base/tracks/actions.any';
-import { isDialInEnabled } from '../invite/functions';
+import { isDialInEnabled, shouldDisplayDialIn } from '../invite/functions';
 
 import { PREJOIN_INITIALIZED } from './actionTypes';
 import { setPrejoinDeviceErrors } from './actions.web';
@@ -35,8 +35,7 @@ export function getPreCallTestDescriptionKey(state: IReduxState): string | undef
 
     const key = `prejoin.connection.${problem}.description`;
 
-    if (!isPrejoinPageVisible(state) || !isPrejoinAudioChoiceEnabled(state)
-            || !(isPrejoinCallMeAvailable(state) || isPrejoinDialInAvailable(state))) {
+    if (!isPrejoinPageVisible(state) || !isPrejoinAudioChoiceEnabled(state) || !isPrejoinPhoneAudioAvailable(state)) {
         return key;
     }
 
@@ -90,24 +89,29 @@ function isExtraJoinButtonHidden(state: IReduxState, key: string): boolean {
 
 /**
  * Whether the prejoin audio choice offers "Call me": through the guest dial-out service before joining, or by dialing
- * out from the meeting once joined, which the token has to allow.
+ * out from the meeting once joined. The latter needs a token that allows it, and dial-in as the fallback, because the
+ * meeting only lets moderators call out.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
  */
 export function isPrejoinCallMeAvailable(state: IReduxState): boolean {
     return !isExtraJoinButtonHidden(state, 'by-phone')
-        && (isJoinByPhoneButtonVisible(state) || isJwtFeatureEnabled(state, MEET_FEATURES.OUTBOUND_CALL, false));
+        && (isJoinByPhoneButtonVisible(state)
+            || (isJwtFeatureEnabled(state, MEET_FEATURES.OUTBOUND_CALL, false) && isPrejoinDialInAvailable(state)));
 }
 
 /**
- * Whether the prejoin audio choice offers dialing in after joining.
+ * Whether the prejoin audio choice offers dialing in after joining: the deployment is set up for it, and its numbers
+ * and the meeting's PIN were fetched.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
  */
 export function isPrejoinDialInAvailable(state: IReduxState): boolean {
-    return !isExtraJoinButtonHidden(state, 'by-phone') && isDialInEnabled(state);
+    return !isExtraJoinButtonHidden(state, 'by-phone')
+        && isDialInEnabled(state)
+        && shouldDisplayDialIn(state['features/invite']);
 }
 
 /**
@@ -118,4 +122,15 @@ export function isPrejoinDialInAvailable(state: IReduxState): boolean {
  */
 export function isPrejoinNoAudioAvailable(state: IReduxState): boolean {
     return !isExtraJoinButtonHidden(state, 'no-audio');
+}
+
+/**
+ * Whether the prejoin screen can offer phone audio. Without it, the prejoin screen stays as it was before the audio
+ * choice.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPrejoinPhoneAudioAvailable(state: IReduxState): boolean {
+    return isPrejoinCallMeAvailable(state) || isPrejoinDialInAvailable(state);
 }
