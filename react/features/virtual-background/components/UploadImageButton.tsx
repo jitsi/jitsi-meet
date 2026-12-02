@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { translate } from '../../base/i18n/functions';
 import Icon from '../../base/icons/components/Icon';
 import { IconPlus } from '../../base/icons/svg';
-import { VIRTUAL_BACKGROUND_TYPE } from '../constants';
+import { type Image, VIRTUAL_BACKGROUND_TYPE } from '../constants';
 import { resizeImage } from '../functions';
 import logger from '../logger';
 
@@ -25,7 +25,7 @@ interface IProps extends WithTranslation {
     /**
      * Callback used to set the storedImages array.
      */
-    setStoredImages: Function;
+    setStoredImages: React.Dispatch<React.SetStateAction<Array<Image>>>;
 
     /**
      * If a label should be displayed alongside the button.
