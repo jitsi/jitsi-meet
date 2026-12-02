@@ -58,6 +58,12 @@ class AudioDeviceHandlerGeneric implements
     private static final int TYPE_USB_HEADSET = 22;
 
     /**
+     * Constant defining a Bluetooth LE Audio headset. Only available on API level >= 31.
+     * The value of: AudioDeviceInfo.TYPE_BLE_HEADSET
+     */
+    private static final int TYPE_BLE_HEADSET = 26;
+
+    /**
      * Indicator that we have lost audio focus.
      */
     private boolean audioFocusLost = false;
@@ -103,7 +109,7 @@ class AudioDeviceHandlerGeneric implements
                     case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
                         devices.add(AudioModeModule.DEVICE_BLUETOOTH);
                         break;
-                    case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                    case TYPE_BLE_HEADSET:
                         // Only the output can be selected as the communication device; the
                         // input of the same headset is added and removed separately.
                         if (info.isSink()) {
@@ -226,7 +232,7 @@ class AudioDeviceHandlerGeneric implements
         }
 
         for (AudioDeviceInfo info: audioManager.getAvailableCommunicationDevices()) {
-            if (info.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+            if (info.getType() == TYPE_BLE_HEADSET) {
                 if (audioManager.setCommunicationDevice(info)) {
                     bleHeadsetRequested = true;
                     JitsiMeetLogger.i(TAG + " LE Audio headset selected");
@@ -261,7 +267,7 @@ class AudioDeviceHandlerGeneric implements
 
         AudioDeviceInfo current = audioManager.getCommunicationDevice();
 
-        if (current != null && current.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+        if (current != null && current.getType() == TYPE_BLE_HEADSET) {
             audioManager.clearCommunicationDevice();
         }
     }
