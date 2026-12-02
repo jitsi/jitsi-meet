@@ -129,6 +129,13 @@ export default class IframeAPI extends BasePageObject {
     }
 
     /**
+     * Returns the pending requests of visitors to join the main room.
+     */
+    getVisitorPromotionRequests(): Promise<Array<{ displayName: string; id: string; }>> {
+        return this.participant.execute(() => window.jitsiAPI.getVisitorPromotionRequests());
+    }
+
+    /**
      * Returns whether the local participant's audio is muted.
      */
     isAudioMuted() {
