@@ -122,17 +122,17 @@ public class JitsiMeet {
 
     /**
      * Registers a video frame processor under a name. Set the {@code nativeVideoEffect} config to
-     * that name (config override at join, or overwriteConfig during the meeting) to apply it to the
-     * local front camera track; {@code virtualBackground.disabled} on the server turns it off.
+     * that name (config override at join, or {@code BroadcastIntentHelper.buildOverwriteConfigIntent}
+     * during the meeting) to apply it to the local front camera track; {@code virtualBackground.disabled}
+     * turns it off. Set {@code nativeVideoEffect} to an empty string to stop the effect.
      *
-     * Register before you set {@code nativeVideoEffect}: the SDK looks up the name only when the
-     * track, the camera or the effect changes. If you set it first, set it to an empty string and
-     * then to the name again. Do not register during such a change: react-native-webrtc reads the
-     * registry with no lock. Set {@code nativeVideoEffect} to an empty string to stop the effect.
+     * Register before you join: the SDK looks up the name only when the track, the camera or the
+     * effect changes, and react-native-webrtc reads the registry with no lock.
      *
-     * react-native-webrtc calls {@code factory.build()} each time the SDK applies the effect, and
-     * never releases the old processor. Return one shared processor from the factory, and release
-     * its resources after {@code CONFERENCE_TERMINATED}.
+     * {@code process()} must return a frame it owns ({@code retain()} the input to pass it through)
+     * or {@code null} to send the input unchanged. {@code factory.build()} runs each time the effect
+     * is applied and has no release callback, so return one shared processor. {@code process()} can
+     * still run shortly after {@code CONFERENCE_TERMINATED}; keep it safe to call after you release resources.
      */
     public static void registerVideoFrameProcessor(String name, VideoFrameProcessorFactoryInterface factory) {
         ProcessorProvider.addProcessor(name, factory);

@@ -117,17 +117,18 @@ typedef NS_ENUM(NSInteger, WebRTCLoggingSeverity) {
 /**
  * Registers a processor under a name. Set the `nativeVideoEffect` config to that name (config
  * override at join, or `overwriteConfig` during the meeting) to apply it to the local front camera
- * track; `virtualBackground.disabled` on the server turns it off.
+ * track; `virtualBackground.disabled` turns it off. Set `nativeVideoEffect` to an empty string to
+ * stop the effect.
  *
- * Register before you set `nativeVideoEffect`: the SDK looks up the name only when the track, the
- * camera or the effect changes. If you set it first, set it to an empty string and then to the name
- * again. Do not register during such a change: react-native-webrtc reads the registry with no lock.
- * An unregistered processor keeps running until the next such change.
- * Set `nativeVideoEffect` to an empty string to stop the effect.
+ * Register before you join: the SDK looks up the name only when the track, the camera or the effect
+ * changes, and react-native-webrtc reads the registry with no lock.
  */
 - (void)registerVideoFrameProcessor:(id<JitsiVideoFrameProcessor> _Nonnull)processor
                             forName:(NSString *_Nonnull)name;
 
+/**
+ * A processor that is in use keeps running until the track, the camera or the effect changes.
+ */
 - (void)unregisterVideoFrameProcessorForName:(NSString *_Nonnull)name;
 
 @end
