@@ -151,6 +151,12 @@ import { muteAllParticipants, muteRemote } from '../../react/features/video-menu
 import { setVideoQuality } from '../../react/features/video-quality/actions';
 import { toggleBackgroundEffect, toggleBlurredBackgroundEffect } from '../../react/features/virtual-background/actions';
 import { VIRTUAL_BACKGROUND_TYPE } from '../../react/features/virtual-background/constants';
+import { approveRequest, demoteRequest, denyRequest } from '../../react/features/visitors/actions';
+import {
+    getPromotionRequests,
+    iAmVisitor,
+    isVisitorsSupported
+} from '../../react/features/visitors/functions';
 import { allowVoiceAgent, declineVoiceAgent } from '../../react/features/voice-agents/actions';
 import { toggleWhiteboard } from '../../react/features/whiteboard/actions.web';
 import { getJitsiMeetTransport } from '../transport';
@@ -204,6 +210,34 @@ function requestError(message) {
 }
 
 /**
+ * Answers the request of a visitor to join the main room. The visitors component can only answer a request it
+ * knows about, so a request that is not pending is ignored.
+ *
+ * @param {string} id - The ID of the visitor, as in the visitorPromotionRequested event.
+ * @param {boolean} approved - Whether the visitor may join the main room.
+ * @returns {void}
+ */
+function answerVisitorPromotionRequest(id, approved) {
+    const state = APP.store.getState();
+
+    if (!isLocalParticipantModerator(state)) {
+        logger.error('Missing moderator rights to answer a visitor request to join');
+
+        return;
+    }
+
+    const request = getPromotionRequests(state).find(r => r.from === id);
+
+    if (!request) {
+        logger.error(`No pending request to join from visitor ${id}`);
+
+        return;
+    }
+
+    APP.store.dispatch(approved ? approveRequest(request) : denyRequest(request));
+}
+
+/**
  * Initializes supported commands.
  *
  * @returns {void}
@@ -234,6 +268,29 @@ function initCommands() {
             }
 
             APP.store.dispatch(approveParticipantAudio(participantId));
+        },
+        'approve-visitor': id => {
+            answerVisitorPromotionRequest(id, true);
+        },
+        'demote-to-visitor': participantId => {
+            const state = APP.store.getState();
+            const localId = getLocalParticipant(state)?.id;
+            const id = participantId || localId;
+
+            if (!id || iAmVisitor(state) || !isVisitorsSupported(state)) {
+                logger.error('Cannot demote to visitor: not in the main room or visitors are not supported');
+
+                return;
+            }
+
+            // Every participant can leave the main room, only a moderator can move another participant.
+            if (id !== localId && !isLocalParticipantModerator(state)) {
+                logger.error('Missing moderator rights to demote another participant to visitor');
+
+                return;
+            }
+
+            APP.store.dispatch(demoteRequest(id));
         },
         'auto-assign-to-breakout-rooms': () => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
@@ -398,6 +455,9 @@ function initCommands() {
             const reject = mediaType === MEDIA_TYPE.VIDEO ? rejectParticipantVideo : rejectParticipantAudio;
 
             APP.store.dispatch(reject(participantId));
+        },
+        'reject-visitor': id => {
+            answerVisitorPromotionRequest(id, false);
         },
         'remove-breakout-room': breakoutRoomJid => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
@@ -1212,6 +1272,14 @@ function initCommands() {
         case 'is-start-silent':
             callback(Boolean(APP.store.getState()['features/base/config'].startSilent));
             break;
+        case 'get-visitor-promotion-requests':
+            callback(getPromotionRequests(APP.store.getState()).map(({ from, nick }) => {
+                return {
+                    displayName: nick,
+                    id: from
+                };
+            }));
+            break;
         case 'get-content-sharing-participants': {
             const sharingParticipantIds = getScreenshareParticipantIds(APP.store.getState());
 
@@ -1616,6 +1684,35 @@ class API {
             name: 'moderation-participant-rejected',
             id: participantId,
             mediaType
+        });
+    }
+
+    /**
+     * Notify the external application that a visitor asked to join the main room. Only moderators receive it.
+     *
+     * @param {string} id - The ID of the visitor, to pass to the approveVisitor and rejectVisitor commands.
+     * @param {string} displayName - The display name of the visitor.
+     * @returns {void}
+     */
+    notifyVisitorPromotionRequested(id, displayName) {
+        this._sendEvent({
+            name: 'visitor-promotion-requested',
+            id,
+            displayName
+        });
+    }
+
+    /**
+     * Notify the external application that a request of a visitor to join the main room is no longer pending: the
+     * visitor lowered the hand or a moderator answered the request from this client.
+     *
+     * @param {string} id - The ID of the visitor.
+     * @returns {void}
+     */
+    notifyVisitorPromotionRequestCleared(id) {
+        this._sendEvent({
+            name: 'visitor-promotion-request-cleared',
+            id
         });
     }
 
