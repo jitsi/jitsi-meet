@@ -62,6 +62,11 @@ interface IProps {
     previewContent?: ReactNode;
 
     /**
+     * Whether the content scrolls below the logo when it doesn't fit, instead of overflowing.
+     */
+    scrollContent?: boolean;
+
+    /**
      * Indicates whether the copy url button should be shown.
      */
     showCopyUrlButton?: boolean;
@@ -148,6 +153,12 @@ const useStyles = makeStyles()(theme => {
                 padding: '16px'
             }
         },
+        scrollableContent: {
+            '@media (min-width: 721px)': {
+                overflowY: 'auto',
+                paddingTop: '80px'
+            }
+        },
         contentControls: {
             display: 'flex',
             flexDirection: 'column',
@@ -202,6 +213,7 @@ const PreMeetingScreen = ({
     children,
     className,
     previewContent,
+    scrollContent,
     showDeviceStatus,
     showRecordingWarning,
     showUnsafeRoomWarning,
@@ -233,7 +245,7 @@ const PreMeetingScreen = ({
     return (
         <div className = { clsx('premeeting-screen', classes.container, className) }>
             <div style = { style }>
-                <div className = { classes.content }>
+                <div className = { clsx(classes.content, scrollContent && classes.scrollableContent) }>
                     <div className = { classes.contentControls }>
                         <div className = { classes.paddedContent }>
                             <h1 className = { classes.title }>

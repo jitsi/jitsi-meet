@@ -38,7 +38,7 @@ const useStyles = makeStyles()(theme => {
             border: 0,
             display: 'flex',
             flexDirection: 'column',
-            gap: theme.spacing(2),
+            gap: '6px',
             margin: `0 0 ${theme.spacing(3)}`,
             minWidth: 0,
             padding: 0
@@ -50,7 +50,7 @@ const useStyles = makeStyles()(theme => {
         legend: {
             ...theme.typography.labelBold,
             color: theme.palette.prejoinTitleText,
-            marginBottom: theme.spacing(2),
+            marginBottom: theme.spacing(1),
             padding: 0
         },
         option: {
@@ -67,13 +67,13 @@ const useStyles = makeStyles()(theme => {
             display: 'flex',
             flexWrap: 'wrap',
             gap: theme.spacing(2),
-            padding: '10px 12px'
+            padding: '8px 12px'
         },
         phoneOptions: {
             display: 'flex',
             flexDirection: 'column',
-            gap: theme.spacing(2),
-            padding: '0 12px 12px 36px'
+            gap: '6px',
+            padding: '0 12px 10px 36px'
         },
         radio: {
             accentColor: theme.palette.prejoinActionButtonPrimary,

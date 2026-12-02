@@ -13,6 +13,7 @@ import { getLocalParticipant } from '../../../base/participants/functions';
 import Popover from '../../../base/popover/components/Popover.web';
 import ActionButton from '../../../base/premeeting/components/web/ActionButton';
 import PreMeetingScreen from '../../../base/premeeting/components/web/PreMeetingScreen';
+import { getPreCallTestProblem } from '../../../base/premeeting/functions';
 import { updateSettings } from '../../../base/settings/actions';
 import { getDisplayName } from '../../../base/settings/functions.web';
 import { getLocalJitsiVideoTrack } from '../../../base/tracks/functions.web';
@@ -33,6 +34,7 @@ import {
 } from '../../actions.web';
 import { PrejoinAudio } from '../../constants';
 import {
+    getDeviceStatusType,
     getDialOutNumber,
     getPrejoinAudioChoice,
     isDeviceStatusVisible,
@@ -459,6 +461,7 @@ const Prejoin = ({
     return (
         <PreMeetingScreen
             previewContent = { showAudioTest && <AudioTest inline = { true } /> }
+            scrollContent = { Boolean(audioChoice) }
             showDeviceStatus = { deviceStatusVisible }
             showRecordingWarning = { showRecordingWarning }
             showUnsafeRoomWarning = { showUnsafeRoomWarning }
@@ -568,10 +571,14 @@ function mapStateToProps(state: IReduxState) {
     const audioChoice = audioChoiceEnabled && isPrejoinPhoneAudioAvailable(state)
         ? getPrejoinAudioChoice(state) : undefined;
 
+    // As in the design, "your devices are working" gives way to the network warning and to phone audio.
+    const hideDevicesOk = Boolean(audioChoice) && getDeviceStatusType(state) === 'ok'
+        && (audioChoice !== PrejoinAudio.COMPUTER || Boolean(getPreCallTestProblem(state)));
+
     return {
         audioChoice,
         audioChoiceEnabled,
-        deviceStatusVisible: isDeviceStatusVisible(state),
+        deviceStatusVisible: isDeviceStatusVisible(state) && !hideDevicesOk,
         hasJoinByPhoneButton: isJoinByPhoneButtonVisible(state),
         isDisplayNameVisible: isPrejoinDisplayNameVisible(state),
         joiningInProgress,
