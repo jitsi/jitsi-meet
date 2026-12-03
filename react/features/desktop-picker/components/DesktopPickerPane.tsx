@@ -77,6 +77,28 @@ class DesktopPickerPane extends Component<IProps> {
     }
 
     /**
+     * Records whether the list has the focus before the sources are updated.
+     *
+     * @inheritdoc
+     */
+    override getSnapshotBeforeUpdate() {
+        return Boolean(this._listRef.current?.contains(document.activeElement));
+    }
+
+    /**
+     * If the focused source was removed (e.g. its window closed), moves the focus to the new selected source.
+     *
+     * @inheritdoc
+     */
+    override componentDidUpdate(_prevProps: IProps, _prevState: unknown, listHadFocus: boolean) {
+        const list = this._listRef.current;
+
+        if (listHadFocus && list && !list.contains(document.activeElement)) {
+            list.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+        }
+    }
+
+    /**
      * Moves selection and focus together on arrow, Home and End keys; Space keeps the current option.
      * Enter bubbles to the dialog, which shares.
      *
