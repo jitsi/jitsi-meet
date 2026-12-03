@@ -93,6 +93,34 @@ export function resizeImage(base64image: any, width = 1920, height = 1080): Prom
             canvas.height = targetHeight;
 
             context?.drawImage(img, 0, 0, targetWidth, targetHeight);
+            const srcW = img.naturalWidth || img.width;
+            const srcH = img.naturalHeight || img.height;
+
+            if (!srcW || !srcH || srcW <= 0 || srcH <= 0 || !width || !height || width <= 0 || height <= 0) {
+                // Encode image to data-uri with base64 version of compressed image.
+                resolve(canvas.toDataURL('image/jpeg', 0.5));
+
+                return;
+            }
+
+            const srcRatio = srcW / srcH;
+            const dstRatio = width / height;
+
+            let sx = 0;
+            let sy = 0;
+            let sWidth = srcW;
+            let sHeight = srcH;
+
+            if (srcRatio > dstRatio) {
+                sWidth = srcH * dstRatio;
+                sx = (srcW - sWidth) / 2;
+            } else if (srcRatio < dstRatio) {
+                sHeight = srcW / dstRatio;
+                sy = (srcH - sHeight) / 2;
+            }
+
+            // Draw source image into the off-screen canvas keeping aspect ratio (object-fit: cover).
+            context?.drawImage(img as any, sx, sy, sWidth, sHeight, 0, 0, width, height);
 
             // Encode image to data-uri with base64 version of compressed image.
             resolve(canvas.toDataURL('image/jpeg', 0.5));
