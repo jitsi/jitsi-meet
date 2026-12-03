@@ -1,9 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { makeStyles } from 'tss-react/mui';
 
 import Icon from '../../../base/icons/components/Icon';
-import { IconVolumeUp } from '../../../base/icons/svg';
+import { IconVolumeOff, IconVolumeUp } from '../../../base/icons/svg';
 import { VOLUME_SLIDER_SCALE } from '../../constants';
 
 /**
@@ -12,16 +12,21 @@ import { VOLUME_SLIDER_SCALE } from '../../constants';
 interface IProps {
 
     /**
-     * The value of the audio slider should display at when the component first
-     * mounts. Changes will be stored in state. The value should be a number
-     * between 0 and 1.
-     */
-    initialValue: number;
-
-    /**
      * The callback to invoke when the audio slider value changes.
      */
     onChange: Function;
+
+    /**
+     * The callback to invoke when the mute button is clicked, with whether
+     * the audio should be muted.
+     */
+    onMutedChange: (muted: boolean) => void;
+
+    /**
+     * The volume the audio slider shows, a number between 0 and 1. At 0 the
+     * audio is muted.
+     */
+    value: number;
 }
 
 const useStyles = makeStyles()(theme => {
@@ -66,20 +71,22 @@ const _onClick = (e: React.MouseEvent) => {
 };
 
 const VolumeSlider = ({
-    initialValue,
-    onChange
+    onChange,
+    onMutedChange,
+    value
 }: IProps) => {
     const { classes, cx } = useStyles();
     const { t } = useTranslation();
-
-    const [ volumeLevel, setVolumeLevel ] = useState((initialValue || 0) * VOLUME_SLIDER_SCALE);
+    const muted = value === 0;
+    const volumeLevel = Math.round(value * VOLUME_SLIDER_SCALE);
 
     const _onVolumeChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-        const newVolumeLevel = Number(event.currentTarget.value);
-
-        onChange(newVolumeLevel / VOLUME_SLIDER_SCALE);
-        setVolumeLevel(newVolumeLevel);
+        onChange(Number(event.currentTarget.value) / VOLUME_SLIDER_SCALE);
     }, [ onChange ]);
+
+    const _onMuteClick = useCallback(() => {
+        onMutedChange(!muted);
+    }, [ muted, onMutedChange ]);
 
     return (
         <div
@@ -87,8 +94,12 @@ const VolumeSlider = ({
             onClick = { _onClick }>
             <span className = { classes.icon }>
                 <Icon
+                    ariaLabel = { t(muted ? 'videothumbnail.unmuteForMe' : 'videothumbnail.muteForMe') }
+                    onClick = { _onMuteClick }
+                    role = 'button'
                     size = { 22 }
-                    src = { IconVolumeUp } />
+                    src = { muted ? IconVolumeOff : IconVolumeUp }
+                    tabIndex = { 0 } />
             </span>
             <div className = { classes.sliderContainer }>
                 <input

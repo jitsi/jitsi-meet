@@ -21,7 +21,8 @@ import {
     SET_USER_IS_RESIZING,
     SET_VERTICAL_VIEW_DIMENSIONS,
     SET_VISIBLE_REMOTE_PARTICIPANTS,
-    SET_VOLUME
+    SET_VOLUME,
+    SET_VOLUME_MUTED
 } from './actionTypes';
 
 const DEFAULT_STATE = {
@@ -61,6 +62,14 @@ const DEFAULT_STATE = {
      * @type {Object}
      */
     participantsVolume: {},
+
+    /**
+     * The audio volume levels of the participants muted with
+     * {@code SET_VOLUME_MUTED}, from before the mute. Unmuting restores them.
+     *
+     * @type {Object}
+     */
+    participantsVolumeBeforeMute: {},
 
     /**
      * The ordered IDs of the remote participants displayed in the filmstrip.
@@ -221,6 +230,9 @@ export interface IFilmstripState {
     participantsVolume: {
         [participantId: string]: number;
     };
+    participantsVolumeBeforeMute: {
+        [participantId: string]: number;
+    };
     remoteParticipants: string[];
     screenshareFilmstripDimensions: {
         filmstripHeight?: number;
@@ -300,7 +312,12 @@ ReducerRegistry.register<IFilmstripState>(
                 ...state,
                 verticalViewDimensions: action.dimensions
             };
-        case SET_VOLUME:
+        case SET_VOLUME: {
+            const { participantId, volume } = action;
+
+            // A volume set directly replaces the one unmuting would restore.
+            const { [participantId]: _replaced, ...participantsVolumeBeforeMute } = state.participantsVolumeBeforeMute;
+
             return {
                 ...state,
                 participantsVolume: {
@@ -309,9 +326,47 @@ ReducerRegistry.register<IFilmstripState>(
                     // NOTE: This would fit better in the features/base/participants. But currently we store
                     // the participants as an array which will make it expensive to search for the volume for
                     // every participant separately.
-                    [action.participantId]: action.volume
-                }
+                    [participantId]: volume
+                },
+                participantsVolumeBeforeMute
             };
+        }
+        case SET_VOLUME_MUTED: {
+            const { muted, participantId } = action;
+
+            // A participant without a custom volume plays at full volume.
+            const volume = state.participantsVolume[participantId] ?? 1;
+            const { [participantId]: volumeBeforeMute, ...participantsVolumeBeforeMute }
+                = state.participantsVolumeBeforeMute;
+
+            // Audio that is already muted, or already playing, stays as it is.
+            if (muted === (volume === 0)) {
+                return state;
+            }
+
+            if (muted) {
+                return {
+                    ...state,
+                    participantsVolume: {
+                        ...state.participantsVolume,
+                        [participantId]: 0
+                    },
+                    participantsVolumeBeforeMute: {
+                        ...state.participantsVolumeBeforeMute,
+                        [participantId]: volume
+                    }
+                };
+            }
+
+            return {
+                ...state,
+                participantsVolume: {
+                    ...state.participantsVolume,
+                    [participantId]: volumeBeforeMute ?? 1
+                },
+                participantsVolumeBeforeMute
+            };
+        }
         case SET_VISIBLE_REMOTE_PARTICIPANTS: {
             const { endIndex, startIndex, fullyVisibleCount } = action;
             const { remoteParticipants } = state;
@@ -329,14 +384,18 @@ ReducerRegistry.register<IFilmstripState>(
             const { id, local } = action.participant;
 
             const { [id]: removedVolume, ...participantsVolume } = state.participantsVolume;
+            const { [id]: _removedVolumeBeforeMute, ...participantsVolumeBeforeMute }
+                = state.participantsVolumeBeforeMute;
 
+            // Muting sets a volume, so a participant without one has nothing to remove.
             if (local || removedVolume === undefined) {
                 return state;
             }
 
             return {
                 ...state,
-                participantsVolume
+                participantsVolume,
+                participantsVolumeBeforeMute
             };
         }
         case SET_FILMSTRIP_HEIGHT:{
