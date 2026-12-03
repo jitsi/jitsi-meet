@@ -86,11 +86,13 @@ const PollCreate = ({
     const { classes } = useStyles();
     const dispatch = useDispatch();
 
+    const questionInputRef = useRef<HTMLTextAreaElement>(null);
+
     /*
      * This ref stores the Array of answer input fields, allowing us to focus on them.
      * This array is maintained by registerfieldRef and the useEffect below.
      */
-    const answerInputs = useRef<Array<HTMLInputElement>>([]);
+    const answerInputs = useRef<Array<HTMLTextAreaElement>>([]);
     const registerFieldRef = useCallback((i, r) => {
         if (r === null) {
             return;
@@ -118,7 +120,8 @@ const PollCreate = ({
             return;
         }
         input.focus();
-    }, [ lastFocus ]);
+        requestFocus(null);
+    }, [ answers, lastFocus ]);
 
     const checkModifiers = useCallback(ev => {
         // Composition events used to add accents to characters
@@ -133,63 +136,91 @@ const PollCreate = ({
             return true;
         }
 
-        // Because this isn't done automatically on MacOS
-        if (ev.key === 'Enter' && ev.metaKey) {
+        if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
             ev.preventDefault();
-            onSubmit();
 
-            return;
+            if (!isSubmitDisabled) {
+                onSubmit();
+            }
+
+            return true;
+        }
+        if (ev.key === 'Enter' && ev.shiftKey) {
+            ev.preventDefault();
+
+            return true;
         }
         if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) {
-            return;
+            return true;
         }
-    }, []);
+    }, [ isSubmitDisabled, onSubmit ]);
 
     const onQuestionKeyDown = useCallback(ev => {
         if (checkModifiers(ev)) {
             return;
         }
 
+        const { selectionEnd, selectionStart, value } = ev.target;
+
         if (ev.key === 'Enter') {
             requestFocus(0);
             ev.preventDefault();
+        } else if (ev.key === 'ArrowDown'
+            && selectionStart === value.length
+            && selectionEnd === value.length) {
+            requestFocus(0);
+            ev.preventDefault();
         }
-    }, []);
+    }, [ checkModifiers ]);
 
-    // Called on keypress in answer fields
+    // Called on keydown in answer fields
     const onAnswerKeyDown = useCallback((i, ev) => {
         if (checkModifiers(ev)) {
             return;
         }
 
+        const { selectionEnd, selectionStart, value } = ev.target;
+
         if (ev.key === 'Enter') {
-            // We add a new option input
-            // only if we are on the last option input
-            if (i === answers.length - 1) {
-                addAnswer(i + 1);
-            }
-            requestFocus(i + 1);
             ev.preventDefault();
-        } else if (ev.key === 'Backspace' && ev.target.value === '' && answers.length > 1) {
+
+            // We add a new option input only if we are on the last option input and below the limit.
+            if (i === answers.length - 1) {
+                if (answers.length < ANSWERS_LIMIT) {
+                    addAnswer(i + 1);
+                    requestFocus(i + 1);
+                }
+            } else {
+                requestFocus(i + 1);
+            }
+        } else if (ev.key === 'Backspace' && value === '' && answers.length > 2) {
             removeAnswer(i);
             requestFocus(i > 0 ? i - 1 : 0);
             ev.preventDefault();
-        } else if (ev.key === 'ArrowDown') {
+        } else if (ev.key === 'ArrowDown'
+            && selectionStart === value.length
+            && selectionEnd === value.length) {
             if (i === answers.length - 1) {
-                addAnswer();
+                if (answers.length < ANSWERS_LIMIT) {
+                    addAnswer();
+                    requestFocus(i + 1);
+                    ev.preventDefault();
+                }
+            } else {
+                requestFocus(i + 1);
+                ev.preventDefault();
             }
-            requestFocus(i + 1);
-            ev.preventDefault();
-        } else if (ev.key === 'ArrowUp') {
+        } else if (ev.key === 'ArrowUp'
+            && selectionStart === 0
+            && selectionEnd === 0) {
             if (i === 0) {
-                addAnswer(0);
-                requestFocus(0);
+                questionInputRef.current?.focus();
             } else {
                 requestFocus(i - 1);
             }
             ev.preventDefault();
         }
-    }, [ answers, addAnswer, removeAnswer, requestFocus ]);
+    }, [ answers, addAnswer, checkModifiers, removeAnswer, requestFocus ]);
 
     /* eslint-disable react/jsx-no-bind */
     return (<form
@@ -206,8 +237,9 @@ const PollCreate = ({
                     label = { t('polls.create.pollQuestion') }
                     maxLength = { CHAR_LIMIT }
                     onChange = { setQuestion }
-                    onKeyPress = { onQuestionKeyDown }
+                    onKeyDown = { onQuestionKeyDown }
                     placeholder = { t('polls.create.questionPlaceholder') }
+                    ref = { questionInputRef }
                     textarea = { true }
                     value = { question } />
             </div>
@@ -232,20 +264,20 @@ const PollCreate = ({
                             onChange = { name => setAnswer(i, {
                                 name
                             }) }
-                            onKeyPress = { ev => onAnswerKeyDown(i, ev) }
+                            onKeyDown = { ev => onAnswerKeyDown(i, ev) }
                             placeholder = { t('polls.create.answerPlaceholder', { index: i + 1 }) }
                             ref = { r => registerFieldRef(i, r) }
                             textarea = { true }
                             value = { answer.name } />
 
-                        { answers.length > 2
-                        && <button
-                            className = { classes.removeOption }
-                            data-testid = { `remove-polls-answer-input-${i}` }
-                            onClick = { () => removeAnswer(i) }
-                            type = 'button'>
-                            { t('polls.create.removeOption') }
-                        </button>}
+                        {answers.length > 2
+                            && <button
+                                className = { classes.removeOption }
+                                data-testid = { `remove-polls-answer-input-${i}` }
+                                onClick = { () => removeAnswer(i) }
+                                type = 'button'>
+                                {t('polls.create.removeOption')}
+                            </button>}
                     </li>);
                 }
                 )}
