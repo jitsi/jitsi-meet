@@ -268,7 +268,6 @@ export default [
     'watchRTCConfigParams.rtcPeerId',
     'watchRTCConfigParams.rtcRoomId',
     'watchRTCConfigParams.rtcTags',
-    'watchRTCConfigParams.rtcToken',
     'webrtcIceTcpDisable',
     'webrtcIceUdpDisable',
     'whiteboard.enabled'
