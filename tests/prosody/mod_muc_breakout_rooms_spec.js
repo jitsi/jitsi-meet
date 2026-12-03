@@ -682,8 +682,12 @@ describe('mod_muc_breakout_rooms', () => {
             const other = await setup(true);
             const { moderator, room1 } = await setup(true);
 
-            // The moderator of this conference moves the participant of the other conference to its own room.
-            await move(moderator, other.participant, room1);
+            // The moderator of this conference asks to move the participant of the other conference. The request is
+            // dropped, and it must not allow a join in either conference.
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_MOVE, {
+                participantJid: other.participant.jid,
+                roomJid: room1
+            });
 
             const presence = await other.participant.joinRoom(other.room1);
 
