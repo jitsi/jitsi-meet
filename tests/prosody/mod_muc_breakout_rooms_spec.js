@@ -597,6 +597,21 @@ describe('mod_muc_breakout_rooms', () => {
                 assert.notEqual(presence.attrs.type, 'error', 'join after a move must be allowed');
             });
 
+        it('a moderator cannot move a participant of another conference', async () => {
+            const { participant } = await setup(false);
+            const other = await setup(false);
+
+            await other.moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_MOVE, {
+                participantJid: participant.jid,
+                roomJid: other.room1
+            });
+
+            await assert.rejects(
+                participant.waitForMessage(s => parseJsonMessage(s)?.event === OP_MOVE, 2000),
+                /Timeout waiting for message stanza/,
+                'a participant of another conference must not get the move request');
+        });
+
         it('a move to one breakout room does not allow joining another one', async () => {
             const { moderator, participant, room1, room2 } = await setup(true);
 
@@ -667,8 +682,12 @@ describe('mod_muc_breakout_rooms', () => {
             const other = await setup(true);
             const { moderator, room1 } = await setup(true);
 
-            // The moderator of this conference moves the participant of the other conference to its own room.
-            await move(moderator, other.participant, room1);
+            // The moderator of this conference asks to move the participant of the other conference. The request is
+            // dropped, and it must not allow a join in either conference.
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_MOVE, {
+                participantJid: other.participant.jid,
+                roomJid: room1
+            });
 
             const presence = await other.participant.joinRoom(other.room1);
 
