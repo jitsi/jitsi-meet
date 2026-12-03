@@ -261,6 +261,7 @@ const LocalVideoMenuTriggerButton = ({
         isMobileBrowser() || _showLocalVideoFlipButton || _showHideSelfViewButton || _showSendToSecondScreen
             ? <Popover
                 content = { content }
+                hasFocusableTrigger = { true }
                 headingLabel = { t('dialog.localUserControls') }
                 id = 'local-video-menu-trigger'
                 onPopoverClose = { _onPopoverClose }

@@ -80,10 +80,15 @@ const styles = (theme: Theme) => {
             width: 320
         },
         highlightNotificationButton: {
+            background: 'none',
+            border: 0,
             color: theme.palette.recordingNotificationAction,
             cursor: 'pointer',
+            display: 'block',
+            font: 'inherit',
             fontWeight: 600,
-            marginTop: '8px'
+            marginTop: '8px',
+            padding: 0
         }
     };
 };
@@ -93,6 +98,11 @@ const styles = (theme: Theme) => {
  * allows users to highlight a meeting moment.
  */
 export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
+    /**
+     * The Start button of the notice. It gets the focus so that screen readers announce the notice.
+     */
+    _startButtonRef = React.createRef<HTMLButtonElement>();
+
     /**
      * Initializes a new HighlightButton instance.
      *
@@ -117,6 +127,17 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
      */
     override componentDidMount() {
         window.addEventListener('click', this._onWindowClickListener);
+    }
+
+    /**
+     * Moves the focus to the Start button when the notice opens.
+     *
+     * @inheritdoc
+     */
+    override componentDidUpdate(_prevProps: IProps, prevState: IState) {
+        if (this.state.isNotificationOpen && !prevState.isNotificationOpen) {
+            this._startButtonRef.current?.focus();
+        }
     }
 
     /**
@@ -201,6 +222,7 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
                     content = { t(tooltipKey) }
                     position = { 'bottom' }>
                     <Label
+                        accessibilityText = { t(tooltipKey) }
                         className = { className }
                         icon = { IconHighlight }
                         iconColor = { _disabled ? BaseTheme.palette.recordingHighlightButtonIconDisabled : BaseTheme.palette.recordingHighlightButtonIcon }
@@ -210,11 +232,13 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
                 {this.state.isNotificationOpen && (
                     <div className = { classes.highlightNotification }>
                         {t('recording.highlightMomentDisabled')}
-                        <div
+                        <button
                             className = { classes.highlightNotificationButton }
-                            onClick = { this._onOpenDialog }>
+                            onClick = { this._onOpenDialog }
+                            ref = { this._startButtonRef }
+                            type = 'button'>
                             {t('localRecording.start')}
-                        </div>
+                        </button>
                     </div>
                 )}
             </div>
