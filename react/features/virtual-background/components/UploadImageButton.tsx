@@ -82,17 +82,30 @@ function UploadImageButton({
 
 
     const uploadImage = useCallback(async e => {
-        const imageFile = e.target.files;
+        const imageFile = e.target.files?.[0];
 
-        if (imageFile.length === 0) {
+        // Clear the input so that selecting the same file again fires onChange.
+        e.target.value = '';
+
+        if (!imageFile) {
             return;
         }
 
         const reader = new FileReader();
 
-        reader.readAsDataURL(imageFile[0]);
+        reader.readAsDataURL(imageFile);
         reader.onload = async () => {
-            const url = await resizeImage(reader.result);
+            let url: string;
+
+            try {
+                url = await resizeImage(reader.result);
+            } catch (err) {
+                setLoading(false);
+                logger.error('Failed to process virtual background image!', err);
+
+                return;
+            }
+
             const uuId = uuidv4();
 
             setStoredImages(images => [
@@ -108,8 +121,8 @@ function UploadImageButton({
                 selectedThumbnail: uuId,
                 virtualSource: url
             });
+            logger.info('New virtual background image uploaded!');
         };
-        logger.info('New virtual background image uploaded!');
 
         reader.onerror = () => {
             setLoading(false);

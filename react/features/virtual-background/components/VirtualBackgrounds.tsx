@@ -201,8 +201,8 @@ function VirtualBackgrounds({
     const deleteStoredImage = useCallback(e => {
         const imageId = e.currentTarget.getAttribute('data-imageid');
 
-        setStoredImages(storedImages.filter(item => item.id !== imageId));
-    }, [ storedImages ]);
+        setStoredImages(images => images.filter(item => item.id !== imageId));
+    }, []);
 
     const deleteStoredImageKeyPress = useCallback(e => {
         if (e.key === ' ' || e.key === 'Enter') {
@@ -215,19 +215,24 @@ function VirtualBackgrounds({
      * Updates stored images on local storage.
      */
     useEffect(() => {
+        let removeOldest = false;
+
         try {
             jitsiLocalStorage.setItem('virtualBackgrounds', JSON.stringify(storedImages));
         } catch (err) {
             // Preventing localStorage QUOTA_EXCEEDED_ERR
-            err && setStoredImages(storedImages.slice(1));
+            removeOldest = Boolean(err);
         }
         if (storedImages.length === BACKGROUNDS_LIMIT) {
             dispatch(showWarningNotification({
                 descriptionKey: 'virtualBackground.oldestBackgroundRemoved',
                 titleKey: 'virtualBackground.backgroundLimitReached'
             }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
-            setStoredImages(storedImages.slice(1));
+            removeOldest = true;
         }
+
+        // Use the latest list so an image added after this render is not dropped.
+        removeOldest && setStoredImages(images => images.slice(1));
     }, [ storedImages, dispatch ]);
 
     const enableBlur = useCallback(async () => {
