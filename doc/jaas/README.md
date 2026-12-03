@@ -1,6 +1,6 @@
 ## How to switch your deployment to [JaaS](https://jaas.8x8.vc) in one easy step
 
-Note: By default it will have e2ee (end-to-end) encryption enabled that works only on chromium based browsers (Chrome, Edge, ...). If a participant joins from another browser or mobile the e2ee is turned off. 
+Note: By default it will have e2ee (end-to-end) encryption enabled that works only on Chromium-based browsers (Chrome, Edge, ...). If a participant joins from another browser or mobile the e2ee is turned off.
 
 In order to use your deployment with JaaS you first need to login to your [JaaS Developer console](https://jaas.8x8.vc/#/apikeys) and generate a key pair.
 Use `Add API key` button and then `Generate API key pair`. Make sure you download the generated private key from:

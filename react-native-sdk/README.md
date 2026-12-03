@@ -18,7 +18,7 @@ After that you need to ```npm i```, if some dependency versions were updated.
 
  [comment]: # (These deps definitely need to be added manually, more could be necessary)
 
-Because of SVG use in react native, you need to update metro.config your project's file:
+Because of SVG use in react native, you need to update your project's metro.config file:
 
 ```javascript
 const { getDefaultConfig } = require('metro-config');

@@ -141,7 +141,7 @@ tests/prosody/
 ├── mod_muc_max_occupants_spec.js    Tests for mod_muc_max_occupants
 ├── mod_muc_meeting_id_spec.js       Tests for mod_muc_meeting_id
 ├── mod_muc_size_spec.js             Tests for mod_muc_size
-└── ...                              Additional *_spec.js integration specs
+└── mod_*_spec.js                    One spec per plugin
 ```
 
 The plugin sources under test (`mod_muc_hide_all.lua`, `mod_muc_max_occupants.lua`, etc.) live

@@ -219,7 +219,7 @@ react/features/sample/
 
 ### Bundle Size Management
 - Bundle size limits are enforced to prevent bloat
-- For increases, analyze first: `ANALYZE_BUNDLE=true npx webpack`
+- For increases, analyze first: `ANALYZE_BUNDLE=true make compile`
 - Open analyzer: `npx webpack-bundle-analyzer build/app-stats.json`
 - Justify any dependency additions that increase bundle size
 
