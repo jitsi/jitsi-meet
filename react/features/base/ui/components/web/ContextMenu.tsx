@@ -208,7 +208,9 @@ const ContextMenu = ({
         const menuOffsetParent = containerRef.current?.offsetParent;
 
         if (entity && offsetTarget
+            && offsetTarget.isConnected
             && containerRef.current
+            && offsetTarget.offsetParent instanceof HTMLElement
             && menuOffsetParent instanceof HTMLElement
         ) {
             const { current: container } = containerRef;

@@ -108,6 +108,16 @@ interface IProps {
     _videoMediaState: MediaState;
 
     /**
+     * 1-based position of this item in a virtualized list.
+     */
+    ariaPosinset?: number;
+
+    /**
+     * Total number of items in a virtualized list.
+     */
+    ariaSetsize?: number;
+
+    /**
      * The translated ask unmute text for the quick action buttons.
      */
     askUnmuteText: string;
@@ -182,6 +192,8 @@ function MeetingParticipantItem({
     _quickActionButtonType,
     _raisedHand,
     _videoMediaState,
+    ariaPosinset,
+    ariaSetsize,
     isHighlighted,
     isInBreakoutRoom,
     onContextMenu,
@@ -221,6 +233,8 @@ function MeetingParticipantItem({
     return (
         <ParticipantItem
             actionsTrigger = { ACTION_TRIGGER.HOVER }
+            ariaPosinset = { ariaPosinset }
+            ariaSetsize = { ariaSetsize }
             {
                 // An agent is a participant without a transport: its mic (and later video) state shows like
                 // anyone's, unlike shared video's.

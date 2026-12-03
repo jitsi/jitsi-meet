@@ -168,11 +168,11 @@ const Row = React.memo(({ index, style, data }: ListChildComponentProps<IItemDat
 
     return (
         <div
-            aria-posinset = { index + 1 }
-            aria-setsize = { participantIds.length }
-            role = 'listitem'
+            role = 'presentation'
             style = { rowStyle }>
             <MeetingParticipantItem
+                ariaPosinset = { index + 1 }
+                ariaSetsize = { participantIds.length }
                 isHighlighted = { raiseContextId === id }
                 isInBreakoutRoom = { isInBreakoutRoom }
                 onContextMenu = { toggleMenu(id) }

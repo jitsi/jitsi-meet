@@ -13,6 +13,16 @@ interface IProps {
     actions: ReactNode;
 
     /**
+     * 1-based position of this item in a virtualized list.
+     */
+    ariaPosinset?: number;
+
+    /**
+     * Total number of items in a virtualized list.
+     */
+    ariaSetsize?: number;
+
+    /**
      * List item container class name.
      */
     className?: string;
@@ -190,6 +200,8 @@ const useStyles = makeStyles()(theme => {
 
 const ListItem = ({
     actions,
+    ariaPosinset,
+    ariaSetsize,
     className,
     defaultName,
     icon,
@@ -243,6 +255,8 @@ const ListItem = ({
     return (
         <div
             aria-label = { defaultName }
+            aria-posinset = { ariaPosinset }
+            aria-setsize = { ariaSetsize }
             className = { cx('list-item-container',
                 classes.container,
                 isHighlighted && classes.highlighted,

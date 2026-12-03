@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { connect, useSelector } from 'react-redux';
-import { createSelector } from 'reselect';
 import { makeStyles } from 'tss-react/mui';
 
 import { IReduxState } from '../../../app/types';
@@ -28,18 +27,13 @@ import MeetingParticipantItems from './MeetingParticipantItems';
 
 const useStyles = makeStyles()(theme => {
     return {
-        container: {
-            display: 'flex',
-            flexDirection: 'column',
-            flex: '0 1 auto'
-        },
-
         headingW: {
             color: theme.palette.participantWarningText
         },
         heading: {
             color: theme.palette.participantSectionText,
             ...theme.typography.bodyShortBold,
+            flexShrink: 0,
             marginBottom: theme.spacing(3),
 
             [`@media(max-width: ${participantsPaneTheme.MD_BREAKPOINT})`]: {
@@ -48,6 +42,7 @@ const useStyles = makeStyles()(theme => {
         },
 
         search: {
+            flexShrink: 0,
             margin: `${theme.spacing(3)} 0`,
 
             '& input': {
@@ -139,7 +134,7 @@ function MeetingParticipants({
     const contentHeight = sortedParticipantIds.length * itemSize;
 
     return (
-        <div className = { styles.container }>
+        <>
             <span
                 aria-level = { 1 }
                 className = 'sr-only'
@@ -194,61 +189,14 @@ function MeetingParticipants({
                 onSelect = { lowerMenu }
                 overflowDrawer = { overflowDrawer }
                 participantID = { raiseContext?.entity } />
-        </div>
+        </>
     );
 }
 
-type IStateProps = Omit<IProps, 'searchString' | 'setSearchString'>;
-
 /**
- * Memoized selector that computes the filtered and sorted participant IDs and total count
- * only when participant state, visitor status, or the search string changes.
+ * Redux-connected state props for {@code MeetingParticipants}.
  */
-const getFilteredParticipantIds = createSelector(
-    (state: IReduxState) => state['features/base/participants'],
-    iAmVisitor,
-    (_state: IReduxState, searchString: string) => searchString,
-    (participants, _iAmVisitor, searchString) => {
-        const participantsState = { 'features/base/participants': participants } as IReduxState;
-
-        // Filter out the virtual screenshare participants since we do not want them to be displayed as separate
-        // participants in the participants pane.
-        // Filter local participant when in visitor mode
-        const baseIds = getSortedParticipantIds(participantsState).filter((id): id is string => {
-            if (!id) {
-                return false;
-            }
-
-            const participant = getParticipantById(participantsState, id);
-
-            if (_iAmVisitor && participant?.local) {
-                return false;
-            }
-
-            return !isScreenShareParticipant(participant);
-        });
-
-        const participantsCount = baseIds.length;
-
-        if (!searchString) {
-            return {
-                participantsCount,
-                sortedParticipantIds: baseIds
-            };
-        }
-
-        const normalizedSearch = normalizeAccents(searchString);
-
-        return {
-            participantsCount,
-            sortedParticipantIds: baseIds.filter((id: string) => {
-                const participant = getParticipantById(participantsState, id);
-
-                return participantMatchesSearch(participant, normalizedSearch);
-            })
-        };
-    }
-);
+type IStateProps = Omit<IProps, 'searchString' | 'setSearchString'>;
 
 /**
  * Compares state props by value, including element-wise comparison of {@code sortedParticipantIds},
@@ -291,11 +239,42 @@ function _areStatePropsEqual(next: IStateProps, prev: IStateProps) {
  * @returns {IProps}
  */
 function _mapStateToProps(state: IReduxState, ownProps: Pick<IProps, 'searchString'>) {
-    const { participantsCount, sortedParticipantIds } = getFilteredParticipantIds(state, ownProps.searchString);
+    const _iAmVisitor = iAmVisitor(state);
+
+    // Filter out the virtual screenshare participants since we do not want them to be displayed as separate
+    // participants in the participants pane.
+    // Filter local participant when in visitor mode
+    let sortedParticipantIds = getSortedParticipantIds(state).filter((id): id is string => {
+        if (!id) {
+            return false;
+        }
+
+        const participant = getParticipantById(state, id);
+
+        if (_iAmVisitor && participant?.local) {
+            return false;
+        }
+
+        return !isScreenShareParticipant(participant);
+    });
+
+    const participantsCount = sortedParticipantIds.length;
     const showInviteButton = shouldRenderInviteButton(state) && isButtonEnabled('invite', state);
     const overflowDrawer = showOverflowDrawer(state);
     const currentRoomId = getCurrentRoomId(state);
     const currentRoom = getBreakoutRooms(state)[currentRoomId];
+
+    const { searchString } = ownProps;
+
+    if (searchString) {
+        const normalizedSearch = normalizeAccents(searchString);
+
+        sortedParticipantIds = sortedParticipantIds.filter((id: string) => {
+            const participant = getParticipantById(state, id);
+
+            return participantMatchesSearch(participant, normalizedSearch);
+        });
+    }
 
     return {
         currentRoom,
