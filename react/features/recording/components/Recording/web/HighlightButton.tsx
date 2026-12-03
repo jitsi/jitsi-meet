@@ -80,10 +80,15 @@ const styles = (theme: Theme) => {
             width: 320
         },
         highlightNotificationButton: {
+            background: 'none',
+            border: 0,
             color: theme.palette.recordingNotificationAction,
             cursor: 'pointer',
+            display: 'block',
+            font: 'inherit',
             fontWeight: 600,
-            marginTop: '8px'
+            marginTop: '8px',
+            padding: 0
         }
     };
 };
@@ -201,6 +206,8 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
                     content = { t(tooltipKey) }
                     position = { 'bottom' }>
                     <Label
+                        accessibilityText = { t(tooltipKey) }
+                        ariaDisabled = { _disabled }
                         className = { className }
                         icon = { IconHighlight }
                         iconColor = { _disabled ? BaseTheme.palette.recordingHighlightButtonIconDisabled : BaseTheme.palette.recordingHighlightButtonIcon }
@@ -210,11 +217,12 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
                 {this.state.isNotificationOpen && (
                     <div className = { classes.highlightNotification }>
                         {t('recording.highlightMomentDisabled')}
-                        <div
+                        <button
                             className = { classes.highlightNotificationButton }
-                            onClick = { this._onOpenDialog }>
+                            onClick = { this._onOpenDialog }
+                            type = 'button'>
                             {t('localRecording.start')}
-                        </div>
+                        </button>
                     </div>
                 )}
             </div>

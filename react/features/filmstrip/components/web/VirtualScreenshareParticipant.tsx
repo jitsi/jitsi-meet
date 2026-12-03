@@ -1,4 +1,4 @@
-import React, { TouchEventHandler } from 'react';
+import React, { RefObject, TouchEventHandler } from 'react';
 import { useSelector } from 'react-redux';
 import { useStyles } from 'tss-react/mui';
 
@@ -21,7 +21,8 @@ interface IProps {
         'indicatorsTopContainer' |
         'tintBackground' |
         'indicatorsBottomContainer' |
-        'indicatorsBackground',
+        'indicatorsBackground' |
+        'keyboardPinButton',
         string
     >>;
 
@@ -29,6 +30,11 @@ interface IProps {
      * The class name that will be used for the container.
      */
     containerClassName: string;
+
+    /**
+     * Lets the parent's blur handler tell whether focus is still inside the thumbnail.
+     */
+    containerRef?: RefObject<HTMLSpanElement>;
 
     /**
      * Indicates whether the thumbnail is hovered or not.
@@ -46,9 +52,19 @@ interface IProps {
     isMobile: boolean;
 
     /**
+     * Hides the hover UI when keyboard focus leaves the thumbnail.
+     */
+    onBlur: () => void;
+
+    /**
      * Click handler.
      */
     onClick: (e?: React.MouseEvent) => void;
+
+    /**
+     * Shows the hover UI when keyboard focus enters the thumbnail.
+     */
+    onFocus: () => void;
 
     /**
      * Mouse enter handler.
@@ -64,6 +80,11 @@ interface IProps {
      * Mouse move handler.
      */
     onMouseMove: (e?: React.MouseEvent) => void;
+
+    /**
+     * Pins or unpins the thumbnail on Enter or Space.
+     */
+    onPinButtonKeyDown: (e: React.KeyboardEvent) => void;
 
     /**
      * Touch end handler.
@@ -84,6 +105,11 @@ interface IProps {
      * The ID of the virtual screen share participant.
      */
     participantId: string;
+
+    /**
+     * Accessible name of the keyboard-only pin button.
+     */
+    pinButtonLabel: string;
 
     /**
      * Whether or not to display a tint background over tile.
@@ -109,17 +135,22 @@ interface IProps {
 const VirtualScreenshareParticipant = ({
     classes,
     containerClassName,
+    containerRef,
     isHovered,
     isLocal,
     isMobile,
+    onBlur,
     onClick,
+    onFocus,
     onMouseEnter,
     onMouseLeave,
     onMouseMove,
     onTouchEnd,
     onTouchMove,
     onTouchStart,
+    onPinButtonKeyDown,
     participantId,
+    pinButtonLabel,
     shouldDisplayTintBackground,
     styles,
     videoTrack,
@@ -139,6 +170,8 @@ const VirtualScreenshareParticipant = ({
         <span
             className = { containerClassName }
             id = { `participant_${participantId}` }
+            onBlur = { onBlur }
+            onFocus = { onFocus }
             { ...(isMobile
                 ? {
                     onTouchEnd,
@@ -152,7 +185,15 @@ const VirtualScreenshareParticipant = ({
                     onMouseLeave
                 }
             ) }
+            ref = { containerRef }
             style = { styles.thumbnail }>
+            {/* invisible button, only for keyboard/screen reader users to pin/unpin */}
+            <span
+                aria-label = { pinButtonLabel }
+                className = { classes?.keyboardPinButton }
+                onKeyDown = { onPinButtonKeyDown }
+                role = 'button'
+                tabIndex = { 0 } />
             {video}
             <div className = { classes?.containerBackground } />
             <div

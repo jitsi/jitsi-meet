@@ -359,10 +359,12 @@ const Notification = ({
                 </div>
                 {!disableClosing && (
                     <Icon
+                        ariaLabel = { t('dialog.dismiss') }
                         className = { classes.closeIcon }
                         color = { theme.palette.notificationCloseIcon }
                         id = 'close-notification'
                         onClick = { onDismiss }
+                        role = 'button'
                         size = { 20 }
                         src = { IconCloseLarge }
                         tabIndex = { 0 }

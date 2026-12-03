@@ -15,6 +15,11 @@ interface IProps {
     accessibilityText?: string;
 
     /**
+     * Exposes the clickable label as disabled to screen readers. It stays focusable and clickable.
+     */
+    ariaDisabled?: boolean;
+
+    /**
      * Own CSS class name.
      */
     className?: string;
@@ -90,6 +95,7 @@ const useStyles = makeStyles()(theme => {
 
 const Label = ({
     accessibilityText,
+    ariaDisabled,
     className,
     color,
     icon,
@@ -113,6 +119,7 @@ const Label = ({
 
     return (
         <div
+            aria-disabled = { onClick && ariaDisabled ? true : undefined }
             className = { cx(classes.label, onClick && classes.clickable,
                 color && classes[color], className
             ) }

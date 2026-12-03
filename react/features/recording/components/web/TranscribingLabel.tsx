@@ -99,6 +99,7 @@ class TranscribingLabel extends AbstractRecordingLabel<IProps> {
                 content = { content }
                 position = { 'bottom' }>
                 <Label
+                    accessibilityText = { content }
                     className = { classes.transcribing }
                     icon = { IconTranscription }
                     onClick = { this._onClick } />

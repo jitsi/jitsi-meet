@@ -105,6 +105,7 @@ class RecordingLabel extends AbstractRecordingLabel<IProps> {
                 content = { content }
                 position = { 'bottom' }>
                 <Label
+                    accessibilityText = { content }
                     className = { classes.record }
                     icon = { icon }
                     onClick = { this._onClick } />
