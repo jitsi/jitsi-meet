@@ -18,6 +18,7 @@ import { pinParticipant } from '../../../base/participants/actions';
 import {
     getLocalParticipant,
     getParticipantByIdOrUndefined,
+    getScreenshareParticipantDisplayName,
     getScreenshareParticipantIds,
     hasRaisedHand,
     isLocalScreenshareParticipant,
@@ -26,6 +27,7 @@ import {
     isWhiteboardParticipant
 } from '../../../base/participants/functions';
 import { IParticipant } from '../../../base/participants/types';
+import { getPopoverTrigger } from '../../../base/popover/functions.web';
 import { ASPECT_RATIO_NARROW } from '../../../base/responsive-ui/constants';
 import Tooltip from '../../../base/tooltip/components/Tooltip';
 import {
@@ -190,6 +192,11 @@ export interface IProps extends WithTranslation {
      * Whether or not the participant has the hand raised.
      */
     _raisedHand: boolean;
+
+    /**
+     * The current display name of a virtual screen share participant, e.g. "Alice's screen".
+     */
+    _screenshareDisplayName?: string;
 
     /**
      * Whether or not to display a tint background over tile.
@@ -591,11 +598,13 @@ class Thumbnail extends Component<IProps, IState> {
     _hidePopover() {
         const { _thumbnailType } = this.props;
         const active = document.activeElement;
+        const container = this.containerRef?.current;
+        const menuTrigger = getPopoverTrigger(active);
 
         // Keep the "..." button mounted for keyboard users, so the menu can return focus to it.
         // The class comes from the focus-visible polyfill (app.js); matches(':focus-visible') throws on older browsers.
         const keyboardFocusInside = active?.classList.contains('focus-visible')
-            && (this.containerRef?.current?.contains(active) || active.closest('.popover') !== null);
+            && (container?.contains(active) || (menuTrigger && container?.contains(menuTrigger)));
 
         if (_thumbnailType === THUMBNAIL_TYPE.VERTICAL && !keyboardFocusInside) {
             this.setState({
@@ -1173,10 +1182,10 @@ class Thumbnail extends Component<IProps, IState> {
 
         if (_isVirtualScreenshareParticipant) {
             const { isHovered } = this.state;
-            const { _videoTrack, _isMobile, _thumbnailType, t } = this.props;
+            const { _screenshareDisplayName, _videoTrack, _isMobile, _thumbnailType, t } = this.props;
             const classes = withStyles.getClasses(this.props);
             const pinButtonLabel = t(_participant.pinned ? 'unpinParticipant' : 'pinParticipant', {
-                participantName: t('screenshareDisplayName', { name: _participant.name })
+                participantName: _screenshareDisplayName
             });
 
             return (
@@ -1369,6 +1378,8 @@ function _mapStateToProps(state: IReduxState, ownProps: any): Object {
         _isScreenSharing: _videoTrack?.videoType === 'desktop',
         _isVideoPlayable: id && isVideoPlayable(state, id),
         _isVirtualScreenshareParticipant,
+        _screenshareDisplayName: _isVirtualScreenshareParticipant
+            ? getScreenshareParticipantDisplayName(state, id) : undefined,
         _localFlipX: Boolean(localFlipX),
         _participant: participant,
         _raisedHand: hasRaisedHand(participant),

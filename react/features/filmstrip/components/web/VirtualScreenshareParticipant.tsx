@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { useStyles } from 'tss-react/mui';
 
 import VideoTrack from '../../../base/media/components/web/VideoTrack';
+import Tooltip from '../../../base/tooltip/components/Tooltip';
 import { ITrack } from '../../../base/tracks/types';
 import { LAYOUTS } from '../../../video-layout/constants';
 import { getCurrentLayout } from '../../../video-layout/functions.web';
@@ -188,12 +189,14 @@ const VirtualScreenshareParticipant = ({
             ref = { containerRef }
             style = { styles.thumbnail }>
             {/* invisible button, only for keyboard/screen reader users to pin/unpin */}
-            <span
-                aria-label = { pinButtonLabel }
-                className = { classes?.keyboardPinButton }
-                onKeyDown = { onPinButtonKeyDown }
-                role = 'button'
-                tabIndex = { 0 } />
+            <Tooltip content = { pinButtonLabel }>
+                <span
+                    aria-label = { pinButtonLabel }
+                    className = { classes?.keyboardPinButton }
+                    onKeyDown = { onPinButtonKeyDown }
+                    role = 'button'
+                    tabIndex = { 0 } />
+            </Tooltip>
             {video}
             <div className = { classes?.containerBackground } />
             <div

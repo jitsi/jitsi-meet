@@ -480,8 +480,9 @@ class Popover extends Component<IProps, IState> {
                 this._onHideDialog();
             } else {
                 if (this.props.hasFocusableTrigger) {
-                    // Keyboard and screen reader activation of a native button fire a click with detail 0.
-                    this._openedWithKeyboard = event.detail === 0 && !this.props.disablePopover;
+                    // Mouse users open it on hover, so a click on the closed trigger comes from a keyboard or a
+                    // screen reader (some send a real mouse click). Move the focus into the menu.
+                    this._openedWithKeyboard = !this.props.disablePopover;
                 }
                 this._onShowDialog();
             }

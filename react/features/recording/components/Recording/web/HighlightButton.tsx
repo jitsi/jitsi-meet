@@ -99,6 +99,11 @@ const styles = (theme: Theme) => {
  */
 export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
     /**
+     * The Start button of the notice. It gets the focus so that screen readers announce the notice.
+     */
+    _startButtonRef = React.createRef<HTMLButtonElement>();
+
+    /**
      * Initializes a new HighlightButton instance.
      *
      * @param {Object} props - The read-only properties with which the new
@@ -122,6 +127,17 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
      */
     override componentDidMount() {
         window.addEventListener('click', this._onWindowClickListener);
+    }
+
+    /**
+     * Moves the focus to the Start button when the notice opens.
+     *
+     * @inheritdoc
+     */
+    override componentDidUpdate(_prevProps: IProps, prevState: IState) {
+        if (this.state.isNotificationOpen && !prevState.isNotificationOpen) {
+            this._startButtonRef.current?.focus();
+        }
     }
 
     /**
@@ -207,7 +223,6 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
                     position = { 'bottom' }>
                     <Label
                         accessibilityText = { t(tooltipKey) }
-                        ariaDisabled = { _disabled }
                         className = { className }
                         icon = { IconHighlight }
                         iconColor = { _disabled ? BaseTheme.palette.recordingHighlightButtonIconDisabled : BaseTheme.palette.recordingHighlightButtonIcon }
@@ -220,6 +235,7 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
                         <button
                             className = { classes.highlightNotificationButton }
                             onClick = { this._onOpenDialog }
+                            ref = { this._startButtonRef }
                             type = 'button'>
                             {t('localRecording.start')}
                         </button>

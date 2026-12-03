@@ -85,7 +85,7 @@ class TranscribingLabel extends AbstractRecordingLabel<IProps> {
      * @inheritdoc
      */
     override _renderLabel() {
-        const { _isTranscribing, t } = this.props;
+        const { _canControlRecording, _isTranscribing, t } = this.props;
         const classes = withStyles.getClasses(this.props);
 
         if (!_isTranscribing) {
@@ -102,7 +102,7 @@ class TranscribingLabel extends AbstractRecordingLabel<IProps> {
                     accessibilityText = { content }
                     className = { classes.transcribing }
                     icon = { IconTranscription }
-                    onClick = { this._onClick } />
+                    onClick = { _canControlRecording ? this._onClick : undefined } />
             </Tooltip>
         );
     }

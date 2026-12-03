@@ -86,7 +86,7 @@ class RecordingLabel extends AbstractRecordingLabel<IProps> {
      * @inheritdoc
      */
     override _renderLabel() {
-        const { _status, mode, t } = this.props;
+        const { _canControlRecording, _status, mode, t } = this.props;
         const classes = withStyles.getClasses(this.props);
         const isRecording = mode === JitsiRecordingConstants.mode.FILE;
         const icon = isRecording ? IconRecord : IconSites;
@@ -108,7 +108,7 @@ class RecordingLabel extends AbstractRecordingLabel<IProps> {
                     accessibilityText = { content }
                     className = { classes.record }
                     icon = { icon }
-                    onClick = { this._onClick } />
+                    onClick = { _canControlRecording ? this._onClick : undefined } />
             </Tooltip>
         );
     }
