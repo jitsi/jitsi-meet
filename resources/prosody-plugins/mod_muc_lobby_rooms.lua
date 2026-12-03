@@ -14,7 +14,9 @@
 -- Join-gate logic (muc-occupant-pre-join, priority -4):
 --   1. Healthcheck rooms, focus nick (/focus suffix) -> pass through.
 --   2. Whitelisted JID/domain (muc_lobby_whitelist) or correct password -> grant
---      member affiliation and pass through.
+--      member affiliation and pass through. The participant role is set only on
+--      a new occupant; a join with a nick that is already taken leaves the
+--      occupant holding it as it is, and the MUC layer rejects it with conflict.
 --   3. Missing display name -> 406 not-acceptable with <displayname-required>.
 --   4. No affiliation -> 407 registration-required with <lobbyroom> JID.
 --   5. Existing member/owner affiliation -> pass through to the MUC layer.
@@ -633,9 +635,14 @@ process_host_module(main_muc_component_config, function(host_module, host)
             local affiliation = room:get_affiliation(invitee);
             -- if it was already set to be whitelisted member
             if not affiliation or affiliation == 'none' or affiliation == 'member' then
-                occupant.role = 'participant';
                 room:set_affiliation(true, invitee_bare_jid, 'member');
-                room:save_occupant(occupant);
+
+                -- When the nick is already taken, prosody fires pre-join with the occupant holding it and rejects
+                -- the join after that, so only set the role of a new occupant created for the sender of the join.
+                if event.is_first_session then
+                    occupant.role = 'participant';
+                    room:save_occupant(occupant);
+                end
 
                 return;
             end
