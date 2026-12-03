@@ -1,4 +1,4 @@
-import React, { Component } from 'react';
+import React, { Component, KeyboardEvent, createRef } from 'react';
 import { WithTranslation } from 'react-i18next';
 import { connect } from 'react-redux';
 
@@ -22,7 +22,7 @@ interface IProps extends WithTranslation {
     _systemAudioOffered: boolean;
 
     /**
-     * The handler to be invoked when a DesktopSourcePreview is clicked.
+     * Invoked with (id, type) when a source is selected by click or keyboard.
      */
     onClick: Function;
 
@@ -58,6 +58,10 @@ interface IProps extends WithTranslation {
  * @augments Component
  */
 class DesktopPickerPane extends Component<IProps> {
+    /**
+     * The listbox element. Its children are the options, in sources order.
+     */
+    _listRef = createRef<HTMLDivElement>();
 
     /**
      * Initializes a new DesktopPickerPane instance.
@@ -68,7 +72,52 @@ class DesktopPickerPane extends Component<IProps> {
     constructor(props: IProps) {
         super(props);
 
+        this._onKeyDown = this._onKeyDown.bind(this);
         this._onShareAudioCheck = this._onShareAudioCheck.bind(this);
+    }
+
+    /**
+     * Moves selection and focus together on arrow, Home and End keys; Space keeps the current option.
+     * Enter bubbles to the dialog, which shares.
+     *
+     * @param {KeyboardEvent} e - The key event.
+     * @returns {void}
+     */
+    _onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+        const { onClick, selectedSourceId, sources, type } = this.props;
+
+        if (!sources?.length) {
+            return;
+        }
+
+        const current = Math.max(0, sources.findIndex(source => source.id === selectedSourceId));
+        let next;
+
+        switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+            next = Math.min(current + 1, sources.length - 1);
+            break;
+        case 'ArrowLeft':
+        case 'ArrowUp':
+            next = Math.max(current - 1, 0);
+            break;
+        case 'Home':
+            next = 0;
+            break;
+        case 'End':
+            next = sources.length - 1;
+            break;
+        case ' ':
+            next = current;
+            break;
+        default:
+            return;
+        }
+
+        e.preventDefault();
+        onClick(sources[next].id, type);
+        (this._listRef.current?.children[next] as HTMLElement | undefined)?.focus();
     }
 
     /**
@@ -100,16 +149,26 @@ class DesktopPickerPane extends Component<IProps> {
 
         const classNames
             = `desktop-picker-pane default-scrollbar source-type-${type}`;
+        const focusIndex = Math.max(0, sources?.findIndex(source => source.id === selectedSourceId) ?? 0);
         const previews
             = sources
-                ? sources.map(source => (
-                    <DesktopSourcePreview
-                        key = { source.id }
-                        onClick = { onClick }
-                        onDoubleClick = { onDoubleClick }
-                        selected = { source.id === selectedSourceId }
-                        source = { source }
-                        type = { type } />))
+                ? (
+                    <div
+                        aria-labelledby = { type }
+                        onKeyDown = { this._onKeyDown }
+                        ref = { this._listRef }
+                        role = 'listbox'>
+                        { sources.map((source, index) => (
+                            <DesktopSourcePreview
+                                key = { source.id }
+                                onClick = { onClick }
+                                onDoubleClick = { onDoubleClick }
+                                selected = { source.id === selectedSourceId }
+                                source = { source }
+                                tabIndex = { index === focusIndex ? 0 : -1 }
+                                type = { type } />)) }
+                    </div>
+                )
                 : (
                     <div className = 'desktop-picker-pane-spinner'>
                         <Spinner />
