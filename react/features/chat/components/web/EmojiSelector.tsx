@@ -1,9 +1,10 @@
 import { Theme } from '@mui/material';
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
-import { QUICK_REACTIONS } from '../../constants';
+import { getQuickReactions } from '../../functions';
 
 interface IProps {
     onSelect: (emoji: string) => void;
@@ -36,6 +37,7 @@ const useStyles = makeStyles()((theme: Theme) => {
 const EmojiSelector: React.FC<IProps> = ({ onSelect }) => {
     const { classes } = useStyles();
     const { t } = useTranslation();
+    const quickReactions = useSelector(getQuickReactions);
 
     const handleSelect = useCallback(
         (emoji: string) => (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -74,11 +76,11 @@ const EmojiSelector: React.FC<IProps> = ({ onSelect }) => {
             className = { classes.emojiGrid }
             onKeyDown = { handleKeyDown }
             role = 'listbox'>
-            {QUICK_REACTIONS.map(({ name, emoji, labelKey }) => (
+            {quickReactions.map(({ emoji, labelKey }) => (
                 <button
-                    aria-label = { t(labelKey) }
+                    aria-label = { labelKey ? t(labelKey) : emoji }
                     className = { classes.emojiButton }
-                    key = { name }
+                    key = { emoji }
                     onClick = { handleSelect(emoji) }
                     role = 'option'
                     type = 'button'>

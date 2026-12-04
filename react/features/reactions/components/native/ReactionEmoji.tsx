@@ -5,7 +5,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { IReduxState } from '../../../app/types';
 import ColorSchemeRegistry from '../../../base/color-scheme/ColorSchemeRegistry';
 import { removeReaction } from '../../actions.any';
-import { IReactionEmojiProps, REACTIONS } from '../../constants';
+import { IReactionEmojiProps } from '../../constants';
+import { getReactions, isKnownReaction } from '../../functions.any';
 
 interface IProps extends IReactionEmojiProps {
 
@@ -25,6 +26,7 @@ interface IProps extends IReactionEmojiProps {
 function ReactionEmoji({ reaction, uid, index }: IProps) {
     const _styles: any = useSelector((state: IReduxState) => ColorSchemeRegistry.get(state, 'Toolbox'));
     const _height = useSelector((state: IReduxState) => state['features/base/responsive-ui'].clientHeight);
+    const reactions = useSelector(getReactions);
     const dispatch = useDispatch();
 
     const animationVal = useRef(new Animated.Value(0)).current;
@@ -86,7 +88,7 @@ function ReactionEmoji({ reaction, uid, index }: IProps) {
         })
     }), [ animationVal, coordinates, vh ]);
 
-    if (!(reaction in REACTIONS)) {
+    if (!isKnownReaction(reactions, reaction)) {
         return null;
     }
 
@@ -96,7 +98,7 @@ function ReactionEmoji({ reaction, uid, index }: IProps) {
                 ..._styles.emojiAnimation,
                 ...animatedStyle
             }}>
-            {REACTIONS[reaction].emoji}
+            {reactions[reaction].emoji}
         </Animated.Text>
     );
 }

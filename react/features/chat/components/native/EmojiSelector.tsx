@@ -2,8 +2,9 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, TextStyle, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { useSelector } from 'react-redux';
 
-import { QUICK_REACTIONS } from '../../constants';
+import { getQuickReactions } from '../../functions';
 
 import styles from './styles';
 
@@ -43,14 +44,15 @@ const EmojiItem = ({ emoji, label, onSelect }: IItemProps) => {
  */
 const EmojiSelector = ({ onSelect }: IProps) => {
     const { t } = useTranslation();
+    const quickReactions = useSelector(getQuickReactions);
 
     return (
         <View style = { styles.emojiSelector as ViewStyle }>
-            { QUICK_REACTIONS.map(({ emoji, labelKey, name }) => (
+            { quickReactions.map(({ emoji, labelKey }) => (
                 <EmojiItem
                     emoji = { emoji }
-                    key = { name }
-                    label = { t(labelKey) }
+                    key = { emoji }
+                    label = { labelKey ? t(labelKey) : emoji }
                     onSelect = { onSelect } />
             )) }
         </View>

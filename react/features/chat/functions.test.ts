@@ -24,6 +24,7 @@ import {
     MESSAGE_TYPE_ERROR,
     MESSAGE_TYPE_LOCAL,
     MESSAGE_TYPE_REMOTE,
+    QUICK_REACTIONS,
     TIMESTAMP_FORMAT
 } from './constants';
 import {
@@ -57,6 +58,7 @@ import {
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
     isVisitorChatParticipant,
+    parseQuickReactions,
     replaceNonUnicodeEmojis
 } from './functions';
 import { IMessage } from './types';
@@ -85,6 +87,7 @@ vi.mock('../conference/functions.any', () => ({
 vi.mock('../custom-panel/functions', () => ({
     getCustomPanelWidth: vi.fn(() => 0)
 }));
+vi.mock('../dynamic-branding/functions.any', () => ({}));
 vi.mock('../file-sharing/functions.any', () => ({
     isFileSharingEnabled: vi.fn(() => false)
 }));
@@ -94,6 +97,7 @@ vi.mock('../participants-pane/functions', () => ({
 vi.mock('../subtitles/functions.any', () => ({
     isCCTabEnabled: vi.fn(() => false)
 }));
+vi.mock('../visitors/functions', () => ({}));
 
 const createMessage = (overrides: Partial<IMessage> = {}): IMessage => ({
     displayName: 'Alice',
@@ -992,5 +996,22 @@ describe('Chat Functions Unit Tests', () => {
 
             expect(getActiveChatSearchMatch(emptyState)).toBeUndefined();
         });
+    });
+});
+
+describe('parseQuickReactions', () => {
+    it('offers the default emoji without a config or a valid entry', () => {
+        expect(parseQuickReactions(undefined)).toBe(QUICK_REACTIONS);
+        expect(parseQuickReactions([ '', 42, ' ' ])).toBe(QUICK_REACTIONS);
+    });
+
+    it('keeps the order, drops duplicates and caps at the default length', () => {
+        expect(parseQuickReactions([ '🎉', ' 🎉', '👍', '🚀', '🥳', '🙏', '💯', '🍕' ])).toEqual([
+            { emoji: '🎉' },
+            { emoji: '👍', labelKey: 'toolbar.accessibilityLabel.like' },
+            { emoji: '🚀' },
+            { emoji: '🥳' },
+            { emoji: '🙏' }
+        ]);
     });
 });
