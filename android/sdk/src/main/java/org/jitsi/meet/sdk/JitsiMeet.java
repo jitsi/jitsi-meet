@@ -130,9 +130,11 @@ public class JitsiMeet {
      * effect changes, and react-native-webrtc reads the registry with no lock.
      *
      * {@code process()} must return a frame it owns ({@code retain()} the input to pass it through)
-     * or {@code null} to send the input unchanged. {@code factory.build()} runs each time the effect
-     * is applied and has no release callback, so return one shared processor. {@code process()} can
-     * still run shortly after {@code CONFERENCE_TERMINATED}; keep it safe to call after you release resources.
+     * or {@code null} to send the original camera frame, which also drops the output of earlier
+     * processors in a chain. {@code factory.build()} runs each time the effect is applied. Free each
+     * processor's resources in {@code release()}: it runs once after the last {@code process()}, on the
+     * capture thread, when the effect changes or the track is disposed. A shared processor gets
+     * {@code release()} each time. {@code process()} can still run shortly after {@code CONFERENCE_TERMINATED}.
      */
     public static void registerVideoFrameProcessor(String name, VideoFrameProcessorFactoryInterface factory) {
         ProcessorProvider.addProcessor(name, factory);
