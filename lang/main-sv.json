@@ -1477,6 +1477,7 @@
         "insecureRoomNameLabel": "Osäkert rumsnamn",
         "insecureRoomNameWarningNative": "Rumsnamnet är osäkert. Oönskade deltagare kan ansluta till mötet. {{recommendAction}} Läs mer om hur du skyddar mötet ",
         "insecureRoomNameWarningWeb": "Rumsnamnet är osäkert. Oönskade deltagare kan ansluta till mötet. {{recommendAction}} Läs mer om hur du skyddar mötet <0>här</0>.",
+        "learnMoreLink": "här",
         "title": "Säkerhetsalternativ",
         "unsafeRoomActions": {
             "meeting": "Överväg att göra ditt möte säkrare med hjälp av säkerhetsknappen.",
