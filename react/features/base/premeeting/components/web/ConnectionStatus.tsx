@@ -6,6 +6,7 @@ import { makeStyles } from 'tss-react/mui';
 import { createPreCallTestHelpEvent } from '../../../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../../../analytics/functions';
 import { IReduxState } from '../../../../app/types';
+import { getPreCallTestDescriptionKey } from '../../../../prejoin/functions.web';
 import Icon from '../../../icons/components/Icon';
 import { IconWarningCircle } from '../../../icons/svg';
 import { runPreCallTest } from '../../actions.web';
@@ -72,6 +73,7 @@ const ConnectionStatus = () => {
     const dispatch = useDispatch();
     const { t } = useTranslation();
     const problem = useSelector(getPreCallTestProblem);
+    const descriptionKey = useSelector(getPreCallTestDescriptionKey);
     const helpUrl = useSelector(getPreCallTestHelpUrl);
     const checking = useSelector((state: IReduxState) =>
         state['features/base/premeeting'].preCallTestState.status === PreCallTestStatus.RUNNING);
@@ -97,7 +99,7 @@ const ConnectionStatus = () => {
                 src = { IconWarningCircle } />
             <div className = { classes.text }>
                 <span className = { classes.title }>{ t(`prejoin.connection.${problem}.title`) }</span>
-                <span>{ t(`prejoin.connection.${problem}.description`) }</span>
+                <span>{ t(descriptionKey ?? '') }</span>
                 <div className = { classes.actions }>
                     <button
                         className = { classes.link }

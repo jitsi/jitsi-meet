@@ -208,6 +208,7 @@ export default [
     'pip',
     'preferBosh',
     'preferVisitor',
+    'prejoinConfig.disableAudioChoice',
     'prejoinConfig.enabled',
     'prejoinConfig.hideDisplayName',
     'prejoinConfig.hideExtraJoinButtons',

@@ -25,14 +25,23 @@ import {
     SET_DIALOUT_NUMBER,
     SET_DIALOUT_STATUS,
     SET_JOIN_BY_PHONE_DIALOG_VISIBLITY,
+    SET_PHONE_AUDIO_ACTIVE,
+    SET_PHONE_AUDIO_OFFER,
+    SET_PHONE_AUDIO_PENDING,
+    SET_PREJOIN_AUDIO_CHOICE,
     SET_PREJOIN_DEVICE_ERRORS,
     SET_PREJOIN_PAGE_VISIBILITY,
-    SET_SKIP_PREJOIN_RELOAD
+    SET_SKIP_PREJOIN_RELOAD,
+    SWITCH_TO_PHONE_AUDIO
 } from './actionTypes';
+import { PhoneAudio, PhoneAudioOffer, PrejoinAudio } from './constants';
 import {
     getDialOutConferenceUrl,
     getDialOutCountry,
+    getDialOutNumber,
     getFullDialOutNumber,
+    getPrejoinAudioChoice,
+    isJoinByPhoneButtonVisible,
     isJoinByPhoneDialogVisible
 } from './functions.any';
 import logger from './logger';
@@ -266,6 +275,37 @@ export function joinConferenceWithoutAudio() {
 }
 
 /**
+ * Joins the meeting with the audio chosen on the prejoin screen.
+ *
+ * @returns {Function}
+ */
+export function joinWithAudioChoice() {
+    return function(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+        const state = getState();
+        const audio = getPrejoinAudioChoice(state);
+        const phone = audio === PrejoinAudio.CALL_ME || audio === PrejoinAudio.DIAL_IN;
+
+        if (audio === PrejoinAudio.CALL_ME && !getDialOutNumber(state)) {
+            logger.warn('Not joining: there is no phone number to call.');
+
+            return;
+        }
+
+        logger.info(`Joining with ${audio} audio from the prejoin screen.`);
+        dispatch(setPhoneAudioPending(phone ? audio : undefined));
+
+        if (audio === PrejoinAudio.COMPUTER) {
+            dispatch(joinConference());
+        } else if (audio === PrejoinAudio.CALL_ME && isJoinByPhoneButtonVisible(state)) {
+            // The guest dial-out service calls before joining, and the dialog joins once the call connects.
+            dispatch(setJoinByPhoneDialogVisiblity(true));
+        } else {
+            dispatch(joinConferenceWithoutAudio());
+        }
+    };
+}
+
+/**
  * Opens an external page with all the dial in numbers.
  *
  * @returns {Function}
@@ -438,6 +478,62 @@ export function setJoinByPhoneDialogVisiblity(value: boolean) {
 }
 
 /**
+ * Marks whether the meeting's audio is on the user's phone.
+ *
+ * @param {boolean} value - Whether it is.
+ * @returns {Object}
+ */
+export function setPhoneAudioActive(value: boolean) {
+    return {
+        type: SET_PHONE_AUDIO_ACTIVE,
+        value
+    };
+}
+
+/**
+ * Sets whether phone audio waits to be offered in the meeting, because the pre-call test found calls blocked after
+ * the prejoin screen closed, or is offered.
+ *
+ * @param {PhoneAudioOffer} value - 'due' or 'shown'.
+ * @returns {Object}
+ */
+export function setPhoneAudioOffer(value: PhoneAudioOffer) {
+    return {
+        type: SET_PHONE_AUDIO_OFFER,
+        value
+    };
+}
+
+/**
+ * Sets the phone audio chosen on the prejoin screen that still needs to be set up once the conference is joined.
+ *
+ * @param {PhoneAudio} [value] - Call me or dial in, or nothing left to set up.
+ * @returns {Object}
+ */
+export function setPhoneAudioPending(value?: PhoneAudio) {
+    return {
+        type: SET_PHONE_AUDIO_PENDING,
+        value
+    };
+}
+
+/**
+ * Sets where the meeting's audio comes from.
+ *
+ * @param {PrejoinAudio} value - The audio.
+ * @param {boolean} byUser - Whether the user chose it, rather than the app from the pre-call test result. Once the
+ * user has chosen, the app no longer changes the choice.
+ * @returns {Object}
+ */
+export function setPrejoinAudioChoice(value: PrejoinAudio, byUser: boolean) {
+    return {
+        byUser,
+        type: SET_PREJOIN_AUDIO_CHOICE,
+        value
+    };
+}
+
+/**
  * Action used to set the initial errors after creating the tracks.
  *
  * @param {Object} value - The track errors.
@@ -459,6 +555,19 @@ export function setPrejoinDeviceErrors(value: Object) {
 export function setPrejoinPageVisibility(value: boolean) {
     return {
         type: SET_PREJOIN_PAGE_VISIBILITY,
+        value
+    };
+}
+
+/**
+ * Switches the meeting's audio to the user's phone, after the pre-call test found calls blocked once joined.
+ *
+ * @param {PhoneAudio} value - Call me or dial in.
+ * @returns {Object}
+ */
+export function switchToPhoneAudio(value: PhoneAudio) {
+    return {
+        type: SWITCH_TO_PHONE_AUDIO,
         value
     };
 }

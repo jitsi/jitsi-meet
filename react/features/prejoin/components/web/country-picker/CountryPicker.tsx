@@ -16,6 +16,11 @@ const PREFIX_REG = /^(00)|\+/;
 interface IProps {
 
     /**
+     * Whether to focus the number when shown. Defaults to true.
+     */
+    autoFocus?: boolean;
+
+    /**
      * The country to dial out to.
      */
     dialOutCountry: { code: string; dialCode: string; name: string; };
@@ -26,9 +31,9 @@ interface IProps {
     dialOutNumber: string;
 
     /**
-     * Handler used when user presses 'Enter'.
+     * Handler used when user presses 'Enter'. Not needed in a dialog, whose own Enter handling submits it.
      */
-    onSubmit: Function;
+    onSubmit?: Function;
 
     /**
      * Sets the dial out country.
@@ -68,7 +73,7 @@ const CountryPicker = (props: IProps) => {
     const { classes } = useStyles();
 
     useEffect(() => {
-        inputRef.current?.focus();
+        props.autoFocus !== false && inputRef.current?.focus();
     }, []);
 
     const onChange = ({ target: { value: newValue } }: React.ChangeEvent<HTMLInputElement>) => {
@@ -105,9 +110,9 @@ const CountryPicker = (props: IProps) => {
     };
 
     const onKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === ' ' || e.key === 'Enter') {
+        if (e.key === 'Enter') {
             e.preventDefault();
-            props.onSubmit();
+            props.onSubmit?.();
         }
     };
 

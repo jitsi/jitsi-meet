@@ -18,6 +18,11 @@ import DialOutDialog from './DialOutDialog';
 interface IProps {
 
     /**
+     * Whether to call the number entered on the prejoin screen as soon as the dialog opens.
+     */
+    callOnOpen?: boolean;
+
+    /**
      * The number to call in order to join the conference.
      */
     dialInNumber: string | null;
@@ -95,8 +100,8 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
         super(props);
 
         this.state = {
-            isCalling: false,
-            showDialOut: true,
+            isCalling: Boolean(props.callOnOpen),
+            showDialOut: !props.callOnOpen,
             showDialIn: false
         };
 
@@ -154,6 +159,7 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
      */
     override componentDidMount() {
         this.props.fetchConferenceDetails();
+        this.props.callOnOpen && this._dialOut();
     }
 
     /**

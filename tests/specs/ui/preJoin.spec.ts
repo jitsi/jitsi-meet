@@ -10,6 +10,7 @@ describe('Pre-join screen', () => {
         await joinFirstParticipant({
             configOverwrite: {
                 prejoinConfig: {
+                    disableAudioChoice: true,
                     enabled: true,
                 },
                 requireDisplayName: true
@@ -78,6 +79,7 @@ describe('Pre-join screen', () => {
         await joinFirstParticipant({
             configOverwrite: {
                 prejoinConfig: {
+                    disableAudioChoice: true,
                     enabled: true,
                 }
             },

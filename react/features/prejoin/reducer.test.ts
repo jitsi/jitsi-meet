@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
-import { SET_PREJOIN_DEVICE_ERRORS } from './actionTypes';
+import { SET_PREJOIN_AUDIO_CHOICE, SET_PREJOIN_DEVICE_ERRORS } from './actionTypes';
+import { PrejoinAudio } from './constants';
 import './reducer';
 
 vi.mock('../base/redux/PersistenceRegistry', () => ({ default: { register: vi.fn() } }));
@@ -41,5 +42,19 @@ describe('prejoin device status', () => {
         [ 'no errors', {}, 'prejoin.lookGood' ]
     ])('names the problem for %s', (_, errors, text) => {
         expect(statusFor(errors)).toBe(text);
+    });
+});
+
+describe('prejoin audio choice', () => {
+    it('remembers that the user chose the audio, even after the app picks it again', () => {
+        const reducer = ReducerRegistry.combineReducers();
+        let state = reducer(undefined, { byUser: false, type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.CALL_ME });
+
+        expect(state['features/prejoin'].audioChosenByUser).toBeFalsy();
+
+        state = reducer(state, { byUser: true, type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.COMPUTER });
+        state = reducer(state, { byUser: false, type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.DIAL_IN });
+
+        expect(state['features/prejoin']).toMatchObject({ audioChoice: PrejoinAudio.DIAL_IN, audioChosenByUser: true });
     });
 });

@@ -9,12 +9,18 @@ import {
     SET_DIALOUT_NUMBER,
     SET_DIALOUT_STATUS,
     SET_JOIN_BY_PHONE_DIALOG_VISIBLITY,
+    SET_PHONE_AUDIO_ACTIVE,
+    SET_PHONE_AUDIO_OFFER,
+    SET_PHONE_AUDIO_PENDING,
+    SET_PREJOIN_AUDIO_CHOICE,
     SET_PREJOIN_DEVICE_ERRORS,
     SET_PREJOIN_PAGE_VISIBILITY,
     SET_SKIP_PREJOIN_RELOAD
 } from './actionTypes';
+import { PhoneAudio, PhoneAudioOffer, PrejoinAudio } from './constants';
 
 const DEFAULT_STATE = {
+    audioChoice: PrejoinAudio.COMPUTER,
     country: '',
     deviceStatusText: 'prejoin.configuringDevices',
     deviceStatusType: 'pending',
@@ -33,6 +39,8 @@ const DEFAULT_STATE = {
 };
 
 export interface IPrejoinState {
+    audioChoice: PrejoinAudio;
+    audioChosenByUser?: boolean;
     country: string;
     deviceStatusText: string;
     deviceStatusType: string;
@@ -45,6 +53,9 @@ export interface IPrejoinState {
     dialOutStatus: string;
     joiningInProgress?: boolean;
     name: string;
+    phoneAudioActive?: boolean;
+    phoneAudioOffer?: PhoneAudioOffer;
+    phoneAudioPending?: PhoneAudio;
     rawError: string;
     showJoinByPhoneDialog: boolean;
     showPrejoin: boolean;
@@ -126,6 +137,35 @@ ReducerRegistry.register<IPrejoinState>(
             return {
                 ...state,
                 showJoinByPhoneDialog: action.value
+            };
+        }
+
+        case SET_PHONE_AUDIO_ACTIVE: {
+            return {
+                ...state,
+                phoneAudioActive: action.value
+            };
+        }
+
+        case SET_PHONE_AUDIO_OFFER: {
+            return {
+                ...state,
+                phoneAudioOffer: action.value
+            };
+        }
+
+        case SET_PHONE_AUDIO_PENDING: {
+            return {
+                ...state,
+                phoneAudioPending: action.value
+            };
+        }
+
+        case SET_PREJOIN_AUDIO_CHOICE: {
+            return {
+                ...state,
+                audioChoice: action.value,
+                audioChosenByUser: state.audioChosenByUser || action.byUser
             };
         }
 
