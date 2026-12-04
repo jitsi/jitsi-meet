@@ -8,11 +8,12 @@ import { joinMuc } from '../../helpers/joinMuc';
 import { checkIframeApi } from './util';
 
 setTestProperties(__filename, {
-    usesBrowsers: [ 'p1' ]
+    usesBrowsers: [ 'p1', 'p2' ]
 });
 
-describe('Local participant mute iframe API commands', () => {
+describe('Participant mute iframe API commands', () => {
     let p1: Participant;
+    let p2: Participant;
 
     /**
      * Executes a media toggle command, waits for its event, and verifies that the corresponding
@@ -86,17 +87,22 @@ describe('Local participant mute iframe API commands', () => {
         }
     }
 
-    it('setup', async () => {
+    it('joining the meeting', async () => {
         p1 = await joinMuc({ name: 'p1', iFrameApi: true, token: testsConfig.jwt.preconfiguredToken });
 
         if (!await checkIframeApi(p1)) {
             return;
         }
 
+        p2 = await joinMuc({ name: 'p2', iFrameApi: true });
+
         await p1.switchToMainFrame();
+        await p2.switchToMainFrame();
 
         await p1.getIframeAPI().addEventListener('audioMuteStatusChanged');
         await p1.getIframeAPI().addEventListener('videoMuteStatusChanged');
+        await p2.getIframeAPI().addEventListener('audioMuteStatusChanged');
+        await p2.getIframeAPI().addEventListener('videoMuteStatusChanged');
     });
 
     it('mutes local audio and keeps it muted when repeated', async () => {
@@ -161,6 +167,100 @@ describe('Local participant mute iframe API commands', () => {
                 timeoutMsg: 'isVideoMuted() is false after muteRemoteParticipant'
             }
         );
+    });
+
+    it('mutes remote participant audio via muteEveryone command', async () => {
+        const p1Api = p1.getIframeAPI();
+        const p2Api = p2.getIframeAPI();
+
+        // Ensure p2 has audio unmuted initially if needed
+        if (await p2Api.isAudioMuted()) {
+            await p2.switchToIFrame();
+            await p2.getToolbar().clickAudioUnmuteButton();
+            await p2.switchToMainFrame();
+            await p2.driver.waitUntil(
+                async () => !await p2Api.isAudioMuted(),
+                {
+                    timeout: 5000,
+                    timeoutMsg: 'Failed to ensure p2 audio is unmuted'
+                }
+            );
+        }
+
+        await p2Api.clearEventResults('audioMuteStatusChanged');
+        await p1Api.executeCommand('muteEveryone', 'audio');
+
+        const p2AudioMutedEvent = await p2Api.waitForEventResult<{ muted: boolean; }>(
+            'audioMuteStatusChanged',
+            'audioMuteStatusChanged was not received on p2 after muteEveryone'
+        );
+
+        expect(p2AudioMutedEvent.muted).toBe(true);
+
+        await p2.driver.waitUntil(
+            async () => await p2Api.isAudioMuted(),
+            {
+                timeout: 5000,
+                timeoutMsg: 'isAudioMuted() is false on p2 after muteEveryone'
+            }
+        );
+
+        // Repeating muteEveryone must not unmute p2
+        await p2Api.clearEventResults('audioMuteStatusChanged');
+        await p1Api.executeCommand('muteEveryone', 'audio');
+        await p2.driver.pause(1000);
+
+        const repeatedEvent = await p2Api.getEventResult('audioMuteStatusChanged');
+
+        expect(repeatedEvent ? repeatedEvent.muted : true).toBe(true);
+        expect(await p2Api.isAudioMuted()).toBe(true);
+    });
+
+    it('mutes remote participant video via muteEveryone command', async () => {
+        const p1Api = p1.getIframeAPI();
+        const p2Api = p2.getIframeAPI();
+
+        // Ensure p2 has video unmuted initially if needed
+        if (await p2Api.isVideoMuted()) {
+            await p2.switchToIFrame();
+            await p2.getToolbar().clickVideoUnmuteButton();
+            await p2.switchToMainFrame();
+            await p2.driver.waitUntil(
+                async () => !await p2Api.isVideoMuted(),
+                {
+                    timeout: 5000,
+                    timeoutMsg: 'Failed to ensure p2 video is unmuted'
+                }
+            );
+        }
+
+        await p2Api.clearEventResults('videoMuteStatusChanged');
+        await p1Api.executeCommand('muteEveryone', 'video');
+
+        const p2VideoMutedEvent = await p2Api.waitForEventResult<{ muted: boolean; }>(
+            'videoMuteStatusChanged',
+            'videoMuteStatusChanged was not received on p2 after muteEveryone(video)'
+        );
+
+        expect(p2VideoMutedEvent.muted).toBe(true);
+
+        await p2.driver.waitUntil(
+            async () => await p2Api.isVideoMuted(),
+            {
+                timeout: 5000,
+                timeoutMsg: 'isVideoMuted() is false on p2 after muteEveryone(video)'
+            }
+        );
+
+        // Repeating muteEveryone must not unmute p2
+        await p2Api.clearEventResults('videoMuteStatusChanged');
+        await p1Api.executeCommand('muteEveryone', 'video');
+        await p2.driver.pause(1000);
+
+        const repeatedEvent = await p2Api.getEventResult('videoMuteStatusChanged');
+
+        expect(repeatedEvent ? repeatedEvent.muted : true).toBe(true);
+        expect(await p2Api.isVideoMuted()).toBe(true);
     });
 
     it('toggles audio mute status via toggleAudio command', async () => {
