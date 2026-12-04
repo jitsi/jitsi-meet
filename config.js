@@ -1742,6 +1742,10 @@ var config = {
         // },
     },
 
+    // Mobile only. Name of a video frame processor that the host app registered with the SDK.
+    // Applied to the front camera; empty stops it. `virtualBackground.disabled` turns it off.
+    // nativeVideoEffect: '',
+
     // The URL of the moderated rooms microservice, if available. If it
     // is present, a link to the service will be rendered on the welcome page,
     // otherwise the app doesn't render it.
