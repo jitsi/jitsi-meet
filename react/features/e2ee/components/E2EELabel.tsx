@@ -34,6 +34,7 @@ const E2EELabel = ({ _e2eeLabels, _showLabel, t }: IProps) => {
             content = { content }
             position = { 'bottom' }>
             <Label
+                accessibilityText = { content }
                 color = { COLORS.green }
                 icon = { IconE2EE } />
         </Tooltip>
