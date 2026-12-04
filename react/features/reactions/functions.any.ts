@@ -1,3 +1,4 @@
+import { createSelector } from 'reselect';
 import { v4 as uuidv4 } from 'uuid';
 
 import { IReduxState } from '../app/types';
@@ -7,8 +8,230 @@ import { getLocalParticipant } from '../base/participants/functions';
 import { extractFqnFromPath } from '../dynamic-branding/functions.any';
 import { iAmVisitor } from '../visitors/functions';
 
-import { IReactionEmojiProps, REACTIONS, ReactionThreshold, SOUNDS_THRESHOLDS } from './constants';
+import {
+    IReaction,
+    IReactionEmojiProps,
+    IReactions,
+    REACTIONS,
+    REACTION_SOUND,
+    ReactionThreshold,
+    SOUNDS_THRESHOLDS
+} from './constants';
 import logger from './logger';
+
+/**
+ * The allowed name of a custom reaction. It is sent to the other participants as the reaction key.
+ */
+const CUSTOM_REACTION_NAME = /^[a-zA-Z0-9_-]{1,32}$/;
+
+/**
+ * The maximum length of a configured emoji, in UTF-16 code units. Leaves room for ZWJ sequences.
+ */
+const MAX_EMOJI_LENGTH = 32;
+
+/**
+ * The allowed sound file name: a plain file name, so it can only name a file in the sounds folder.
+ */
+const SOUND_FILE_NAME = /^[\w-][\w.-]{0,63}\.(mp3|m4a|ogg|opus|wav)$/i;
+
+/**
+ * The most reactions the menu shows. Its layout, on web and native, fits one row of the built-in ones.
+ */
+export const MAX_MENU_REACTIONS = Object.keys(REACTIONS).length;
+
+/**
+ * Returns the trimmed emoji if the value is usable as a reaction emoji.
+ *
+ * @param {unknown} value - The configured emoji.
+ * @returns {string|undefined}
+ */
+export function toReactionEmoji(value: unknown): string | undefined {
+    if (typeof value !== 'string') {
+        return undefined;
+    }
+
+    const emoji = value.trim();
+
+    return emoji.length > 0 && emoji.length <= MAX_EMOJI_LENGTH ? emoji : undefined;
+}
+
+/**
+ * Whether the key names a reaction of the given set. Unlike `in`, ignores inherited keys.
+ *
+ * @param {IReactions} reactions - The reactions.
+ * @param {string} key - The reaction key.
+ * @returns {boolean}
+ */
+export function isKnownReaction(reactions: IReactions, key: string): boolean {
+    return Object.prototype.hasOwnProperty.call(reactions, key);
+}
+
+/**
+ * Resolves the `sound` of a `reactions.menu` entry to the sound file played at every threshold. A
+ * built-in reaction name reuses its sound; a file name plays that file from the sounds folder.
+ *
+ * @param {unknown} sound - The configured sound.
+ * @returns {string[]|undefined} One file per threshold, undefined if the sound is invalid.
+ */
+function toReactionSoundFiles(sound: unknown): string[] | undefined {
+    if (typeof sound !== 'string') {
+        return undefined;
+    }
+
+    if (isKnownReaction(REACTIONS, sound)) {
+        return REACTIONS[sound].soundFiles;
+    }
+
+    return SOUND_FILE_NAME.test(sound) ? SOUNDS_THRESHOLDS.map(() => sound) : undefined;
+}
+
+/**
+ * The fields of an object entry of `reactions.menu`, not validated yet.
+ */
+interface IMenuEntryFields {
+    emoji?: unknown;
+    label?: unknown;
+    name?: unknown;
+    sound?: unknown;
+}
+
+/**
+ * Returns the fields of a `reactions.menu` entry; none if the entry is not an object.
+ *
+ * @param {unknown} entry - The entry.
+ * @returns {IMenuEntryFields}
+ */
+function getMenuEntryFields(entry: unknown): IMenuEntryFields {
+    return typeof entry === 'object' && entry !== null ? entry : {};
+}
+
+/**
+ * Builds a reaction from an object entry of `reactions.menu`: a built-in reaction with its own
+ * `sound`, or a custom reaction `{ name, emoji, label?, sound? }`.
+ *
+ * @param {unknown} entry - The entry.
+ * @param {IReactions} reactions - The reactions built so far.
+ * @returns {IReaction|undefined} The reaction, undefined if the entry is invalid.
+ */
+function parseReactionEntry(entry: unknown, reactions: IReactions): IReaction | undefined {
+    const { emoji: rawEmoji, label, name, sound } = getMenuEntryFields(entry);
+    const soundFiles = toReactionSoundFiles(sound);
+
+    if (sound !== undefined && !soundFiles) {
+        logger.warn(`Ignoring the sound of reactions.menu entry ${name}: needs a built-in reaction name or `
+            + 'a file name in the sounds folder', sound);
+    }
+
+    if (typeof name === 'string' && isKnownReaction(REACTIONS, name)) {
+        if (rawEmoji !== undefined || label !== undefined) {
+            logger.warn(`Ignoring the emoji and label of reactions.menu entry ${name}: a built-in reaction`);
+        }
+
+        return soundFiles ? { ...REACTIONS[name], soundFiles } : REACTIONS[name];
+    }
+
+    const emoji = toReactionEmoji(rawEmoji);
+
+    // `name in {}` rejects the Object.prototype keys (`__proto__`, `constructor`, ...).
+    if (typeof name !== 'string' || !CUSTOM_REACTION_NAME.test(name) || name in {}
+            || isKnownReaction(reactions, name) || !emoji) {
+        logger.warn('Ignoring reactions.menu entry: needs a unique name of letters, digits, - or _, '
+            + 'and an emoji', entry);
+
+        return undefined;
+    }
+
+    return {
+        emoji,
+        label: typeof label === 'string' && label.trim() ? label.trim() : undefined,
+        message: emoji,
+        ...soundFiles ? { soundFiles, soundId: `${REACTION_SOUND}_CUSTOM_${name}_` } : {}
+    };
+}
+
+/**
+ * Builds the reactions from the `reactions.menu` config. An entry is the name of a built-in reaction,
+ * a built-in reaction with its own sound `{ name, sound }`, or a custom reaction
+ * `{ name, emoji, label?, sound? }`. A sound is a built-in reaction name, whose sound is reused, or
+ * the name of a file in the sounds folder. Invalid entries, and entries past
+ * {@link MAX_MENU_REACTIONS}, are dropped. Without a valid entry, the menu holds the built-in reactions.
+ *
+ * @param {unknown} menu - The `reactions.menu` config.
+ * @returns {{ menu: string[], reactions: IReactions }} The keys the menu shows, in order, and every
+ * reaction that can be displayed: the built-in ones and the custom ones.
+ */
+export function parseReactionsMenu(menu: unknown): { menu: string[]; reactions: IReactions; } {
+    const keys: string[] = [];
+    const reactions: IReactions = { ...REACTIONS };
+
+    const entries: unknown[] = Array.isArray(menu) ? menu : [];
+
+    for (const entry of entries) {
+        if (keys.length === MAX_MENU_REACTIONS) {
+            logger.warn(`reactions.menu holds more than ${MAX_MENU_REACTIONS} reactions, ignoring the rest`);
+            break;
+        }
+
+        const name = typeof entry === 'string' ? entry : getMenuEntryFields(entry).name;
+
+        if (typeof name === 'string' && keys.includes(name)) {
+            logger.warn(`Ignoring reactions.menu entry ${name}: a duplicate`);
+            continue;
+        }
+
+        if (typeof entry === 'string') {
+            if (isKnownReaction(REACTIONS, entry)) {
+                keys.push(entry);
+            } else {
+                logger.warn(`Ignoring reactions.menu entry ${entry}: not a built-in reaction`);
+            }
+            continue;
+        }
+
+        const reaction = parseReactionEntry(entry, reactions);
+
+        // A valid entry has a string name.
+        if (reaction && typeof name === 'string') {
+            reactions[name] = reaction;
+            keys.push(name);
+        }
+    }
+
+    if (Array.isArray(menu) && !keys.length) {
+        logger.warn('reactions.menu holds no valid entry, using the built-in reactions');
+    }
+
+    return {
+        menu: keys.length ? keys : Object.keys(REACTIONS),
+        reactions
+    };
+}
+
+const getReactionsConfig = createSelector(
+    (state: IReduxState) => state['features/base/config'].reactions?.menu,
+    parseReactionsMenu
+);
+
+/**
+ * Returns every reaction that can be displayed: the built-in ones and the configured custom ones.
+ * A received reaction outside this set is dropped, so all participants need the same custom reactions.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {IReactions}
+ */
+export function getReactions(state: IReduxState): IReactions {
+    return getReactionsConfig(state).reactions;
+}
+
+/**
+ * Returns the keys of the reactions offered in the reactions menu, in order.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {string[]}
+ */
+export function getReactionsMenu(state: IReduxState): string[] {
+    return getReactionsConfig(state).menu;
+}
 
 /**
  * Returns the queue of reactions.
@@ -24,12 +247,13 @@ export function getReactionsQueue(state: IReduxState): Array<IReactionEmojiProps
  * Returns chat message from reactions buffer.
  *
  * @param {Array} buffer - The reactions buffer.
+ * @param {IReactions} reactions - The known reactions.
  * @returns {string}
  */
-export function getReactionMessageFromBuffer(buffer: Array<string>): string {
+export function getReactionMessageFromBuffer(buffer: Array<string>, reactions: IReactions): string {
     return buffer
-        .filter(reaction => reaction in REACTIONS)
-        .map<string>(reaction => REACTIONS[reaction].message)
+        .filter(reaction => isKnownReaction(reactions, reaction))
+        .map<string>(reaction => reactions[reaction].message)
         .reduce((acc, val) => `${acc}${val}`, '');
 }
 
@@ -37,11 +261,12 @@ export function getReactionMessageFromBuffer(buffer: Array<string>): string {
  * Returns reactions array with uid.
  *
  * @param {Array} buffer - The reactions buffer.
+ * @param {IReactions} reactions - The known reactions.
  * @returns {Array}
  */
-export function getReactionsWithId(buffer: Array<string>): Array<IReactionEmojiProps> {
+export function getReactionsWithId(buffer: Array<string>, reactions: IReactions): Array<IReactionEmojiProps> {
     return buffer
-        .filter(reaction => reaction in REACTIONS)
+        .filter(reaction => isKnownReaction(reactions, reaction))
         .map<IReactionEmojiProps>(reaction => {
             return {
                 reaction,

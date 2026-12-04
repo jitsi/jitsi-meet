@@ -214,6 +214,7 @@ export default [
     'prejoinConfig.showAudioTest',
     'prejoinConfig.showHangUp',
     'raisedHands',
+    'reactions',
     'recordingService',
     'voiceAgents',
     'requireDisplayName',

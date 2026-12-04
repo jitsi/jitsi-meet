@@ -129,17 +129,56 @@ export const SOUNDS_THRESHOLDS = [ 1, 4, 10 ];
  */
 export const MAX_REACTIONS_QUEUE_SIZE = 50;
 
-interface IReactions {
-    [key: string]: {
-        emoji: string;
-        message: string;
-        shortcutChar: string;
-        soundFiles: string[];
-        soundId: string;
-    };
+/**
+ * A reaction that can be sent from the reactions menu.
+ */
+export interface IReaction {
+
+    /**
+     * The emoji shown in the menu and animated on screen.
+     */
+    emoji: string;
+
+    /**
+     * The label of a custom reaction. Built-in reactions are labelled through translations.
+     */
+    label?: string;
+
+    /**
+     * The text posted to the chat when the reaction is sent.
+     */
+    message: string;
+
+    /**
+     * The keyboard shortcut character. Only built-in reactions have one.
+     */
+    shortcutChar?: string;
+
+    /**
+     * The sound files, one per threshold. A custom reaction has them only if configured with a sound.
+     */
+    soundFiles?: string[];
+
+    /**
+     * The sound ID prefix, starting with {@link REACTION_SOUND}. Set together with `soundFiles`.
+     */
+    soundId?: string;
 }
 
-export const REACTIONS: IReactions = {
+export interface IReactions {
+    [key: string]: IReaction;
+}
+
+interface IBuiltInReaction extends IReaction {
+    shortcutChar: string;
+    soundFiles: string[];
+    soundId: string;
+}
+
+/**
+ * The built-in reactions, in the order the menu shows them unless `reactions.menu` is configured.
+ */
+export const REACTIONS: { [key: string]: IBuiltInReaction; } = {
     like: {
         message: ':thumbs_up:',
         emoji: '👍',

@@ -44,7 +44,11 @@ import { addReactionToBuffer } from '../reactions/actions.any';
 import { toggleReactionsMenuVisibility } from '../reactions/actions.web';
 import RaiseHandContainerButton from '../reactions/components/web/RaiseHandContainerButtons';
 import { REACTIONS } from '../reactions/constants';
-import { shouldDisplayReactionsButtons } from '../reactions/functions.any';
+import {
+    getReactionsMenu,
+    isKnownReaction,
+    shouldDisplayReactionsButtons
+} from '../reactions/functions.any';
 import { useReactionsButton } from '../reactions/hooks.web';
 import { useLiveStreamingButton, useRecordingButton } from '../recording/hooks.web';
 import { isSalesforceEnabled } from '../salesforce/functions';
@@ -387,6 +391,7 @@ export const useKeyboardShortcuts = (toolbarButtons: Array<string>) => {
     const _isSpeakerStatsDisabled = useSelector(isSpeakerStatsDisabled);
     const _isParticipantsPaneEnabled = useSelector(isParticipantsPaneEnabled);
     const _shouldDisplayReactionsButtons = useSelector(shouldDisplayReactionsButtons);
+    const _reactionsMenu = useSelector(getReactionsMenu);
     const _toolbarButtons = useSelector(
         (state: IReduxState) => toolbarButtons || state['features/toolbox'].toolbarButtons);
     const chatOpen = useSelector((state: IReduxState) => state['features/chat'].isOpen);
@@ -610,9 +615,12 @@ export const useKeyboardShortcuts = (toolbarButtons: Array<string>) => {
             }
         });
 
+        // Only the built-in reactions in the menu have a shortcut.
+        const shortcutReactions = _reactionsMenu.filter(key => isKnownReaction(REACTIONS, key));
+
         // If the buttons for sending reactions are not displayed we should disable the shortcuts too.
         if (_shouldDisplayReactionsButtons) {
-            const REACTION_SHORTCUTS = Object.keys(REACTIONS).map(key => {
+            const REACTION_SHORTCUTS = shortcutReactions.map(key => {
                 const onShortcutSendReaction = () => {
                     dispatch(addReactionToBuffer(key));
                     sendAnalytics(createShortcutEvent(
@@ -668,7 +676,7 @@ export const useKeyboardShortcuts = (toolbarButtons: Array<string>) => {
                 dispatch(unregisterShortcut(letter)));
 
             if (_shouldDisplayReactionsButtons) {
-                Object.keys(REACTIONS).map(key => REACTIONS[key].shortcutChar)
+                shortcutReactions.map(key => REACTIONS[key].shortcutChar)
                     .forEach(letter => {
                         dispatch(unregisterShortcut(letter, true));
 
@@ -680,6 +688,7 @@ export const useKeyboardShortcuts = (toolbarButtons: Array<string>) => {
         };
     }, [
         _ctrlAltReactionShortcutsEnabled,
+        _reactionsMenu,
         _shouldDisplayReactionsButtons,
         chatOpen,
         desktopSharingButtonDisabled,
