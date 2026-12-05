@@ -250,7 +250,25 @@ describe('Polls', () => {
             await p1.getChatPanel().openPollsTab();
         }
 
-        const getActiveElementId = () => p1.execute(() => document.activeElement?.id);
+        /**
+         * Waits until the element with the given id has focus. The poll form moves focus to an option
+         * after the next render, so the focus is not there yet right after the key press. When focus
+         * must stay where it is, this returns at once.
+         *
+         * @param {string} id - The id of the element that must have focus.
+         * @returns {Promise<void>}
+         */
+        const expectFocusOn = async (id: string) => {
+            let focusedId: string | undefined;
+
+            await p1.driver.waitUntil(async () => {
+                focusedId = await p1.execute(() => document.activeElement?.id);
+
+                return focusedId === id;
+            }, { timeout: 3000 }).catch(() => { /* the expect below reports where the focus is */ });
+
+            expect(focusedId).toBe(id);
+        };
 
         await p1.getChatPanel().clickCreatePollButton();
         await p1.getChatPanel().waitForNewPollInput();
@@ -258,45 +276,45 @@ describe('Polls', () => {
 
         // Shift+Enter should not insert a newline or move focus.
         await p1.driver.keys([ Key.Shift, Key.Return ]);
-        expect(await getActiveElementId()).toBe('polls-create-input');
+        await expectFocusOn('polls-create-input');
         expect(await p1.driver.$('#polls-create-input').getValue()).toBe('');
 
         // Enter in question moves focus to the first option.
         await p1.driver.keys(Key.Return);
-        expect(await getActiveElementId()).toBe('polls-answer-input-0');
+        await expectFocusOn('polls-answer-input-0');
 
         // ArrowUp at the start of Option 1 moves focus back to question without adding an option.
         await p1.driver.keys(Key.ArrowUp);
-        expect(await getActiveElementId()).toBe('polls-create-input');
+        await expectFocusOn('polls-create-input');
         expect(await p1.driver.$('#polls-answer-input-2').isExisting()).toBe(false);
 
         // ArrowDown at the end of question moves focus to Option 1.
         await p1.driver.keys(Key.ArrowDown);
-        expect(await getActiveElementId()).toBe('polls-answer-input-0');
+        await expectFocusOn('polls-answer-input-0');
 
         // ArrowDown in the middle of an option keeps focus in the same field; at the end moves to Option 2.
         await p1.driver.keys('Opt 1');
         await p1.driver.keys(Key.ArrowLeft);
         await p1.driver.keys(Key.ArrowDown);
-        expect(await getActiveElementId()).toBe('polls-answer-input-0');
+        await expectFocusOn('polls-answer-input-0');
         await p1.driver.keys(Key.ArrowRight);
         await p1.driver.keys(Key.ArrowDown);
-        expect(await getActiveElementId()).toBe('polls-answer-input-1');
+        await expectFocusOn('polls-answer-input-1');
 
         // Backspace in an empty option with only 2 options does not remove or move focus.
         await p1.driver.keys(Key.Backspace);
-        expect(await getActiveElementId()).toBe('polls-answer-input-1');
+        await expectFocusOn('polls-answer-input-1');
 
         // ArrowDown at the end of the last option adds and focuses a new option.
         await p1.driver.keys('Opt 2');
         await p1.driver.keys(Key.ArrowDown);
         await p1.getChatPanel().waitForOptionInput(2);
-        expect(await getActiveElementId()).toBe('polls-answer-input-2');
+        await expectFocusOn('polls-answer-input-2');
 
         // Backspace in an empty option when > 2 options exist removes it and focuses the previous option.
         await p1.driver.keys(Key.Backspace);
         await p1.getChatPanel().waitForOptionInputNonExisting(2);
-        expect(await getActiveElementId()).toBe('polls-answer-input-1');
+        await expectFocusOn('polls-answer-input-1');
 
         // Ctrl+Enter with an empty question must not submit while Save is disabled.
         await p1.driver.keys([ Key.Control, Key.Return ]);
