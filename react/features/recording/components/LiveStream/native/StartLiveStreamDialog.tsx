@@ -1,4 +1,5 @@
 import React from 'react';
+import { Alert } from 'react-native';
 import { connect } from 'react-redux';
 
 import { translate } from '../../../../base/i18n/functions';
@@ -12,7 +13,7 @@ import HeaderNavigationButton
 import { goBack }
     from '../../../../mobile/navigation/components/conference/ConferenceNavigationContainerRef';
 import { setLiveStreamKey } from '../../../actions';
-import AbstractStartLiveStreamDialog, { IProps, _mapStateToProps } from '../AbstractStartLiveStreamDialog';
+import AbstractStartLiveStreamDialog, { IProps, IState, _mapStateToProps } from '../AbstractStartLiveStreamDialog';
 
 import GoogleSigninForm from './GoogleSigninForm';
 import StreamKeyForm from './StreamKeyForm';
@@ -24,6 +25,8 @@ import styles from './styles';
  * streaming of the current conference.
  */
 class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
+    _broadcastRequestId = 0;
+
     /**
      * Constructor of the component.
      *
@@ -48,6 +51,8 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
      * @returns {void}
      */
     override componentDidMount() {
+        super.componentDidMount();
+
         const { navigation, t } = this.props;
 
         navigation.setOptions({
@@ -126,34 +131,61 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
      * A callback to be invoked when an authenticated user changes, so
      * then we can get (or clear) the YouTube stream key.
      *
-     * TODO: Handle errors by showing some indication to the user.
-     *
      * @private
-     * @param {Object} response - The retrieved signin response.
-     * @returns {void}
+     * @param {?Object} response - The retrieved signin response.
+     * @returns {Promise<void>}
      */
-    _onUserChanged(response: Object) {
-        if (response) {
-            googleApi.getTokens()
-                .then((tokens: any) => {
-                    googleApi.getYouTubeLiveStreams(tokens.accessToken)
-                        .then((broadcasts: any) => {
-                            this.setState({
-                                broadcasts
-                            });
-                        });
-                })
-                .catch(() => {
-                    this.setState({
-                        broadcasts: undefined,
-                        streamKey: undefined
-                    });
-                });
-        } else {
-            this.setState({
-                broadcasts: undefined,
-                streamKey: undefined
-            });
+    async _onUserChanged(response?: Object | null) {
+        const requestId = ++this._broadcastRequestId;
+        const isCurrentRequest = () => this._isMounted && requestId === this._broadcastRequestId;
+        const resetState = {
+            broadcasts: undefined,
+            streamKey: undefined
+        };
+
+        if (!response) {
+            this._setStateIfMounted(resetState);
+
+            return;
+        }
+
+        if (!this._isMounted) {
+            return;
+        }
+
+        let errorKey = 'liveStreaming.error';
+        let broadcasts: IState['broadcasts'];
+
+        try {
+            const tokens: { accessToken: string; } | undefined = await googleApi.getTokens();
+
+            if (!tokens?.accessToken) {
+                throw new Error('Missing Google access token');
+            }
+
+            if (!isCurrentRequest()) {
+                return;
+            }
+
+            errorKey = 'liveStreaming.errorAPI';
+            broadcasts = await googleApi.getYouTubeLiveStreams(tokens.accessToken);
+
+            if (!broadcasts) {
+                throw new Error('Missing YouTube broadcasts');
+            }
+        } catch {
+            if (isCurrentRequest()) {
+                const { t } = this.props;
+
+                this._setStateIfMounted(resetState);
+                Alert.alert(t('liveStreaming.unavailableTitle'), t(errorKey));
+            }
+
+            return;
+        }
+
+        if (isCurrentRequest()) {
+            this._setStateIfMounted({ broadcasts });
         }
     }
 }
