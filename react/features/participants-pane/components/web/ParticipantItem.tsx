@@ -121,7 +121,10 @@ const useStyles = makeStyles()(theme => {
 
         moderatorLabel: {
             ...theme.typography.labelBold,
-            color: theme.palette.participantModeratorLabel
+            color: theme.palette.participantModeratorLabel,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap'
         },
 
         avatar: {

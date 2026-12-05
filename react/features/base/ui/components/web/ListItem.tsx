@@ -93,14 +93,16 @@ const useStyles = makeStyles()(theme => {
     return {
         container: {
             alignItems: 'center',
+            boxSizing: 'border-box',
             color: theme.palette.listItemText,
             display: 'flex',
             ...theme.typography.bodyShortBold,
+            height: '56px',
             margin: `0 -${participantsPaneTheme.panePadding}px`,
+            overflow: 'hidden',
             padding: `${theme.spacing(2)} ${participantsPaneTheme.panePadding}px`,
             position: 'relative',
             boxShadow: 'inset 0px -1px 0px rgba(255, 255, 255, 0.15)',
-            minHeight: '40px',
 
             '&:hover, &:focus-within': {
                 backgroundColor: theme.palette.listItemHover,
@@ -120,6 +122,7 @@ const useStyles = makeStyles()(theme => {
 
             [`@media(max-width: ${participantsPaneTheme.MD_BREAKPOINT})`]: {
                 ...theme.typography.bodyShortBoldLarge,
+                height: '72px',
                 padding: `${theme.spacing(3)} ${participantsPaneTheme.panePadding}px`
             }
         },

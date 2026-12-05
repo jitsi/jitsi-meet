@@ -35,6 +35,7 @@ const useStyles = makeStyles()(theme => {
             marginTop: theme.spacing(3),
             display: 'flex',
             flexDirection: 'column',
+            flexShrink: 0,
             minHeight: 0,
             flexGrow: 1
         },
