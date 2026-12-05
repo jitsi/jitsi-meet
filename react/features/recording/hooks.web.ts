@@ -29,10 +29,12 @@ const livestreaming = {
  *  @returns {Object | undefined}
  */
 export function useRecordingButton() {
-    const recordingProps = useSelector(getRecordButtonProps);
+    // Select only the flag: getRecordButtonProps returns a new object on every call, which would re-render the
+    // toolbox on every redux action.
+    const recordingButtonVisible = useSelector((state: IReduxState) => getRecordButtonProps(state).visible);
     const toolbarButtons = useSelector((state: IReduxState) => state['features/toolbox'].toolbarButtons);
 
-    if (toolbarButtons?.includes('recording') && recordingProps.visible) {
+    if (toolbarButtons?.includes('recording') && recordingButtonVisible) {
         return recording;
     }
 
@@ -45,7 +47,9 @@ export function useRecordingButton() {
  */
 export function useLiveStreamingButton() {
     const toolbarButtons = useSelector((state: IReduxState) => state['features/toolbox'].toolbarButtons);
-    const liveStreaming = useSelector(getLiveStreaming);
+    // Select only the flag: getLiveStreaming returns a new object on every call, which would re-render the toolbox
+    // on every redux action.
+    const liveStreamingEnabled = useSelector((state: IReduxState) => getLiveStreaming(state).enabled);
     const liveStreamingAllowed = useSelector((state: IReduxState) =>
         isJwtFeatureEnabled(state, MEET_FEATURES.LIVESTREAMING, false));
     const _isInBreakoutRoom = useSelector(isInBreakoutRoom);
@@ -53,7 +57,7 @@ export function useLiveStreamingButton() {
     if (toolbarButtons?.includes('recording')
             && isLiveStreamingButtonVisible({
                 liveStreamingAllowed,
-                liveStreamingEnabled: liveStreaming?.enabled,
+                liveStreamingEnabled,
                 isInBreakoutRoom: _isInBreakoutRoom
             })) {
         return livestreaming;
