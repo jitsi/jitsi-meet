@@ -7,6 +7,7 @@ import {
     conferenceWillInit
 } from '../../react/features/base/conference/actions';
 import { isMobileBrowser } from '../../react/features/base/environment/utils';
+import i18next from '../../react/features/base/i18n/i18next';
 import { setColorAlpha } from '../../react/features/base/util/helpers';
 import {
     setNotificationsEnabled,
@@ -14,6 +15,7 @@ import {
 } from '../../react/features/notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../../react/features/notifications/constants';
 import { joinLeaveNotificationsDisabled } from '../../react/features/notifications/functions';
+import { STATUS_TO_I18N_KEY } from '../../react/features/presence-status/constants';
 import {
     dockToolbox,
     setToolboxEnabled,
@@ -163,11 +165,12 @@ UI.updateUserStatus = (user, status) => {
     }
 
     const displayName = user.getDisplayName();
+    const statusKey = STATUS_TO_I18N_KEY[status];
 
     APP.store.dispatch(showNotification({
         title: displayName,
         descriptionKey: 'dialOut.statusMessage',
-        descriptionArguments: { status }
+        descriptionArguments: { status: statusKey ? i18next.t(statusKey) : status }
     }, NOTIFICATION_TIMEOUT_TYPE.SHORT));
 };
 

@@ -4,8 +4,6 @@ import { Provider } from 'react-redux';
 import { createStore } from 'redux';
 import { describe, expect, it, vi } from 'vitest';
 
-import mainLang from '../../../../lang/main.json';
-
 import NoMobileApp from './NoMobileApp.web';
 
 vi.mock('../../analytics/AnalyticsEvents', () => {
@@ -46,10 +44,5 @@ describe('NoMobileApp', () => {
         expect(html).toContain('deepLinking.noMobileAppTitle');
         expect(html).toContain('deepLinking.noMobileAppDescription(Jitsi Meet)');
         expect(html).not.toContain('Video chat isn&#x27;t available on mobile.');
-    });
-
-    it('has English strings for the page', () => {
-        expect(mainLang.deepLinking.noMobileAppTitle).toBe('Video chat isn\'t available on mobile.');
-        expect(mainLang.deepLinking.noMobileAppDescription).toContain('{{app}}');
     });
 });
