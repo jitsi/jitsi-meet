@@ -87,7 +87,6 @@ class SharedVideoMenu extends PureComponent<IProps> {
             <BottomSheet
                 renderHeader = { this._renderMenuHeader }
                 showSlidingView = { _isParticipantAvailable }>
-                {/* @ts-ignore */}
                 <Divider style = { styles.divider as ViewStyle } />
                 <SharedVideoButton { ...buttonProps } />
             </BottomSheet>
@@ -120,7 +119,9 @@ class SharedVideoMenu extends PureComponent<IProps> {
                 <Avatar
                     participantId = { participantId }
                     size = { AVATAR_SIZE } />
-                <Text style = { styles.participantNameLabel as TextStyle }>
+                <Text
+                    accessibilityRole = 'header'
+                    style = { styles.participantNameLabel as TextStyle }>
                     { this.props._participantDisplayName }
                 </Text>
             </View>

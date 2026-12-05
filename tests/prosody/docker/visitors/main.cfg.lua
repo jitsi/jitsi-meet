@@ -50,6 +50,11 @@ VirtualHost "main.test"
     app_id = "jitsi"
     app_secret = "testsecret"
     allow_empty_token = true
+    -- Relays the chat between the main room and the visitor node. The tests connect the
+    -- visitor node to a room with the 'jitsi-connect-vnode' event, as the visitors component
+    -- does when jicofo asks it to.
+    modules_enabled = { "visitors" }
+    main_muc = "conference.main.test"
 
 VirtualHost "auth.main.test"
     authentication = "internal_hashed"
@@ -65,4 +70,6 @@ Component "conference.main.test" "muc"
         -- A component does not inherit the global s2s_whitelist module.
         "s2s_whitelist";
         "s2sout_override";
+        -- The same check as on the visitor node: the main occupants are mirrored there.
+        "muc_resource_validate";
     }

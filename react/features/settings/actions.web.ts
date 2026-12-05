@@ -36,6 +36,7 @@ import {
 } from './actionTypes';
 import LogoutDialog from './components/web/LogoutDialog';
 import SettingsDialog from './components/web/SettingsDialog';
+import { SETTINGS_TABS } from './constants';
 import {
     getExperimentalTabProps,
     getModeratorTabProps,
@@ -116,6 +117,15 @@ export function openSettingsDialog(defaultTab?: string, isDisplayedOnWelcomePage
 }
 
 /**
+ * Opens the settings tab that holds the self view toggle.
+ *
+ * @returns {Function}
+ */
+export function openSelfViewSettings() {
+    return openSettingsDialog(SETTINGS_TABS.MORE);
+}
+
+/**
  * Sets the visibility of the audio settings.
  *
  * @param {boolean} value - The new value.
@@ -134,7 +144,7 @@ function setAudioSettingsVisibility(value: boolean) {
  * @param {boolean} value - The new value.
  * @returns {Function}
  */
-function setVideoSettingsVisibility(value: boolean) {
+export function setVideoSettingsVisibility(value: boolean) {
     return {
         type: SET_VIDEO_SETTINGS_VISIBILITY,
         value

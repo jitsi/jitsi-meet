@@ -93,6 +93,10 @@ s2s_whitelist = {
   of them, so the entry in the global `modules_enabled` applies only to the virtual hosts. With the module loaded, the main
   MUC accepts s2s connections only from the domains in `s2s_whitelist`, and sends over s2s only to them. Without it, the
   main MUC accepts s2s connections from any domain, for example the client domains of the visitor nodes (`v1.meet.jitsi`).
+- Add `"muc_resource_validate";` to the `modules_enabled` of the main MUC component, if it is not there. The visitor
+  template loads the module on the MUC of the visitor node, and the occupants of the main room are mirrored to that MUC,
+  so the main MUC and the visitor nodes must apply the same check. If the main MUC accepted a resource that a visitor
+  node refuses, the visitors would not see that participant.
 - Enable `"visitors";` module under the main virtual host (e.g. [here](https://github.com/jitsi/jitsi-meet/blob/f42772ec5bcc87ff6de17423d36df9bcad6e770d/doc/debian/jitsi-meet-prosody/prosody.cfg.lua-jvb.example#L57))
   You can add under main virtual host the config: `visitors_ignore_list = { "recorder.jitmeet.example.com" }` to ignore jibri and transcribers from the visitor logic and use them only in the main prosody conference.
 - Create the visitors component in /etc/prosody/conf.d/jitmeet.example.com.cfg.lua:
@@ -136,3 +140,25 @@ To enable promotion where visitors need to be approved by a moderator to join th
   - You need to enable http requests to jicofo by editing config.js and adding a nginx rule for it. 
     - In /etc/jitsi/meet/jitmeet.example.com-config.js uncomment conferenceRequestUrl.
     - In jitsi-meet nginx config make sure you have the conference-request location rules.
+
+# Authentication
+The template configures the visitor virtual host (`vX.meet.jitsi`) with `authentication = 'jitsi-anonymous'`,
+whatever authentication the main prosody uses. Visitor prosodies do not have the user accounts of the main prosody,
+so `internal_hashed`, LDAP and other account-based authentication on the main prosody does not apply to visitors.
+
+If visitors need to authenticate, the only option is to use tokens (JWT) on the visitor prosodies as well:
+- In each visitor prosody config, switch the visitor virtual host to `authentication = 'token'` and use the same
+  `app_id` and `app_secret` (or `asap_key_server`) as the main prosody.
+- Do not set `allow_empty_token = true` on the visitor virtual host. With it, clients without a token can still join
+  as visitors, unless the room has `allowUnauthenticatedAccess` set to `false`.
+- Add `"token_verification";` to the `modules_enabled` of the visitor MUC component
+  (`Component 'conference.vX.meet.jitsi' 'muc'`).
+- Check the `sub` claim of the tokens. On a visitor prosody the room address is `room@conference.vX.meet.jitsi`.
+  With domain verification on (`enable_domain_verification`, default `true`), a token with `sub` set to the main
+  domain (`jitmeet.example.com`) is refused, because its rooms are expected at `conference.jitmeet.example.com`.
+  Tokens are accepted on the visitor prosodies when one of these is true:
+  - `sub` is `*`;
+  - the rooms are in tenants (`[tenant]room`, with `muc_domain_mapper` on the visitor MUC component) and `sub` is
+    the tenant;
+  - `enable_domain_verification = false` is set on the visitor virtual host. The `room` claim of the token is still
+    checked.

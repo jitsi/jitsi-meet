@@ -10,7 +10,6 @@ import {
     UPDATE_CONFERENCE_METADATA
 } from '../base/conference/actionTypes';
 import { IConferenceMetadata } from '../base/conference/reducer';
-import { SET_CONFIG } from '../base/config/actionTypes';
 import { getPageUnloadEventName } from '../base/config/functions.any';
 import { CONNECTION_FAILED } from '../base/connection/actionTypes';
 import { connect, setPreferVisitor } from '../base/connection/actions';
@@ -39,7 +38,12 @@ import { open as openParticipantsPane } from '../participants-pane/actions';
 import { joinConference } from '../prejoin/actions';
 
 import { VisitorsListWebsocketClient } from './VisitorsListWebsocketClient';
-import { SUBSCRIBE_VISITORS_LIST, UPDATE_VISITORS_IN_QUEUE_COUNT } from './actionTypes';
+import {
+    CLEAR_VISITOR_PROMOTION_REQUEST,
+    SUBSCRIBE_VISITORS_LIST,
+    UPDATE_VISITORS_IN_QUEUE_COUNT,
+    VISITOR_PROMOTION_REQUEST
+} from './actionTypes';
 import {
     approveRequest,
     clearPromotionRequest,
@@ -238,16 +242,6 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 
         break;
     }
-    case SET_CONFIG: {
-        const result = next(action);
-        const { preferVisitor } = action.config;
-
-        if (preferVisitor !== undefined) {
-            setPreferVisitor(preferVisitor);
-        }
-
-        return result;
-    }
     case UPDATE_CONFERENCE_METADATA: {
         const { metadata } = action;
 
@@ -257,6 +251,24 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     }
     case UPDATE_VISITORS_IN_QUEUE_COUNT: {
         _showNotLiveNotification(dispatch, action.count);
+
+        break;
+    }
+    case VISITOR_PROMOTION_REQUEST: {
+        if (typeof APP !== 'undefined') {
+            const { from, nick } = action.request;
+
+            APP.API.notifyVisitorPromotionRequested(from, nick);
+        }
+
+        break;
+    }
+    case CLEAR_VISITOR_PROMOTION_REQUEST: {
+        // A visitor that lowers the hand after the request was answered sends a second clear, report it once.
+        if (typeof APP !== 'undefined'
+                && getPromotionRequests(getState()).some(r => r.from === action.request.from)) {
+            APP.API.notifyVisitorPromotionRequestCleared(action.request.from);
+        }
 
         break;
     }

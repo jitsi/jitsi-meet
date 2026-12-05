@@ -10,8 +10,6 @@ import BottomSheet from '../../../base/dialog/components/native/BottomSheet';
 import { bottomSheetStyles } from '../../../base/dialog/components/native/styles';
 import { translate } from '../../../base/i18n/functions';
 import { getBreakoutRooms } from '../../../breakout-rooms/functions';
-// eslint-disable-next-line lines-around-comment
-// @ts-ignore
 import SendToBreakoutRoom from '../../../video-menu/components/native/SendToBreakoutRoom';
 import styles from '../../../video-menu/components/native/styles';
 
@@ -121,7 +119,9 @@ class RoomParticipantMenu extends PureComponent<IProps> {
                 <Avatar
                     displayName = { participantName }
                     size = { AVATAR_SIZE } />
-                <Text style = { styles.participantNameLabel as TextStyle }>
+                <Text
+                    accessibilityRole = 'header'
+                    style = { styles.participantNameLabel as TextStyle }>
                     { participantName }
                 </Text>
             </View>

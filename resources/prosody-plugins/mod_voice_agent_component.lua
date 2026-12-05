@@ -18,15 +18,15 @@
 --   }
 -- Prosody-only (never broadcast):
 --   room._data.voice_agents[agentId] = { endpoint = { url, authorization }, customParameters, callbackUrl,
---       mediaFormat = { encoding }, fanIn }
+--       mediaFormat = { encoding }, fanIn, mix }
 -- The dial config stays here: jicofo's connect carries only the conference and
 -- agent id, and the media relay fetches the endpoint by id (GET /voice-agent/dial)
 -- when the bridge connects, so no customer secret travels through room metadata,
 -- jicofo or the bridge. callbackUrl never leaves prosody.
 --
 -- ── Endpoints (contract frozen at v1.0 — see AGENT_REST_API.md) ───────────────
--- Authentication: Authorization: Bearer <system ASAP token>, verified against
--- prosody_password_public_key_repo_url (NOT login tokens), like mod_muc_jigasi_invite. Unlike it, the token's
+-- Authentication: Authorization: Bearer <system ASAP token>, verified against voice_agent_asap_key_server when set,
+-- else prosody_password_public_key_repo_url (NOT login tokens), like mod_muc_jigasi_invite. Unlike it, the token's
 -- room and sub claims scope the caller, as a meeting token's do: token/util's verify_room checks them against
 -- the resolved room ('*' allows every room, a '*' sub every tenant), as mod_muc_size does for its routes, and
 -- a request for another room is 403. A room claim is required; a breakout room is checked as its main room.
@@ -36,10 +36,13 @@
 -- response, webhook and the dial config name it the public way, as the meeting URL spells it; never by JID.
 --
 --   POST /voice-agent/invite   { conference, displayName, agentId?, endpoint{url,authorization?},
---                                customParameters?, callbackUrl?, mediaFormat?{encoding}, fanIn? }
+--                                customParameters?, callbackUrl?, mediaFormat?{encoding}, fanIn?, mix? }
 --     mediaFormat.encoding: 'audio/l16' (PCM16 24 kHz, the default) or 'audio/opus' (relayed undecoded)
---     fanIn: 'per-source' (every participant's audio as its own stream, the default) or 'dominant'
---       (only the dominant speaker's, as the bridge ranks them)
+--     fanIn: 'mix' (one stream, the sum of the participants; needs audio/l16, and the default with it),
+--       'per-source' (every participant's audio as its own stream; the default with audio/opus) or
+--       'dominant' (only the dominant speaker's, as the bridge ranks them)
+--     mix: options of the mix fan-in, a flat object of numbers, booleans and strings; the media relay owns
+--       their names and values and checks them when it dials
 --     → 200 { agentId, sourceName }  — idempotent on agentId: an identical re-invite
 --       returns the existing agent, a different one is 409; 409 too while anyone has E2EE on
 --   POST /voice-agent/dismiss  { conference, agentId } → 200 { agentId }
@@ -52,8 +55,8 @@
 --     acknowledged and ignored; 404 once the agent is gone
 --     auth: ASAP, or the voice_agent_status_secret (jicofo) / voice_agent_dial_secret (relay) shared secrets
 --   GET  /voice-agent/dial?conference=<jid>&agentId=<id>
---     internal: the media relay fetches { agentId, conference, endpoint, customParameters, mediaFormat, fanIn }
---     when dialing;
+--     internal: the media relay fetches { agentId, conference, endpoint, customParameters, mediaFormat, fanIn,
+--     mix } when dialing;
 --     auth: ASAP or voice_agent_dial_secret (falls back to voice_agent_status_secret when no dial secret is
 --     set, which lets whoever holds jicofo's secret read customer credentials; set both in production)
 --   GET  /voice-agent/events[?conference=<room>]
@@ -68,12 +71,16 @@
 --     that is gone uses what verify_room answered for the same token while the room existed, and is skipped
 --     when that token was never checked against it
 --
--- Provisioning auth needs prosody_password_public_key_repo_url: without it the module refuses to load (a meeting
--- token would otherwise pass), unless voice_agent_insecure_skip_auth is set for a dev rig. It also needs
+-- Provisioning auth needs a key repo, voice_agent_asap_key_server or else prosody_password_public_key_repo_url:
+-- without one the module refuses to load (a meeting token would otherwise pass), unless
+-- voice_agent_insecure_skip_auth is set for a dev rig. A key published in voice_agent_asap_key_server is not
+-- accepted by the other system routes, which verify against the shared repo only; ASAP on status and dial is
+-- then verified against it too, so jicofo and the media relay keep to their shared secrets. It also needs
 -- muc_mapper_domain_base, which verify_room resolves rooms with, as the token modules do. Lifecycle webhooks need
 -- voice_agent_webhook_secret: without it an invite with a callbackUrl is refused rather than delivered unsigned.
 -- voice_agent_callback_allowed_hosts (exact host or .suffix) limits where callbacks may go; empty allows any host,
 -- so an OSS deployment that accepts invites from several customers should set it (prosody POSTs there).
+-- An endpoint.url or callbackUrl that carries userinfo (user@ or user:pass@) is refused with a 400.
 --
 -- Webhooks: when an agent has a callbackUrl, lifecycle events are POSTed to it as
 -- { event, agentId, conference, sourceName, state, timestamp, reason? }, signed
@@ -181,7 +188,12 @@ if DIAL_SECRET == '' and STATUS_SECRET ~= '' then
         .. 'endpoint credentials); set both to keep jicofo and the media relay apart');
 end
 
-local ASAP_KEY_SERVER = module:get_option_string('prosody_password_public_key_repo_url', '');
+-- A key repo of this API's own, when set: a key published in it is not accepted by the other system routes.
+local ASAP_KEY_SERVER = module:get_option_string('voice_agent_asap_key_server', '');
+local OWN_KEY_SERVER = ASAP_KEY_SERVER ~= '';
+if not OWN_KEY_SERVER then
+    ASAP_KEY_SERVER = module:get_option_string('prosody_password_public_key_repo_url', '');
+end
 local token_util;
 if INSECURE_SKIP_AUTH then
     module:log('warn', 'voice_agent_insecure_skip_auth is ON — /voice-agent endpoints are UNAUTHENTICATED');
@@ -190,9 +202,21 @@ else
     if ASAP_KEY_SERVER == '' then
         -- token/util would fall back to the host's meeting-token settings, and a meeting token must not invite
         -- or dismiss agents, nor read dial configs. Same stance as mod_muc_jigasi_invite.
-        module:log('error', 'No prosody_password_public_key_repo_url set: provisioning tokens cannot be verified. '
+        module:log('error', 'No voice_agent_asap_key_server or prosody_password_public_key_repo_url set: '
+            .. 'provisioning tokens cannot be verified. '
             .. 'Disabling /voice-agent (set voice_agent_insecure_skip_auth only on a dev rig).');
         return;
+    end
+    if not OWN_KEY_SERVER then
+        module:log('warn', 'voice_agent_asap_key_server is not set: provisioning tokens are verified against '
+            .. 'prosody_password_public_key_repo_url, whose keys the other system routes accept too; set it to give '
+            .. 'this API a key repo of its own');
+    elseif STATUS_SECRET == '' then
+        -- Without a shared secret these callers need a key in the new repo, and agents connect only through them.
+        module:log('warn', 'voice_agent_asap_key_server is set without %s: /voice-agent/status and /voice-agent/dial '
+            .. 'accept ASAP tokens from that repo only, so agents do not connect unless jicofo and the media relay '
+            .. 'present a shared secret', DIAL_SECRET == '' and 'voice_agent_status_secret and voice_agent_dial_secret'
+            or 'voice_agent_status_secret');
     end
     token_util = module:require 'token/util'.new(module);
     token_util:set_asap_key_server(ASAP_KEY_SERVER);
@@ -408,6 +432,17 @@ local function url_host(url)
     return host:lower();
 end
 
+-- The authority as net.http reads it: everything up to the first '/', a '?' or '#' included.
+local function callback_authority(url)
+    return url:match('^%a+://([^/]*)') or '';
+end
+
+-- Whether the media relay would read userinfo: its parser skips extra '/' and '\' before the authority.
+local function endpoint_has_userinfo(url)
+    local authority = url:match('^%a+:[/\\]*([^/\\?#]*)');
+    return authority ~= nil and authority:find('@', 1, true) ~= nil;
+end
+
 -- Whether callbacks may be delivered to this host: any host when no allowlist is configured, else an exact
 -- entry or a subdomain of a '.suffix' entry.
 local function callback_host_allowed(host)
@@ -423,8 +458,8 @@ local function callback_host_allowed(host)
     return false;
 end
 
--- Validates callbackUrl: https:// (http:// only with the dev flag), bounded, no control chars, a host the
--- deployment allows, and only while deliveries can be signed.
+-- Validates callbackUrl: https:// (http:// only with the dev flag), bounded, no control chars, no userinfo, a host
+-- the deployment allows, and only while deliveries can be signed.
 local function validate_callback_url(url)
     if url == nil then
         return nil;
@@ -434,6 +469,14 @@ local function validate_callback_url(url)
     end
     if not (starts_with(url, 'https://') or (INSECURE_ALLOW_HTTP_CALLBACK and starts_with(url, 'http://'))) then
         return nil, 'callbackUrl must be an https:// URL';
+    end
+    -- Before the host check, so the host that check reads is the one the request goes to.
+    local authority = callback_authority(url);
+    if authority:find('@', 1, true) then
+        return nil, 'callbackUrl must not contain credentials';
+    end
+    if authority:find('[?#\\]') then
+        return nil, 'Invalid callbackUrl';
     end
     local host = url_host(url);
     if not host or not callback_host_allowed(host) then
@@ -446,7 +489,7 @@ local function validate_callback_url(url)
 end
 
 -- Validates the required endpoint.{url,authorization}; returns a bounded copy, or nil plus an error.
--- Enforces the wss:// scheme only; host-level SSRF filtering is done by the media relay's endpoint
+-- Enforces the wss:// scheme and refuses userinfo; host-level SSRF filtering is done by the media relay's endpoint
 -- guard at dial time.
 local function validate_endpoint(endpoint)
     if type(endpoint) ~= 'table' or type(endpoint.url) ~= 'string' or #endpoint.url > MAX_PARAM_VALUE_LENGTH
@@ -454,6 +497,9 @@ local function validate_endpoint(endpoint)
             or not (starts_with(endpoint.url, 'wss://')
                 or (INSECURE_ALLOW_WS_ENDPOINT and starts_with(endpoint.url, 'ws://'))) then
         return nil, 'endpoint.url is required and must be a wss:// URL';
+    end
+    if endpoint_has_userinfo(endpoint.url) then
+        return nil, 'endpoint.url must not contain credentials';
     end
     local authorization = endpoint.authorization;
     if authorization ~= nil and (type(authorization) ~= 'string' or #authorization > MAX_PARAM_VALUE_LENGTH
@@ -499,21 +545,71 @@ local function validate_media_format(media_format)
 end
 
 -- How the media relay fans several participants' audio in to the agent.
-local DEFAULT_FAN_IN = 'per-source';
-local FAN_INS = { ['per-source'] = true; ['dominant'] = true };
+local PER_SOURCE_FAN_IN = 'per-source';
+local MIX_FAN_IN = 'mix';
+local FAN_INS = { [PER_SOURCE_FAN_IN] = true; ['dominant'] = true; [MIX_FAN_IN] = true };
 
--- Validates the optional fanIn; returns the policy (the default when absent), or nil plus an error.
-local function validate_fan_in(fan_in)
+-- Validates the optional fanIn; returns the policy, or nil plus an error. Absent, it is the mix, the one stream
+-- most speech models take; Opus is relayed undecoded and cannot be mixed, so it defaults to per-source.
+local function validate_fan_in(fan_in, encoding)
     if fan_in == nil then
-        return DEFAULT_FAN_IN;
+        return encoding == DEFAULT_MEDIA_ENCODING and MIX_FAN_IN or PER_SOURCE_FAN_IN;
     end
     if not FAN_INS[fan_in] then
-        return nil, 'fanIn must be per-source or dominant';
+        return nil, 'fanIn must be per-source, dominant or mix';
     end
     return fan_in;
 end
 
--- Shallow equality for string maps; nil and {} compare equal.
+local MAX_MIX_OPTIONS = 16;
+local MAX_MIX_NAME_LENGTH = 64;
+local MAX_MIX_VALUE_LENGTH = 64;
+
+-- Validates the optional options of the mix fan-in; returns a bounded copy (nil when there are none), or nil plus
+-- an error. Only the shape is checked here, a flat object of numbers, booleans and short strings: the media relay
+-- owns the names and the values, and fails the dial on one it cannot use, so a new option needs no change here.
+local function validate_mix(mix)
+    if mix == nil then
+        return nil;
+    end
+    if type(mix) ~= 'table' then
+        return nil, 'mix must be an object';
+    end
+    local copy = {};
+    local entries = 0;
+    for name, value in pairs(mix) do
+        if type(name) ~= 'string' or not name:match('^%a%w*$') then
+            return nil, 'mix option names must be letters and digits, starting with a letter';
+        end
+        if #name > MAX_MIX_NAME_LENGTH then
+            return nil, 'mix option name too long';
+        end
+        local value_type = type(value);
+        if value_type == 'string' then
+            if #value > MAX_MIX_VALUE_LENGTH or value:find('[%c]') then
+                return nil, 'mix.' .. name .. ' is too long or has control characters';
+            end
+        elseif value_type == 'number' then
+            -- NaN and the infinities have no JSON form.
+            if value ~= value or value == math.huge or value == -math.huge then
+                return nil, 'mix.' .. name .. ' must be a finite number';
+            end
+        elseif value_type ~= 'boolean' then
+            return nil, 'mix.' .. name .. ' must be a number, a boolean or a string';
+        end
+        entries = entries + 1;
+        if entries > MAX_MIX_OPTIONS then
+            return nil, 'mix has too many options';
+        end
+        copy[name] = value;
+    end
+    if entries == 0 then
+        return nil;
+    end
+    return copy;
+end
+
+-- Shallow equality for flat maps of strings, numbers and booleans; nil and {} compare equal.
 local function maps_equal(a, b)
     a = a or {};
     b = b or {};
@@ -996,9 +1092,22 @@ local function handle_invite(event)
     if media_format_error then
         return error_response(400, media_format_error);
     end
-    local fan_in, fan_in_error = validate_fan_in(payload.fanIn);
+    local fan_in, fan_in_error = validate_fan_in(payload.fanIn, media_format.encoding);
     if fan_in_error then
         return error_response(400, fan_in_error);
+    end
+    local mix, mix_error = validate_mix(payload.mix);
+    if mix_error then
+        return error_response(400, mix_error);
+    end
+    if fan_in == MIX_FAN_IN then
+        -- A mix is decoded audio; the relay does not encode it again.
+        if media_format.encoding ~= DEFAULT_MEDIA_ENCODING then
+            return error_response(400, 'fanIn mix needs mediaFormat.encoding audio/l16');
+        end
+    else
+        -- The options belong to the mix fan-in: checked all the same, so a mistake is heard about, but not kept.
+        mix = nil;
     end
     room.jitsiMetadata = room.jitsiMetadata or {};
     local agents = room.jitsiMetadata.agents or {};
@@ -1014,7 +1123,8 @@ local function handle_invite(event)
                 and maps_equal(jicofo_entry.endpoint, endpoint)
                 and maps_equal(jicofo_entry.customParameters, custom_params)
                 and (jicofo_entry.mediaFormat or { encoding = DEFAULT_MEDIA_ENCODING }).encoding == media_format.encoding
-                and (jicofo_entry.fanIn or DEFAULT_FAN_IN) == fan_in
+                and (jicofo_entry.fanIn or PER_SOURCE_FAN_IN) == fan_in -- no fanIn: from before it existed
+                and maps_equal(jicofo_entry.mix, mix)
                 and jicofo_entry.callbackUrl == callback_url then
             return { status_code = 200, body = json.encode({ agentId = agent_id, sourceName = source_name }) };
         end
@@ -1057,6 +1167,7 @@ local function handle_invite(event)
         callbackUrl = callback_url;
         mediaFormat = media_format;
         fanIn = fan_in;
+        mix = mix;
     };
 
     room.jitsiMetadata.agents = agents;
@@ -1327,7 +1438,8 @@ local function handle_dial(event)
         endpoint = jicofo_entry.endpoint;
         customParameters = jicofo_entry.customParameters;
         mediaFormat = jicofo_entry.mediaFormat;
-        fanIn = jicofo_entry.fanIn;
+        fanIn = jicofo_entry.fanIn or PER_SOURCE_FAN_IN; -- no fanIn: from before it existed; the relay's default is mix
+        mix = jicofo_entry.mix;
     }) };
 end
 

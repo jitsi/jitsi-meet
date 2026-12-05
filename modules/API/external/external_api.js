@@ -31,11 +31,13 @@ const commands = {
     addBreakoutRoom: 'add-breakout-room',
     answerKnockingParticipant: 'answer-knocking-participant',
     approveVideo: 'approve-video',
+    approveVisitor: 'approve-visitor',
     askToUnmute: 'ask-to-unmute',
     autoAssignToBreakoutRooms: 'auto-assign-to-breakout-rooms',
     avatarUrl: 'avatar-url',
     cancelPrivateChat: 'cancel-private-chat',
     closeBreakoutRoom: 'close-breakout-room',
+    demoteToVisitor: 'demote-to-visitor',
     displayName: 'display-name',
     endConference: 'end-conference',
     email: 'email',
@@ -55,6 +57,7 @@ const commands = {
     password: 'password',
     pinParticipant: 'pin-participant',
     rejectParticipant: 'reject-participant',
+    rejectVisitor: 'reject-visitor',
     removeBreakoutRoom: 'remove-breakout-room',
     resizeFilmStrip: 'resize-film-strip',
     resizeLargeVideo: 'resize-large-video',
@@ -135,6 +138,7 @@ const events = {
     'data-channel-closed': 'dataChannelClosed',
     'data-channel-opened': 'dataChannelOpened',
     'device-list-changed': 'deviceListChanged',
+    'device-permissions-changed': 'devicePermissionsChanged',
     'display-name-change': 'displayNameChange',
     'dominant-speaker-changed': 'dominantSpeakerChanged',
     'email-change': 'emailChange',
@@ -186,6 +190,8 @@ const events = {
     'video-availability-changed': 'videoAvailabilityChanged',
     'video-mute-status-changed': 'videoMuteStatusChanged',
     'video-quality-changed': 'videoQualityChanged',
+    'visitor-promotion-request-cleared': 'visitorPromotionRequestCleared',
+    'visitor-promotion-requested': 'visitorPromotionRequested',
     'screen-sharing-status-changed': 'screenSharingStatusChanged',
     'subject-change': 'subjectChange',
     'suspend-detected': 'suspendDetected',
@@ -1301,6 +1307,19 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
         return this._transport.sendRequest({
             name: 'is-moderation-on',
             mediaType
+        });
+    }
+
+    /**
+     * Returns the pending requests of visitors to join the main room. Only moderators receive the requests.
+     * Pass the id of a request to the approveVisitor or rejectVisitor command to answer it.
+     *
+     * @returns {Promise<Array<{ displayName: string, id: string }>>} - Resolves with the pending requests and
+     * rejects on failure.
+     */
+    getVisitorPromotionRequests() {
+        return this._transport.sendRequest({
+            name: 'get-visitor-promotion-requests'
         });
     }
 

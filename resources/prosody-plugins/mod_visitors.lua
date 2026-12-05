@@ -13,6 +13,7 @@ local jid = require 'util.jid';
 local new_id = require 'util.id'.medium;
 local util = module:require 'util';
 local filter_identity_from_presence = util.filter_identity_from_presence;
+local get_room_action_child = util.get_room_action_child;
 local is_admin = util.is_admin;
 local presence_check_status = util.presence_check_status;
 local process_host_module = util.process_host_module;
@@ -435,6 +436,14 @@ process_host_module(main_muc_component_config, function(host_module, host)
             return;
         end
 
+        -- The message is sent from the room jid below, thus it must not carry anything that
+        -- the client handles as an action of the room. A visitor node does not forward these.
+        local room_action = get_room_action_child(stanza);
+        if room_action then
+            module:log('warn', 'Dropping %s in a message from %s to %s', room_action, from, to);
+            return true;
+        end
+
         -- a message from visitor occupant of known visitor node
         stanza.attr.from = to;
         for _, o in room:each_occupant() do
@@ -504,6 +513,13 @@ process_host_module(main_muc_component_config, function(host_module, host)
                 -- message, the same as the group-chat route above does.
                 if host_module:fire_event('jitsi-visitor-private-message-pre-route', event) then
                     -- message filtered
+                    return true;
+                end
+
+                -- The message is sent from the room jid below, see the group-chat route above.
+                local room_action = get_room_action_child(stanza);
+                if room_action then
+                    module:log('warn', 'Dropping %s in a private message from %s to %s', room_action, from, to);
                     return true;
                 end
 
@@ -585,13 +601,15 @@ process_host_module(main_muc_component_config, function(host_module, host)
             return;
         end
 
-        local from = stanza.attr.from;
+        -- a visitor node sends a vote from the voter's jid in its room, room@conference.vN.meet.jitsi/<occupant-id>
+        -- (see 'answer-poll' in mod_fmuc), so its host is the conference service of that node
+        local from_host = jid.host(stanza.attr.from);
 
         -- we need to update all vnodes
         local vnodes = visitors_nodes[room.jid].nodes;
         for conference_service in pairs(vnodes) do
             -- skip sending the answer to the node from where it originates
-            if conference_service ~= from then
+            if conference_service ~= from_host then
                 send_visitors_iq(conference_service, room, 'update');
             end
         end

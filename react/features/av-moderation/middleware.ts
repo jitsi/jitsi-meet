@@ -9,15 +9,8 @@ import {
     isScreenshareMuted,
     isVideoMuted
 } from '../base/media/functions';
-import { PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
 import { raiseHand } from '../base/participants/actions';
-import {
-    getLocalParticipant,
-    getRemoteParticipants,
-    hasRaisedHand,
-    isLocalParticipantModerator,
-    isParticipantModerator
-} from '../base/participants/functions';
+import { getLocalParticipant, hasRaisedHand } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { playSound, registerSound, unregisterSound } from '../base/sounds/actions';
@@ -42,13 +35,10 @@ import {
 } from './actionTypes';
 import {
     disableModeration,
-    dismissPendingAudioParticipant,
-    dismissPendingParticipant,
     enableModeration,
     localParticipantApproved,
     localParticipantRejected,
     participantApproved,
-    participantPendingAudio,
     participantRejected
 } from './actions';
 import {
@@ -60,11 +50,6 @@ import {
     MediaType,
     VIDEO_MODERATION_NOTIFICATION_ID,
 } from './constants';
-import {
-    isEnabledFromState,
-    isParticipantApproved,
-    isParticipantPending
-} from './functions';
 import { ASKED_TO_UNMUTE_FILE } from './sounds';
 
 MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
@@ -138,37 +123,6 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     }
     case REQUEST_ENABLE_VIDEO_MODERATION: {
         conference?.enableAVModeration(MEDIA_TYPE.VIDEO);
-        break;
-    }
-    case PARTICIPANT_UPDATED: {
-        const state = getState();
-        const audioModerationEnabled = isEnabledFromState(MEDIA_TYPE.AUDIO, state);
-        const participant = action.participant;
-
-        if (participant && audioModerationEnabled) {
-            if (isLocalParticipantModerator(state)) {
-
-                // this is handled only by moderators
-                if (hasRaisedHand(participant)) {
-                    // if participant raises hand show notification
-                    !isParticipantApproved(participant.id, MEDIA_TYPE.AUDIO)(state)
-                    && dispatch(participantPendingAudio(participant));
-                } else if ('raisedHandTimestamp' in participant) {
-                    // if participant lowers hand hide notification
-                    isParticipantPending(participant, MEDIA_TYPE.AUDIO)(state)
-                    && dispatch(dismissPendingAudioParticipant(participant));
-                }
-            } else if (participant.id === getLocalParticipant(state)?.id
-                && /* the new role */ isParticipantModerator(participant)) {
-
-                // this is the granted moderator case
-                getRemoteParticipants(state).forEach(p => {
-                    hasRaisedHand(p) && !isParticipantApproved(p.id, MEDIA_TYPE.AUDIO)(state)
-                        && dispatch(participantPendingAudio(p));
-                });
-            }
-        }
-
         break;
     }
     case ENABLE_MODERATION: {
@@ -292,13 +246,7 @@ StateListenerRegistry.register(
                 ({ participant, mediaType }: { mediaType: MediaType; participant: { _id: string; }; }) => {
                     const { _id: id } = participant;
 
-                    batch(() => {
-                        // store in the whitelist
-                        dispatch(participantApproved(id, mediaType));
-
-                        // remove from pending list
-                        dispatch(dismissPendingParticipant(id, mediaType));
-                    });
+                    dispatch(participantApproved(id, mediaType));
                 });
 
             // this is received by moderators

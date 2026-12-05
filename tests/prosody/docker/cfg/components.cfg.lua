@@ -21,6 +21,7 @@ Component "breakout.conference.localhost" "muc"
     modules_enabled = {
         -- breakout messages count against the main room, same options as conference.localhost
         "muc_limit_messages";
+        "muc_resource_validate";
     }
     muc_limit_messages_count = 3
     muc_limit_messages_check_token = true
@@ -148,7 +149,7 @@ Component "conference-allowners.localhost" "muc"
     }
     muc_mapper_domain_base = "localhost"
     muc_mapper_domain_prefix = "conference"
-    allowners_moderated_rooms = { "moderated-room-1"; "moderated-room-2" }
+    allowners_moderated_rooms = { "moderated-room-1"; "moderated-room-2"; "moderated-room-3" }
 
 -- MUC component paired with VirtualHost "noregex.test". Its parent host
 -- (derived from the component name by mod_token_verification) sets

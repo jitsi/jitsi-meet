@@ -1,8 +1,10 @@
 -- mod_jibri_session
 --
--- Enriches the jibri `start` iq that a client sends to the focus occupant of
--- its room (room@muc/focus) with recording metadata, before the iq reaches the
--- MUC:
+-- Adds recording metadata to the jibri iq that a client sends to the focus
+-- occupant of its room (room@muc/focus) to start a session, before the iq
+-- reaches the MUC.  The module skips an iq with no action, or with the `stop`
+-- action in any ASCII case.  jicofo reads the action with its own rules, so
+-- the module handles every other value as a start.  The metadata:
 --
 --   app_data.file_recording_metadata.initiator {id, group}: the sender's
 --   identity, read from its XMPP session.
@@ -42,7 +44,7 @@ local function attachJibriSessionId(event)
     end
 
     local jibri = stanza:get_child('jibri', 'http://jitsi.org/protocol/jibri');
-    if not jibri or not jibri.attr.action or jibri.attr.action:lower() ~= 'start' then
+    if not jibri or not jibri.attr.action or jibri.attr.action:lower() == 'stop' then
         return;
     end
 

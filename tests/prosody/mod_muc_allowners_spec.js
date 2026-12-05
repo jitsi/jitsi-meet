@@ -6,7 +6,8 @@ import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 // Uses a dedicated MUC component that has muc_allowners loaded and neither
 // muc_meeting_id (no jicofo lock) nor token_verification, so anonymous clients
 // can join freely. Room names listed in allowners_moderated_rooms in
-// docker/prosody.cfg.lua ('moderated-room-1', 'moderated-room-2') are treated
+// docker/cfg/components.cfg.lua ('moderated-room-1', 'moderated-room-2',
+// 'moderated-room-3') are treated
 // as moderated by util.is_moderated().
 const CONFERENCE = 'conference-allowners.localhost';
 const MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
@@ -233,6 +234,32 @@ describe('mod_muc_allowners', () => {
 
             assert.equal(response.attrs.type, 'result',
                 'revoking must be allowed in a moderated room');
+        });
+
+        it('a nick conflict in another room does not promote the nick holder', async () => {
+            const openRoom = room();
+            const r = `moderated-room-3@${CONFERENCE}`;
+
+            await focusJoin(openRoom);
+            await focusJoin(r);
+
+            const p1 = await connect();
+            const p2 = await connect();
+
+            await joinAsOwner(p1, openRoom);
+
+            // Prosody runs the pre-join hooks for p2 with the occupant that
+            // already holds the nick (p1) and rejects the join only afterwards.
+            const conflict = await p2.joinRoom(openRoom, p1.nick);
+
+            assert.equal(conflict.attrs.type, 'error', 'joining with a taken nick must fail');
+            assert.ok(conflict.getChild('error')?.getChild('conflict'),
+                'joining with a taken nick must fail with conflict');
+
+            const presence = await p1.joinRoom(r);
+
+            assert.equal(affiliationOf(presence), 'none',
+                'anonymous participant must not be promoted in a moderated room');
         });
     });
 });
