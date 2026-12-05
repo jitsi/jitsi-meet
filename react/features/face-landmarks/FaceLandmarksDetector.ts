@@ -106,6 +106,12 @@ class FaceLandmarksDetector {
         workerUrl = window.URL.createObjectURL(workerBlob);
         this.worker = new Worker(workerUrl, { name: 'Face Landmarks Worker' });
         this.worker.onmessage = ({ data }: MessageEvent<any>) => {
+            // A frame sent before the detection stopped can still come back. It belongs to the run that ended, and
+            // would otherwise date the next run's first expression from before the camera was off.
+            if (!this.recognitionActive) {
+                return;
+            }
+
             const { faceExpression, faceBox, faceCount } = data;
             const messageTimestamp = Date.now();
 
@@ -200,6 +206,11 @@ class FaceLandmarksDetector {
         const stream = localVideoTrack.jitsiTrack.getOriginalStream();
         const firstVideoTrack = stream.getVideoTracks()[0];
 
+        // Each run starts afresh. The errors that stopped the previous run must not stop this one on its first
+        // failed frame, and a run without a face that the stop cut short must not continue in this one.
+        this.errorCount = 0;
+        this.noDetectionCount = 0;
+        this.noDetectionStartTimestamp = null;
         this.imageCapture = new ImageCapture(firstVideoTrack);
         this.recognitionActive = true;
         logger.log('Start face landmarks detection');
