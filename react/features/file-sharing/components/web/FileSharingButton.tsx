@@ -13,6 +13,7 @@ import { isFileSharingEnabled } from '../../functions.any';
  * @augments AbstractButton
  */
 class FileSharingButton extends AbstractButton<AbstractButtonProps> {
+    override accessibilityLabel = 'toolbar.fileSharing';
     override icon = IconShareDoc;
     override label = 'toolbar.fileSharing';
     override tooltip = 'toolbar.fileSharing';
