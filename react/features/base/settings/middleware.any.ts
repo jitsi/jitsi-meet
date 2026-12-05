@@ -100,22 +100,18 @@ function _updateLocalParticipantFromUrl({ dispatch, getState }: IStore) {
     const localParticipant = getLocalParticipant(getState());
 
     if (localParticipant) {
-        const participantUpdate: { email?: string; name?: string; } = {};
-        const settingsUpdate: { displayName?: string; email?: string; } = {};
-
-        if (urlDisplayName) {
-            participantUpdate.name = settingsUpdate.displayName = escape(urlDisplayName);
-        }
-
-        if (urlEmail) {
-            participantUpdate.email = settingsUpdate.email = escape(urlEmail);
-        }
+        const displayName = escape(urlDisplayName);
+        const email = escape(urlEmail);
 
         dispatch(participantUpdated({
             ...localParticipant,
-            ...participantUpdate
+            email,
+            name: displayName
         }));
 
-        dispatch(updateSettings(settingsUpdate));
+        dispatch(updateSettings({
+            displayName,
+            email
+        }));
     }
 }
