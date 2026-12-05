@@ -56,6 +56,11 @@ export class NoiseSuppressionEffect {
     private _options?: INoiseSuppressionConfig;
 
     /**
+     * Identifies the current run of the effect, from {@code startEffect} until {@code stopEffect}.
+     */
+    private _run?: symbol;
+
+    /**
      * Instantiates a noise suppressor audio effect which will use either rnnoise or krisp.
      *
      * @param {INoiseSuppressionConfig} options - Configured options.
@@ -87,10 +92,21 @@ export class NoiseSuppressionEffect {
         this._audioDestination = audioContext.createMediaStreamDestination();
         this._outputMediaTrack = this._audioDestination.stream.getAudioTracks()[0];
 
+        // The filter can take seconds to be ready: the first time, the RNNoise worklet or the Krisp SDK and models are
+        // downloaded. If the effect is stopped in the meantime, e.g. noise suppression is turned off or the microphone
+        // is switched, the filter must not be connected: nothing would disconnect it anymore.
+        const run = Symbol('run');
+
+        this._run = run;
+
         let init;
 
         if (this._options?.krisp?.enabled) {
             init = _initializeKrisp(this._options, audioStream).then(filterNode => {
+                if (this._run !== run) {
+                    return;
+                }
+
                 this._noiseSuppressorNode = filterNode;
 
                 if (krispState.filterNodeReady) {
@@ -100,6 +116,12 @@ export class NoiseSuppressionEffect {
             });
         } else {
             init = _initializeKRnnoise().then(filterNode => {
+                if (this._run !== run) {
+                    filterNode?.port?.close();
+
+                    return;
+                }
+
                 this._noiseSuppressorNode = filterNode;
             });
         }
@@ -107,7 +129,7 @@ export class NoiseSuppressionEffect {
         // Connect the audio processing graph MediaStream -> AudioWorkletNode -> MediaStreamAudioDestinationNode
 
         init.then(() => {
-            if (this._noiseSuppressorNode) {
+            if (this._run === run && this._noiseSuppressorNode) {
                 this._audioSource.connect(this._noiseSuppressorNode);
                 this._noiseSuppressorNode.connect(this._audioDestination);
             }
@@ -140,6 +162,8 @@ export class NoiseSuppressionEffect {
      * @returns {void}
      */
     stopEffect(): void {
+        this._run = undefined;
+
         // Sync original track muted state with effect state before removing the effect.
         this._originalMediaTrack.enabled = this._outputMediaTrack.enabled;
 
