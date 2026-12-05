@@ -2,6 +2,7 @@ import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 
+import { IReduxState } from '../../../app/types';
 import { IconPin, IconPinned } from '../../../base/icons/svg';
 import ContextMenuItem from '../../../base/ui/components/web/ContextMenuItem';
 import { togglePinStageParticipant } from '../../../filmstrip/actions.web';
@@ -37,8 +38,8 @@ const TogglePinToStageButton = ({
 }: IProps): JSX.Element => {
     const dispatch = useDispatch();
     const { t } = useTranslation();
-    const isActive = Boolean(useSelector(getPinnedActiveParticipants)
-        .find(p => p.participantId === participantID));
+    const isActive = useSelector((state: IReduxState) =>
+        getPinnedActiveParticipants(state).some(p => p.participantId === participantID));
     const _onClick = useCallback(() => {
         notifyClick?.();
         if (notifyMode === NOTIFY_CLICK_MODE.PREVENT_AND_NOTIFY) {

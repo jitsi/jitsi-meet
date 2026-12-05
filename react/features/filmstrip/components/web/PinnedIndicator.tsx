@@ -55,10 +55,12 @@ const PinnedIndicator = ({
     tooltipPosition
 }: IProps) => {
     const stageFilmstrip = useSelector(isStageFilmstripAvailable);
-    const pinned = useSelector((state: IReduxState) => getParticipantById(state, participantId))?.pinned;
-    const activePinnedParticipants: Array<{ participantId: string; pinned?: boolean; }>
-        = useSelector(getPinnedActiveParticipants);
-    const isPinned = activePinnedParticipants.find(p => p.participantId === participantId);
+    const pinned = useSelector((state: IReduxState) => getParticipantById(state, participantId)?.pinned);
+
+    // Select only whether this participant is pinned: getPinnedActiveParticipants returns a new array on every call,
+    // which would re-render the indicator of every thumbnail on every redux action.
+    const isPinned = useSelector((state: IReduxState) =>
+        getPinnedActiveParticipants(state).some(p => p.participantId === participantId));
     const { classes: styles } = useStyles();
 
     if ((stageFilmstrip && !isPinned) || (!stageFilmstrip && !pinned)) {
