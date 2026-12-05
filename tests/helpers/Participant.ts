@@ -143,6 +143,11 @@ export class Participant {
                 }
             }
         },
+
+        // Firefox reports the devices as not yet allowed although the tests turn its prompts off, so the explanation
+        // would wait for an answer.
+        disablePermissionPromptDialog: true,
+
         resolution: process.env.VIDEO_CAPTURE_FILE ? undefined : 360,
 
         requireDisplayName: false,
@@ -407,7 +412,7 @@ export class Participant {
             );
 
             // @ts-ignore
-            if (!await this.execute(() => config.prejoinConfig?.enabled === false)) {
+            if (await this.execute(() => Boolean(config.prejoinConfig?.enabled ?? true))) {
                 // if prejoin is enabled we want to click the join button
                 const p1PreJoinScreen = this.getPreJoinScreen();
 

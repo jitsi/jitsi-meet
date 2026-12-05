@@ -1,10 +1,13 @@
-import React, { Component } from 'react';
+import React, { Component, KeyboardEvent, createRef } from 'react';
 import { WithTranslation } from 'react-i18next';
+import { connect } from 'react-redux';
 
+import { IReduxState } from '../../app/types';
+import { isMacOS } from '../../base/environment/environment';
 import { translate } from '../../base/i18n/functions';
-import Platform from '../../base/react/Platform.web';
 import Checkbox from '../../base/ui/components/web/Checkbox';
 import Spinner from '../../base/ui/components/web/Spinner';
+import { isSystemAudioOfferedFor } from '../../screen-share/functions';
 
 import DesktopSourcePreview from './DesktopSourcePreview';
 
@@ -14,7 +17,12 @@ import DesktopSourcePreview from './DesktopSourcePreview';
 interface IProps extends WithTranslation {
 
     /**
-     * The handler to be invoked when a DesktopSourcePreview is clicked.
+     * Whether the checkbox to share system audio is shown.
+     */
+    _systemAudioOffered: boolean;
+
+    /**
+     * Invoked with (id, type) when a source is selected by click or keyboard.
      */
     onClick: Function;
 
@@ -50,6 +58,10 @@ interface IProps extends WithTranslation {
  * @augments Component
  */
 class DesktopPickerPane extends Component<IProps> {
+    /**
+     * The listbox element. Its children are the options, in sources order.
+     */
+    _listRef = createRef<HTMLDivElement>();
 
     /**
      * Initializes a new DesktopPickerPane instance.
@@ -60,7 +72,74 @@ class DesktopPickerPane extends Component<IProps> {
     constructor(props: IProps) {
         super(props);
 
+        this._onKeyDown = this._onKeyDown.bind(this);
         this._onShareAudioCheck = this._onShareAudioCheck.bind(this);
+    }
+
+    /**
+     * Records whether the list has the focus before the sources are updated.
+     *
+     * @inheritdoc
+     */
+    override getSnapshotBeforeUpdate() {
+        return Boolean(this._listRef.current?.contains(document.activeElement));
+    }
+
+    /**
+     * If the focused source was removed (e.g. its window closed), moves the focus to the new selected source.
+     *
+     * @inheritdoc
+     */
+    override componentDidUpdate(_prevProps: IProps, _prevState: unknown, listHadFocus: boolean) {
+        const list = this._listRef.current;
+
+        if (listHadFocus && list && !list.contains(document.activeElement)) {
+            list.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+        }
+    }
+
+    /**
+     * Moves selection and focus together on arrow, Home and End keys; Space keeps the current option.
+     * Enter bubbles to the dialog, which shares.
+     *
+     * @param {KeyboardEvent} e - The key event.
+     * @returns {void}
+     */
+    _onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+        const { onClick, selectedSourceId, sources, type } = this.props;
+
+        if (!sources?.length) {
+            return;
+        }
+
+        const current = Math.max(0, sources.findIndex(source => source.id === selectedSourceId));
+        let next;
+
+        switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+            next = Math.min(current + 1, sources.length - 1);
+            break;
+        case 'ArrowLeft':
+        case 'ArrowUp':
+            next = Math.max(current - 1, 0);
+            break;
+        case 'Home':
+            next = 0;
+            break;
+        case 'End':
+            next = sources.length - 1;
+            break;
+        case ' ':
+            next = current;
+            break;
+        default:
+            return;
+        }
+
+        e.preventDefault();
+        onClick(sources[next].id, type);
+        (this._listRef.current?.children[next] as HTMLElement | undefined)?.focus();
     }
 
     /**
@@ -81,6 +160,7 @@ class DesktopPickerPane extends Component<IProps> {
      */
     override render() {
         const {
+            _systemAudioOffered,
             onClick,
             onDoubleClick,
             selectedSourceId,
@@ -91,16 +171,26 @@ class DesktopPickerPane extends Component<IProps> {
 
         const classNames
             = `desktop-picker-pane default-scrollbar source-type-${type}`;
+        const focusIndex = Math.max(0, sources?.findIndex(source => source.id === selectedSourceId) ?? 0);
         const previews
             = sources
-                ? sources.map(source => (
-                    <DesktopSourcePreview
-                        key = { source.id }
-                        onClick = { onClick }
-                        onDoubleClick = { onDoubleClick }
-                        selected = { source.id === selectedSourceId }
-                        source = { source }
-                        type = { type } />))
+                ? (
+                    <div
+                        aria-labelledby = { type }
+                        onKeyDown = { this._onKeyDown }
+                        ref = { this._listRef }
+                        role = 'listbox'>
+                        { sources.map((source, index) => (
+                            <DesktopSourcePreview
+                                key = { source.id }
+                                onClick = { onClick }
+                                onDoubleClick = { onDoubleClick }
+                                selected = { source.id === selectedSourceId }
+                                source = { source }
+                                tabIndex = { index === focusIndex ? 0 : -1 }
+                                type = { type } />)) }
+                    </div>
+                )
                 : (
                     <div className = 'desktop-picker-pane-spinner'>
                         <Spinner />
@@ -109,12 +199,10 @@ class DesktopPickerPane extends Component<IProps> {
 
         let checkBox;
 
-        // Only display the share audio checkbox if we're on windows and on
-        // desktop sharing tab.
-        // App window and Mac OS screen sharing doesn't work with system audio.
-        if (type === 'screen' && Platform.OS === 'windows') {
+        if (_systemAudioOffered) {
+            // On macOS the audio is the whole system's, whatever the source, so the label says so.
             checkBox = (<Checkbox
-                label = { t('dialog.screenSharingAudio') }
+                label = { t(isMacOS() ? 'dialog.screenSharingSystemAudio' : 'dialog.screenSharingAudio') }
                 name = 'share-system-audio'
                 onChange = { this._onShareAudioCheck } />);
         }
@@ -128,4 +216,18 @@ class DesktopPickerPane extends Component<IProps> {
     }
 }
 
-export default translate(DesktopPickerPane);
+/**
+ * Maps part of the Redux state to the props of this component.
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @param {Object} ownProps - The props passed to the component.
+ * @private
+ * @returns {Object}
+ */
+function _mapStateToProps(state: IReduxState, ownProps: { type: string; }) {
+    return {
+        _systemAudioOffered: isSystemAudioOfferedFor(state, ownProps.type)
+    };
+}
+
+export default translate(connect(_mapStateToProps)(DesktopPickerPane));

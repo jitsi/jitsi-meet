@@ -150,6 +150,15 @@ describe("mod_jibri_session", function()
             assert.is_nil(jibri.attr.app_data)
         end)
 
+        for _, action in ipairs({ 'STOP', 'Stop' }) do
+            it("ignores a jibri IQ with action '" .. action .. "'", function()
+                mock.room_from_jid = { _data = { meetingId = 'meeting-abc' } }
+                local jibri = make_jibri_elem({ action = action })
+                hooked_fn(make_event(make_iq(jibri, { to = ROOM_FOCUS }), {}))
+                assert.is_nil(jibri.attr.app_data)
+            end)
+        end
+
         it("ignores a jibri IQ with no action attribute", function()
             mock.room_from_jid = { _data = { meetingId = 'meeting-abc' } }
             local jibri = make_jibri_elem({})
@@ -191,6 +200,36 @@ describe("mod_jibri_session", function()
             assert.equal('jibri@recorder.example.com', mock.last_room_jid)
             assert.equal(existing, jibri.attr.app_data)
         end)
+
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- The module skips an iq with no action or with the stop action (the tests
+    -- above). jicofo reads the action with its own rules, so the module sets
+    -- the metadata for every other value.
+    -- -----------------------------------------------------------------------
+    describe("action", function()
+
+        -- the last two values are U+017F followed by "tart", and U+FB06 followed by "art"
+        for _, action in ipairs({ 'start', 'START', 'Start', 'status', '', '\197\191tart', '\239\172\134art' }) do
+            it("replaces the client's metadata for action '" .. action .. "'", function()
+                mock.room_from_jid = { _data = { meetingId = 'meeting-abc' } }
+                local jibri, iq = start_iq_to_room({
+                    action   = action,
+                    app_data = json.encode({
+                        file_recording_metadata = {
+                            conference_details = { session_id = 'other-meeting' },
+                            initiator = { id = 'other-user' },
+                        }
+                    }),
+                })
+                hooked_fn(make_event(iq, { jitsi_meet_context_user = { id = 'user-1' } }))
+
+                local metadata = decoded_app_data(jibri).file_recording_metadata
+                assert.equal('meeting-abc', metadata.conference_details.session_id)
+                assert.equal('user-1', metadata.initiator.id)
+            end)
+        end
 
     end)
 

@@ -57,6 +57,11 @@ interface IProps {
     name?: string;
 
     /**
+     * Shown over the camera preview.
+     */
+    previewContent?: ReactNode;
+
+    /**
      * Indicates whether the copy url button should be shown.
      */
     showCopyUrlButton?: boolean;
@@ -196,6 +201,7 @@ const PreMeetingScreen = ({
     _roomName,
     children,
     className,
+    previewContent,
     showDeviceStatus,
     showRecordingWarning,
     showUnsafeRoomWarning,
@@ -228,8 +234,6 @@ const PreMeetingScreen = ({
         <div className = { clsx('premeeting-screen', classes.container, className) }>
             <div style = { style }>
                 <div className = { classes.content }>
-                    {_isPreCallTestEnabled && <ConnectionStatus />}
-
                     <div className = { classes.contentControls }>
                         <div className = { classes.paddedContent }>
                             <h1 className = { classes.title }>
@@ -261,6 +265,7 @@ const PreMeetingScreen = ({
                             {skipPrejoinButton}
                             {showUnsafeRoomWarning && <UnsafeRoomWarning />}
                             {showDeviceStatus && <DeviceStatus />}
+                            {_isPreCallTestEnabled && <ConnectionStatus />}
                             {showRecordingWarning && <RecordingWarning />}
                         </div>
                     </div>
@@ -268,7 +273,9 @@ const PreMeetingScreen = ({
             </div>
             <Preview
                 videoMuted = { videoMuted }
-                videoTrack = { videoTrack } />
+                videoTrack = { videoTrack }>
+                {previewContent}
+            </Preview>
         </div>
     );
 };

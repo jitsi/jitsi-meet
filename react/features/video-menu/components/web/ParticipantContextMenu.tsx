@@ -19,7 +19,7 @@ import ContextMenuItemGroup from '../../../base/ui/components/web/ContextMenuIte
 import { getBreakoutRooms, getCurrentRoomId, isInBreakoutRoom } from '../../../breakout-rooms/functions';
 import { IRoom } from '../../../breakout-rooms/types';
 import { displayVerification } from '../../../e2ee/functions';
-import { setVolume } from '../../../filmstrip/actions.web';
+import { setVolume, setVolumeMuted } from '../../../filmstrip/actions.web';
 import { isStageFilmstripAvailable } from '../../../filmstrip/functions.web';
 import SendToSecondScreenButton from '../../../multi-screen/components/SendToSecondScreenButton';
 import { ISecondScreenSource } from '../../../multi-screen/types';
@@ -167,7 +167,11 @@ const ParticipantContextMenu = ({
 
     const _onVolumeChange = useCallback(value => {
         dispatch(setVolume(participant.id, value));
-    }, [ setVolume, dispatch ]);
+    }, [ participant.id, dispatch ]);
+
+    const _onVolumeMutedChange = useCallback((muted: boolean) => {
+        dispatch(setVolumeMuted(participant.id, muted));
+    }, [ participant.id, dispatch ]);
 
     const _getCurrentParticipantId = useCallback(() => {
         const drawer = _overflowDrawer && !thumbnailMenu;
@@ -397,9 +401,10 @@ const ParticipantContextMenu = ({
             {showVolumeSlider && (
                 <ContextMenuItemGroup>
                     <VolumeSlider
-                        initialValue = { _volume }
                         key = 'volume-slider'
-                        onChange = { _onVolumeChange } />
+                        onChange = { _onVolumeChange }
+                        onMutedChange = { _onVolumeMutedChange }
+                        value = { _volume } />
                 </ContextMenuItemGroup>
             )}
             {breakoutRoomsButtons.length > 0 && (

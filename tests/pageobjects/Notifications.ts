@@ -214,15 +214,37 @@ export default class Notifications extends BasePageObject {
      * Returns the name of the knocking participant (the only one) that is displayed on the notification.
      */
     async getKnockingParticipantName() {
-        const knockingParticipantNotification
-            = this.participant.driver.$('//div[@data-testid="notify.participantWantsToJoin"]/div/div/span');
+        let name = '';
 
-        await knockingParticipantNotification.waitForDisplayed({
-            timeout: 15000,
-            timeoutMsg: 'Knocking participant notification not displayed'
-        });
+        // Re-runs the selector on every poll, unlike waitForDisplayed(), which keeps checking the element it
+        // matched first. The notification is replaced by a new node when the conference changes (e.g. moving to
+        // a breakout room), and the first match can be the old one about to be removed. Firefox then reports
+        // the detached node as not displayed for the whole wait, and Chrome rejects its handle, which wdio
+        // does not recognize as stale, so it never looks the element up again.
+        await this.participant.driver.waitUntil(
+            async () => {
+                try {
+                    const notification = this.participant.driver.$(LOBBY_KNOCKING_PARTICIPANT_NOTIFICATION_XPATH);
 
-        return await knockingParticipantNotification.getText();
+                    if (!await notification.isDisplayed()) {
+                        return false;
+                    }
+
+                    name = await notification.getText();
+
+                    return true;
+                } catch (e) {
+                    // Look the element up again on the next poll.
+                    return false;
+                }
+            },
+            {
+                timeout: 15000,
+                timeoutMsg: 'Knocking participant notification not displayed'
+            }
+        );
+
+        return name;
     }
 
     /**

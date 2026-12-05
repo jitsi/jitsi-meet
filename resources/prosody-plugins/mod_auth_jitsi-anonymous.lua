@@ -2,10 +2,14 @@
 -- * session resumption
 -- Copyright (C) 2021-present 8x8, Inc.
 
+local datamanager = require "util.datamanager";
 local generate_uuid = require "util.uuid".generate;
 local new_sasl = require "util.sasl".new;
 local sasl = require "util.sasl";
 local sessions = prosody.full_sessions;
+
+-- Same option and default as Prosody's mod_auth_anonymous.
+local allow_storage = module:get_option_boolean("allow_anonymous_storage", false);
 
 module:depends("jitsi_session");
 
@@ -65,6 +69,29 @@ function provider.get_sasl_handler(session)
 end
 
 module:provides("auth", provider);
+
+-- Users of this host get a new random username on each login, so nothing
+-- stored for them (roster, private XML storage, ...) is ever read again.
+-- Like Prosody's mod_auth_anonymous, skip all datamanager writes for the host.
+-- This covers the default "internal" storage; other backends are not affected.
+local function dm_callback(username, host, datastore, data)
+    if host == module.host then
+        return false;
+    end
+    return username, host, datastore, data;
+end
+
+function module.load()
+    if not allow_storage then
+        datamanager.add_callback(dm_callback);
+    end
+end
+
+function module.unload()
+    if not allow_storage then
+        datamanager.remove_callback(dm_callback);
+    end
+end
 
 local function anonymous(self, message)
     -- Same as the vanilla anonymous auth plugin

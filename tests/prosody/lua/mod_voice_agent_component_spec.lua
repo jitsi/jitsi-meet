@@ -93,6 +93,10 @@ local verify_room_ok = true;
 local verify_room_calls = {};
 -- What the module asked of set_asap_require_room_claim, in load order.
 local require_room_claim_calls = {};
+-- The key servers the module gave set_asap_key_server, in load order.
+local key_server_calls = {};
+-- The key server each verified token was checked against, in request order.
+local token_key_servers = {};
 -- A breakout room the room lookups return for its JID, when a test sets one.
 local breakout_room = nil;
 -- Room JIDs the lookups no longer find, as after a room is destroyed.
@@ -180,14 +184,20 @@ local key_cached = true;
 
 local token_util_stub = {
     new = function()
+        -- The key server of this instance, as the real token/util keeps one per instance.
+        local instance_key_server;
         return {
             enableDomainVerification = true,
             requireRoomClaim = false,
-            set_asap_key_server = function() end,
+            set_asap_key_server = function(_, key_server)
+                instance_key_server = key_server;
+                table.insert(key_server_calls, key_server);
+            end,
             set_asap_require_room_claim = function(_, required)
                 table.insert(require_room_claim_calls, required);
             end,
             process_and_verify_token = function(_, session)
+                token_key_servers[#token_key_servers + 1] = instance_key_server;
                 if not key_cached then
                     require('util.async').waiter();
                 end
@@ -699,6 +709,27 @@ describe('mod_voice_agent_component', function()
                 endpoint = { url = 'wss://agents.example.com/s'; authorization = 'Bearer k\r\nX: 1' } }).status_code);
         end)
 
+        it('rejects an endpoint.url with userinfo', function()
+            for _, url in ipairs({ 'wss://user@agents.example.com/s', 'wss://user:pass@agents.example.com/s',
+                                   'wss:///user:pass@agents.example.com/s', 'wss:////user@agents.example.com/s',
+                                   'wss://\\user@agents.example.com/s' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; endpoint = { url = url } }).status_code, url);
+                assert.are.equal('endpoint.url must not contain credentials', encoded[#encoded].error);
+            end
+            assert.are.equal(0, #agent_ids(mock_room));
+        end)
+
+        it('accepts an endpoint.url without userinfo, an @ past the first slash included', function()
+            for i, url in ipairs({ 'wss://agents.example.com', 'wss://agents.example.com:8443/s?room=r',
+                                   'wss://agents.example.com/s/@me?as=bot@example.com',
+                                   'wss://agents.example.com?as=bot@example.com' }) do
+                assert.are.equal(200, invite({ conference = 'r'; displayName = 'B'; agentId = 'a' .. i;
+                    endpoint = { url = url } }).status_code, url);
+                assert.are.equal(url, mock_room._data.voice_agents['agent-a' .. i].endpoint.url);
+            end
+        end)
+
         it('keeps the endpoint and its secret out of the client-facing entry', function()
             invite({
                 conference = 'r';
@@ -797,9 +828,21 @@ describe('mod_voice_agent_component', function()
             return encoded[#encoded];
         end
 
-        it('defaults to per-source in the dial response', function()
+        it('defaults to mix in the dial response', function()
             invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            assert.are.equal('mix', dial_body().fanIn);
+        end)
+
+        it('defaults to per-source for an Opus agent, which cannot be mixed', function()
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                mediaFormat = { encoding = 'audio/opus' } }).status_code);
             assert.are.equal('per-source', dial_body().fanIn);
+        end)
+
+        it('keeps the mix options of an invite that leaves the fan-in to the default', function()
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                mix = { bufferMs = 80 } }).status_code);
+            assert.are.same({ bufferMs = 80 }, dial_body().mix);
         end)
 
         it('carries dominant to the dial response and keeps it out of the client-facing entry', function()
@@ -810,21 +853,150 @@ describe('mod_voice_agent_component', function()
         end)
 
         it('rejects an unknown policy and a non-string', function()
-            for _, bad in ipairs({ 'loudest', 'Dominant', 42, { 'dominant' } }) do
+            for _, bad in ipairs({ 'loudest', 'Dominant', 'Mix', 42, { 'dominant' } }) do
                 assert.are.equal(400, invite({ conference = 'r'; displayName = 'Bot'; fanIn = bad }).status_code);
             end
             assert.are.equal(0, #agent_ids(mock_room));
         end)
 
-        it('is part of the idempotency check, the default matching an explicit per-source', function()
+        it('is part of the idempotency check, the default matching an explicit mix', function()
             invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
             assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
-                fanIn = 'per-source' }).status_code);
-            -- A record from before fanIn existed counts as the default.
-            mock_room._data.voice_agents['agent-support'].fanIn = nil;
-            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+                fanIn = 'mix' }).status_code);
             assert.are.equal(409, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
-                fanIn = 'dominant' }).status_code);
+                fanIn = 'per-source' }).status_code);
+            -- A record from before fanIn existed was per-source, whatever the default is now.
+            mock_room._data.voice_agents['agent-support'].fanIn = nil;
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                fanIn = 'per-source' }).status_code);
+            assert.are.equal(409, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+        end)
+
+        it('dials a record from before fanIn existed as per-source, not as the relay would default it', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            mock_room._data.voice_agents['agent-support'].fanIn = nil;
+            assert.are.equal('per-source', dial_body().fanIn);
+        end)
+    end)
+
+    describe('the mix fan-in and its options', function()
+        local function dial_body()
+            assert.are.equal(200, dial('conference=r&agentId=agent-support').status_code);
+            return encoded[#encoded];
+        end
+        local function invite_mix(extra)
+            local payload = { conference = 'r'; displayName = 'Bot'; agentId = 'support'; fanIn = 'mix' };
+            for key, value in pairs(extra or {}) do
+                payload[key] = value;
+            end
+            return invite(payload);
+        end
+
+        it('carries mix to the dial response, with no options when none are given', function()
+            assert.are.equal(200, invite_mix().status_code);
+            assert.are.equal('mix', dial_body().fanIn);
+            assert.is_nil(dial_body().mix);
+        end)
+
+        it('carries the options to the dial response as given, and keeps them out of the client-facing entry', function()
+            assert.are.equal(200, invite_mix({ mix = { bufferMs = 80; continuous = true; gain = 'sqrt';
+                limiterKneeDb = -4.5 } }).status_code);
+            assert.are.same({ bufferMs = 80; continuous = true; gain = 'sqrt'; limiterKneeDb = -4.5 }, dial_body().mix);
+            assert.is_nil(mock_room.jitsiMetadata.agents['agent-support'].mix);
+        end)
+
+        it('does not judge the names or the values: the media relay does, when it dials', function()
+            assert.are.equal(200, invite_mix({ mix = { bufferMs = 100000; someLaterOption = 'x' } }).status_code);
+            assert.are.same({ bufferMs = 100000; someLaterOption = 'x' }, dial_body().mix);
+        end)
+
+        it('treats an empty object as no options', function()
+            assert.are.equal(200, invite_mix({ mix = {} }).status_code);
+            assert.is_nil(dial_body().mix);
+        end)
+
+        it('rejects anything but a flat object of numbers, booleans and short strings', function()
+            local too_many = {};
+            for i = 1, 17 do
+                too_many['option' .. i] = i;
+            end
+            -- cjson gives a JSON null as a userdata, not as nil.
+            local json_null = io.stdout;
+            for i, bad in ipairs({ 'fast', 42, { 1, 2 }, { bufferMs = { 80 } }, { bufferMs = { ms = 80 } },
+                    { [string.rep('k', 65)] = 1 }, { gain = string.rep('v', 65) }, { gain = 'a\nb' },
+                    { ['buffer-ms'] = 80 }, { buffer_ms = 80 }, { ['1st'] = 80 }, { ['8'] = 80 },
+                    { ['__proto__'] = 1 }, { [''] = 1 }, { bufferMs = 0 / 0 }, { bufferMs = math.huge },
+                    { bufferMs = -math.huge }, json_null, { bufferMs = json_null }, too_many }) do
+                assert.are.equal(400, invite_mix({ mix = bad }).status_code, 'bad input ' .. i);
+            end
+            assert.are.equal(0, #agent_ids(mock_room));
+        end)
+
+        it('says which rule a name broke', function()
+            invite_mix({ mix = { [string.rep('k', 65)] = 1 } });
+            assert.is_truthy(encoded[#encoded].error:find('too long', 1, true));
+            invite_mix({ mix = { buffer_ms = 1 } });
+            assert.is_truthy(encoded[#encoded].error:find('letters and digits', 1, true));
+        end)
+
+        it('takes what is exactly at the limits: 16 options, a 64 character name and a 64 character value', function()
+            local full = { [string.rep('k', 64)] = string.rep('v', 64) };
+            for i = 1, 15 do
+                full['option' .. i] = i;
+            end
+            assert.are.equal(200, invite_mix({ mix = full }).status_code);
+            assert.are.same(full, dial_body().mix);
+        end)
+
+        it('rejects mix with Opus on the agent leg: a mix is decoded audio', function()
+            assert.are.equal(400, invite_mix({ mediaFormat = { encoding = 'audio/opus' } }).status_code);
+            assert.are.equal(200, invite_mix({ mediaFormat = { encoding = 'audio/l16' } }).status_code);
+        end)
+
+        it('checks the options of another fan-in but does not keep them', function()
+            assert.are.equal(400, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                fanIn = 'dominant'; mix = 'fast' }).status_code);
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                fanIn = 'dominant'; mix = { bufferMs = 80 } }).status_code);
+            assert.is_nil(dial_body().mix);
+            assert.is_nil(mock_room._data.voice_agents['agent-support'].mix);
+        end)
+
+        it('takes Opus with another fan-in also when mix options are sent', function()
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                mediaFormat = { encoding = 'audio/opus' }; mix = { bufferMs = 80 } }).status_code);
+            assert.is_nil(mock_room._data.voice_agents['agent-support'].mix);
+        end)
+
+        it('leaves the options of another fan-in out of the idempotency check: a retry is still the same invite', function()
+            local base = { conference = 'r'; displayName = 'Bot'; agentId = 'support'; fanIn = 'dominant' };
+            assert.are.equal(200, invite(base).status_code);
+            base.mix = { bufferMs = 80 };
+            assert.are.equal(200, invite(base).status_code);
+            base.mix = { bufferMs = 60 };
+            assert.are.equal(200, invite(base).status_code);
+        end)
+
+        it('is part of the idempotency check', function()
+            assert.are.equal(200, invite_mix({ mix = { bufferMs = 80; continuous = true } }).status_code);
+            assert.are.equal(200, invite_mix({ mix = { bufferMs = 80; continuous = true } }).status_code);
+            assert.are.equal(409, invite_mix({ mix = { bufferMs = 60; continuous = true } }).status_code);
+            assert.are.equal(409, invite_mix({ mix = { bufferMs = 80 } }).status_code);
+            assert.are.equal(409, invite_mix().status_code);
+        end)
+
+        it('conflicts when options are added to an agent invited without any', function()
+            assert.are.equal(200, invite_mix().status_code);
+            assert.are.equal(200, invite_mix({ mix = {} }).status_code);
+            assert.are.equal(409, invite_mix({ mix = { bufferMs = 80 } }).status_code);
+            assert.is_nil(dial_body().mix);
+        end)
+
+        it('tells an option that is false from one that is absent', function()
+            assert.are.equal(200, invite_mix({ mix = { continuous = false } }).status_code);
+            assert.are.equal(409, invite_mix().status_code);
+            assert.are.equal(409, invite_mix({ mix = { continuous = true } }).status_code);
+            assert.are.equal(200, invite_mix({ mix = { continuous = false } }).status_code);
         end)
     end)
 
@@ -1340,6 +1512,45 @@ describe('mod_voice_agent_component', function()
                 callbackUrl = 'https://eu.app.example.com:8443/hook' }).status_code);
         end)
 
+        it('refuses a callbackUrl with userinfo, on the listed host too', function()
+            for _, url in ipairs({ 'https://user@app.example.com/hook', 'https://user:pass@app.example.com/hook',
+                                   'https://app.example.com@app.example.com/hook' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; callbackUrl = url }).status_code, url);
+                assert.are.equal('callbackUrl must not contain credentials', encoded[#encoded].error);
+            end
+            assert.are.equal(0, #agent_ids(mock_room));
+        end)
+
+        it('refuses an @ before the first slash behind a ? or #, which net.http can read as userinfo', function()
+            for _, url in ipairs({ 'https://app.example.com?@other.example.net/hook',
+                                   'https://app.example.com#@other.example.net/hook' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; callbackUrl = url }).status_code, url);
+                assert.are.equal('callbackUrl must not contain credentials', encoded[#encoded].error);
+            end
+        end)
+
+        it('refuses a callbackUrl whose host net.http would read past a ?, # or backslash', function()
+            for _, url in ipairs({ 'https://app.example.com?.other.example.net/hook',
+                                   'https://app.example.com#.other.example.net/hook',
+                                   'https://app.example.com\\.other.example.net/hook',
+                                   'https://app.example.com?tenant=acme' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; callbackUrl = url }).status_code, url);
+                assert.are.equal('Invalid callbackUrl', encoded[#encoded].error);
+            end
+        end)
+
+        it('accepts a callbackUrl without userinfo, an @ past the first slash included', function()
+            for i, url in ipairs({ 'https://app.example.com', 'https://app.example.com:8443/hook?tenant=acme',
+                                   'https://app.example.com/hook/@me?as=bot@example.com' }) do
+                assert.are.equal(200, invite({ conference = 'r'; displayName = 'B'; agentId = 'a' .. i;
+                    callbackUrl = url }).status_code, url);
+                assert.are.equal(url, mock_room._data.voice_agents['agent-a' .. i].callbackUrl);
+            end
+        end)
+
         it('logs only the host when a delivery gives up, never the URL\'s query string', function()
             http_next_code = 500;
             invite({ conference = 'r'; displayName = 'B'; agentId = 'support'; callbackUrl = CALLBACK .. '?token=sekrit' });
@@ -1538,11 +1749,25 @@ describe('mod_voice_agent_component', function()
             for k in pairs(routes) do routes[k] = nil; end
             for k in pairs(shared_store) do shared_store[k] = nil; end
             logs = {};
+            key_server_calls = {};
+            token_key_servers = {};
             assert(pcall(dofile, 'mod_voice_agent_component.lua'));
         end
         after_each(function()
             reload_with({});
         end)
+
+        -- Whether the load logged a line of that level holding every given text.
+        local function logged(level, ...)
+            for _, entry in ipairs(logs) do
+                local matches = entry.level == level;
+                for _, text in ipairs({ ... }) do
+                    matches = matches and entry.text:find(text, 1, true) ~= nil;
+                end
+                if matches then return true; end
+            end
+            return false;
+        end
 
         it('shares streams across the hosts the module is loaded on: a destroy seen by another instance reaches them', function()
             reload_with({});
@@ -1594,11 +1819,65 @@ describe('mod_voice_agent_component', function()
             assert.is_nil(next(routes), 'no route may be registered');
             local said_why = false;
             for _, entry in ipairs(logs) do
-                if entry.level == 'error' and entry.text:find('prosody_password_public_key_repo_url', 1, true) then
+                if entry.level == 'error' and entry.text:find('prosody_password_public_key_repo_url', 1, true)
+                        and entry.text:find('voice_agent_asap_key_server', 1, true) then
                     said_why = true;
                 end
             end
-            assert.is_true(said_why);
+            assert.is_true(said_why, 'the error must name both key repository options');
+            assert.are.same({}, key_server_calls);
+        end)
+
+        it('uses prosody_password_public_key_repo_url while voice_agent_asap_key_server is unset', function()
+            reload_with({});
+            assert.are.same({ 'https://keys.example.com/' }, key_server_calls);
+            reload_with({ voice_agent_asap_key_server = '' });
+            assert.are.same({ 'https://keys.example.com/' }, key_server_calls, 'an empty option counts as unset');
+        end)
+
+        it('verifies every token against voice_agent_asap_key_server alone when it is set', function()
+            reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/' });
+            assert.are.same({ 'https://agent-keys.example.com/' }, key_server_calls);
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+            -- An ASAP token on the internal routes takes the same path as one on the provisioning routes.
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'connecting' }, { token = 'Bearer asap' });
+            dial('conference=r&agentId=agent-support', { token = 'Bearer asap' });
+            assert.are.same({ 'https://agent-keys.example.com/', 'https://agent-keys.example.com/',
+                'https://agent-keys.example.com/' }, token_key_servers);
+        end)
+
+        it('warns when it falls back to the shared key repository, and not when it has its own', function()
+            reload_with({});
+            assert.is_true(logged('warn', 'voice_agent_asap_key_server is not set',
+                'prosody_password_public_key_repo_url'));
+            reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/' });
+            assert.is_false(logged('warn', 'voice_agent_asap_key_server is not set'));
+        end)
+
+        it('warns when its own key repository is set and jicofo or the relay has no shared secret', function()
+            local own = 'https://agent-keys.example.com/';
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_status_secret = '';
+                voice_agent_dial_secret = '' });
+            assert.is_true(logged('warn', 'is set without voice_agent_status_secret and voice_agent_dial_secret'));
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_status_secret = '' });
+            assert.is_true(logged('warn', 'is set without voice_agent_status_secret:'));
+            -- The relay falls back to jicofo's secret, and with both set nobody depends on ASAP there.
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_dial_secret = '' });
+            assert.is_false(logged('warn', 'is set without'));
+            reload_with({ voice_agent_asap_key_server = own });
+            assert.is_false(logged('warn', 'is set without'));
+        end)
+
+        it('does not warn about missing shared secrets while the shared key repository is in use', function()
+            reload_with({ voice_agent_status_secret = ''; voice_agent_dial_secret = '' });
+            assert.is_false(logged('warn', 'is set without'));
+        end)
+
+        it('loads with voice_agent_asap_key_server as the only key repository', function()
+            reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/';
+                prosody_password_public_key_repo_url = '' });
+            assert.is_function(routes['POST voice-agent/invite']);
+            assert.are.same({ 'https://agent-keys.example.com/' }, key_server_calls);
         end)
 
         it('a dev rig without auth replays every missed event, rooms gone or not', function()

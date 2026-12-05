@@ -21,9 +21,9 @@ local function load_config()
 end
 load_config();
 
--- List of the bare_jids of all occupants that are currently joining (went through pre-join) and will be promoted
--- as moderators. As pre-join (where added) and joined event (where removed) happen one after another this list should
--- have length of 1
+-- Maps the bare_jids of all occupants that are currently joining (went through pre-join) and will be promoted
+-- as moderators to the jid of the room they are joining. As pre-join (where added) and joined event (where removed)
+-- happen one after another this list should have length of 1
 local joining_moderator_participants = module:shared('moderators/joining_moderator_participants');
 
 module:hook("muc-room-created", function(event)
@@ -37,6 +37,12 @@ end, -2); -- room_metadata should run before this module on -1
 
 module:hook("muc-occupant-pre-join", function (event)
     local room, occupant = event.room, event.occupant;
+
+    -- When the nick is already taken, prosody fires pre-join with the occupant holding it and rejects the join
+    -- after that, so only mark a new occupant created for the sender of the join.
+    if not event.is_first_session or occupant.bare_jid ~= jid_bare(event.stanza.attr.from) then
+        return;
+    end
 
     if is_healthcheck_room(room.jid) or is_admin(occupant.bare_jid) then
         return;
@@ -66,17 +72,17 @@ module:hook("muc-occupant-pre-join", function (event)
     end
 
     -- mark this participant that it will be promoted and is currently joining
-    joining_moderator_participants[occupant.bare_jid] = true;
+    joining_moderator_participants[occupant.bare_jid] = room.jid;
 end, 2);
 
 module:hook("muc-occupant-joined", function (event)
     local room, occupant = event.room, event.occupant;
 
-    local promote_to_moderator = joining_moderator_participants[occupant.bare_jid];
+    local promote_to_moderator = joining_moderator_participants[occupant.bare_jid] == room.jid;
     -- clear it
     joining_moderator_participants[occupant.bare_jid] = nil;
 
-    if promote_to_moderator ~= nil then
+    if promote_to_moderator then
         room:set_affiliation(true, occupant.bare_jid, "owner");
     end
 end, 2);

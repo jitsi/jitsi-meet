@@ -102,6 +102,7 @@ export default function ToolboxButtonWithPopup(props: IProps) {
             {children}
             <div className = 'settings-button-small-icon-container'>
                 <Popover
+                    ariaHasPopup = { true }
                     content = { popoverContent }
                     headingLabel = { ariaLabel }
                     onPopoverClose = { onPopoverClose }

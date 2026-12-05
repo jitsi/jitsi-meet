@@ -1,4 +1,4 @@
-import { Client } from '@microsoft/microsoft-graph-client';
+import { Client, GraphRequest, GraphRequestOptions, PageIterator } from '@microsoft/microsoft-graph-client';
 // eslint-disable-next-line lines-around-comment
 import base64js from 'base64-js';
 import { v4 as uuidV4 } from 'uuid';
@@ -11,6 +11,14 @@ import { parseStandardURIString } from '../../base/util/uri';
 import { getShareInfoText } from '../../invite/functions';
 import { setCalendarAPIAuthState } from '../actions.web';
 
+interface IMicrosoftCalendarEvent {
+    body: { content: string; };
+    end: { dateTime: string; };
+    id: string;
+    location: { displayName: string; };
+    start: { dateTime: string; };
+    subject: string;
+}
 
 /**
  * Constants used for interacting with the Microsoft API.
@@ -93,23 +101,10 @@ export const microsoftCalendarApi = {
                 authProvider: done => done(null, token)
             });
 
-            return client
-                .api(MS_API_CONFIGURATION.CALENDAR_ENDPOINT)
-                .get()
-                .then(response => {
-                    const calendarIds = response.value.map((en: any) => en.id);
-                    const getEventsPromises = calendarIds.map((id: string) =>
-                        requestCalendarEvents(
-                            client, id, fetchStartDays, fetchEndDays));
-
-                    return Promise.all(getEventsPromises);
-                })
-
-                // get .value of every element from the array of results,
-                // which is an array of events and flatten it to one array
-                // of events
-                .then(result => [].concat(...result))
-                .then(entries => entries.map(e => formatCalendarEntry(e)));
+            return getAllPages<{ id: string; }>(client, client.api(MS_API_CONFIGURATION.CALENDAR_ENDPOINT))
+                .then(calendars => Promise.all(calendars.map(({ id }) =>
+                    requestCalendarEvents(client, id, fetchStartDays, fetchEndDays))))
+                .then(events => events.flat().map(formatCalendarEntry));
         };
     },
 
@@ -335,7 +330,7 @@ export const microsoftCalendarApi = {
  *     title: string
  * }}
  */
-function formatCalendarEntry(entry: any) {
+function formatCalendarEntry(entry: IMicrosoftCalendarEvent & { calendarId: string; }) {
     return {
         calendarId: entry.calendarId,
         description: entry.body.content,
@@ -537,21 +532,43 @@ function refreshAuthToken() {
 }
 
 /**
+ * Collects every page of a Microsoft Graph collection.
+ *
+ * @param {Client} client - The Microsoft Graph client.
+ * @param {GraphRequest} request - The initial collection request.
+ * @param {GraphRequestOptions} options - Options to apply to continuation requests.
+ * @returns {Promise<Array<T>>} The items from all pages in order.
+ */
+async function getAllPages<T>(client: Client, request: GraphRequest, options?: GraphRequestOptions): Promise<T[]> {
+    const firstPage = await request.get();
+    const items: T[] = [];
+    const iterator = new PageIterator(client, firstPage, item => {
+        items.push(item);
+
+        return true;
+    }, options);
+
+    await iterator.iterate();
+
+    return items;
+}
+
+/**
  * Retrieves calendar entries from a specific calendar.
  *
- * @param {Object} client - The Microsoft-graph-client initialized.
+ * @param {Client} client - The Microsoft Graph client.
  * @param {string} calendarId - The calendar ID to use.
  * @param {number} fetchStartDays - The number of days to go back
  * when fetching.
  * @param {number} fetchEndDays - The number of days to fetch.
- * @returns {Promise<any> | Promise}
+ * @returns {Promise<Array<IMicrosoftCalendarEvent>>} The events with their calendar ID.
  * @private
  */
-function requestCalendarEvents( // eslint-disable-line max-params
-        client: any,
+async function requestCalendarEvents( // eslint-disable-line max-params
+        client: Client,
         calendarId: string,
         fetchStartDays?: number,
-        fetchEndDays?: number): Promise<any> {
+        fetchEndDays?: number) {
     const startDate = new Date();
     const endDate = new Date();
 
@@ -564,20 +581,16 @@ function requestCalendarEvents( // eslint-disable-line max-params
 
     const ianaTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
     const windowsTimeZone = findWindows(ianaTimeZone as IanaName);
-
-    return client
+    const headers = { Prefer: `outlook.timezone="${windowsTimeZone}"` };
+    const request = client
         .api(`/me/calendars/${calendarId}/events`)
         .filter(filter)
-        .header('Prefer', `outlook.timezone="${windowsTimeZone}"`)
+        .headers(headers)
         .select('id,subject,start,end,location,body')
-        .orderby('createdDateTime DESC')
-        .get()
-        .then((result: any) => result.value.map((item: Object) => {
-            return {
-                ...item,
-                calendarId
-            };
-        }));
+        .orderby('createdDateTime DESC');
+    const events = await getAllPages<IMicrosoftCalendarEvent>(client, request, { headers });
+
+    return events.map(event => ({ ...event, calendarId }));
 }
 
 /**

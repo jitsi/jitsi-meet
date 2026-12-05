@@ -146,15 +146,15 @@ var config = {
     // disablePolls: false,
 
     // Shows/hides the "Allow only one answer" option when creating a poll. The option is sent with
-    // lib-jitsi-meet's createPoll and enforced by the mod_polls_component prosody module, thus enable this
-    // only when both support it. With visitors, enable it only once the main and all visitor prosodies run a
-    // mod_polls_component with single answer support: an old visitor node shows checkboxes and keeps multi-answer
-    // votes locally.
+    // lib-jitsi-meet's createPoll and enforced by the mod_polls_component prosody module, thus the option is shown
+    // only when this is enabled and the server advertises that support. With visitors, enable it only once the
+    // main and all visitor prosodies run a mod_polls_component with single answer support: an old visitor node
+    // shows checkboxes and keeps multi-answer votes locally.
     // showPollSingleAnswerSetting: false,
 
     // Shows/hides the "End poll" button for the poll's creator and moderators. Closing a poll is enforced by
-    // the mod_polls_component prosody module, thus enable this only when the server runs a version of that
-    // module that supports it.
+    // the mod_polls_component prosody module, thus the button is shown only when this is enabled and the server
+    // advertises that support.
     // showEndPollButton: false,
 
     // Disables chat feature entirely including notifications, sounds, and private messages.
@@ -171,19 +171,19 @@ var config = {
 
     // Shows/hides the moderator settings that restrict group chat and private chat to the participants with the
     // `send-groupchat` and `send-private-message` permissions. The restrictions are enforced by the
-    // mod_filter_messages prosody module, thus enable this only when that module is loaded on the main MUC
-    // component and on the breakout rooms MUC component.
+    // mod_filter_messages prosody module, thus the settings are shown only when this is enabled and the server
+    // advertises that module. The server advertises features with mod_features_identity on the main virtual host.
     // showChatPermissionsModeratorSetting: false,
 
     // Shows/hides the moderator setting that restricts video sharing to the participants with the
-    // `share-video` permission. The restriction is enforced by the mod_filter_messages prosody module,
-    // thus enable this only when that module is loaded on the main MUC component and on the breakout rooms MUC
-    // component.
+    // `share-video` permission. The restriction is enforced by the mod_filter_messages prosody module, thus the
+    // setting is shown only when this is enabled and the server advertises that module. Load it on the main MUC
+    // component and on the breakout rooms MUC component.
     // showSharedVideoPermissionsModeratorSetting: false,
 
     // Shows/hides the moderator setting that restricts joining a breakout room to the room a moderator
-    // assigns. The restriction is enforced by the mod_muc_breakout_rooms prosody module, thus enable this
-    // only when the server runs a version of that module that supports it. Older clients still show Join while
+    // assigns. The restriction is enforced by the mod_muc_breakout_rooms prosody module, thus the setting is shown
+    // only when this is enabled and the server advertises that support. Older clients still show Join while
     // the restriction is on: the server refuses that join and lib-jitsi-meet moves them back to the main room.
     // showBreakoutRoomJoinPermissionsModeratorSetting: false,
 
@@ -216,6 +216,15 @@ var config = {
     // disableAudioLevels: false,
 
     // audioLevelsInterval: 200,
+
+    // Speaker (audio output device) switching.
+    // audioOutput: {
+    //     // Switches the speaker through lib-jitsi-meet's audio output manager, which waits for every audio element
+    //     // to switch, keeps the previous speaker when none could, and reports the participants that did not switch.
+    //     manager: false,
+    //     // With the manager, how long switching an audio element may take before it counts as failed, in ms.
+    //     switchTimeout: 5000,
+    // },
 
     // Enabling this will run the lib-jitsi-meet no audio detection module which
     // will notify the user if the current selected microphone has no audio
@@ -847,6 +856,14 @@ var config = {
     // This is useful for scenarios where users might want to start a conference for screensharing only
     // disableInitialGUM: false,
 
+    // Disables the dialog that guides the user through unblocking the microphone or camera, in the browser or in the
+    // OS settings, after access was denied.
+    // disablePermissionGuidanceDialog: false,
+
+    // Disables the dialog that explains why the microphone and camera are needed before the browser asks for
+    // access, on the pre-join screen and when unmuting.
+    // disablePermissionPromptDialog: false,
+
     // Enabling the close page will ignore the welcome page redirection when
     // a call is hangup.
     // enableClosePage: false,
@@ -935,10 +952,16 @@ var config = {
     //     // List of buttons to hide from the extra join options dropdown.
     //     hideExtraJoinButtons: ['no-audio', 'by-phone'],
     //     // Configuration for pre-call test
-    //     // By setting preCallTestEnabled, you enable the pre-call test in the prejoin page.
-    //     // ICE server credentials need to be provided over the preCallTestICEUrl
+    //     // By setting preCallTestEnabled, the prejoin page checks that the browser can connect through the TURN
+    //     // servers, and warns when the network blocks it or allows only TCP. Nothing is shown otherwise.
+    //     // preCallTestICEUrl returns the TURN servers and their credentials as { iceServers: [...] }.
+    //     // preCallTestHelpUrl, if set, is linked from the warning, e.g. a page with a full network test.
     //     preCallTestEnabled: false,
+    //     preCallTestHelpUrl: '',
     //     preCallTestICEUrl: '',
+    //     // Offers the audio test in the camera preview to a user who hasn't gone through it, or skipped it, yet.
+    //     // Set to false to turn it off.
+    //     showAudioTest: true,
     //     // Shows the hangup button in the lobby screen.
     //     showHangUp: true,
     // },
@@ -1719,6 +1742,10 @@ var config = {
         // },
     },
 
+    // Mobile only. Name of a video frame processor that the host app registered with the SDK.
+    // Applied to the front camera; empty stops it. `virtualBackground.disabled` turns it off.
+    // nativeVideoEffect: '',
+
     // The URL of the moderated rooms microservice, if available. If it
     // is present, a link to the service will be rendered on the welcome page,
     // otherwise the app doesn't render it.
@@ -1855,6 +1882,10 @@ var config = {
     // The default type of desktop sharing sources that will be used in the electron app.
     // desktopSharingSources: ['screen', 'window'],
 
+    // Set by Electron apps that have NSAudioCaptureUsageDescription in their macOS Info.plist. The desktop picker
+    // then offers system audio on macOS 14.2 or later with Electron 43.4 or later.
+    // desktopSharingMacOSSystemAudio: false,
+
     // Disables the echo cancelation for local audio tracks.
     // disableAEC: true,
 
@@ -1949,6 +1980,10 @@ var config = {
     //     'liveStreaming.unavailableTitle', // shown when livestreaming service is not reachable
     //     'lobby.joinRejectedMessage', // shown when while in a lobby, user's request to join is rejected
     //     'lobby.notificationTitle', // shown when lobby is toggled and when join requests are allowed / denied
+    //     'notify.audioOutputAttachFailedTitle', // shown when a participant could not be switched to the speaker
+    //     'notify.audioOutputChangeFailedTitle', // shown when the speaker could not be switched
+    //     'notify.audioOutputPartlyChangedTitle', // shown when the speaker was switched for some participants only
+    //     'notify.audioPlaybackBlockedTitle', // shown when the browser blocks remote audio until the user interacts
     //     'notify.audioUnmuteBlockedTitle', // shown when mic unmute blocked
     //     'notify.chatMessages', // shown when receiving chat messages while the chat window is closed
     //     'notify.connectedOneMember', // show when a participant joined
