@@ -132,7 +132,10 @@ class CalendarList extends AbstractPage<IProps> {
                     { showSignInButton
                         && <div
                             className = 'button'
-                            onClick = { this._onSignIn }>
+                            onClick = { this._onSignIn }
+                            onKeyDown = { onActivationKey(this._onSignIn) }
+                            role = 'button'
+                            tabIndex = { 0 }>
                             { t('calendarSync.signInAgain') }
                         </div>
                     }
