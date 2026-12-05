@@ -43,7 +43,7 @@ interface IProps {
 const BreakoutRoomContextMenu = ({ room, actions = ALL_ACTIONS }: IProps) => {
     const dispatch = useDispatch();
     const isLocalModerator = useSelector(isLocalParticipantModerator);
-    const { hideJoinRoomButton } = useSelector(getBreakoutRoomsConfig);
+    const hideJoinRoomButton = useSelector((state: IReduxState) => getBreakoutRoomsConfig(state).hideJoinRoomButton);
     const joinAllowed = useSelector((state: IReduxState) => isBreakoutRoomJoinAllowed(state, room));
     const _isBreakoutRoomRenameAllowed = useSelector(isBreakoutRoomRenameAllowed);
     const { t } = useTranslation();

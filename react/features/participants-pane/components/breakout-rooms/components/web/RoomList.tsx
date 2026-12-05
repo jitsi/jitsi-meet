@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSelector, useStore } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
+import { IReduxState } from '../../../../../app/types';
 import { isMobileBrowser } from '../../../../../base/environment/utils';
 import { isLocalParticipantModerator } from '../../../../../base/participants/functions';
 import { equals } from '../../../../../base/redux/functions';
@@ -51,7 +52,10 @@ export const RoomList = ({ searchString }: IProps) => {
     const inBreakoutRoom = useSelector(isInBreakoutRoom);
     const isLocalModerator = useSelector(isLocalParticipantModerator);
     const showAutoAssign = useSelector(isAutoAssignParticipantsVisible);
-    const { hideJoinRoomButton } = useSelector(getBreakoutRoomsConfig);
+
+    // Select only the flag: getBreakoutRoomsConfig returns a new object when breakoutRooms is not configured, which
+    // would re-render the list, with every room and its participants, on every redux action.
+    const hideJoinRoomButton = useSelector((state: IReduxState) => getBreakoutRoomsConfig(state).hideJoinRoomButton);
     const store = useStore();
     const [ lowerMenu, raiseMenu, toggleMenu, menuEnter, menuLeave, raiseContext ] = useContextMenu<IRoom>();
     const [ lowerParticipantMenu, raiseParticipantMenu, toggleParticipantMenu,
