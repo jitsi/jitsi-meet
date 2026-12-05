@@ -30,7 +30,7 @@ export default function SecurityDialog() {
     const disableLobbyPassword = useSelector((state: IReduxState) => getSecurityUiConfig(state)?.disableLobbyPassword)
         || isInBreakout;
     const isModerator = useSelector(isLocalParticipantModerator);
-    const { hideLobbyButton } = useSelector(getSecurityUiConfig);
+    const hideLobbyButton = useSelector((state: IReduxState) => getSecurityUiConfig(state).hideLobbyButton);
     const _isLobbyVisible = useSelector(isEnablingLobbyAllowed)
         && lobbySupported && isModerator && !isInBreakout && !hideLobbyButton;
     const showE2ee = Boolean(e2eeSupported) && isModerator;
