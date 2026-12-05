@@ -7,7 +7,7 @@ import MiddlewareRegistry from '../../base/redux/MiddlewareRegistry';
 import './middleware';
 
 const { sendEvent } = vi.hoisted(() => {
-    return { sendEvent: vi.fn() };
+    return { sendEvent: vi.fn<(store: unknown, type: string, data: { id: string; }) => void>() };
 });
 
 vi.mock('react-native', () => {
@@ -87,8 +87,7 @@ const createTestStore = () => {
     return createStore(reducer, MiddlewareRegistry.applyMiddleware());
 };
 
-const sentEvents = () => sendEvent.mock.calls.map(
-    ([ , type, data ]: [ unknown, string, { id: string; } ]) => `${type} ${data.id}`);
+const sentEvents = () => sendEvent.mock.calls.map(([ , type, data ]) => `${type} ${data.id}`);
 
 describe('mobile external API middleware', () => {
     beforeEach(() => {
