@@ -76,6 +76,20 @@ function DialInNumber({ conferenceID, phoneNumber, t }: IProps) {
     }
 
     /**
+     * Keeps Enter and Space from reaching the tooltip's {@code Popover}, which calls preventDefault on them and
+     * would cancel the click the button fires for Enter. The native click copies the number.
+     *
+     * @param {Object} e - The key event to handle.
+     *
+     * @returns {void}
+     */
+    function _onCopyTextKeyPress(e: React.KeyboardEvent) {
+        if (e.key === ' ' || e.key === 'Enter') {
+            e.stopPropagation();
+        }
+    }
+
+    /**
      * Renders section that shows the phone number and conference ID
      * and give user the ability to copy them to the clipboard.
      *
@@ -111,7 +125,9 @@ function DialInNumber({ conferenceID, phoneNumber, t }: IProps) {
                     aria-label = { t('info.copyNumber') }
                     className = 'dial-in-copy invisible-button'
                     // eslint-disable-next-line react/jsx-no-bind
-                    onClick = { _onCopyText }>
+                    onClick = { _onCopyText }
+                    // eslint-disable-next-line react/jsx-no-bind
+                    onKeyPress = { _onCopyTextKeyPress }>
                     <Icon src = { isClicked ? IconCheck : IconCopy } />
                 </button>
             </Tooltip>
