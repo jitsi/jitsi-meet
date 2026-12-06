@@ -52,6 +52,7 @@ const commands = {
     kickParticipant: 'kick-participant',
     muteEveryone: 'mute-everyone',
     muteRemoteParticipant: 'mute-remote-participant',
+    openPolls: 'open-polls',
     overwriteConfig: 'overwrite-config',
     overwriteNames: 'overwrite-names',
     password: 'password',

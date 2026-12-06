@@ -74,11 +74,16 @@ import {
     isBreakoutRoomJoinAllowed
 } from '../../react/features/breakout-rooms/functions';
 import {
+    openPollsPanel,
     sendMessage,
+    setFocusedTab,
     setPrivateMessageRecipient,
     toggleChat
 } from '../../react/features/chat/actions';
 import { openChat } from '../../react/features/chat/actions.web';
+import { ChatTabs } from '../../react/features/chat/constants';
+import { getFocusedTab } from '../../react/features/chat/functions';
+import { arePollsDisabled } from '../../react/features/conference/functions.any';
 import { showDesktopPicker } from '../../react/features/desktop-picker/actions';
 import {
     processExternalDeviceRequest
@@ -372,6 +377,20 @@ function initCommands() {
         },
         'toggle-lobby': enabled => {
             APP.store.dispatch(toggleLobbyMode(enabled));
+        },
+        'open-polls': () => {
+            const { dispatch, getState } = APP.store;
+            const state = getState();
+
+            if (arePollsDisabled(state)) {
+                return;
+            }
+
+            if (!state['features/chat'].isOpen) {
+                dispatch(openPollsPanel());
+            } else if (getFocusedTab(state) !== ChatTabs.POLLS) {
+                dispatch(setFocusedTab(ChatTabs.POLLS));
+            }
         },
         'password': password => {
             const { conference, passwordRequired }

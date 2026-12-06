@@ -209,6 +209,62 @@ describe('Chat', () => {
             unreadCount: 0
         });
     });
+
+    it('opens and selects the polls tab through the IFrame API', async () => {
+        const api = p2.getIframeAPI();
+        const chatPanel = p2.getChatPanel();
+
+        // The previous test left the panel open. Close it to exercise opening it from the host.
+        await api.clearEventResults('chatUpdated');
+        await api.executeCommand('toggleChat');
+        expect(await api.waitForEventResult('chatUpdated', 'The side panel did not close'))
+            .toMatchObject({ isOpen: false });
+
+        await api.clearEventResults('chatUpdated');
+        await api.executeCommand('openPolls');
+        expect(await api.waitForEventResult('chatUpdated', 'The side panel did not open'))
+            .toEqual({ isOpen: true, unreadCount: 0 });
+
+        await p2.switchToIFrame();
+        expect(await chatPanel.isPollsTabVisible()).toBe(true);
+        await p2.switchToMainFrame();
+
+        await api.executeCommand('toggleChat');
+        await api.executeCommand('toggleChat');
+        await api.isAudioMuted();
+
+        await p2.switchToIFrame();
+        expect(await chatPanel.isOpen()).toBe(true);
+        expect(await chatPanel.isPollsTabVisible()).toBe(false);
+        await p2.switchToMainFrame();
+
+        await api.clearEventResults('chatUpdated');
+        await api.executeCommand('openPolls');
+        await api.executeCommand('openPolls');
+        // Wait for an iframe response after both commands before checking that the panel stayed open.
+        await api.isAudioMuted();
+        expect(await api.getEventResult('chatUpdated')).toBe(false);
+
+        await p2.switchToIFrame();
+        expect(await chatPanel.isPollsTabVisible()).toBe(true);
+        await p2.switchToMainFrame();
+    });
+
+    it('leaves the side panel closed when polls are disabled', async () => {
+        await p2.switchToIFrame();
+        await p2.hangup();
+        p2 = await joinMuc({ name: 'p2', iFrameApi: true }, { configOverwrite: { disablePolls: true } });
+
+        await p2.switchToMainFrame();
+        const api = p2.getIframeAPI();
+
+        await api.executeCommand('openPolls');
+        await api.isAudioMuted();
+
+        await p2.switchToIFrame();
+        expect(await p2.getChatPanel().isOpen()).toBe(false);
+        await p2.switchToMainFrame();
+    });
 });
 
 /**
