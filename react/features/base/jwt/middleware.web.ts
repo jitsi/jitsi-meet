@@ -1,5 +1,5 @@
 import { IStore } from '../../app/types';
-import { loginWithPopup } from '../../authentication/actions';
+import { LoginCancelledError, loginWithPopup } from '../../authentication/actions';
 import LoginQuestionDialog from '../../authentication/components/web/LoginQuestionDialog';
 import { getTokenAuthUrl, isTokenAuthEnabled, isTokenAuthInline } from '../../authentication/functions';
 import { hideNotification, showNotification } from '../../notifications/actions';
@@ -71,7 +71,14 @@ MiddlewareRegistry.register((store: IStore) => next => action => {
                                                     dispatch(setJWT());
                                                     logger.error(err);
                                                 });
-                                        }).catch(logger.error);
+                                        }).catch((err: Error) => {
+                                            // Replaced by a newer login or closed on purpose: not a failure.
+                                            if (err instanceof LoginCancelledError) {
+                                                logger.info('Inline login popup closed:', err.message);
+                                            } else {
+                                                logger.error(err);
+                                            }
+                                        });
                                 } else {
                                     dispatch(openDialog('LoginQuestionDialog', LoginQuestionDialog, {
                                         handler: () => {

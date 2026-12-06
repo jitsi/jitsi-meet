@@ -133,6 +133,29 @@ describe('loginWithPopup', () => {
         expect(pendingMessageListeners()).toBe(0);
     });
 
+    it('keeps the pending login when the new popup is blocked', async () => {
+        const first = startLogin();
+
+        vi.spyOn(window, 'open').mockReturnValue(null);
+        const err = await loginWithPopup(AUTH_URL).catch((e: Error) => e);
+
+        expect((err as Error).name).toBe('PopupBlockedError');
+        expect(first.popup.closed).toBe(false);
+    });
+
+    it('can still finish the pending login after the new popup was blocked', async () => {
+        const first = startLogin();
+
+        vi.spyOn(window, 'open').mockReturnValue(null);
+        await loginWithPopup(AUTH_URL).catch(() => undefined);
+
+        postFromSsoPage({ accessToken: 'a', idToken: 'i', type: 'oauth-success' });
+        await first.promise;
+
+        expect(first.outcome.result).toEqual({ accessToken: 'a', idToken: 'i', refreshToken: undefined });
+        expect(pendingMessageListeners()).toBe(0);
+    });
+
     it('keeps the code verifier of the new login when replacing a pending one', () => {
         startLogin();
 

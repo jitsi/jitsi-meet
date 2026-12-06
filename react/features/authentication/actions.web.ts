@@ -35,7 +35,7 @@ class PopupBlockedError extends Error {
  * programmatically (e.g. the participant is admitted to the conference while
  * the popup is still open), as opposed to failing to authenticate.
  */
-class LoginCancelledError extends Error {
+export class LoginCancelledError extends Error {
     constructor(message: string = 'Login cancelled') {
         super(message);
         this.name = 'LoginCancelledError';
@@ -114,11 +114,6 @@ function generateNonce(): string {
  */
 export function loginWithPopup(tokenAuthServiceUrl: string, popup?: Window | null): Promise<any> {
     return new Promise<any>((resolve, reject) => {
-        // Only one login popup at a time. A new login (e.g. the login button clicked again while the popup is hidden
-        // behind the meeting) replaces the pending one, which would otherwise also take the tokens of the new popup
-        // and authenticate a second time. Keep the session storage: it now holds the code verifier of the new login.
-        closeActiveLoginPopup?.(false);
-
         let nonceParam = '';
 
         try {
@@ -164,6 +159,12 @@ export function loginWithPopup(tokenAuthServiceUrl: string, popup?: Window | nul
 
             return;
         }
+
+        // Only one login popup at a time. A new login (e.g. the login button clicked again while the popup is hidden
+        // behind the meeting) replaces the pending one, which would otherwise also take the tokens of the new popup
+        // and authenticate a second time. Replace it only once the new popup is open, so a blocked popup leaves the
+        // pending login usable. Keep the session storage: it now holds the code verifier of the new login.
+        closeActiveLoginPopup?.(false);
 
         let closedPollInterval: ReturnType<typeof setInterval> | undefined = undefined;
         const thisLogin: { close?: typeof closeActiveLoginPopup; } = {};
