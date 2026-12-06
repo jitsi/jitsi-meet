@@ -47,7 +47,8 @@ import { ICreateInitialTracksOptions, IInitialTracksErrors, IShareOptions, ITogg
 export * from './actions.any';
 
 /**
- * Signals that the local participant is ending screensharing or beginning the screensharing flow. *
+ * Signals that the local participant is ending screensharing or beginning the screensharing flow.
+ *
  * @param {boolean} enabled - The state to toggle screen sharing to.
  * @param {boolean} audioOnly - Only share system audio.
  * @param {Object} shareOptions - The options to be passed for capturing screenshare.
