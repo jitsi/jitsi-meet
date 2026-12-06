@@ -116,6 +116,10 @@ export function getUnreadCount(state: IReduxState): number {
         // React native stores the messages in a reversed order.
         lastReadIndex = messages.indexOf(<IMessage>lastReadMessage);
 
+        if (lastReadIndex === -1) {
+            return messages.filter(message => !message.isReaction).length;
+        }
+
         for (let i = 0; i < lastReadIndex; i++) {
             if (messages[i].isReaction) {
                 reactionMessages++;
