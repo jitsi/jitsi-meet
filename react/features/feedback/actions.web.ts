@@ -54,9 +54,9 @@ export function maybeOpenFeedbackDialog(conference: IJitsiConference, title?: st
 
     return (dispatch: IStore['dispatch'], getState: IStore['getState']): Promise<R> => {
         const state = getState();
-        const { feedbackPercentage = 100 } = state['features/base/config'];
+        const { feedbackPercentage = 100, iAmRecorder } = state['features/base/config'];
 
-        if (config.iAmRecorder) {
+        if (iAmRecorder) {
             // Intentionally fall through the if chain to prevent further action
             // from being taken with regards to showing feedback.
         } else if (state['features/base/dialog'].component === FeedbackDialog) {
