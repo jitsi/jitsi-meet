@@ -50,9 +50,11 @@ export async function sendFeedbackToJaaSRequest(url: string | undefined, feedbac
 
         if (!res.ok) {
             logger.error('Status error:', res.status);
+            throw new Error(`Status error: ${res.status}`);
         }
     } catch (err) {
         logger.error('Could not send request', err);
+        throw err;
     }
 }
 
