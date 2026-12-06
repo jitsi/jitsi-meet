@@ -221,6 +221,35 @@ function specToFilePath(spec: string): string {
     return spec.startsWith('file://') ? fileURLToPath(spec) : spec;
 }
 
+/**
+ * Removes the Chrome profiles that wdio created for the given session in the output directory. On Windows wdio
+ * passes Chrome a --user-data-dir of <outputDir>/wdio-chrome-<cid>-<timestamp> and never removes it. Only that
+ * pattern is removed, and only for this worker's own sessions, which have already ended.
+ *
+ * @param {Object} sessionCapabilities - The capabilities of the multiremote session that ended, per instance.
+ * @returns {void}
+ */
+function removeWdioChromeProfiles(sessionCapabilities: Record<string, { chrome?: { userDataDir?: string; }; } | undefined>) {
+    const outputDir = path.resolve(TEST_RESULTS_DIR);
+
+    for (const caps of Object.values(sessionCapabilities)) {
+        const userDataDir = caps?.chrome?.userDataDir;
+
+        if (typeof userDataDir !== 'string'
+                || path.dirname(userDataDir) !== outputDir
+                || !path.basename(userDataDir).startsWith('wdio-chrome-')) {
+            continue;
+        }
+
+        try {
+            // Chrome may still release file locks for a moment after the session ended.
+            fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        } catch (err) {
+            console.warn(`Could not remove Chrome profile ${userDataDir}: ${err}`);
+        }
+    }
+}
+
 // Titles of the tests that failed in this worker. Recorded by afterTest and handed to the launcher
 // by the `after` hook, so onWorkerEnd can tell a clean run from a failed one even when the
 // reporters never got the chance to flush their results.
@@ -480,7 +509,7 @@ export const config: WebdriverIO.MultiremoteConfig = {
         const testFilePath = specToFilePath(files[0]);
         // __dirname-based (not CWD-relative) for the same reason as the chromeArgs entry above.
         const testName = path.relative(path.join(__dirname, 'specs'), testFilePath)
-            .replace(/.spec.ts$/, '')
+            .replace(/\.spec\.ts$/, '')
             .replace(/[\\/]/g, '-');
         const testProperties = await getTestProperties(testFilePath);
 
@@ -654,6 +683,8 @@ export const config: WebdriverIO.MultiremoteConfig = {
         } catch {
             // non-fatal — concurrency stats are best-effort
         }
+
+        removeWdioChromeProfiles(capabilities_ as Parameters<typeof removeWdioChromeProfiles>[0]);
     },
 
     /**
@@ -664,7 +695,7 @@ export const config: WebdriverIO.MultiremoteConfig = {
     beforeSuite(suite) {
         multiRemoteBrowser.instances.forEach((instance: string) => {
             logInfo(multiRemoteBrowser.getInstance(instance),
-                `---=== Begin ${suite.file.substring(suite.file.lastIndexOf('/') + 1)} ===---`);
+                `---=== Begin ${path.basename(suite.file)} ===---`);
         });
     },
 
@@ -675,10 +706,12 @@ export const config: WebdriverIO.MultiremoteConfig = {
      * @param {Object} context - The context object.
      */
     beforeTest(test, context) {
-        // Extract directory to use as parent suite and describe block name as suite
-        const dirMatch = test.file.match(/.*\/tests\/specs\/([^\/]+)\//);
+        // Extract directory to use as parent suite and describe block name as suite. test.file is a native
+        // path, so use forward slashes on Windows too.
+        const testFile = test.file.replace(/\\/g, '/');
+        const dirMatch = testFile.match(/.*\/tests\/specs\/([^\/]+)\//);
         const dir = dirMatch ? dirMatch[1] : false;
-        const fileMatch = test.file.match(/.*\/tests\/specs\/(.*)/);
+        const fileMatch = testFile.match(/.*\/tests\/specs\/(.*)/);
         const file = fileMatch ? fileMatch[1] : false;
 
         if (ctx.testProperties.description) {
@@ -838,7 +871,7 @@ export const config: WebdriverIO.MultiremoteConfig = {
     afterSuite(suite) {
         multiRemoteBrowser.instances.forEach((instance: string) => {
             logInfo(multiRemoteBrowser.getInstance(instance),
-                `---=== End ${suite.file.substring(suite.file.lastIndexOf('/') + 1)} ===---`);
+                `---=== End ${path.basename(suite.file)} ===---`);
         });
     },
 
