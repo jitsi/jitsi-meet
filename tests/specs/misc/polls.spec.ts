@@ -250,24 +250,23 @@ describe('Polls', () => {
             await p1.getChatPanel().openPollsTab();
         }
 
+        const getFocusedId = () => p1.execute(() => document.activeElement?.id);
+
         /**
-         * Waits until the element with the given id has focus. The poll form moves focus to an option
-         * after the next render, so the focus is not there yet right after the key press. When focus
-         * must stay where it is, this returns at once.
+         * Waits until the element with the given id has focus. When the wait times out, the expect reports
+         * which element has the focus instead. When focus must stay where it is, this returns at once.
          *
          * @param {string} id - The id of the element that must have focus.
          * @returns {Promise<void>}
          */
         const expectFocusOn = async (id: string) => {
-            let focusedId: string | undefined;
+            try {
+                await p1.driver.waitUntil(async () => await getFocusedId() === id, { timeout: 3000 });
+            } catch (e) {
+                expect(await getFocusedId()).toBe(id);
 
-            await p1.driver.waitUntil(async () => {
-                focusedId = await p1.execute(() => document.activeElement?.id);
-
-                return focusedId === id;
-            }, { timeout: 3000 }).catch(() => { /* the expect below reports where the focus is */ });
-
-            expect(focusedId).toBe(id);
+                throw e;
+            }
         };
 
         await p1.getChatPanel().clickCreatePollButton();

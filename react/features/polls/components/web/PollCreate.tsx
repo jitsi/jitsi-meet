@@ -107,21 +107,27 @@ const PollCreate = ({
     /*
      * This state allows us to requestFocus asynchronously, without having to worry
      * about whether a newly created input field has been rendered yet or not.
+     * Each request is a new object: the reset to null below is rendered later than a key press, so a request
+     * for the same index can come before it. With a plain index the state would not change and the field
+     * would not get the focus.
      */
-    const [ lastFocus, requestFocus ] = useState<number | null>(null);
+    const [ lastFocus, setLastFocus ] = useState<{ index: number; } | null>(null);
+    const requestFocus = useCallback((index: number | null) => {
+        setLastFocus(index === null ? null : { index });
+    }, []);
 
     useEffect(() => {
         if (lastFocus === null) {
             return;
         }
-        const input = answerInputs.current[lastFocus];
+        const input = answerInputs.current[lastFocus.index];
 
         if (input === undefined) {
             return;
         }
         input.focus();
         requestFocus(null);
-    }, [ answers, lastFocus ]);
+    }, [ answers, lastFocus, requestFocus ]);
 
     const checkModifiers = useCallback(ev => {
         // Composition events used to add accents to characters
