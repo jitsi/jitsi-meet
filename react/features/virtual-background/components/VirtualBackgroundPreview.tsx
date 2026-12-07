@@ -162,17 +162,22 @@ class VirtualBackgroundPreview extends PureComponent<IProps, IState> {
      * @returns {void}
      */
     async _setTracks() {
+        // The selected camera can change while the dialog is open. Release the
+        // previous track, so it is neither leaked nor shown (or used for effects)
+        // if the new camera fails.
+        this._stopStream(this.state.jitsiTrack);
+
         try {
             this.setState({
+                jitsiTrack: null,
                 loading: true,
+                localTrackLoaded: false,
                 previewUnavailable: false
             });
             const [ jitsiTrack ] = await createLocalTracksF({
                 cameraDeviceId: this.props.selectedVideoInputId,
                 devices: [ 'video' ]
             });
-
-            this.setState({ localTrackLoaded: true });
 
             // In case the component gets unmounted before the tracks are created
             // avoid a leak by not setting the state
@@ -183,11 +188,12 @@ class VirtualBackgroundPreview extends PureComponent<IProps, IState> {
             }
             this.setState({
                 jitsiTrack,
-                loading: false
+                loading: false,
+                localTrackLoaded: true
             });
             this.props.loadedPreview(true);
         } catch (error) {
-            logger.error('Failed to access camera device. Error on apply background effect.');
+            logger.error('Failed to access camera device. Error on apply background effect.', error);
 
             // Keep the settings dialog open and show the preview as unavailable,
             // so the user can still pick a background or switch to another tab.
@@ -246,7 +252,11 @@ class VirtualBackgroundPreview extends PureComponent<IProps, IState> {
         }
         if (!data) {
             return (
-                <div className = { classes.error }>{t('deviceSelection.previewUnavailable')}</div>
+                <div
+                    className = { classes.error }
+                    role = 'status'>
+                    {t('deviceSelection.previewUnavailable')}
+                </div>
             );
         }
 
