@@ -35,6 +35,7 @@ describe('JaaS CHAT_UPLOADED webhook.', () => {
     let webhooksProxy: WebhookProxy;
     let fqn: string;
     let breakoutRoomsSupported = false;
+    let breakoutRoomName: string;
     let mainEvent: IChatUploadedEvent;
 
     /**
@@ -79,11 +80,10 @@ describe('JaaS CHAT_UPLOADED webhook.', () => {
         await p1.getChatPanel().sendMessage('baz');
     });
 
-    it('send messages in a breakout room', async () => {
+    it('send messages in a breakout room', async function() {
         if (!breakoutRoomsSupported) {
-            console.log('The environment does not support breakout rooms, skipping the breakout room chat.');
-
-            return;
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
         }
 
         const p1BreakoutRooms = p1.getBreakoutRooms();
@@ -94,6 +94,9 @@ describe('JaaS CHAT_UPLOADED webhook.', () => {
                 timeout: 5000,
                 timeoutMsg: 'No breakout room added for p1'
             });
+
+        // The name depends on the UI language, so take it from the UI.
+        breakoutRoomName = (await p1BreakoutRooms.getRooms())[0].name;
 
         // Both participants join the breakout room. Once in it, the only room each one sees is the main room.
         for (const p of [ p1, p2 ]) {
@@ -138,9 +141,10 @@ describe('JaaS CHAT_UPLOADED webhook.', () => {
         expect(messages.some(m => m.name === 'p1' && m.content === 'baz')).toBe(true);
     });
 
-    it('breakout room webhook', async () => {
+    it('breakout room webhook', async function() {
         if (!breakoutRoomsSupported) {
-            return;
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
         }
 
         const event: IChatUploadedEvent = await webhooksProxy.waitForEvent('CHAT_UPLOADED', e => e.data?.isBreakout);
@@ -149,7 +153,7 @@ describe('JaaS CHAT_UPLOADED webhook.', () => {
         expect(event.sessionId).toBe(mainEvent.sessionId);
         expect(event.data.isBreakout).toBe(true);
         expect(event.data.breakoutRoomId).toBeDefined();
-        expect(event.data.breakoutRoomName).toBe('Breakout room #1');
+        expect(event.data.breakoutRoomName).toBe(breakoutRoomName);
         expect(event.data.breakoutSessionId).toBeDefined();
 
         const uploadedChat = await checkEventAndFetchChat(event);
@@ -160,7 +164,7 @@ describe('JaaS CHAT_UPLOADED webhook.', () => {
         expect(uploadedChat.sessionId).toBe(event.data.breakoutSessionId);
         expect(uploadedChat.mainSessionId).toBe(mainChat.sessionId);
         expect(uploadedChat.breakoutRoomId).toBe(event.data.breakoutRoomId);
-        expect(uploadedChat.breakoutRoomName).toBe('Breakout room #1');
+        expect(uploadedChat.breakoutRoomName).toBe(breakoutRoomName);
         expect(messages.length).toBe(2);
         expect(messages.some(m => m.name === 'p1' && m.content === 'in breakout 1')).toBe(true);
         expect(messages.some(m => m.name === 'p2' && m.content === 'in breakout 2')).toBe(true);
