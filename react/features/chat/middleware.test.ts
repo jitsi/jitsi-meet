@@ -6,17 +6,27 @@ import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
 import { IParticipant } from '../base/participants/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { ADD_REACTION_MESSAGE } from '../reactions/actionTypes';
 
 import {
     ADD_MESSAGE,
     CLEAR_CHAT_STATE,
     CLOSE_CHAT,
+    EDIT_MESSAGE,
     OPEN_CHAT,
+    RETRACT_MESSAGE,
+    SEND_MESSAGE,
+    SEND_MESSAGE_EDIT,
+    SEND_MESSAGE_MODERATION,
+    SEND_MESSAGE_RETRACTION,
+    SEND_REACTION,
     SET_FOCUSED_TAB
 } from './actionTypes';
 import {
     ChatTabs,
     INCOMING_MSG_SOUND_ID,
+    LOBBY_CHAT_MESSAGE,
+    MESSAGE_TYPE_LOCAL,
     MESSAGE_TYPE_REMOTE
 } from './constants';
 import './middleware';
@@ -418,6 +428,7 @@ function createMessage(overrides: Partial<IMessage> = {}): IMessage {
 
 describe('chat/middleware', () => {
     let notifyChatUpdated: ReturnType<typeof vi.fn>;
+    let notifySendingChatMessage: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -431,11 +442,12 @@ describe('chat/middleware', () => {
         mocks.isPrivateChatEnabled.mockReturnValue(true);
 
         notifyChatUpdated = vi.fn();
+        notifySendingChatMessage = vi.fn();
         vi.stubGlobal('APP', {
             API: {
                 notifyChatUpdated,
                 notifyReceivedChatMessage: vi.fn(),
-                notifySendingChatMessage: vi.fn()
+                notifySendingChatMessage
             }
         });
     });
@@ -459,7 +471,7 @@ describe('chat/middleware', () => {
                 displayName: 'Alice',
                 hasRead: true,
                 isReaction: true,
-                message: 'ðŸ‘',
+                message: 'Ã°Å¸â€˜Â',
                 messageType: MESSAGE_TYPE_REMOTE,
                 type: ADD_MESSAGE
             });
@@ -621,6 +633,306 @@ describe('chat/middleware', () => {
             expect(passedToNext).toContainEqual({ type: OPEN_CHAT });
             expect(mocks.resetUnreadPollsCount).toHaveBeenCalledTimes(1);
             expect(notifyChatUpdated).toHaveBeenCalledWith(1, true);
+        });
+    });
+
+    describe('SEND_MESSAGE, SEND_MESSAGE_RETRACTION, SEND_MESSAGE_EDIT, SEND_REACTION, SEND_MESSAGE_MODERATION', () => {
+        it('opens ChatPrivacyDialog before sending group message right after receiving a private message', () => {
+            const { conference } = createMockConference();
+            const { store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, name: 'Local User', role: 'participant' } as IParticipant,
+                    remote: new Map([ [ 'remote-1', { id: 'remote-1', name: 'Remote User' } as IParticipant ] ])
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [
+                        createMessage({
+                            messageId: 'pm-1',
+                            messageType: MESSAGE_TYPE_REMOTE,
+                            participantId: 'remote-1',
+                            privateMessage: true
+                        })
+                    ],
+                    privateMessageRecipient: undefined
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({
+                ignorePrivacy: false,
+                message: 'Accidental public reply?',
+                type: SEND_MESSAGE
+            });
+
+            expect(mocks.openDialog).toHaveBeenCalledWith(
+                'ChatPrivacyDialog',
+                'ChatPrivacyDialog',
+                {
+                    displayName: 'Remote User',
+                    isFromVisitor: false,
+                    message: 'Accidental public reply?',
+                    participantID: 'remote-1'
+                }
+            );
+            expect(conference.sendTextMessage).not.toHaveBeenCalled();
+
+            store.dispatch({
+                ignorePrivacy: true,
+                message: 'Intentional public reply',
+                type: SEND_MESSAGE
+            });
+            expect(notifySendingChatMessage).toHaveBeenCalledWith('Intentional public reply', false);
+            expect(conference.sendTextMessage).toHaveBeenCalledWith(
+                'Intentional public reply',
+                undefined,
+                undefined,
+                expect.any(String)
+            );
+        });
+
+        it('sends lobby and private messages and persists local private entries', () => {
+            const { conference } = createMockConference();
+            const recipient = { id: 'p-2', name: 'Bob' } as IParticipant;
+
+            // Lobby chat
+            const lobbyStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isLobbyChatActive: true,
+                    lobbyMessageRecipient: { id: 'lobby-user-1', name: 'Knocker' },
+                    messages: []
+                } as unknown as IReduxState['features/chat']
+            });
+
+            lobbyStore.store.dispatch({ ignorePrivacy: false, message: 'Hi knocker', type: SEND_MESSAGE });
+            expect(conference.sendLobbyMessage).toHaveBeenCalledWith(
+                {
+                    message: 'Hi knocker',
+                    messageId: expect.any(String),
+                    type: LOBBY_CHAT_MESSAGE
+                },
+                'lobby-user-1'
+            );
+            expect(lobbyStore.passedToNext.some(a => a.type === ADD_MESSAGE && a.lobbyChat === true)).toBe(true);
+
+            // Private chat
+            const privateStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, name: 'Local User', role: 'participant' } as IParticipant,
+                    remote: new Map([ [ 'p-2', recipient ] ])
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [],
+                    privateMessageRecipient: recipient
+                } as unknown as IReduxState['features/chat']
+            });
+
+            privateStore.store.dispatch({ ignorePrivacy: false, message: 'Secret DM', type: SEND_MESSAGE });
+            expect(notifySendingChatMessage).toHaveBeenCalledWith('Secret DM', true);
+            expect(conference.sendPrivateTextMessage).toHaveBeenCalledWith(
+                'p-2',
+                'Secret DM',
+                'body',
+                false,
+                undefined,
+                expect.any(String)
+            );
+            expect(privateStore.passedToNext.some(a => a.type === ADD_MESSAGE
+                && a.privateMessage === true
+                && a.recipient === 'Bob')).toBe(true);
+        });
+
+        it('handles SEND_MESSAGE_RETRACTION for group, private, and lobby messages and rejects foreign messages', () => {
+            const { conference } = createMockConference();
+            const { passedToNext, store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference']
+            });
+
+            // Foreign message ignored
+            store.dispatch({
+                message: createMessage({ messageId: 'm-foreign', participantId: 'someone-else' }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendMessageRetraction).not.toHaveBeenCalled();
+
+            // Group message retraction delegates to server echo without immediate local retractMessage
+            store.dispatch({
+                message: createMessage({ messageId: 'm-group', participantId: 'local-1' }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendMessageRetraction).toHaveBeenCalledWith('m-group', undefined, undefined);
+            expect(passedToNext.filter(a => a.type === RETRACT_MESSAGE)).toHaveLength(0);
+
+            // Private message retraction retracts locally and sends via conference
+            store.dispatch({
+                message: createMessage({
+                    messageId: 'm-priv',
+                    participantId: 'local-1',
+                    privateMessage: true,
+                    recipientId: 'p-2',
+                    sentToVisitor: false
+                }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendMessageRetraction).toHaveBeenCalledWith('m-priv', 'p-2', false);
+            expect(passedToNext).toContainEqual({
+                messageId: 'm-priv',
+                retractedBy: 'local-1',
+                type: RETRACT_MESSAGE
+            });
+
+            // Lobby message retraction sends lobby retraction and retracts locally
+            store.dispatch({
+                message: createMessage({
+                    lobbyChat: true,
+                    messageId: 'm-lobby',
+                    participantId: 'local-1',
+                    recipientId: 'knocker-1'
+                }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendLobbyMessageRetraction).toHaveBeenCalledWith('m-lobby', 'knocker-1');
+            expect(passedToNext).toContainEqual({
+                messageId: 'm-lobby',
+                retractedBy: 'local-1',
+                type: RETRACT_MESSAGE
+            });
+        });
+
+        it('handles SEND_MESSAGE_EDIT for group and private messages while rejecting invalid edits', () => {
+            const { conference } = createMockConference();
+            const groupMsg = createMessage({
+                message: 'Initial text',
+                messageId: 'm-1',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1'
+            });
+            const privateMsg = createMessage({
+                message: 'Secret old',
+                messageId: 'm-2',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1',
+                privateMessage: true,
+                recipientId: 'p-2',
+                sentToVisitor: false
+            });
+            const visitorMsg = createMessage({
+                isFromVisitor: true,
+                message: 'Visitor',
+                messageId: 'm-3',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1'
+            });
+
+            const { passedToNext, store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [ groupMsg, privateMsg, visitorMsg ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            // Visitor message and unchanged text should be ignored
+            store.dispatch({ message: 'Edited', messageId: 'm-3', type: SEND_MESSAGE_EDIT });
+            store.dispatch({ message: '  Initial text  ', messageId: 'm-1', type: SEND_MESSAGE_EDIT });
+            expect(conference.sendMessageCorrection).not.toHaveBeenCalled();
+
+            // Valid group edit
+            store.dispatch({ message: '  Updated group text  ', messageId: 'm-1', type: SEND_MESSAGE_EDIT });
+            expect(conference.sendMessageCorrection).toHaveBeenCalledWith('m-1', 'Updated group text');
+            expect(passedToNext).toContainEqual({
+                message: {
+                    editedAt: expect.any(Number),
+                    message: 'Updated group text',
+                    messageId: 'm-1',
+                    participantId: 'local-1'
+                },
+                type: EDIT_MESSAGE
+            });
+
+            // Valid private edit uses 4 arguments including recipientId and sentToVisitor
+            store.dispatch({ message: 'Updated private', messageId: 'm-2', type: SEND_MESSAGE_EDIT });
+            expect(conference.sendMessageCorrection).toHaveBeenCalledWith(
+                'm-2',
+                'Updated private',
+                'p-2',
+                false
+            );
+            expect(passedToNext).toContainEqual({
+                message: {
+                    editedAt: expect.any(Number),
+                    message: 'Updated private',
+                    messageId: 'm-2',
+                    participantId: 'local-1'
+                },
+                type: EDIT_MESSAGE
+            });
+        });
+
+        it('handles SEND_REACTION and enforces moderation permission on SEND_MESSAGE_MODERATION', () => {
+            const { conference } = createMockConference();
+            const targetMsg = createMessage({
+                messageId: 'm-target',
+                messageType: MESSAGE_TYPE_REMOTE,
+                participantId: 'remote-1'
+            });
+
+            const nonModStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference']
+            });
+
+            nonModStore.store.dispatch({
+                message: targetMsg,
+                reason: 'spam',
+                type: SEND_MESSAGE_MODERATION
+            });
+            expect(conference.moderateMessage).not.toHaveBeenCalled();
+
+            const modStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, role: 'moderator' } as IParticipant,
+                    remote: new Map()
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messageModerationSupported: true,
+                    messages: [ targetMsg ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            modStore.store.dispatch({
+                messageId: 'm-target',
+                reaction: '❤️',
+                receiverId: 'remote-1',
+                type: SEND_REACTION
+            });
+            expect(conference.sendReaction).toHaveBeenCalledWith('❤️', 'm-target', 'remote-1');
+
+            modStore.store.dispatch({
+                message: targetMsg,
+                reason: 'bad content',
+                type: SEND_MESSAGE_MODERATION
+            });
+            expect(conference.moderateMessage).toHaveBeenCalledWith('m-target', 'bad content');
+        });
+
+        it('dispatches reaction message on ADD_REACTION_MESSAGE', () => {
+            const { passedToNext, store } = createTestStore();
+
+            store.dispatch({
+                message: '🔥',
+                participantId: 'local-1',
+                type: ADD_REACTION_MESSAGE
+            });
+
+            expect(passedToNext.some(a => a.type === ADD_MESSAGE
+                && a.isReaction === true
+                && a.message === '🔥')).toBe(true);
         });
     });
 
