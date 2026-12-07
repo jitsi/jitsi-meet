@@ -80,6 +80,7 @@ import {
 } from '../../react/features/chat/actions';
 import { openChat, openChatTab } from '../../react/features/chat/actions.web';
 import { ChatTabs } from '../../react/features/chat/constants';
+import { getFocusedTab } from '../../react/features/chat/functions';
 import { showDesktopPicker } from '../../react/features/desktop-picker/actions';
 import {
     processExternalDeviceRequest
@@ -175,6 +176,7 @@ const chatTabsByName = new Map([
     [ 'captions', ChatTabs.CLOSED_CAPTIONS ],
     [ 'files', ChatTabs.FILE_SHARING ]
 ]);
+const chatTabNames = new Map(Array.from(chatTabsByName, ([ name, tab ]) => [ tab, name ]));
 
 /**
  * List of the available commands.
@@ -1588,10 +1590,13 @@ class API {
      * @returns {void}
      */
     notifyChatUpdated(unreadCount, isOpen) {
+        const focusedTab = isOpen ? getFocusedTab(APP.store.getState()) : undefined;
+
         this._sendEvent({
             name: 'chat-updated',
             unreadCount,
-            isOpen
+            isOpen,
+            tab: chatTabNames.get(focusedTab) ?? null
         });
     }
 

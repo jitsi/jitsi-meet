@@ -239,19 +239,14 @@ MiddlewareRegistry.register(store => next => action => {
     case SET_FOCUSED_TAB:
     case OPEN_CHAT: {
         const state = store.getState();
-        const focusedTab = action.tabId || getFocusedTab(state);
+        const previousTab = getFocusedTab(state);
+        const focusedTab = action.tabId || previousTab;
 
         if (focusedTab && !isChatTabEnabled(state, focusedTab)) {
             return next(action);
         }
 
         if (focusedTab === ChatTabs.CHAT) {
-            unreadCount = 0;
-
-            if (typeof APP !== 'undefined') {
-                APP.API.notifyChatUpdated(unreadCount, true);
-            }
-
             const { privateMessageRecipient } = state['features/chat'];
 
             if (
@@ -273,13 +268,14 @@ MiddlewareRegistry.register(store => next => action => {
             dispatch(resetUnreadPollsCount());
         }
 
-        // Polls, Files and CC open the same panel, so the embedder needs to know too. The chat tab case is handled
-        // above. The chat messages are still unread here, so send the real count.
-        if (action.type === OPEN_CHAT && focusedTab !== ChatTabs.CHAT && typeof APP !== 'undefined') {
-            APP.API.notifyChatUpdated(getUnreadCount(state), true);
+        const result = next(action);
+        const tabChanged = state['features/chat'].isOpen && focusedTab !== previousTab;
+
+        if (typeof APP !== 'undefined' && (action.type === OPEN_CHAT || tabChanged)) {
+            APP.API.notifyChatUpdated(focusedTab === ChatTabs.CHAT ? 0 : getUnreadCount(state), true);
         }
 
-        break;
+        return result;
     }
 
     case PARTICIPANT_JOINED: {

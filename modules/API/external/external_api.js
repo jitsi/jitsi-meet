@@ -913,6 +913,7 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {{
      *  'unreadCount': unreadCounter, // the unread message(s) counter,
      *  'isOpen': isOpen, // whether the chat panel is open or not
+     *  'tab': tab, // 'chat', 'polls', 'captions', 'files', or null when no tab is visible
      * }}
      * {@code incomingMessage} - receives event notifications about incoming
      * messages. The listener will receive object with the following structure:
