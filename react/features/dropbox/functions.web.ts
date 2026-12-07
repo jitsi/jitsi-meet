@@ -64,9 +64,14 @@ export function _authorizeDropbox(
         .then(authUrl => authorize(authUrl, redirectURI))
         .then(returnUrl => {
             const params = new URLSearchParams(new URL(returnUrl).search);
+            const error = params.get('error');
             const code = params.get('code');
 
-            return dropbox.getAccessTokenFromCode(redirectURI, code ?? '');
+            if (error || !code) {
+                return Promise.reject(new Error(error ?? 'Missing authorization code'));
+            }
+
+            return dropbox.getAccessTokenFromCode(redirectURI, code);
         })
         .then((resp: any) => {
             return {
