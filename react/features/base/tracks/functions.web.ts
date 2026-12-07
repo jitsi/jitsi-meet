@@ -29,8 +29,8 @@ export * from './functions.any';
  * created.
  * @param {string|null} [options.cameraDeviceId] - Camera device id or
  * {@code undefined} to use app's settings.
- * @param {string[]} options.devices - Required track types such as 'audio'
- * and/or 'video'.
+ * @param {string[]} [options.devices] - Track types to create: 'audio',
+ * 'video' (camera) and/or 'desktop'. Defaults to audio and video.
  * @param {string|null} [options.micDeviceId] - Microphone device id or
  * {@code undefined} to use app's settings.
  * @param {number|undefined} [options.timeout] - A timeout for JitsiMeetJS.createLocalTracks used to create the tracks.
@@ -73,7 +73,7 @@ export function createLocalTracksF(options: ITrackOptions = {}, store?: IStore, 
 
 
     return (
-        loadEffects(store).then((effectsArray: Object[]) => {
+        loadEffects(store, options.devices).then((effectsArray: Object[]) => {
             if (recordTimeMetrics) {
                 getJitsiMeetGlobalNSConnectionTimes()['trackEffects.loaded'] = window.performance.now();
             }
