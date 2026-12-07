@@ -10,6 +10,8 @@ import {
 } from './actionTypes';
 import { closeChat, setFocusedTab } from './actions.any';
 import { ChatTabs } from './constants';
+import { getFocusedTab, isChatDisabled, isChatTabEnabled } from './functions';
+import logger from './logger';
 
 export * from './actions.any';
 
@@ -34,18 +36,48 @@ export function openChat(participant?: Object, _disablePolls?: boolean) {
 }
 
 /**
+ * Opens the side panel on an enabled tab or switches to that tab if it is already open.
+ *
+ * @param {ChatTabs} tab - The side-panel tab to open.
+ * @returns {Function}
+ */
+export function openChatTab(tab: ChatTabs) {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const state = getState();
+
+        if (!isChatTabEnabled(state, tab)) {
+            logger.warn('Ignoring request to open a disabled side-panel tab', tab);
+
+            return;
+        }
+
+        const { isOpen } = state['features/chat'];
+
+        if (!isOpen || getFocusedTab(state) !== tab) {
+            dispatch(setFocusedTab(tab));
+        }
+
+        if (!isOpen) {
+            dispatch({ type: OPEN_CHAT });
+        }
+    };
+}
+
+/**
  * Toggles display of the chat panel.
  *
  * @returns {Function}
  */
 export function toggleChat() {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const isOpen = getState()['features/chat'].isOpen;
+        const state = getState();
 
-        if (isOpen) {
+        if (state['features/chat'].isOpen) {
             dispatch(closeChat());
-        } else {
+        } else if (isChatDisabled(state)) {
             dispatch(openChat());
+        } else {
+            dispatch(openChatTab(ChatTabs.CHAT));
         }
 
         // Recompute the large video size whenever we toggle the chat, as it takes chat state into account.

@@ -74,16 +74,12 @@ import {
     isBreakoutRoomJoinAllowed
 } from '../../react/features/breakout-rooms/functions';
 import {
-    openPollsPanel,
     sendMessage,
-    setFocusedTab,
     setPrivateMessageRecipient,
     toggleChat
 } from '../../react/features/chat/actions';
-import { openChat } from '../../react/features/chat/actions.web';
+import { openChat, openChatTab } from '../../react/features/chat/actions.web';
 import { ChatTabs } from '../../react/features/chat/constants';
-import { getFocusedTab } from '../../react/features/chat/functions';
-import { arePollsDisabled } from '../../react/features/conference/functions.any';
 import { showDesktopPicker } from '../../react/features/desktop-picker/actions';
 import {
     processExternalDeviceRequest
@@ -172,6 +168,13 @@ import {
 } from './constants';
 
 const logger = Logger.getLogger('api:core');
+
+const chatTabsByName = new Map([
+    [ 'chat', ChatTabs.CHAT ],
+    [ 'polls', ChatTabs.POLLS ],
+    [ 'captions', ChatTabs.CLOSED_CAPTIONS ],
+    [ 'files', ChatTabs.FILE_SHARING ]
+]);
 
 /**
  * List of the available commands.
@@ -378,19 +381,17 @@ function initCommands() {
         'toggle-lobby': enabled => {
             APP.store.dispatch(toggleLobbyMode(enabled));
         },
-        'open-polls': () => {
-            const { dispatch, getState } = APP.store;
-            const state = getState();
+        'open-chat-tab': name => {
+            const tab = chatTabsByName.get(name);
 
-            if (arePollsDisabled(state)) {
+            if (!tab) {
+                logger.warn('Ignoring openChatTab command for an unknown tab');
+
                 return;
             }
 
-            if (!state['features/chat'].isOpen) {
-                dispatch(openPollsPanel());
-            } else if (getFocusedTab(state) !== ChatTabs.POLLS) {
-                dispatch(setFocusedTab(ChatTabs.POLLS));
-            }
+            sendAnalytics(createApiEvent('chat.tab.opened', { tab: name }));
+            APP.store.dispatch(openChatTab(tab));
         },
         'password': password => {
             const { conference, passwordRequired }

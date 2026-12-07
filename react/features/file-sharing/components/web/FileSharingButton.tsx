@@ -4,7 +4,8 @@ import { IReduxState } from '../../../app/types';
 import { translate } from '../../../base/i18n/functions';
 import { IconShareDoc } from '../../../base/icons/svg';
 import AbstractButton, { IProps as AbstractButtonProps } from '../../../base/toolbox/components/AbstractButton';
-import { openFileSharingPanel } from '../../../chat/actions.any';
+import { openChatTab } from '../../../chat/actions.web';
+import { ChatTabs } from '../../../chat/constants';
 import { isFileSharingEnabled } from '../../functions.any';
 
 /**
@@ -26,7 +27,7 @@ class FileSharingButton extends AbstractButton<AbstractButtonProps> {
     override _handleClick() {
         const { dispatch } = this.props;
 
-        dispatch(openFileSharingPanel());
+        dispatch(openChatTab(ChatTabs.FILE_SHARING));
     }
 }
 

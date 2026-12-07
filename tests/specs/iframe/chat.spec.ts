@@ -221,7 +221,7 @@ describe('Chat', () => {
             .toMatchObject({ isOpen: false });
 
         await api.clearEventResults('chatUpdated');
-        await api.executeCommand('openPolls');
+        await api.executeCommand('openChatTab', 'polls');
         expect(await api.waitForEventResult('chatUpdated', 'The side panel did not open'))
             .toEqual({ isOpen: true, unreadCount: 0 });
 
@@ -239,8 +239,8 @@ describe('Chat', () => {
         await p2.switchToMainFrame();
 
         await api.clearEventResults('chatUpdated');
-        await api.executeCommand('openPolls');
-        await api.executeCommand('openPolls');
+        await api.executeCommand('openChatTab', 'polls');
+        await api.executeCommand('openChatTab', 'polls');
         // Wait for an iframe response after both commands before checking that the panel stayed open.
         await api.isAudioMuted();
         expect(await api.getEventResult('chatUpdated')).toBe(false);
@@ -250,7 +250,46 @@ describe('Chat', () => {
         await p2.switchToMainFrame();
     });
 
-    it('leaves the side panel closed when polls are disabled', async () => {
+    it('selects captions, files and chat while preserving the private chat recipient', async () => {
+        await p2.switchToIFrame();
+        await p2.hangup();
+        p2 = await joinMuc({ name: 'p2', iFrameApi: true }, {
+            configOverwrite: { transcription: { enabled: true } }
+        });
+
+        // The upload endpoint is deployment config and cannot be set by an embedder.
+        await p2.switchToIFrame();
+        await p2.execute(() => {
+            APP.store.dispatch({
+                type: 'OVERWRITE_CONFIG',
+                config: { fileSharing: { apiUrl: window.location.origin, enabled: true } }
+            });
+        });
+
+        const recipientId = await p1.getEndpointId();
+
+        await p2.switchToMainFrame();
+        const api = p2.getIframeAPI();
+
+        await api.executeCommand('initiatePrivateChat', recipientId);
+
+        for (const [ tab, panelId ] of [
+            [ 'captions', 'cc-tab-panel' ],
+            [ 'files', 'file_sharing-tab-panel' ],
+            [ 'chat', 'chat-tab-panel' ]
+        ]) {
+            await api.executeCommand('openChatTab', tab);
+            await p2.switchToIFrame();
+            await expect(p2.driver.$(`#${panelId}`)).toBeDisplayed();
+            await p2.switchToMainFrame();
+        }
+
+        await p2.switchToIFrame();
+        await expect(p2.driver.$('#select-chat-recipient')).toHaveValue(recipientId);
+        await p2.switchToMainFrame();
+    });
+
+    it('ignores unknown and unavailable tabs', async () => {
         await p2.switchToIFrame();
         await p2.hangup();
         p2 = await joinMuc({ name: 'p2', iFrameApi: true }, { configOverwrite: { disablePolls: true } });
@@ -258,7 +297,8 @@ describe('Chat', () => {
         await p2.switchToMainFrame();
         const api = p2.getIframeAPI();
 
-        await api.executeCommand('openPolls');
+        await api.executeCommand('openChatTab', 'polls');
+        await api.executeCommand('openChatTab', 'unknown');
         await api.isAudioMuted();
 
         await p2.switchToIFrame();

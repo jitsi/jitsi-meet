@@ -4,7 +4,8 @@ import { IReduxState } from '../../../app/types';
 import { translate } from '../../../base/i18n/functions';
 import { IconInfo } from '../../../base/icons/svg';
 import AbstractButton, { IProps as AbstractButtonProps } from '../../../base/toolbox/components/AbstractButton';
-import { openPollsPanel } from '../../../chat/actions.any';
+import { openChatTab } from '../../../chat/actions.web';
+import { ChatTabs } from '../../../chat/constants';
 import { arePollsDisabled } from '../../../conference/functions.any';
 
 /**
@@ -27,7 +28,7 @@ class PollsButton extends AbstractButton<AbstractButtonProps> {
     override _handleClick() {
         const { dispatch } = this.props;
 
-        dispatch(openPollsPanel());
+        dispatch(openChatTab(ChatTabs.POLLS));
     }
 }
 
