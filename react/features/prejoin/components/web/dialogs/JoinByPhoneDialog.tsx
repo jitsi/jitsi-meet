@@ -18,7 +18,7 @@ import DialOutDialog from './DialOutDialog';
 interface IProps {
 
     /**
-     * Whether to call the number entered on the prejoin screen as soon as the dialog opens.
+     * Whether to call the number entered in the phone audio dialog as soon as the dialog opens.
      */
     callOnOpen?: boolean;
 

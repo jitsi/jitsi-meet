@@ -10,9 +10,7 @@ import { isDialInEnabled, shouldDisplayDialIn } from '../invite/functions';
 
 import { PREJOIN_INITIALIZED } from './actionTypes';
 import { setPrejoinDeviceErrors } from './actions.web';
-import { PrejoinAudio } from './constants';
 import {
-    getPrejoinAudioChoice,
     isJoinByPhoneButtonVisible,
     isPrejoinAudioChoiceEnabled,
     isPrejoinPageVisible
@@ -21,7 +19,8 @@ import {
 export * from './functions.any';
 
 /**
- * Returns the description of the pre-call test warning, which points to phone audio while the prejoin screen offers it.
+ * Returns the description of the pre-call test warning, which points to phone audio when calls are blocked and the
+ * prejoin screen offers it. With only TCP working, computer audio still connects, so it doesn't.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {string | undefined}
@@ -35,22 +34,13 @@ export function getPreCallTestDescriptionKey(state: IReduxState): string | undef
 
     const key = `prejoin.connection.${problem}.description`;
 
-    if (!isPrejoinPageVisible(state) || !isPrejoinAudioChoiceEnabled(state) || !isPrejoinPhoneAudioAvailable(state)) {
+    // Knocking in the lobby, the user has already joined with their audio.
+    if (problem !== PRE_CALL_TEST_PROBLEM.BLOCKED || !isPrejoinPageVisible(state) || state['features/lobby'].knocking
+            || !isPrejoinPhoneAudioAvailable(state)) {
         return key;
     }
 
-    if (problem === PRE_CALL_TEST_PROBLEM.UDP_BLOCKED) {
-        return `${key}Phone`;
-    }
-
-    switch (getPrejoinAudioChoice(state)) {
-    case PrejoinAudio.COMPUTER:
-        return `${key}Computer`;
-    case PrejoinAudio.NONE:
-        return `${key}None`;
-    default:
-        return state['features/prejoin'].audioChosenByUser ? `${key}Phone` : `${key}PhonePicked`;
-    }
+    return `${key}Computer`;
 }
 
 /**
@@ -88,9 +78,9 @@ function isExtraJoinButtonHidden(state: IReduxState, key: string): boolean {
 }
 
 /**
- * Whether the prejoin audio choice offers "Call me": through the guest dial-out service before joining, or by dialing
- * out from the meeting once joined. The latter needs a token that allows it, and dial-in as the fallback, because the
- * meeting only lets moderators call out.
+ * Whether phone audio from the prejoin screen offers "Call me": through the guest dial-out service before joining, or
+ * by dialing out from the meeting once joined. The latter needs a token that allows it, and dial-in as the fallback,
+ * because the meeting only lets moderators call out.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
@@ -102,8 +92,8 @@ export function isPrejoinCallMeAvailable(state: IReduxState): boolean {
 }
 
 /**
- * Whether the prejoin audio choice offers dialing in after joining: the deployment is set up for it, and its numbers
- * and the meeting's PIN were fetched.
+ * Whether phone audio from the prejoin screen offers dialing in after joining: the deployment is set up for it, and
+ * its numbers and the meeting's PIN were fetched.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
@@ -115,22 +105,24 @@ export function isPrejoinDialInAvailable(state: IReduxState): boolean {
 }
 
 /**
- * Whether the prejoin audio choice offers joining without audio.
- *
- * @param {IReduxState} state - The state of the app.
- * @returns {boolean}
- */
-export function isPrejoinNoAudioAvailable(state: IReduxState): boolean {
-    return !isExtraJoinButtonHidden(state, 'no-audio');
-}
-
-/**
- * Whether the prejoin screen can offer phone audio. Without it, the prejoin screen stays as it was before the audio
- * choice.
+ * Whether the prejoin screen offers phone audio: it's on, and Call me or dial-in is available.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
  */
 export function isPrejoinPhoneAudioAvailable(state: IReduxState): boolean {
-    return isPrejoinCallMeAvailable(state) || isPrejoinDialInAvailable(state);
+    return isPrejoinAudioChoiceEnabled(state) && (isPrejoinCallMeAvailable(state) || isPrejoinDialInAvailable(state));
+}
+
+/**
+ * Whether the deployment is set up for the prejoin screen to offer phone audio, whether or not its dial-in numbers
+ * turn out to be available. Unlike {@link isPrejoinPhoneAudioAvailable}, it doesn't change once the screen is shown:
+ * the room's own dial-in setting only arrives after joining.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPrejoinPhoneAudioConfigured(state: IReduxState): boolean {
+    return isPrejoinAudioChoiceEnabled(state) && !isExtraJoinButtonHidden(state, 'by-phone')
+        && (isJoinByPhoneButtonVisible(state) || isDialInEnabled(state));
 }

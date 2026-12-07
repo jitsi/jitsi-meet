@@ -943,14 +943,13 @@ var config = {
 
     // Configs for prejoin page.
     // prejoinConfig: {
-    //     // Where phone audio is available, the prejoin screen asks where the meeting's audio comes from instead of
-    //     // offering the extra join options: the computer, the phone (the meeting calls the user, or they dial in
-    //     // after joining) or none. Phone audio needs the guest dial-out service (guestDialOutUrl), or dial-in numbers
-    //     // (dialInNumbersUrl) that the deployment returns; with dial-in, a token that allows outbound calls also
-    //     // offers Call me. Phone audio is preselected when the pre-call test finds calls blocked. When that result
-    //     // only arrives after joining, phone audio is offered in the meeting if audio and video then fail to connect
-    //     // and the meeting offers dial-in.
-    //     // Set to true to keep the join options dropdown.
+    //     // Where phone audio is available, "Join with phone audio" in the join options lets the user be called
+    //     // or dial in after joining. Phone audio needs the guest dial-out service (guestDialOutUrl), or dial-in
+    //     // numbers (dialInNumbersUrl) that the deployment returns; with dial-in, a token that allows outbound calls
+    //     // also offers Call me. When the pre-call test (preCallTestEnabled) finds calls blocked, the join options
+    //     // open with phone audio first. When that result only arrives after joining, phone audio is offered in the
+    //     // meeting if audio and video then fail to connect and the meeting offers dial-in.
+    //     // Set to true to keep the previous join by phone dialog and not offer phone audio in the meeting.
     //     disableAudioChoice: false,
     //     // When 'true', it shows an intermediate page before joining, where the user can configure their devices.
     //     enabled: true,
@@ -958,8 +957,8 @@ var config = {
     //     // If requireDisplayName is also set as true, a name should still be provided through
     //     // either the jwt or the userInfo from the iframe api init object in order for this to have an effect.
     //     hideDisplayName: false,
-    //     // List of buttons to hide from the extra join options dropdown. With the audio choice, 'by-phone' hides
-    //     // phone audio and 'no-audio' hides joining without audio.
+    //     // List of buttons to hide from the extra join options dropdown. Hiding 'by-phone' also keeps phone audio
+    //     // from being offered in the meeting.
     //     hideExtraJoinButtons: ['no-audio', 'by-phone'],
     //     // Configuration for pre-call test
     //     // By setting preCallTestEnabled, the prejoin page checks that the browser can connect through the TURN

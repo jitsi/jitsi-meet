@@ -60,7 +60,7 @@ const PhoneDialInDialog = () => {
     return (
         <Dialog
             cancel = {{ hidden: true }}
-            ok = {{ translationKey: 'prejoin.phoneAudio.dialedIn' }}
+            ok = {{ translationKey: 'dialog.Ok' }}
             titleKey = 'prejoin.phoneAudio.dialInTitle'>
             <p className = { classes.description }>{ t('prejoin.phoneAudio.dialInDescription') }</p>
             <div className = { classes.row }>

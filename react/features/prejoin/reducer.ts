@@ -40,7 +40,6 @@ const DEFAULT_STATE = {
 
 export interface IPrejoinState {
     audioChoice: PrejoinAudio;
-    audioChosenByUser?: boolean;
     country: string;
     deviceStatusText: string;
     deviceStatusType: string;
@@ -164,8 +163,7 @@ ReducerRegistry.register<IPrejoinState>(
         case SET_PREJOIN_AUDIO_CHOICE: {
             return {
                 ...state,
-                audioChoice: action.value,
-                audioChosenByUser: state.audioChosenByUser || action.byUser
+                audioChoice: action.value
             };
         }
 

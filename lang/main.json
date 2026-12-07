@@ -1309,13 +1309,8 @@
     "prejoin": {
         "audioChoice": {
             "callMe": "Call me at",
-            "computer": "Computer audio",
-            "dialIn": "I'll dial in after joining",
+            "dialIn": "I'll dial in",
             "dialInHint": "You'll get a number and PIN to call after you join.",
-            "legend": "Audio",
-            "moreReliable": "More reliable on this network",
-            "none": "Don't use audio",
-            "phone": "Phone audio",
             "recommended": "Best for your network"
         },
         "audioDeviceProblem": "There is a problem with your audio device",
@@ -1329,9 +1324,6 @@
             "blocked": {
                 "description": "We couldn't reach our servers. A firewall, VPN or proxy may be blocking them. Try another network, or ask your IT team for help.",
                 "descriptionComputer": "Computer audio may not connect. Phone audio is more reliable.",
-                "descriptionNone": "If you need audio, phone audio is more reliable.",
-                "descriptionPhone": "Phone audio is more reliable on this network.",
-                "descriptionPhonePicked": "We've picked phone audio, which is more reliable on this network.",
                 "title": "Your network may be blocking calls"
             },
             "checkAgain": "Check again",
@@ -1339,7 +1331,6 @@
             "helpLink": "Run a full network test",
             "udpBlocked": {
                 "description": "It blocks the faster connection that calls normally use, so audio and video may lag. If you have trouble in the call, try another network or turn off your VPN.",
-                "descriptionPhone": "Audio and video may lag. Phone audio is more reliable on this network.",
                 "title": "Your network may affect call quality"
             }
         },
@@ -1380,7 +1371,7 @@
             "dialInInstead": "Dial in with the number and PIN instead.",
             "dialInOption": "Dial in",
             "dialInTitle": "Connect your audio by phone",
-            "dialedIn": "I've dialed in",
+            "joinDescription": "Your phone carries the meeting's audio, and this computer's microphone and speakers turn off. Video and chat stay on this computer.",
             "lateDescription": "Audio and video couldn't connect. You can hear the meeting and talk by phone instead.",
             "notNow": "Not now",
             "number": "Number",

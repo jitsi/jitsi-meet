@@ -46,15 +46,10 @@ describe('prejoin device status', () => {
 });
 
 describe('prejoin audio choice', () => {
-    it('remembers that the user chose the audio, even after the app picks it again', () => {
+    it('stores the audio chosen', () => {
         const reducer = ReducerRegistry.combineReducers();
-        let state = reducer(undefined, { byUser: false, type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.CALL_ME });
+        const state = reducer(undefined, { type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.DIAL_IN });
 
-        expect(state['features/prejoin'].audioChosenByUser).toBeFalsy();
-
-        state = reducer(state, { byUser: true, type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.COMPUTER });
-        state = reducer(state, { byUser: false, type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.DIAL_IN });
-
-        expect(state['features/prejoin']).toMatchObject({ audioChoice: PrejoinAudio.DIAL_IN, audioChosenByUser: true });
+        expect(state['features/prejoin'].audioChoice).toBe(PrejoinAudio.DIAL_IN);
     });
 });

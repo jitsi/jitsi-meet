@@ -69,6 +69,12 @@ interface IProps {
     id?: string;
 
     /**
+     * Whether to leave the focus where it is when the popover opens, e.g. when the app opens it rather than the user.
+     * Without the focus lock, the content isn't announced as a dialog.
+     */
+    noFocusLock?: boolean;
+
+    /**
     * Callback to invoke when the popover has closed.
     */
     onPopoverClose: Function;
@@ -289,6 +295,7 @@ class Popover extends Component<IProps, IState> {
             headingId,
             headingLabel,
             id,
+            noFocusLock,
             overflowDrawer,
             visible,
             trigger
@@ -333,7 +340,7 @@ class Popover extends Component<IProps, IState> {
                 { visible && (
                     <DialogPortal
                         getRef = { this._setContextMenuRef }
-                        onVisible = { this._isInteractive() ? this._enableFocusLock : undefined }
+                        onVisible = { this._isInteractive() && !noFocusLock ? this._enableFocusLock : undefined }
                         setSize = { this._setContextMenuStyle }
                         style = { this.state.contextMenuStyle }
                         targetSelector = '.popover-content'>

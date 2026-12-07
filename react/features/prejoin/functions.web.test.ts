@@ -13,7 +13,8 @@ import {
     isPrejoinCallMeAvailable,
     isPrejoinComputerAudioOff,
     isPrejoinDialInAvailable,
-    isPrejoinPhoneAudioAvailable
+    isPrejoinPhoneAudioAvailable,
+    isPrejoinPhoneAudioConfigured
 } from './functions.web';
 
 vi.mock('./actions.web', () => ({ setPrejoinDeviceErrors: vi.fn() }));
@@ -31,16 +32,17 @@ vi.mock('../base/lib-jitsi-meet', () => ({}));
 vi.mock('../base/media/functions', () => ({}));
 vi.mock('../base/tracks/actions.any', () => ({ trackAdded: vi.fn() }));
 vi.mock('../invite/functions', () => ({
-    isDialInEnabled: () => true,
+    isDialInEnabled: (state: { dialInConfigured?: boolean; }) => state.dialInConfigured ?? true,
     shouldDisplayDialIn: (dialIn: { available?: boolean; }) => Boolean(dialIn.available)
 }));
 vi.mock('../lobby/functions', () => ({}));
 
 interface IOptions {
     audioChoice?: PrejoinAudio;
-    chosenByUser?: boolean;
     dialIn?: boolean;
+    dialInConfigured?: boolean;
     guestDialOut?: boolean;
+    knocking?: boolean;
     network?: 'blocked' | 'ok' | 'udpBlocked';
     outboundCall?: boolean;
     prejoinConfig?: object;
@@ -55,9 +57,10 @@ const RESULTS = {
 
 const stateWith = ({
     audioChoice = PrejoinAudio.COMPUTER,
-    chosenByUser = false,
     dialIn = true,
+    dialInConfigured,
     guestDialOut = false,
+    knocking = false,
     network = 'blocked',
     outboundCall,
     prejoinConfig = {},
@@ -73,7 +76,9 @@ const stateWith = ({
             preCallTestState: { result: RESULTS[network], status: 'FINISHED' }
         },
         'features/invite': { available: dialIn },
-        'features/prejoin': { audioChoice, audioChosenByUser: chosenByUser, showPrejoin },
+        'features/lobby': { knocking },
+        'features/prejoin': { audioChoice, showPrejoin },
+        dialInConfigured,
         outboundCall
     } as unknown as IReduxState;
 };
@@ -89,25 +94,24 @@ describe('getPreCallTestDescriptionKey', () => {
             .toBe('prejoin.connection.blocked.description');
     });
 
-    it('keeps the description off the prejoin screen, e.g. in the lobby', () => {
+    it('keeps the description off the prejoin screen, e.g. in the meeting', () => {
         expect(getPreCallTestDescriptionKey(stateWith({ showPrejoin: false })))
             .toBe('prejoin.connection.blocked.description');
     });
 
-    it.each([
-        [ 'phone audio picked by the app', { audioChoice: PrejoinAudio.CALL_ME, guestDialOut: true },
-            'descriptionPhonePicked' ],
-        [ 'phone audio picked by the user', { audioChoice: PrejoinAudio.DIAL_IN, chosenByUser: true },
-            'descriptionPhone' ],
-        [ 'computer audio', { audioChoice: PrejoinAudio.COMPUTER, chosenByUser: true }, 'descriptionComputer' ],
-        [ 'no audio', { audioChoice: PrejoinAudio.NONE, chosenByUser: true }, 'descriptionNone' ]
-    ])('follows the choice on a blocked network: %s', (_, options, key) => {
-        expect(getPreCallTestDescriptionKey(stateWith(options))).toBe(`prejoin.connection.blocked.${key}`);
+    it('keeps the description while knocking in the lobby, as the user has already joined with their audio', () => {
+        expect(getPreCallTestDescriptionKey(stateWith({ knocking: true })))
+            .toBe('prejoin.connection.blocked.description');
     });
 
-    it('points to phone audio when only TCP works', () => {
+    it('points to phone audio when calls are blocked', () => {
+        expect(getPreCallTestDescriptionKey(stateWith()))
+            .toBe('prejoin.connection.blocked.descriptionComputer');
+    });
+
+    it('keeps the description when only TCP works, as computer audio still connects', () => {
         expect(getPreCallTestDescriptionKey(stateWith({ network: 'udpBlocked' })))
-            .toBe('prejoin.connection.udpBlocked.descriptionPhone');
+            .toBe('prejoin.connection.udpBlocked.description');
     });
 
     it('has nothing to describe when UDP works', () => {
@@ -130,11 +134,37 @@ describe('phone audio options', () => {
         expect(isPrejoinPhoneAudioAvailable(stateWith({ dialIn: false, outboundCall: true }))).toBe(false);
     });
 
+    it('offers no phone audio with the audio choice disabled', () => {
+        expect(isPrejoinPhoneAudioAvailable(stateWith({ guestDialOut: true, prejoinConfig: { disableAudioChoice: true } })))
+            .toBe(false);
+    });
+
     it('offers no phone audio when the config hides joining by phone', () => {
         const state = stateWith({ guestDialOut: true, prejoinConfig: { hideExtraJoinButtons: [ 'by-phone' ] } });
 
         expect(isPrejoinCallMeAvailable(state)).toBe(false);
         expect(isPrejoinDialInAvailable(state)).toBe(false);
+    });
+});
+
+describe('isPrejoinPhoneAudioConfigured', () => {
+    it('is set for dial-in before its numbers arrive, unlike the phone audio offered', () => {
+        const state = stateWith({ dialIn: false });
+
+        expect(isPrejoinPhoneAudioAvailable(state)).toBe(false);
+        expect(isPrejoinPhoneAudioConfigured(state)).toBe(true);
+    });
+
+    it('is set for the guest dial-out service alone', () => {
+        expect(isPrejoinPhoneAudioConfigured(stateWith({ dialInConfigured: false, guestDialOut: true }))).toBe(true);
+    });
+
+    it.each([
+        [ 'the audio choice disabled', { prejoinConfig: { disableAudioChoice: true } } ],
+        [ 'joining by phone hidden', { prejoinConfig: { hideExtraJoinButtons: [ 'by-phone' ] } } ],
+        [ 'neither dial-in nor guest dial-out', { dialInConfigured: false } ]
+    ])('is not set with %s', (_, options) => {
+        expect(isPrejoinPhoneAudioConfigured(stateWith(options))).toBe(false);
     });
 });
 

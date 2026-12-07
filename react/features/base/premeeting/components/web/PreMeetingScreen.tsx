@@ -52,6 +52,12 @@ interface IProps {
     className?: string;
 
     /**
+     * Whether the children show the pre-call test result themselves, by their own controls, rather than below the
+     * toolbar.
+     */
+    connectionStatusInContent?: boolean;
+
+    /**
      * The name of the participant.
      */
     name?: string;
@@ -60,11 +66,6 @@ interface IProps {
      * Shown over the camera preview.
      */
     previewContent?: ReactNode;
-
-    /**
-     * Whether the content scrolls below the logo when it doesn't fit, instead of overflowing.
-     */
-    scrollContent?: boolean;
 
     /**
      * Indicates whether the copy url button should be shown.
@@ -153,12 +154,6 @@ const useStyles = makeStyles()(theme => {
                 padding: '16px'
             }
         },
-        scrollableContent: {
-            '@media (min-width: 721px)': {
-                overflowY: 'auto',
-                paddingTop: '80px'
-            }
-        },
         contentControls: {
             display: 'flex',
             flexDirection: 'column',
@@ -212,8 +207,8 @@ const PreMeetingScreen = ({
     _roomName,
     children,
     className,
+    connectionStatusInContent,
     previewContent,
-    scrollContent,
     showDeviceStatus,
     showRecordingWarning,
     showUnsafeRoomWarning,
@@ -245,7 +240,7 @@ const PreMeetingScreen = ({
     return (
         <div className = { clsx('premeeting-screen', classes.container, className) }>
             <div style = { style }>
-                <div className = { clsx(classes.content, scrollContent && classes.scrollableContent) }>
+                <div className = { classes.content }>
                     <div className = { classes.contentControls }>
                         <div className = { classes.paddedContent }>
                             <h1 className = { classes.title }>
@@ -277,7 +272,7 @@ const PreMeetingScreen = ({
                             {skipPrejoinButton}
                             {showUnsafeRoomWarning && <UnsafeRoomWarning />}
                             {showDeviceStatus && <DeviceStatus />}
-                            {_isPreCallTestEnabled && <ConnectionStatus />}
+                            {_isPreCallTestEnabled && !connectionStatusInContent && <ConnectionStatus />}
                             {showRecordingWarning && <RecordingWarning />}
                         </div>
                     </div>

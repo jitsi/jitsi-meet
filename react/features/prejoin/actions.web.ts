@@ -40,7 +40,6 @@ import {
     getDialOutCountry,
     getDialOutNumber,
     getFullDialOutNumber,
-    getPrejoinAudioChoice,
     isJoinByPhoneButtonVisible,
     isJoinByPhoneDialogVisible
 } from './functions.any';
@@ -275,15 +274,22 @@ export function joinConferenceWithoutAudio() {
 }
 
 /**
- * Joins the meeting with the audio chosen on the prejoin screen.
+ * Joins the meeting from the prejoin screen with the audio the user chose.
  *
+ * @param {PrejoinAudio} audio - Where the meeting's audio comes from.
  * @returns {Function}
  */
-export function joinWithAudioChoice() {
+export function joinWithAudioChoice(audio: PrejoinAudio) {
     return function(dispatch: IStore['dispatch'], getState: IStore['getState']) {
         const state = getState();
-        const audio = getPrejoinAudioChoice(state);
         const phone = audio === PrejoinAudio.CALL_ME || audio === PrejoinAudio.DIAL_IN;
+
+        // E.g. Enter in the name while joining, which mustn't change the audio of that join.
+        if (state['features/prejoin'].joiningInProgress) {
+            logger.info(`Not joining with ${audio} audio: already joining.`);
+
+            return;
+        }
 
         if (audio === PrejoinAudio.CALL_ME && !getDialOutNumber(state)) {
             logger.warn('Not joining: there is no phone number to call.');
@@ -292,6 +298,7 @@ export function joinWithAudioChoice() {
         }
 
         logger.info(`Joining with ${audio} audio from the prejoin screen.`);
+        dispatch(setPrejoinAudioChoice(audio));
         dispatch(setPhoneAudioPending(phone ? audio : undefined));
 
         if (audio === PrejoinAudio.COMPUTER) {
@@ -518,16 +525,13 @@ export function setPhoneAudioPending(value?: PhoneAudio) {
 }
 
 /**
- * Sets where the meeting's audio comes from.
+ * Sets where the meeting's audio comes from, as chosen when joining from the prejoin screen.
  *
  * @param {PrejoinAudio} value - The audio.
- * @param {boolean} byUser - Whether the user chose it, rather than the app from the pre-call test result. Once the
- * user has chosen, the app no longer changes the choice.
  * @returns {Object}
  */
-export function setPrejoinAudioChoice(value: PrejoinAudio, byUser: boolean) {
+export function setPrejoinAudioChoice(value: PrejoinAudio) {
     return {
-        byUser,
         type: SET_PREJOIN_AUDIO_CHOICE,
         value
     };

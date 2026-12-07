@@ -21,7 +21,6 @@ import {
     TRACK_NO_DATA_FROM_SOURCE
 } from '../base/tracks/actionTypes';
 import { preloadZxcvbn } from '../base/util/isInsecureRoomName';
-import { UPDATE_DIAL_IN_NUMBERS_SUCCESS } from '../invite/actionTypes';
 import { isDialOutEnabled } from '../invite/functions';
 import { hideNotification, showErrorNotification, showNotification } from '../notifications/actions';
 import {
@@ -31,7 +30,7 @@ import {
 } from '../notifications/constants';
 import { iAmVisitor } from '../visitors/functions';
 
-import { SET_DIALOUT_NUMBER, SWITCH_TO_PHONE_AUDIO } from './actionTypes';
+import { SET_JOIN_BY_PHONE_DIALOG_VISIBLITY, SWITCH_TO_PHONE_AUDIO } from './actionTypes';
 import {
     setDeviceStatusOk,
     setDeviceStatusWarning,
@@ -52,7 +51,6 @@ import {
     isJoinByPhoneButtonVisible,
     isPhoneAudioActive,
     isPrejoinAudioChoiceEnabled,
-    isPrejoinCallMeAvailable,
     isPrejoinDialInAvailable
 } from './functions.web';
 import logger from './logger';
@@ -82,27 +80,24 @@ MiddlewareRegistry.register(store => next => action => {
 
         return result;
     }
-    case SET_DIALOUT_NUMBER: {
-        const result = next(action);
+    case SET_JOIN_BY_PHONE_DIALOG_VISIBLITY: {
         const state = store.getState();
-        const { audioChoice, audioChosenByUser } = state['features/prejoin'];
 
-        // Typing a number to be called confirms phone audio, even if the app preselected it.
-        if (isPrejoinPageVisible(state) && audioChoice === PrejoinAudio.CALL_ME && !audioChosenByUser) {
-            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.CALL_ME, true));
+        // Closed before joining, the guest call was cancelled or failed.
+        if (!action.value && !state['features/prejoin'].joiningInProgress
+                && getPrejoinAudioChoice(state) !== PrejoinAudio.COMPUTER) {
+            logger.info('The call to the phone was closed before joining, back to computer audio.');
+            store.dispatch(setPrejoinAudioChoice(PrejoinAudio.COMPUTER));
+            store.dispatch(setPhoneAudioPending(undefined));
         }
-
-        return result;
+        break;
     }
-    case SET_PRECALL_TEST_RESULTS:
-    case UPDATE_DIAL_IN_NUMBERS_SUCCESS: {
+    case SET_PRECALL_TEST_RESULTS: {
         const result = next(action);
         const state = store.getState();
-
-        _followPreCallTest(store);
 
         // Knocking in the lobby, the user already joined with the audio they chose.
-        if (action.type === SET_PRECALL_TEST_RESULTS && isPrejoinAudioChoiceEnabled(state)
+        if (isPrejoinAudioChoiceEnabled(state)
                 && (!isPrejoinPageVisible(state) || state['features/lobby'].knocking)
                 && state['features/base/premeeting'].preCallTestState.status === PreCallTestStatus.FINISHED
                 && getPreCallTestProblem(state) === PRE_CALL_TEST_PROBLEM.BLOCKED
@@ -314,37 +309,6 @@ function _followMediaConnectivity(store: IStore) {
     } else {
         _offerPhoneAudio(store);
     }
-}
-
-/**
- * Preselects phone audio while the pre-call test finds calls blocked, and computer audio otherwise, until the user
- * chooses the audio themselves or joins, including by knocking in the lobby. A check that fails to run says nothing
- * about the network, so it changes nothing.
- *
- * @param {Store} store - The redux store.
- * @returns {void}
- */
-function _followPreCallTest({ dispatch, getState }: IStore) {
-    const state = getState();
-    const { audioChoice, audioChosenByUser, joiningInProgress } = state['features/prejoin'];
-
-    if (audioChosenByUser || joiningInProgress || !isPrejoinPageVisible(state) || !isPrejoinAudioChoiceEnabled(state)
-            || state['features/lobby'].knocking
-            || state['features/base/premeeting'].preCallTestState.status !== PreCallTestStatus.FINISHED) {
-        return;
-    }
-
-    let choice = PrejoinAudio.COMPUTER;
-
-    if (getPreCallTestProblem(state) === PRE_CALL_TEST_PROBLEM.BLOCKED) {
-        if (isPrejoinCallMeAvailable(state)) {
-            choice = PrejoinAudio.CALL_ME;
-        } else if (isPrejoinDialInAvailable(state)) {
-            choice = PrejoinAudio.DIAL_IN;
-        }
-    }
-
-    choice !== audioChoice && dispatch(setPrejoinAudioChoice(choice, false));
 }
 
 /**

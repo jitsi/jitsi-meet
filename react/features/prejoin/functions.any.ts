@@ -185,7 +185,7 @@ export function isPhoneAudioOffered(state: IReduxState): boolean {
 }
 
 /**
- * Whether the prejoin screen lets the user choose where the meeting's audio comes from.
+ * Whether the config allows phone audio, in the prejoin join options and in the meeting.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
@@ -195,8 +195,8 @@ export function isPrejoinAudioChoiceEnabled(state: IReduxState): boolean {
 }
 
 /**
- * Whether the user has chosen, on the prejoin screen, audio that won't come from the computer, so its audio settings
- * and the audio test aren't offered.
+ * Whether the user is joining from the prejoin screen with audio that won't come from the computer, so its audio
+ * settings and the audio test aren't offered.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
