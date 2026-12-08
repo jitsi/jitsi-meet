@@ -97,6 +97,7 @@ const SpeakerStatsItem = (props: IProps) => {
                         { props.displayName }
                     </div>
                     <div className = { timeClass }>
+                        <span className = 'sr-only'>{ `${props.t('speakerStats.speakerTime')}: ` }</span>
                         <TimeElapsed
                             time = { props.dominantSpeakerTime } />
                     </div>
