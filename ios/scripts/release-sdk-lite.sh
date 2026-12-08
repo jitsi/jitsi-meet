@@ -70,4 +70,4 @@ git tag "${SDK_VERSION}-lite"
 popd
 
 echo "Finished! Don't forget to push the tags and releases repo artifacts."
-echo "The new pod can be pushed to CocoaPods by doing: pod trunk push JitsiMeetSDKLite.podspec"
+echo "CocoaPods Trunk is read-only, do not push the pod."
