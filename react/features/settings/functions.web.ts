@@ -1,5 +1,5 @@
 import { IStateful } from '../base/app/types';
-import { browser } from '../base/lib-jitsi-meet';
+import { JitsiTrackErrors, browser } from '../base/lib-jitsi-meet';
 import { createLocalTrack } from '../base/lib-jitsi-meet/functions';
 import { MEDIA_TYPE } from '../base/media/constants';
 import { isLocalParticipantModerator } from '../base/participants/functions';
@@ -19,7 +19,8 @@ import { ConfigOption, IConfigOptionValues } from './types';
 export * from './functions.any';
 
 /**
- * Whether the device gets a preview. Firefox grants access per device, previewing every device would prompt for each.
+ * Whether the microphone gets a level meter. Firefox grants access per device, a meter for every microphone would
+ * prompt for each.
  *
  * @param {string} deviceId - The device id.
  * @param {string} selectedDeviceId - The id of the device in use.
@@ -30,39 +31,41 @@ function isPreviewed(deviceId: string, selectedDeviceId: string) {
 }
 
 /**
+ * Creates the preview of a camera.
+ *
+ * @param {string} deviceId - The id of the camera.
+ * @param {number} [timeout] - A timeout for the createLocalTrack function call.
+ * @returns {Promise<Object>} - Resolves with the track, or with the error to show and whether access was denied.
+ */
+export function createLocalVideoTrack(deviceId: string, timeout?: number) {
+    return createLocalTrack(MEDIA_TYPE.VIDEO, deviceId, timeout)
+        .then((jitsiTrack: any) => {
+            return {
+                deviceId,
+                jitsiTrack
+            };
+        })
+        .catch((error: { name?: string; }) => {
+            return {
+                deviceId,
+                error: 'deviceSelection.previewUnavailable',
+                jitsiTrack: null,
+                permissionDenied: error?.name === JitsiTrackErrors.PERMISSION_DENIED
+            };
+        });
+}
+
+/**
  * Returns a promise which resolves with a list of objects containing
  * all the video jitsiTracks and appropriate errors for the given device ids.
  *
  * @param {string[]} ids - The list of the camera ids for which to create tracks.
- * @param {string} selectedDeviceId - The id of the camera in use.
  * @param {number} [timeout] - A timeout for the createLocalTrack function call.
  *
  * @returns {Promise<Object[]>}
  */
-export function createLocalVideoTracks(ids: string[], selectedDeviceId: string, timeout?: number) {
-    return Promise.all(ids.map(deviceId => {
-        if (!isPreviewed(deviceId, selectedDeviceId)) {
-            return {
-                jitsiTrack: null,
-                deviceId
-            };
-        }
-
-        return createLocalTrack(MEDIA_TYPE.VIDEO, deviceId, timeout)
-            .then((jitsiTrack: any) => {
-                return {
-                    jitsiTrack,
-                    deviceId
-                };
-            })
-            .catch(() => {
-                return {
-                    jitsiTrack: null,
-                    deviceId,
-                    error: 'deviceSelection.previewUnavailable'
-                };
-            });
-    }));
+export function createLocalVideoTracks(ids: string[], timeout?: number) {
+    return Promise.all(ids.map(deviceId => createLocalVideoTrack(deviceId, timeout)));
 }
 
 
