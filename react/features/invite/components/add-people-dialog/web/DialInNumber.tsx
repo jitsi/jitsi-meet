@@ -78,7 +78,8 @@ function DialInNumber({ conferenceID, phoneNumber, t }: IProps) {
     }
 
     /**
-     * Copies the conference invitation to the clipboard.
+     * Keeps Enter and Space from reaching the tooltip's {@code Popover}, which calls preventDefault on them and
+     * would cancel the click the button fires for Enter. The native click copies the number.
      *
      * @param {Object} e - The key event to handle.
      *
@@ -86,8 +87,7 @@ function DialInNumber({ conferenceID, phoneNumber, t }: IProps) {
      */
     function _onCopyTextKeyPress(e: React.KeyboardEvent) {
         if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            _onCopyText();
+            e.stopPropagation();
         }
     }
 
