@@ -33,14 +33,12 @@ function SpeakerStatsLabel() {
         return null;
     }
 
-    const tooltip = t('speakerStats.labelTooltip', { count });
-
     return (
         <Tooltip
-            content = { tooltip }
+            content = { t('speakerStats.labelTooltip', { count }) }
             position = { 'bottom' }>
             <Label
-                accessibilityText = { tooltip }
+                accessibilityText = { t('speakerStats.labelAccessibilityText') }
                 color = { COLORS.white }
                 icon = { IconUsers }
                 iconColor = '#fff'

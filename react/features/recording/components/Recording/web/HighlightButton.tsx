@@ -11,6 +11,7 @@ import Label from '../../../../base/label/components/web/Label';
 import Tooltip from '../../../../base/tooltip/components/Tooltip';
 import BaseTheme from '../../../../base/ui/components/BaseTheme.web';
 import { maybeShowPremiumFeatureDialog } from '../../../../jaas/actions';
+import { setToolbarHovered } from '../../../../toolbox/actions.web';
 import RecordingTranscriptionDialog from '../../Recording/web/RecordingTranscriptionDialog';
 import AbstractHighlightButton, {
     IProps as AbstractProps,
@@ -104,6 +105,11 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
     _startButtonRef = React.createRef<HTMLButtonElement>();
 
     /**
+     * The container, used to return the focus to the highlight label when the notice closes with Escape.
+     */
+    _containerRef = React.createRef<HTMLDivElement>();
+
+    /**
      * Initializes a new HighlightButton instance.
      *
      * @param {Object} props - The read-only properties with which the new
@@ -116,6 +122,7 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
             isNotificationOpen: false
         };
 
+        this._onNotificationKeyDown = this._onNotificationKeyDown.bind(this);
         this._onOpenDialog = this._onOpenDialog.bind(this);
         this._onWindowClickListener = this._onWindowClickListener.bind(this);
     }
@@ -130,12 +137,20 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
     }
 
     /**
-     * Moves the focus to the Start button when the notice opens.
+     * Moves the focus to the Start button when the notice opens, and keeps the top bar visible while it is open.
      *
      * @inheritdoc
      */
     override componentDidUpdate(_prevProps: IProps, prevState: IState) {
-        if (this.state.isNotificationOpen && !prevState.isNotificationOpen) {
+        const { isNotificationOpen } = this.state;
+
+        if (isNotificationOpen === prevState.isNotificationOpen) {
+            return;
+        }
+
+        this.props.dispatch(setToolbarHovered(isNotificationOpen));
+
+        if (isNotificationOpen) {
             this._startButtonRef.current?.focus();
         }
     }
@@ -147,6 +162,26 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
      */
     override componentWillUnmount() {
         window.removeEventListener('click', this._onWindowClickListener);
+
+        if (this.state.isNotificationOpen) {
+            this.props.dispatch(setToolbarHovered(false));
+        }
+    }
+
+    /**
+     * Closes the notice on Escape and returns the focus to the highlight label.
+     *
+     * @param {KeyboardEvent} e - The key event.
+     * @returns {void}
+     */
+    _onNotificationKeyDown(e: React.KeyboardEvent) {
+        if (e.key !== 'Escape') {
+            return;
+        }
+
+        e.stopPropagation();
+        this.setState({ isNotificationOpen: false });
+        this._containerRef.current?.querySelector<HTMLElement>('#highlightMeetingLabel')?.focus();
     }
 
     /**
@@ -190,7 +225,7 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
      * @returns {void}
      */
     _onWindowClickListener() {
-        this.setState({
+        this.state.isNotificationOpen && this.setState({
             isNotificationOpen: false
         });
     }
@@ -217,7 +252,9 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
         const tooltipKey = _disabled ? 'recording.highlightMomentDisabled' : 'recording.highlightMoment';
 
         return (
-            <div className = { classes.container }>
+            <div
+                className = { classes.container }
+                ref = { this._containerRef }>
                 <Tooltip
                     content = { t(tooltipKey) }
                     position = { 'bottom' }>
@@ -230,7 +267,9 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
                         onClick = { this._onClick } />
                 </Tooltip>
                 {this.state.isNotificationOpen && (
-                    <div className = { classes.highlightNotification }>
+                    <div
+                        className = { classes.highlightNotification }
+                        onKeyDown = { this._onNotificationKeyDown }>
                         {t('recording.highlightMomentDisabled')}
                         <button
                             className = { classes.highlightNotificationButton }
