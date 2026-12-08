@@ -65,6 +65,7 @@
         "@sayem314/react-native-keep-awake": "1.4.0",
         "react-native": "~0.85.0",
         "react": "19.2.3",
+        "react-dom": "0.0.0",
         "react-native-background-timer": "https://github.com/jitsi/react-native-background-timer.git#d180dfaa4486ae3ee17d01242db92cb3195f4718",
         "react-native-calendar-events": "https://github.com/jitsi/react-native-calendar-events.git#47f068dedfed7c0f72042e093f688eb11624eb7b",
         "react-native-default-preference": "https://github.com/jitsi/react-native-default-preference.git#c9bf63bdc058e3fa2aa0b87b1ee1af240f44ed02",
