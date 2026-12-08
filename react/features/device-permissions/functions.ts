@@ -6,6 +6,15 @@ import JitsiMeetJS, { JitsiTrackErrors, browser } from '../base/lib-jitsi-meet';
 export type CaptureKind = 'audio' | 'video';
 
 /**
+ * The devices that the pre-join warnings about the access are about.
+ */
+export const PERMISSION_WARNINGS: { [key: string]: CaptureKind[]; } = {
+    'prejoin.errorNoCameraPermission': [ 'video' ],
+    'prejoin.errorNoMicPermission': [ 'audio' ],
+    'prejoin.errorNoPermissions': [ 'audio', 'video' ]
+};
+
+/**
  * The guide for unblocking the devices: the OS settings, the browser's site settings, or none when the page's
  * permissions policy blocks them.
  */

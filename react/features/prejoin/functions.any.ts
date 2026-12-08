@@ -7,6 +7,7 @@ import {
 } from '../base/flags/constants';
 import { getFeatureFlag } from '../base/flags/functions';
 import { isAudioMuted, isVideoMutedByUser } from '../base/media/functions';
+import { PERMISSION_WARNINGS, shouldShowGuidance } from '../device-permissions/functions';
 import { getLobbyConfig } from '../lobby/functions';
 
 
@@ -35,10 +36,12 @@ export function isDeviceStatusVisible(state: IReduxState): boolean {
         // because we would know if we created the tracks successfully or not.
         && (!state['features/base/config'].disableInitialGUM || state['features/base/tracks']?.length > 0)
 
-        // Unless disablePermissionPromptDialog is set, only a warning shows: 'ok' means only that no request failed,
-        // e.g. also for a device the user went without in the permission dialog or that the dialog is asking for.
+        // Unless disablePermissionPromptDialog is set, only a warning shows, and not one about access that the
+        // guidance dialog explains: 'ok' means only that no request failed, e.g. also for a device the user went
+        // without in the permission dialog or that the dialog is asking for.
         && (Boolean(state['features/base/config'].disablePermissionPromptDialog)
-            || getDeviceStatusType(state) === 'warning');
+            || (getDeviceStatusType(state) === 'warning'
+                && !PERMISSION_WARNINGS[getDeviceStatusText(state)]?.every(kind => shouldShowGuidance(state, kind))));
 }
 
 /**

@@ -862,7 +862,7 @@ var config = {
 
     // Disables the dialog that explains why the microphone and camera are needed before the browser asks for
     // access, on the pre-join screen and when unmuting. Unless it's disabled, the pre-join and lobby screens show the
-    // device status only for a problem.
+    // device status only for a problem that no dialog explains.
     // disablePermissionPromptDialog: false,
 
     // Enabling the close page will ignore the welcome page redirection when
