@@ -93,6 +93,7 @@ local function limit_bytes_in(bytes, session)
 		if not sess_throttle.start or gettime() - sess_throttle.start > config.timeout then
 			module:log("info", "Stop throttling session=%s, ip=%s.", session.id, session.ip);
 			session.jitsi_throttle = nil;
+			session.jitsi_throttle_violations = 0;
 			return bytes;
 		end
 		local ok, _, outstanding = sess_throttle:poll(#bytes, true);
@@ -232,7 +233,7 @@ local function filter_hook(session)
                 module:log("info", "IP address %s was limited %s seconds ago, refreshing.", ip, elapsed);
                 limited_ips:set(ip, newt);
             end
-            throttle_session(session, config.ip_rate);
+            throttle_session(session, config.ip_rate, config.timeout);
         else
             module:log("info", "Removing the limit for %s", ip);
             limited_ips:set(ip, nil);
