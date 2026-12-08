@@ -172,7 +172,9 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             ...state,
             lastReadMessage:
                 action.hasRead ? finalMessage : state.lastReadMessage,
-            unreadMessagesCount: state.focusedTab !== ChatTabs.CHAT ? state.unreadMessagesCount + 1 : state.unreadMessagesCount,
+            unreadMessagesCount: !state.isOpen || state.focusedTab !== ChatTabs.CHAT
+                ? state.unreadMessagesCount + 1
+                : state.unreadMessagesCount,
             messages,
             pendingEdits
         };
