@@ -67,6 +67,15 @@ describe('doGetJSON', () => {
         await expect(doGetJSON('https://example.com/numbers')).rejects.toEqual({ status: 'invalid-room' });
     });
 
+    it('does not retry a client error whose body has a text status', async () => {
+        const fetch = mockFetch(
+            () => Promise.resolve(jsonResponse(400, { status: 'invalid-room' })),
+            () => Promise.resolve(jsonResponse(200, { numbers: [] })));
+
+        await expect(doGetJSON('https://example.com/numbers', true)).rejects.toEqual({ status: 'invalid-room' });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps waiting on the first request when it times out', async () => {
         vi.useFakeTimers();
 

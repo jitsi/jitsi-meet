@@ -20,6 +20,7 @@ const RETRY_TIMEOUT = 3000;
  * through the Promise.
  */
 export function doGetJSON(url: string, retry?: boolean, options?: Object) {
+    const clientErrors = new WeakSet<object>();
     const doFetch = () => fetch(url, options)
         .then(response => {
             if (response.ok) {
@@ -28,10 +29,18 @@ export function doGetJSON(url: string, retry?: boolean, options?: Object) {
 
             return response.json()
                 .catch(() => undefined)
-                .then(result => Promise.reject({
-                    status: response.status,
-                    ...typeof result === 'object' ? result : {}
-                }));
+                .then(result => {
+                    const error = {
+                        status: response.status,
+                        ...typeof result === 'object' ? result : {}
+                    };
+
+                    if (response.status >= 400 && response.status < 500) {
+                        clientErrors.add(error);
+                    }
+
+                    return Promise.reject(error);
+                });
         });
 
     if (retry) {
@@ -44,7 +53,7 @@ export function doGetJSON(url: string, retry?: boolean, options?: Object) {
 
         return timeoutPromise(request, RETRY_TIMEOUT)
             .catch(response => {
-                if (response?.status >= 400 && response.status < 500) {
+                if (clientErrors.has(response)) {
                     return Promise.reject(response);
                 }
 
