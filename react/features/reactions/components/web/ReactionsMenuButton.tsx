@@ -67,16 +67,24 @@ interface IProps extends WithTranslation {
     showRaiseHand?: boolean;
 }
 
+interface IReactionsButtonProps extends AbstractButtonProps {
+    isOpen: boolean;
+}
 
 /**
  * Implementation of a button for reactions.
  */
-class ReactionsButtonImpl extends AbstractButton<AbstractButtonProps> {
+class ReactionsButtonImpl extends AbstractButton<IReactionsButtonProps> {
     override accessibilityLabel = 'toolbar.accessibilityLabel.reactions';
     override icon = IconFaceSmile;
     override label = 'toolbar.reactions';
-    override toggledLabel = 'toolbar.reactions';
+    override toggledAccessibilityLabel = 'toolbar.closeReactionsMenu';
+    override toggledLabel = 'toolbar.closeReactionsMenu';
     override tooltip = 'toolbar.reactions';
+
+    override _isToggled() {
+        return this.props.isOpen;
+    }
 }
 
 const ReactionsButton = translate(connect()(ReactionsButtonImpl));
@@ -150,6 +158,8 @@ function ReactionsMenuButton({
                 visible = { isOpen }>
                 <ReactionsButton
                     buttonKey = { buttonKey }
+                    isMenuButton = { true }
+                    isOpen = { isOpen }
                     notifyMode = { notifyMode } />
             </ToolboxButtonWithPopup>);
     }
