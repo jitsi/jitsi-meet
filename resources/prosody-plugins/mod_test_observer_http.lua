@@ -286,7 +286,11 @@ module:provides("http", {
             local data     = json.decode(event.request.body or "{}") or {};
             local full_jid = data.jid;
             local user_id  = data.user_id;
+            -- "no_features": true leaves the features unset, like a token without context.features.
             local features = data.features or {};
+            if data.no_features then
+                features = nil;
+            end
             if not full_jid then
                 return { status_code = 400; body = '{"error":"missing jid"}' };
             end

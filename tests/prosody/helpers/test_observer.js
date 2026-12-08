@@ -176,7 +176,8 @@ export async function getSessionLive(fullJid) {
  *
  * @param {string} fullJid  e.g. 'abc123@localhost/res1'
  * @param {string} userId   value for jitsi_meet_context_user.id
- * @param {object} features key/value feature flags, e.g. { flip: true }
+ * @param {object|null} features key/value feature flags, e.g. { flip: true }, or null to
+ *                          leave them unset (a token without context.features)
  */
 export async function setSessionContext(fullJid, userId, features = {}) {
     const res = await fetch(`${BASE}/sessions/context`, {
@@ -185,7 +186,10 @@ export async function setSessionContext(fullJid, userId, features = {}) {
         body: JSON.stringify({ jid: fullJid,
             // eslint-disable-next-line camelcase
             user_id: userId,
-            features })
+
+            // null leaves the features unset, like a token without context.features.
+            // eslint-disable-next-line camelcase
+            ...features === null ? { no_features: true } : { features } })
     });
 
     if (!res.ok) {

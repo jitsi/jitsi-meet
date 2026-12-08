@@ -176,6 +176,45 @@ describe('mod_muc_flip', () => {
             assert.ok(!state.kicked_participant_nick, 'no participant should have been kicked');
         });
 
+        it('strips flip_device tag when the JWT has no features', async () => {
+            const r = room();
+
+            await focusJoin(r);
+            await setRoomMaxOccupants(r, 10);
+
+            const clientA = await connect();
+
+            await setSessionContext(clientA.jid, USER_A_ID, null);
+            await clientA.joinRoom(r);
+
+            const observer = await connect();
+
+            await observer.joinRoom(r);
+
+            // Same user, token without a features claim: the flip must be refused,
+            // and the join must still go through.
+            const clientA2 = await connect();
+
+            await setSessionContext(clientA2.jid, USER_A_ID, null);
+
+            const joinBroadcast = observer.waitForPresenceFrom(
+                `${r}/${defaultNick(clientA2.jid)}`
+            );
+
+            await clientA2.joinRoom(r, null, { extensions: [ xml('flip_device') ] });
+
+            const presence = await joinBroadcast;
+
+            assert.ok(
+                !presence.getChild('flip_device'),
+                'flip_device tag must be stripped when the JWT has no features'
+            );
+
+            const state = await getRoomParticipants(r);
+
+            assert.ok(!state.kicked_participant_nick, 'no participant should have been kicked');
+        });
+
     }); // flip_device tag stripping
 
     // -------------------------------------------------------------------------

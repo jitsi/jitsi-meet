@@ -58,8 +58,11 @@ module:hook("muc-occupant-pre-join", function(event)
     if session.jitsi_meet_context_user and session.jitsi_meet_context_user.id then
         local id = session.jitsi_meet_context_user.id;
         local first_device_occ_nick = find_occupant_nick_by_user_id(room, id);
+        -- A token can have a user without features, so the features table can be nil.
+        local features = session.jitsi_meet_context_features or {};
+        local flip_allowed = features.flip == true or features.flip == "true";
         if flip_device_tag then
-            if first_device_occ_nick and session.jitsi_meet_context_features.flip and (session.jitsi_meet_context_features.flip == true or session.jitsi_meet_context_features.flip == "true") then
+            if first_device_occ_nick and flip_allowed then
                 room._data.kicked_participant_nick = first_device_occ_nick;
                 room._data.flip_participant_nick = occupant.nick;
                 -- allow participant from flip device to bypass Lobby
@@ -92,7 +95,7 @@ module:hook("muc-occupant-pre-join", function(event)
                     end
                     join:tag("password", { xmlns = MUC_NS }):text(room:get_password());
                 end
-            elseif not session.jitsi_meet_context_features.flip or session.jitsi_meet_context_features.flip == false or session.jitsi_meet_context_features.flip == "false" then
+            elseif not flip_allowed then
                 module:log("warn", "Flip device tag present without jwt permission")
                 --remove flip_device tag if somebody wants to abuse this feature
                 remove_flip_tag(stanza)
