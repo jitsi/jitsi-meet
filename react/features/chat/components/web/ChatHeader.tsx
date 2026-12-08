@@ -298,6 +298,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
             ) : (
                 <span
                     aria-level = { 1 }
+                    id = 'chat-header'
                     role = 'heading'>
                     { t(title) }
                 </span>

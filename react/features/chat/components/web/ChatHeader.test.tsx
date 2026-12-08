@@ -165,3 +165,11 @@ describe('ChatHeader search debounce', () => {
         expect(dispatch).not.toHaveBeenCalledWith({ query: 'meeting', type: 'set-query' });
     });
 });
+
+describe('ChatHeader title', () => {
+    it('gives the title the id the message log is labelled by', () => {
+        const heading = container.querySelector('[role="heading"]');
+
+        expect(heading?.id).toBe('chat-header');
+    });
+});
