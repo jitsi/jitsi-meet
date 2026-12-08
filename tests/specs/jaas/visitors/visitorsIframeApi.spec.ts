@@ -26,13 +26,17 @@ describe('Visitors iframe API commands and events', () => {
     /**
      * Waits until the participant is (or is no longer) a visitor.
      *
+     * In the main room it also waits until the client knows that the room supports visitors. The client learns this
+     * from the room info it requests after it joins, and it refuses demoteToVisitor until then.
+     *
      * @param p The participant.
      * @param visitor Whether the participant must be a visitor.
      * @param timeoutMsg The message when the state is not reached.
      */
     async function waitForVisitor(p: Participant, visitor: boolean, timeoutMsg: string) {
         await p.switchToIFrame();
-        await p.driver.waitUntil(async () => await p.isVisitor() === visitor && await p.isInMuc(), {
+        await p.driver.waitUntil(async () => await p.isVisitor() === visitor && await p.isInMuc()
+            && (visitor || await p.execute(() => APP.store.getState()['features/visitors'].supported)), {
             timeout: 30_000,
             timeoutMsg
         });
