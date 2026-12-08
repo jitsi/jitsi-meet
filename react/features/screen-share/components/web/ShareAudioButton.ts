@@ -24,9 +24,11 @@ class ShareAudioButton extends AbstractButton<IProps> {
     override accessibilityLabel = 'toolbar.accessibilityLabel.shareaudio';
     override icon = IconVolumeUp;
     override label = 'toolbar.shareaudio';
-    override tooltip = 'toolbar.shareaudio';
+    override toggledAccessibilityLabel = 'toolbar.stopAudioSharing';
     override toggledIcon = IconVolumeOff;
     override toggledLabel = 'toolbar.stopAudioSharing';
+    override toggledTooltip = 'toolbar.stopAudioSharing';
+    override tooltip = 'toolbar.shareaudio';
 
     /**
      * Handles clicking / pressing the button, and opens a new dialog.
