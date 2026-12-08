@@ -41,7 +41,7 @@ MiddlewareRegistry.register(store => next => action => {
         const localParticipant = getLocalParticipant(state);
 
         if (localParticipant?.id !== action.participant.id
-            && action.participant.role !== PARTICIPANT_ROLE.MODERATOR) {
+            || action.participant.role !== PARTICIPANT_ROLE.MODERATOR) {
             break;
         }
 
