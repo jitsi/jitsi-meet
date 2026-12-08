@@ -33,7 +33,12 @@ export function isDeviceStatusVisible(state: IReduxState): boolean {
         // This handles the case where disableInitialGUM=true and we haven't yet tried to create any tracks. In this
         // case we shouldn't display the the device status indicator. But once we create some tracks we can show it
         // because we would know if we created the tracks successfully or not.
-        && (!state['features/base/config'].disableInitialGUM || state['features/base/tracks']?.length > 0);
+        && (!state['features/base/config'].disableInitialGUM || state['features/base/tracks']?.length > 0)
+
+        // Unless disablePermissionPromptDialog is set, only a warning shows: 'ok' means only that no request failed,
+        // e.g. also for a device the user went without in the permission dialog or that the dialog is asking for.
+        && (Boolean(state['features/base/config'].disablePermissionPromptDialog)
+            || getDeviceStatusType(state) === 'warning');
 }
 
 /**

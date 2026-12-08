@@ -51,6 +51,7 @@ export default class PrejoinApp extends BaseApp<Props> {
                 startWithVideoMuted: undefined };
 
         dispatch?.(setConfig({
+            disablePermissionPromptDialog: window.config?.disablePermissionPromptDialog,
             prejoinConfig: {
                 enabled: true,
                 showHangUp: false
