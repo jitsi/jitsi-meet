@@ -37,6 +37,7 @@ import {
 } from '../../../base/tracks/functions';
 import { useTrackStreamingStatus } from '../../../base/tracks/hooks.any';
 import { ITrack } from '../../../base/tracks/types';
+import { isTabNavigation } from '../../../base/util/tabNavigation.web';
 import { getVideoObjectPosition } from '../../../face-landmarks/functions';
 import { hideGif, showGif } from '../../../gifs/actions';
 import { getGifDisplayMode, getGifForParticipant } from '../../../gifs/functions';
@@ -602,8 +603,7 @@ class Thumbnail extends Component<IProps, IState> {
         const menuTrigger = getPopoverTrigger(active);
 
         // Keep the "..." button mounted for keyboard users, so the menu can return focus to it.
-        // The class comes from the focus-visible polyfill (app.js); matches(':focus-visible') throws on older browsers.
-        const keyboardFocusInside = active?.classList.contains('focus-visible')
+        const keyboardFocusInside = isTabNavigation() && active
             && (container?.contains(active) || (menuTrigger && container?.contains(menuTrigger)));
 
         if (_thumbnailType === THUMBNAIL_TYPE.VERTICAL && !keyboardFocusInside) {
