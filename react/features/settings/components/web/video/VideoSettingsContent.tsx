@@ -4,7 +4,9 @@ import { connect } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
 import { IReduxState, IStore } from '../../../../app/types';
-import { IconImage } from '../../../../base/icons/svg';
+import Icon from '../../../../base/icons/components/Icon';
+import { IconImage, IconVideo } from '../../../../base/icons/svg';
+import { browser } from '../../../../base/lib-jitsi-meet';
 import { Video } from '../../../../base/media/components/index';
 import { equals } from '../../../../base/redux/functions';
 import { updateSettings } from '../../../../base/settings/actions';
@@ -15,7 +17,7 @@ import ContextMenuItemGroup from '../../../../base/ui/components/web/ContextMenu
 import { checkBlurSupport, checkVirtualBackgroundEnabled } from '../../../../virtual-background/functions';
 import { openSettingsDialog } from '../../../actions';
 import { SETTINGS_TABS } from '../../../constants';
-import { createLocalVideoTracks } from '../../../functions.web';
+import { createLocalVideoTrack, createLocalVideoTracks } from '../../../functions.web';
 
 /**
  * The type of the React {@code Component} props of {@link VideoSettingsContent}.
@@ -63,6 +65,11 @@ export interface IProps {
     videoDeviceIds: string[];
 
     /**
+     * The connected cameras, for the labels of the entries without a preview.
+     */
+    videoInputDevices: MediaDeviceInfo[];
+
+    /**
     * Whether or not the virtual background is visible.
     */
     visibleVirtualBackground: boolean;
@@ -80,6 +87,7 @@ const useStyles = makeStyles()(theme => {
         },
 
         previewEntry: {
+            backgroundColor: theme.palette.thumbnailBackground,
             cursor: 'pointer',
             height: '138px',
             width: '244px',
@@ -105,7 +113,7 @@ const useStyles = makeStyles()(theme => {
             objectFit: 'cover'
         },
 
-        error: {
+        placeholder: {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -156,16 +164,19 @@ const VideoSettingsContent = ({
     setVideoInputDevice,
     toggleVideoSettings,
     videoDeviceIds,
+    videoInputDevices,
     visibleVirtualBackground
 }: IProps) => {
     const _componentWasUnmounted = useRef(false);
-    const [ trackData, setTrackData ] = useState(new Array(videoDeviceIds.length).fill({
-        jitsiTrack: null
-    }));
+    const [ trackData, setTrackData ] = useState<Array<{ deviceId: string; error?: string; jitsiTrack: any; }>>(
+        () => videoDeviceIds.map(deviceId => ({ deviceId, jitsiTrack: null })));
     const { t } = useTranslation();
     const videoDevicesRef = useRef(videoDeviceIds);
     const trackDataRef = useRef(trackData);
-    const { classes, cx } = useStyles();
+
+    // The latest request for the previews, an earlier one stops.
+    const requestRef = useRef(0);
+    const { classes, cx, theme } = useStyles();
 
     /**
      * Toggles local video flip state.
@@ -194,17 +205,58 @@ const VideoSettingsContent = ({
      * @returns {void}
      */
     const _setTracks = async () => {
-        _disposeTracks(trackData);
+        const request = ++requestRef.current;
+        const isCurrent = () => !_componentWasUnmounted.current && request === requestRef.current;
+        let newTrackData: typeof trackData = videoDeviceIds.map(deviceId => ({ deviceId, jitsiTrack: null }));
+        const update = () => {
+            setTrackData(newTrackData);
+            trackDataRef.current = newTrackData;
+        };
 
-        const newTrackData = await createLocalVideoTracks(videoDeviceIds, 5000);
+        _disposeTracks(trackDataRef.current);
+        update();
+
+        // Firefox grants access per camera and doesn't report which ones would prompt, so ask for one at a time.
+        if (browser.isFirefox()) {
+            // The camera in use, if any, goes first: it is already allowed.
+            const ids = [
+                ...videoDeviceIds.filter(id => id === currentCameraDeviceId),
+                ...videoDeviceIds.filter(id => id !== currentCameraDeviceId)
+            ];
+
+            for (const deviceId of ids) {
+                if (!isCurrent()) {
+                    return;
+                }
+
+                const preview = await createLocalVideoTrack(deviceId);
+
+                if (!isCurrent()) {
+                    preview.jitsiTrack?.dispose();
+
+                    return;
+                }
+                newTrackData = newTrackData.map(data => data.deviceId === deviceId ? preview : data);
+                update();
+
+                // No more prompts once the user declined one.
+                if (preview.permissionDenied) {
+                    return;
+                }
+            }
+
+            return;
+        }
+
+        const tracks = await createLocalVideoTracks(videoDeviceIds, 5000);
 
         // In case the component gets unmounted before the tracks are created
         // avoid a leak by not setting the state
-        if (_componentWasUnmounted.current) {
-            _disposeTracks(newTrackData);
+        if (isCurrent()) {
+            newTrackData = tracks;
+            update();
         } else {
-            setTrackData(newTrackData);
-            trackDataRef.current = newTrackData;
+            _disposeTracks(tracks);
         }
     };
 
@@ -214,7 +266,9 @@ const VideoSettingsContent = ({
      * @param {string} deviceId - The id of the camera device.
      * @returns {Function}
      */
-    const _onEntryClick = (deviceId: string) => () => {
+    const _onEntryClick = (deviceId: string) => (e?: React.MouseEvent) => {
+        // The popover toggles on any click inside it, which would open the popup again.
+        e?.stopPropagation();
         setVideoInputDevice(deviceId);
         toggleVideoSettings();
     };
@@ -233,24 +287,13 @@ const VideoSettingsContent = ({
         const isSelected = deviceId === currentCameraDeviceId;
         const key = `vp-${index}`;
         const tabIndex = '0';
-
-        if (error) {
-            return (
-                <div
-                    className = { classes.previewEntry }
-                    key = { key }
-                    tabIndex = { -1 } >
-                    <div className = { classes.error }>{t(error)}</div>
-                </div>
-            );
-        }
-
         const previewProps: any = {
             className: classes.previewEntry,
             key,
             tabIndex
         };
-        const label = jitsiTrack?.getTrackLabel();
+        const label = jitsiTrack?.getTrackLabel()
+            || videoInputDevices.find(device => device.deviceId === deviceId)?.label;
 
         if (isSelected) {
             previewProps['aria-checked'] = true;
@@ -275,11 +318,22 @@ const VideoSettingsContent = ({
                         <span>{label}</span>
                     </div>}
                 </div>
-                <Video
-                    className = { cx(classes.previewVideo, 'flipVideoX') }
-                    id = { `video_settings_preview-${index}` }
-                    playsinline = { true }
-                    videoTrack = {{ jitsiTrack }} />
+                { error && <div className = { classes.placeholder }>{t(error)}</div> }
+                { !error && !jitsiTrack && (
+                    <div className = { classes.placeholder }>
+                        <Icon
+                            color = { theme.palette.icon02 }
+                            size = { 36 }
+                            src = { IconVideo } />
+                    </div>
+                ) }
+                { jitsiTrack && (
+                    <Video
+                        className = { cx(classes.previewVideo, 'flipVideoX') }
+                        id = { `video_settings_preview-${index}` }
+                        playsinline = { true }
+                        videoTrack = {{ jitsiTrack }} />
+                ) }
             </div>
         );
     };
@@ -339,6 +393,7 @@ const mapStateToProps = (state: IReduxState) => {
     return {
         disableLocalVideoFlip,
         localFlipX: Boolean(localFlipX),
+        videoInputDevices: state['features/base/devices'].availableDevices.videoInput ?? [],
         visibleVirtualBackground: checkBlurSupport()
         && checkVirtualBackgroundEnabled(state)
     };

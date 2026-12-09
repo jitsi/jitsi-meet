@@ -1,6 +1,7 @@
 import { IStateful } from '../base/app/types';
-import { browser } from '../base/lib-jitsi-meet';
+import { JitsiTrackErrors, browser } from '../base/lib-jitsi-meet';
 import { createLocalTrack } from '../base/lib-jitsi-meet/functions';
+import { MEDIA_TYPE } from '../base/media/constants';
 import { isLocalParticipantModerator } from '../base/participants/functions';
 import { toState } from '../base/redux/functions';
 import { getUserSelectedCameraDeviceId } from '../base/settings/functions.web';
@@ -18,6 +19,43 @@ import { ConfigOption, IConfigOptionValues } from './types';
 export * from './functions.any';
 
 /**
+ * Whether the microphone gets a level meter. Firefox grants access per device, a meter for every microphone would
+ * prompt for each.
+ *
+ * @param {string} deviceId - The device id.
+ * @param {string} selectedDeviceId - The id of the device in use.
+ * @returns {boolean}
+ */
+function isPreviewed(deviceId: string, selectedDeviceId: string) {
+    return !browser.isFirefox() || deviceId === selectedDeviceId;
+}
+
+/**
+ * Creates the preview of a camera.
+ *
+ * @param {string} deviceId - The id of the camera.
+ * @param {number} [timeout] - A timeout for the createLocalTrack function call.
+ * @returns {Promise<Object>} - Resolves with the track, or with the error to show and whether access was denied.
+ */
+export function createLocalVideoTrack(deviceId: string, timeout?: number) {
+    return createLocalTrack(MEDIA_TYPE.VIDEO, deviceId, timeout)
+        .then((jitsiTrack: any) => {
+            return {
+                deviceId,
+                jitsiTrack
+            };
+        })
+        .catch((error: { name?: string; }) => {
+            return {
+                deviceId,
+                error: 'deviceSelection.previewUnavailable',
+                jitsiTrack: null,
+                permissionDenied: error?.name === JitsiTrackErrors.PERMISSION_DENIED
+            };
+        });
+}
+
+/**
  * Returns a promise which resolves with a list of objects containing
  * all the video jitsiTracks and appropriate errors for the given device ids.
  *
@@ -27,20 +65,7 @@ export * from './functions.any';
  * @returns {Promise<Object[]>}
  */
 export function createLocalVideoTracks(ids: string[], timeout?: number) {
-    return Promise.all(ids.map(deviceId => createLocalTrack('video', deviceId, timeout)
-                    .then((jitsiTrack: any) => {
-                        return {
-                            jitsiTrack,
-                            deviceId
-                        };
-                    })
-                    .catch(() => {
-                        return {
-                            jitsiTrack: null,
-                            deviceId,
-                            error: 'deviceSelection.previewUnavailable'
-                        };
-                    })));
+    return Promise.all(ids.map(deviceId => createLocalVideoTrack(deviceId, timeout)));
 }
 
 
@@ -49,6 +74,7 @@ export function createLocalVideoTracks(ids: string[], timeout?: number) {
  * the audio track and the corresponding audio device information.
  *
  * @param {Object[]} devices - A list of microphone devices.
+ * @param {string} selectedDeviceId - The id of the microphone in use.
  * @param {number} [timeout] - A timeout for the createLocalTrack function call.
  * @returns {Promise<{
  *   deviceId: string,
@@ -57,16 +83,21 @@ export function createLocalVideoTracks(ids: string[], timeout?: number) {
  *   label: string
  * }[]>}
  */
-export function createLocalAudioTracks(devices: Array<{ deviceId: string; label: string; }>, timeout?: number) {
+export function createLocalAudioTracks(
+        devices: Array<{ deviceId: string; label: string; }>,
+        selectedDeviceId: string,
+        timeout?: number) {
     return Promise.all(
         devices.map(async ({ deviceId, label }) => {
             let jitsiTrack = null;
             let hasError = false;
 
-            try {
-                jitsiTrack = await createLocalTrack('audio', deviceId, timeout);
-            } catch (err) {
-                hasError = true;
+            if (isPreviewed(deviceId, selectedDeviceId)) {
+                try {
+                    jitsiTrack = await createLocalTrack(MEDIA_TYPE.AUDIO, deviceId, timeout);
+                } catch (err) {
+                    hasError = true;
+                }
             }
 
             return {
