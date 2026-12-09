@@ -24,6 +24,7 @@ class InsecureRoomNameLabel extends AbstractInsecureRoomNameLabel {
                 content = { getUnsafeRoomText(this.props.t, 'meeting') }
                 position = 'bottom'>
                 <Label
+                    accessibilityText = { this.props.t('security.insecureRoomNameLabel') }
                     color = { COLORS.red }
                     icon = { IconExclamationTriangle } />
             </Tooltip>
