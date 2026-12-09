@@ -83,3 +83,13 @@ export function addStageParticipant(_participantId: string, _pinned = false): an
 export function removeStageParticipant(_participantId: string): any {
     return {};
 }
+
+/**
+ * Pin or unpin a participant on the stage.
+ *
+ * @param {string} _participantId - The Id of the participant to be pinned or unpinned.
+ * @returns {Object}
+ */
+export function togglePinStageParticipant(_participantId: string): any {
+    return {};
+}

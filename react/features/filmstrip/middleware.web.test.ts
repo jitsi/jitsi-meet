@@ -1,8 +1,10 @@
 import { AnyAction, Store, createStore } from 'redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { SETTINGS_UPDATED } from '../base/settings/actionTypes';
+import { SET_FOLLOW_ME_MODERATOR, SET_FOLLOW_ME_STATE } from '../follow-me/actionTypes';
 
 import {
     ADD_STAGE_PARTICIPANT,
@@ -13,6 +15,7 @@ import {
 } from './actionTypes';
 import { ACTIVE_PARTICIPANT_TIMEOUT } from './constants';
 
+import '../follow-me/middleware';
 import './middleware.web';
 
 interface IStageParticipant {
@@ -24,18 +27,27 @@ interface IState {
     dominant?: string;
     'features/base/settings': { maxStageParticipants: number; };
     'features/filmstrip': { activeParticipants: IStageParticipant[]; };
+    'features/follow-me': { moderator?: string; state?: object; };
 }
 
 // Keep the import graph away from the large video, the layout and the participants, which need a running app.
+// The real ./actions.web and ./functions.web import those too, so they are mocked as well, and the store uses the
+// small reducer below instead of the real ones. The mocks copy the shape of the real action creators and
+// selectors: a change to that shape has to be made here too, the test won't notice it.
 vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({ default: {} }));
+vi.mock('../base/participants/actions', () => ({ pinParticipant: vi.fn() }));
 vi.mock('../base/participants/functions', () => {
     return {
         getDominantSpeakerParticipant: (state: IState) => state.dominant ? { id: state.dominant } : undefined,
         getLocalParticipant: () => ({ id: 'local' }),
         getLocalScreenShareParticipant: () => undefined,
+        getParticipantById: (_state: IState, id: string) => id === 'moderator' ? { id, role: 'moderator' } : undefined,
+        getPinnedParticipant: () => undefined,
         isScreenShareParticipant: () => false
     };
 });
+vi.mock('../follow-me/subscriber', () => ({}));
+vi.mock('../video-layout/actions.any', () => ({ setTileView: vi.fn() }));
 vi.mock('../video-layout/actions.web', () => ({ setTileView: vi.fn() }));
 vi.mock('../video-layout/constants', () => ({ LAYOUTS: { TILE_VIEW: 'tile-view' } }));
 vi.mock('../video-layout/functions.web', () => ({ getCurrentLayout: () => 'stage-filmstrip-view' }));
@@ -48,9 +60,13 @@ vi.mock('./actions.web', () => {
         },
         removeStageParticipant: (participantId: string) => ({ participantId, type: 'REMOVE_STAGE_PARTICIPANT' }),
         setFilmstripHeight: vi.fn(),
+        setFilmstripVisible: vi.fn(),
         setFilmstripWidth: vi.fn(),
         setScreenshareFilmstripParticipant: vi.fn(),
-        setStageParticipants: (queue: IStageParticipant[]) => ({ queue, type: 'SET_STAGE_PARTICIPANTS' })
+        setStageParticipants: (queue: IStageParticipant[]) => ({ queue, type: 'SET_STAGE_PARTICIPANTS' }),
+        togglePinStageParticipant: (participantId: string) => {
+            return { participantId, type: 'TOGGLE_PIN_STAGE_PARTICIPANT' };
+        }
     };
 });
 vi.mock('./functions.web', () => {
@@ -69,7 +85,7 @@ vi.mock('./functions.web', () => {
 vi.mock('./subscriber.web', () => ({}));
 
 /**
- * The stage part of the filmstrip reducer, plus the dominant speaker.
+ * The stage part of the filmstrip reducer, the follow me state, plus the dominant speaker.
  *
  * @param {IState} state - The current state.
  * @param {AnyAction} action - The dispatched action.
@@ -78,7 +94,8 @@ vi.mock('./subscriber.web', () => ({}));
 const reducer = (state: IState | undefined, action: AnyAction): IState => {
     const current = state ?? {
         'features/base/settings': { maxStageParticipants: 1 },
-        'features/filmstrip': { activeParticipants: [] }
+        'features/filmstrip': { activeParticipants: [] },
+        'features/follow-me': {}
     };
     const setStage = (activeParticipants: IStageParticipant[]) => {
         return { ...current, 'features/filmstrip': { activeParticipants } };
@@ -89,6 +106,10 @@ const reducer = (state: IState | undefined, action: AnyAction): IState => {
         return { ...current, dominant: action.id };
     case 'SET_MAX_STAGE_PARTICIPANTS':
         return { ...current, 'features/base/settings': { maxStageParticipants: action.max } };
+    case SET_FOLLOW_ME_MODERATOR:
+        return { ...current, 'features/follow-me': { ...current['features/follow-me'], moderator: action.id } };
+    case SET_FOLLOW_ME_STATE:
+        return { ...current, 'features/follow-me': { ...current['features/follow-me'], state: action.state } };
     case SET_STAGE_PARTICIPANTS:
         return setStage(action.queue);
     case REMOVE_STAGE_PARTICIPANT:
@@ -103,20 +124,48 @@ const reducer = (state: IState | undefined, action: AnyAction): IState => {
 
 describe('stage filmstrip timers', () => {
     let store: Store<IState, AnyAction>;
+    let onFollowMeCommand: (command: { attributes: object; }, id: string) => void;
 
-    const onStage = () => store.getState()['features/filmstrip'].activeParticipants.map(p => p.participantId);
+    const stage = () => store.getState()['features/filmstrip'].activeParticipants;
+    const onStage = () => stage().map(p => p.participantId);
     const add = (participantId: string, pinned = false) =>
         store.dispatch({ participantId, pinned, type: ADD_STAGE_PARTICIPANT });
+    const togglePin = (participantId: string) => store.dispatch({ participantId, type: TOGGLE_PIN_STAGE_PARTICIPANT });
+
+    // A follow me command from the moderator, with the pinned stage participants as follow-me/subscriber.ts sends them.
+    const followMe = (...pinned: string[]) => onFollowMeCommand({
+        attributes: {
+            pinnedStageParticipants: JSON.stringify(pinned.map(participantId => {
+                return { participantId, pinned: true };
+            }))
+        }
+    }, 'moderator');
 
     beforeEach(() => {
         vi.useFakeTimers();
         store = createStore(reducer, MiddlewareRegistry.applyMiddleware());
+
+        // Lets follow-me/middleware.ts register its command listener, as when joining a conference.
+        store.dispatch({
+            conference: {
+                addCommandListener: (_command: string, listener: typeof onFollowMeCommand) => {
+                    onFollowMeCommand = listener;
+                }
+            },
+            type: CONFERENCE_JOIN_IN_PROGRESS
+        });
     });
 
     afterEach(() => {
-        // Clears the timers a test left running.
-        store.dispatch({ type: CLEAR_STAGE_PARTICIPANTS });
-        vi.useRealTimers();
+        try {
+            // Every stage timer belongs to a participant on the stage, so clearing the stage must leave no timer
+            // running: the module-level timers map then has nothing to carry over to the next test.
+            store.dispatch({ type: CLEAR_STAGE_PARTICIPANTS });
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.clearAllTimers();
+            vi.useRealTimers();
+        }
     });
 
     it('removes an active speaker from the stage after the timeout', () => {
@@ -167,8 +216,8 @@ describe('stage filmstrip timers', () => {
         add('a', true);
         store.dispatch({ id: 'a', type: 'SET_DOMINANT' });
 
-        store.dispatch({ participantId: 'a', type: TOGGLE_PIN_STAGE_PARTICIPANT });
-        expect(store.getState()['features/filmstrip'].activeParticipants).toEqual([ { participantId: 'a', pinned: false } ]);
+        togglePin('a');
+        expect(stage()).toEqual([ { participantId: 'a', pinned: false } ]);
 
         // Still the active speaker when the timeout first elapses, so a stays.
         vi.advanceTimersByTime(ACTIVE_PARTICIPANT_TIMEOUT);
@@ -179,7 +228,7 @@ describe('stage filmstrip timers', () => {
         expect(onStage()).toEqual([]);
     });
 
-    it('removes the active speaker from the stage when asked to, as follow me does', () => {
+    it('removes the active speaker from the stage when asked to explicitly', () => {
         add('a', true);
         store.dispatch({ id: 'a', type: 'SET_DOMINANT' });
 
@@ -205,5 +254,53 @@ describe('stage filmstrip timers', () => {
         store.dispatch({ max: 1, type: 'SET_MAX_STAGE_PARTICIPANTS' });
         store.dispatch({ settings: { maxStageParticipants: 1 }, type: SETTINGS_UPDATED });
         expect(onStage()).toEqual([ 'b' ]);
+    });
+
+    // The moderator pins and unpins on their own stage. A participant following them gets only the pinned stage
+    // participants through follow me, and must end up with the same stage as the moderator.
+    describe.each([
+        [ 'the moderator', { pin: togglePin, unpin: togglePin } ],
+        [ 'a participant following the moderator', { pin: (id: string) => followMe(id), unpin: () => followMe() } ]
+    ])('when the moderator unpins a participant, for %s', (_who, { pin, unpin }) => {
+        it('keeps the active speaker on the stage, unpinned, until they stop speaking', () => {
+            pin('a');
+            expect(stage()).toEqual([ { participantId: 'a', pinned: true } ]);
+            store.dispatch({ id: 'a', type: 'SET_DOMINANT' });
+
+            unpin('a');
+            expect(stage()).toEqual([ { participantId: 'a', pinned: false } ]);
+            expect(vi.getTimerCount()).toBe(1);
+
+            vi.advanceTimersByTime(ACTIVE_PARTICIPANT_TIMEOUT);
+            expect(onStage()).toEqual([ 'a' ]);
+
+            store.dispatch({ id: 'x', type: 'SET_DOMINANT' });
+            vi.advanceTimersByTime(ACTIVE_PARTICIPANT_TIMEOUT);
+            expect(onStage()).toEqual([]);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('takes a participant who is not speaking off the stage at once', () => {
+            pin('a');
+            store.dispatch({ id: 'x', type: 'SET_DOMINANT' });
+
+            unpin('a');
+            expect(onStage()).toEqual([]);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+    });
+
+    it('takes off the stage a participant the moderator unpinned who is no longer pinned here', () => {
+        followMe('a');
+        store.dispatch({ id: 'a', type: 'SET_DOMINANT' });
+
+        // Unpinned here while speaking, so a stays on the stage with a timer, then stops speaking.
+        togglePin('a');
+        store.dispatch({ id: 'x', type: 'SET_DOMINANT' });
+        expect(stage()).toEqual([ { participantId: 'a', pinned: false } ]);
+
+        followMe();
+        expect(onStage()).toEqual([]);
+        expect(vi.getTimerCount()).toBe(0);
     });
 });

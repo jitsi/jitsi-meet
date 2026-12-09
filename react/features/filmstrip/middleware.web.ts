@@ -63,7 +63,7 @@ import './subscriber.web';
  *
  * @type {Map}
  */
-const timers = new Map();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /**
  * Clears the timer that removes a participant from the stage, if any.
@@ -252,6 +252,8 @@ MiddlewareRegistry.register(store => next => action => {
         // participants.
         // IMPORTANT: setting active participants to undefined will crash jitsi-meet.
         if (typeof queue !== 'undefined') {
+            // queue is declared without a type, so inside the callbacks below TypeScript would see it as any
+            // instead of the array it holds here. The const keeps that type.
             const newQueue = queue;
 
             dispatch(setStageParticipants(newQueue));
