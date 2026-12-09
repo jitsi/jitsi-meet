@@ -28,11 +28,15 @@ const useStyles = makeStyles()(theme => {
     return {
         itemContainer: {
             display: 'flex',
+            width: '100%',
             color: theme.palette.dialogSecondaryText,
             alignItems: 'center',
             fontSize: '0.875rem',
             cursor: 'pointer',
             padding: '5px 0',
+            border: 'none',
+            background: 'none',
+            textAlign: 'left',
             '&:hover': {
                 backgroundColor: theme.palette.languageSelectorHover
             }
@@ -64,13 +68,15 @@ const LanguageListItem = ({
     const onLanguageSelectedWrapper = useCallback(() => onLanguageSelected(lang), [ lang ]);
 
     return (
-        <div
+        <button
+            aria-pressed = { Boolean(selected) }
             className = { `${styles.itemContainer} ${selected ? styles.activeItemContainer : ''}` }
-            onClick = { onLanguageSelectedWrapper }>
+            onClick = { onLanguageSelectedWrapper }
+            type = 'button'>
             <span className = { styles.iconWrapper }>{ selected
                 && <Icon src = { IconCheck } /> }</span>
             { t(lang) }
-        </div>
+        </button>
     );
 };
 
