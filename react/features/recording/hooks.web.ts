@@ -5,7 +5,6 @@ import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { isInBreakoutRoom } from '../breakout-rooms/functions';
 
-import { getLiveStreaming } from './components/LiveStream/functions';
 import LiveStreamButton from './components/LiveStream/web/LiveStreamButton';
 import RecordButton from './components/Recording/web/RecordButton';
 import { getRecordButtonProps, isLiveStreamingButtonVisible } from './functions';
@@ -47,9 +46,10 @@ export function useRecordingButton() {
  */
 export function useLiveStreamingButton() {
     const toolbarButtons = useSelector((state: IReduxState) => state['features/toolbox'].toolbarButtons);
-    // Select only the flag: getLiveStreaming returns a new object on every call, which would re-render the toolbox
-    // on every redux action.
-    const liveStreamingEnabled = useSelector((state: IReduxState) => getLiveStreaming(state).enabled);
+    // Read the flag from the config: getLiveStreaming builds a new object, a RegExp and sanitized URLs on every
+    // call, and a new object would re-render the toolbox on every redux action.
+    const liveStreamingEnabled = useSelector((state: IReduxState) =>
+        Boolean(state['features/base/config'].liveStreaming?.enabled));
     const liveStreamingAllowed = useSelector((state: IReduxState) =>
         isJwtFeatureEnabled(state, MEET_FEATURES.LIVESTREAMING, false));
     const _isInBreakoutRoom = useSelector(isInBreakoutRoom);
