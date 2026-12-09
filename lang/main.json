@@ -1309,6 +1309,12 @@
     },
     "poweredby": "powered by",
     "prejoin": {
+        "audioChoice": {
+            "callMe": "Call me at",
+            "dialIn": "I'll dial in",
+            "dialInHint": "You'll get a number and PIN to call after you join.",
+            "recommended": "Best for your network"
+        },
         "audioDeviceProblem": "There is a problem with your audio device",
         "audioTrackError": "Could not create audio track.",
         "callMe": "Call me",
@@ -1319,6 +1325,7 @@
         "connection": {
             "blocked": {
                 "description": "We couldn't reach our servers. A firewall, VPN or proxy may be blocking them. Try another network, or ask your IT team for help.",
+                "descriptionComputer": "Computer audio may not connect. Phone audio is more reliable.",
                 "title": "Your network may be blocking calls"
             },
             "checkAgain": "Check again",
@@ -1347,6 +1354,7 @@
         "errorValidation": "Number validation failed",
         "iWantToDialIn": "I want to dial in",
         "initiated": "Call initiated",
+        "joinAndCallMe": "Join and call me",
         "joinAudioByPhone": "Join with phone audio",
         "joinMeeting": "Join meeting",
         "joinMeetingInLowBandwidthMode": "Join in low bandwidth mode",
@@ -1356,6 +1364,30 @@
         "linkCopied": "Link copied to clipboard",
         "lookGood": "Your devices are working properly",
         "or": "or",
+        "phoneAudio": {
+            "callFailed": "The meeting can't call your phone",
+            "calling": "We're calling your phone",
+            "callingDescription": "Answer it to hear the meeting.",
+            "description": "Your phone carries the meeting's audio. This computer's microphone and speakers are off.",
+            "dialInDescription": "Call this number, then enter the PIN followed by #.",
+            "dialInInstead": "Dial in with the number and PIN instead.",
+            "dialInOption": "Dial in",
+            "dialInTitle": "Connect your audio by phone",
+            "joinDescription": "Your phone carries the meeting's audio, and this computer's microphone and speakers turn off. Video and chat stay on this computer.",
+            "lateDescription": "Audio and video couldn't connect. You can hear the meeting and talk by phone instead.",
+            "mainRoom": "Your phone is still in the main room",
+            "mainRoomDescription": "It carries the main room's audio, so people in this room can't hear you.",
+            "notNow": "Not now",
+            "number": "Number",
+            "pin": "PIN",
+            "showNumber": "Show the number",
+            "switchDescription": "Your phone carries the meeting's audio. This computer stops trying to connect audio and video, and stays in the meeting for chat and the participant list. To try them again, rejoin the meeting.",
+            "switchTitle": "Switch to phone audio",
+            "title": "You're on phone audio",
+            "unavailable": "Phone audio isn't available in this meeting",
+            "unavailableDescription": "This computer's microphone and speakers are off. Rejoin the meeting to use them.",
+            "use": "Use phone audio"
+        },
         "premeeting": "Pre meeting",
         "proceedAnyway": "Proceed anyway",
         "recordingWarning": "Other participants may be recording this call",

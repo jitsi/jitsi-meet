@@ -8,6 +8,8 @@ import {
 import { getFeatureFlag } from '../base/flags/functions';
 import { getLobbyConfig } from '../lobby/functions';
 
+import { PHONE_AUDIO_OFFER_ID, PrejoinAudio } from './constants';
+
 
 /**
  * Selector for the visibility of the 'join by phone' button.
@@ -124,6 +126,16 @@ export function getFullDialOutNumber(state: IReduxState): string {
 }
 
 /**
+ * Returns where the meeting's audio comes from, as chosen on the prejoin screen.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {PrejoinAudio}
+ */
+export function getPrejoinAudioChoice(state: IReduxState): PrejoinAudio {
+    return isPrejoinAudioChoiceEnabled(state) ? state['features/prejoin'].audioChoice : PrejoinAudio.COMPUTER;
+}
+
+/**
  * Selector for getting the visibility state for the 'JoinByPhoneDialog'.
  *
  * @param {IReduxState} state - The state of the app.
@@ -131,6 +143,49 @@ export function getFullDialOutNumber(state: IReduxState): string {
  */
 export function isJoinByPhoneDialogVisible(state: IReduxState): boolean {
     return state['features/prejoin']?.showJoinByPhoneDialog;
+}
+
+/**
+ * Whether the meeting's audio was switched to the user's phone, which may not have connected yet. Only on web, where
+ * the prejoin state exists.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPhoneAudioActive(state: IReduxState): boolean {
+    return Boolean(state['features/prejoin']?.phoneAudioActive);
+}
+
+/**
+ * Whether phone audio is offered in the meeting, the offer standing in for the notifications that audio and video
+ * can't connect.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPhoneAudioOffered(state: IReduxState): boolean {
+    return state['features/notifications'].notifications.some(n => n.uid === PHONE_AUDIO_OFFER_ID);
+}
+
+/**
+ * Whether the config allows phone audio, in the prejoin join options and in the meeting.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPrejoinAudioChoiceEnabled(state: IReduxState): boolean {
+    return !state['features/base/config'].prejoinConfig?.disableAudioChoice;
+}
+
+/**
+ * Whether the user is joining from the prejoin screen with audio that won't come from the computer, so its audio
+ * settings and the audio test aren't offered.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isPrejoinComputerAudioOff(state: IReduxState): boolean {
+    return isPrejoinPageVisible(state) && getPrejoinAudioChoice(state) !== PrejoinAudio.COMPUTER;
 }
 
 /**

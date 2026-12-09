@@ -52,6 +52,12 @@ interface IProps {
     className?: string;
 
     /**
+     * Whether the children show the pre-call test result themselves, by their own controls, rather than below the
+     * toolbar.
+     */
+    connectionStatusInContent?: boolean;
+
+    /**
      * The name of the participant.
      */
     name?: string;
@@ -201,6 +207,7 @@ const PreMeetingScreen = ({
     _roomName,
     children,
     className,
+    connectionStatusInContent,
     previewContent,
     showDeviceStatus,
     showRecordingWarning,
@@ -265,7 +272,7 @@ const PreMeetingScreen = ({
                             {skipPrejoinButton}
                             {showUnsafeRoomWarning && <UnsafeRoomWarning />}
                             {showDeviceStatus && <DeviceStatus />}
-                            {_isPreCallTestEnabled && <ConnectionStatus />}
+                            {_isPreCallTestEnabled && !connectionStatusInContent && <ConnectionStatus />}
                             {showRecordingWarning && <RecordingWarning />}
                         </div>
                     </div>

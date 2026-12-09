@@ -666,6 +666,7 @@ export interface IConfig {
      */
     preferredTranscribeLanguage?: string;
     prejoinConfig?: {
+        disableAudioChoice?: boolean;
         enabled?: boolean;
         hideDisplayName?: boolean;
         hideExtraJoinButtons?: Array<string>;

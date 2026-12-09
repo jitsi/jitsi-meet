@@ -1,52 +1,89 @@
 /* eslint-disable react/jsx-no-bind */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { connect, useDispatch } from 'react-redux';
+import { connect, useDispatch, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
 import { IReduxState } from '../../../app/types';
 import Avatar from '../../../base/avatar/components/Avatar';
 import { isNameReadOnly } from '../../../base/config/functions.web';
+import { openDialog } from '../../../base/dialog/actions';
+import { isAnyDialogOpen } from '../../../base/dialog/functions';
 import { IconArrowDown, IconArrowUp, IconPhoneRinging, IconVolumeOff } from '../../../base/icons/svg';
 import { isVideoMutedByUser } from '../../../base/media/functions';
 import { getLocalParticipant } from '../../../base/participants/functions';
 import Popover from '../../../base/popover/components/Popover.web';
 import ActionButton from '../../../base/premeeting/components/web/ActionButton';
+import ConnectionStatus from '../../../base/premeeting/components/web/ConnectionStatus';
 import PreMeetingScreen from '../../../base/premeeting/components/web/PreMeetingScreen';
+import { PRE_CALL_TEST_PROBLEM } from '../../../base/premeeting/constants';
+import { getPreCallTestProblem, isPreCallTestEnabled } from '../../../base/premeeting/functions';
 import { updateSettings } from '../../../base/settings/actions';
 import { getDisplayName } from '../../../base/settings/functions.web';
 import { getLocalJitsiVideoTrack } from '../../../base/tracks/functions.web';
-import Button from '../../../base/ui/components/web/Button';
+import ContextMenu from '../../../base/ui/components/web/ContextMenu';
+import ContextMenuItem from '../../../base/ui/components/web/ContextMenuItem';
 import Input from '../../../base/ui/components/web/Input';
-import { BUTTON_TYPES } from '../../../base/ui/constants.any';
 import isInsecureRoomName from '../../../base/util/isInsecureRoomName';
 import AudioTest from '../../../device-selection/components/AudioTest.web';
 import { shouldShowAudioTestOnPrejoin } from '../../../device-selection/functions.web';
 import { openDisplayNamePrompt } from '../../../display-name/actions';
+import { updateDialInNumbers } from '../../../invite/actions.web';
 import { isUnsafeRoomWarningEnabled } from '../../../prejoin/functions';
+import { showOverflowDrawer } from '../../../toolbox/functions.web';
 import {
     joinConference as joinConferenceAction,
     joinConferenceWithoutAudio as joinConferenceWithoutAudioAction,
+    joinWithAudioChoice,
     setJoinByPhoneDialogVisiblity as setJoinByPhoneDialogVisiblityAction
 } from '../../actions.web';
+import { PrejoinAudio } from '../../constants';
 import {
+    getDeviceStatusType,
+    getPrejoinAudioChoice,
     isDeviceStatusVisible,
     isDisplayNameRequired,
     isJoinByPhoneButtonVisible,
     isJoinByPhoneDialogVisible,
-    isPrejoinDisplayNameVisible
+    isPrejoinAudioChoiceEnabled,
+    isPrejoinComputerAudioOff,
+    isPrejoinDisplayNameVisible,
+    isPrejoinPhoneAudioAvailable,
+    isPrejoinPhoneAudioConfigured
 } from '../../functions';
 import logger from '../../logger';
 import { hasDisplayName } from '../../utils';
 
 import JoinByPhoneDialog from './dialogs/JoinByPhoneDialog';
+import PhoneAudioDialog from './dialogs/PhoneAudioDialog';
 
 interface IProps {
+
+    /**
+     * The audio the user is joining with. With Call me, the guest dial-out dialog calls as soon as it opens.
+     */
+    audioChoice: PrejoinAudio;
+
+    /**
+     * Whether the config lets the prejoin screen offer phone audio, once it turns out to be available.
+     */
+    audioChoiceEnabled: boolean;
+
+    /**
+     * Whether to show the pre-call test result above Join, where the Join options don't cover it when they open by
+     * themselves.
+     */
+    connectionStatusInContent: boolean;
 
     /**
      * Flag signaling if the device status is visible or not.
      */
     deviceStatusVisible: boolean;
+
+    /**
+     * Whether a dialog, e.g. the display name prompt, is open.
+     */
+    dialogOpen: boolean;
 
     /**
      * If join by phone button should be visible.
@@ -82,6 +119,16 @@ interface IProps {
      * Local participant id.
      */
     participantId?: string;
+
+    /**
+     * Whether "Join with phone audio" opens the phone audio dialog first, rather than the join by phone dialog.
+     */
+    phoneAudio: boolean;
+
+    /**
+     * Whether phone audio is recommended, as calls are blocked.
+     */
+    phoneRecommended: boolean;
 
     /**
      * The prejoin config.
@@ -195,29 +242,61 @@ const useStyles = makeStyles()(theme => {
         },
 
         dropdownButtons: {
-            width: '300px',
-            padding: '8px 0',
-            backgroundColor: theme.palette.prejoinActionButtonSecondary,
-            color: theme.palette.prejoinActionButtonSecondaryText,
-            borderRadius: theme.shape.borderRadius,
+            margin: 0,
             position: 'relative',
+            right: 'auto',
             top: `-${theme.spacing(3)}`,
+            width: '300px'
+        },
 
-            '@media (max-width: 511px)': {
-                margin: '0 auto',
-                top: 0
-            },
+        badge: {
+            ...theme.typography.labelBold,
+            backgroundColor: theme.palette.action01,
+            borderRadius: '12px',
+            color: theme.palette.uiBackground,
+            padding: '2px 8px'
+        },
 
-            '@media (max-width: 420px)': {
-                top: 0,
-                width: 'calc(100% - 32px)'
+        badgeDisabled: {
+            backgroundColor: theme.palette.disabled01,
+            color: theme.palette.text03
+        },
+
+        badgeRow: {
+            flexBasis: '100%',
+
+            // Lines up with the label, past ContextMenuItem's 20px icon and its margin.
+            paddingLeft: `calc(20px + ${theme.spacing(3)})`
+        },
+
+        connectionStatus: {
+            '&:not(:empty)': {
+                marginBottom: theme.spacing(3)
             }
+        },
+
+        // A long label, e.g. translated, wraps next to the icon.
+        optionText: {
+            flex: '1 1 0',
+
+            '& > span': {
+                whiteSpace: 'normal'
+            }
+        },
+
+        recommendedOption: {
+            flexWrap: 'wrap',
+            rowGap: theme.spacing(1)
         }
     };
 });
 
 const Prejoin = ({
+    audioChoice,
+    audioChoiceEnabled,
+    connectionStatusInContent,
     deviceStatusVisible,
+    dialogOpen,
     hasJoinByPhoneButton,
     isDisplayNameVisible,
     joinConference,
@@ -225,6 +304,8 @@ const Prejoin = ({
     joiningInProgress,
     name,
     participantId,
+    phoneAudio,
+    phoneRecommended,
     prejoinConfig,
     readOnlyName,
     setJoinByPhoneDialogVisiblity,
@@ -245,9 +326,38 @@ const Prejoin = ({
         () => showDisplayNameField && showErrorOnJoin,
         [ showDisplayNameField, showErrorOnJoin ]);
     const [ showJoinByPhoneButtons, setShowJoinByPhoneButtons ] = useState(false);
-    const { classes } = useStyles();
+
+    // The Join options open by themselves once, when calls turn out to be blocked, without taking the focus from
+    // e.g. the name being typed.
+    const [ openedByItself, setOpenedByItself ] = useState(false);
+    const autoOpened = useRef(false);
+    const { classes, cx } = useStyles();
+    const overflowDrawer = useSelector(showOverflowDrawer);
     const { t } = useTranslation();
     const dispatch = useDispatch();
+    const join = phoneAudio ? () => dispatch(joinWithAudioChoice(PrejoinAudio.COMPUTER)) : joinConference;
+    const joinWithoutAudio = phoneAudio
+        ? () => dispatch(joinWithAudioChoice(PrejoinAudio.NONE)) : joinConferenceWithoutAudio;
+    const joinDisabled = joiningInProgress
+        || (showUnsafeRoomWarning && !unsafeRoomConsent)
+        || showErrorOnField;
+
+    useEffect(() => {
+        // Whether the deployment really offers dial-in is only known once the numbers are fetched.
+        audioChoiceEnabled && dispatch(updateDialInNumbers());
+    }, [ audioChoiceEnabled ]);
+
+    // Not over a dialog, nor once it closes: the click closing it would close the options too. Nor as a drawer,
+    // which takes the focus and covers the screen.
+    useEffect(() => {
+        if (phoneRecommended && !autoOpened.current && !joiningInProgress && !showDialog && !dialogOpen
+                && !overflowDrawer) {
+            logger.info('Calls are blocked, opening the join options with phone audio first.');
+            autoOpened.current = true;
+            setOpenedByItself(true);
+            setShowJoinByPhoneButtons(true);
+        }
+    }, [ phoneRecommended ]);
 
     /**
      * Handler for the join button.
@@ -258,7 +368,7 @@ const Prejoin = ({
     const onJoinButtonClick = () => {
         if (showErrorOnJoin) {
             dispatch(openDisplayNamePrompt({
-                onPostSubmit: joinConference,
+                onPostSubmit: join,
                 validateInput: hasDisplayName
             }));
 
@@ -267,7 +377,7 @@ const Prejoin = ({
 
         logger.info('Prejoin join button clicked.');
 
-        joinConference();
+        join();
     };
 
     /**
@@ -277,6 +387,17 @@ const Prejoin = ({
      */
     const onDropdownClose = () => {
         setShowJoinByPhoneButtons(false);
+        setOpenedByItself(false);
+    };
+
+    /**
+     * Keeps the join options open on a click on a disabled one.
+     *
+     * @param {Object} e - The click event.
+     * @returns {void}
+     */
+    const onOptionsMenuClick = (e?: React.MouseEvent) => {
+        joinDisabled && e?.stopPropagation();
     };
 
     /**
@@ -288,6 +409,7 @@ const Prejoin = ({
     const onOptionsClick = (e?: React.KeyboardEvent | React.MouseEvent | undefined) => {
         e?.stopPropagation();
 
+        setOpenedByItself(false);
         setShowJoinByPhoneButtons(show => !show);
     };
 
@@ -318,45 +440,18 @@ const Prejoin = ({
      * @returns {undefined}
      */
     const doShowDialog = () => {
-        setJoinByPhoneDialogVisiblity(true);
+        if (phoneAudio) {
+            dispatch(openDialog('PhoneAudioDialog', PhoneAudioDialog, { prejoin: true }));
+        } else {
+            setJoinByPhoneDialogVisiblity(true);
+        }
         onDropdownClose();
-    };
-
-    /**
-     * KeyPress handler for accessibility.
-     *
-     * @param {Object} e - The key event to handle.
-     *
-     * @returns {void}
-     */
-    const showDialogKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            doShowDialog();
-        }
-    };
-
-    /**
-     * KeyPress handler for accessibility.
-     *
-     * @param {Object} e - The key event to handle.
-     *
-     * @returns {void}
-     */
-    const onJoinConferenceWithoutAudioKeyPress = (e: React.KeyboardEvent) => {
-        if (joinConferenceWithoutAudio
-            && (e.key === ' '
-                || e.key === 'Enter')) {
-            e.preventDefault();
-            logger.info('Prejoin joinConferenceWithoutAudio dispatched on a key pressed.');
-            joinConferenceWithoutAudio();
-        }
     };
 
     /**
      * Gets the list of extra join buttons.
      *
-     * @returns {Object} - The list of extra buttons.
+     * @returns {Array<Object>} - The list of extra buttons.
      */
     const getExtraJoinButtons = () => {
         const noAudio = {
@@ -366,9 +461,8 @@ const Prejoin = ({
             label: t('prejoin.joinWithoutAudio'),
             onClick: () => {
                 logger.info('Prejoin join conference without audio pressed.');
-                joinConferenceWithoutAudio();
-            },
-            onKeyPress: onJoinConferenceWithoutAudioKeyPress
+                joinWithoutAudio();
+            }
         };
 
         const byPhone = {
@@ -376,14 +470,10 @@ const Prejoin = ({
             testId: 'prejoin.joinByPhone',
             icon: IconPhoneRinging,
             label: t('prejoin.joinAudioByPhone'),
-            onClick: doShowDialog,
-            onKeyPress: showDialogKeyPress
+            onClick: doShowDialog
         };
 
-        return {
-            noAudio,
-            byPhone
-        };
+        return phoneRecommended ? [ byPhone, noAudio ] : [ noAudio, byPhone ];
     };
 
     /**
@@ -395,22 +485,22 @@ const Prejoin = ({
     const onInputKeyPress = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter') {
             logger.info('Dispatching join conference on Enter key press from the prejoin screen.');
-            joinConference();
+            join();
         }
     };
 
-    const extraJoinButtons = getExtraJoinButtons();
-    let extraButtonsToRender = Object.values(extraJoinButtons).filter((val: any) =>
+    let extraButtonsToRender = getExtraJoinButtons().filter(val =>
         !(prejoinConfig?.hideExtraJoinButtons || []).includes(val.key)
     );
 
-    if (!hasJoinByPhoneButton) {
+    if (!hasJoinByPhoneButton && !phoneAudio) {
         extraButtonsToRender = extraButtonsToRender.filter((btn: any) => btn.key !== 'by-phone');
     }
     const hasExtraJoinButtons = Boolean(extraButtonsToRender.length);
 
     return (
         <PreMeetingScreen
+            connectionStatusInContent = { connectionStatusInContent }
             previewContent = { showAudioTest && <AudioTest inline = { true } /> }
             showDeviceStatus = { deviceStatusVisible }
             showRecordingWarning = { showRecordingWarning }
@@ -456,19 +546,47 @@ const Prejoin = ({
                     </p>
                 </div>}
 
+                {connectionStatusInContent && <div className = { classes.connectionStatus }>
+                    <ConnectionStatus />
+                </div>}
+
                 <div className = { classes.dropdownContainer }>
                     <Popover
-                        content = { hasExtraJoinButtons && <div className = { classes.dropdownButtons }>
-                            {extraButtonsToRender.map(({ key, ...rest }) => (
-                                <Button
-                                    disabled = { joiningInProgress || showErrorOnField }
-                                    fullWidth = { true }
-                                    key = { key }
-                                    type = { BUTTON_TYPES.SECONDARY }
-                                    { ...rest } />
-                            ))}
-                        </div> }
+                        content = { hasExtraJoinButtons && (
+                            <ContextMenu
+                                className = { classes.dropdownButtons }
+                                hidden = { false }
+                                inDrawer = { true }
+                                onClick = { onOptionsMenuClick }>
+                                {extraButtonsToRender.map(({ icon, key, label, onClick, testId }) => {
+                                    const recommended = key === 'by-phone' && phoneRecommended;
+
+                                    return (
+                                        <ContextMenuItem
+                                            className = { recommended ? classes.recommendedOption : undefined }
+                                            disabled = { joinDisabled }
+                                            icon = { icon }
+                                            key = { key }
+                                            onClick = { onClick }
+                                            testId = { testId }
+                                            text = { label }
+                                            textClassName = { classes.optionText }>
+                                            {recommended && (
+                                                <span className = { classes.badgeRow }>
+                                                    <span
+                                                        className = { cx(classes.badge,
+                                                            joinDisabled && classes.badgeDisabled) }>
+                                                        { t('prejoin.audioChoice.recommended') }
+                                                    </span>
+                                                </span>
+                                            )}
+                                        </ContextMenuItem>
+                                    );
+                                })}
+                            </ContextMenu>
+                        ) }
                         headingLabel = { t('prejoin.joinOptions') }
+                        noFocusLock = { openedByItself }
                         onPopoverClose = { onDropdownClose }
                         position = 'bottom'
                         trigger = 'click'
@@ -478,9 +596,7 @@ const Prejoin = ({
                             ariaDropDownLabel = { t('prejoin.joinOptions') }
                             ariaExpanded = { showJoinByPhoneButtons }
                             ariaLabel = { t('prejoin.joinMeeting') }
-                            disabled = { joiningInProgress
-                                || (showUnsafeRoomWarning && !unsafeRoomConsent)
-                                || showErrorOnField }
+                            disabled = { joinDisabled }
                             hasOptions = { hasExtraJoinButtons }
                             onClick = { onJoinButtonClick }
                             onOptionsClick = { onOptionsClick }
@@ -493,6 +609,7 @@ const Prejoin = ({
             </div>
             {showDialog && (
                 <JoinByPhoneDialog
+                    callOnOpen = { audioChoice === PrejoinAudio.CALL_ME }
                     joinConferenceWithoutAudio = { joinConferenceWithoutAudio }
                     onClose = { closeDialog } />
             )}
@@ -516,17 +633,31 @@ function mapStateToProps(state: IReduxState) {
     const { unsafeRoomConsent } = state['features/base/premeeting'];
     const config = state['features/base/config'];
     const { showPrejoinWarning: showRecordingWarning } = config.recordings ?? {};
+    const phoneAudio = isPrejoinPhoneAudioAvailable(state);
+
+    // Only when calls are blocked: over TURN/TCP, computer audio still connects.
+    const phoneRecommended = phoneAudio && getPreCallTestProblem(state) === PRE_CALL_TEST_PROBLEM.BLOCKED;
 
     return {
-        deviceStatusVisible: isDeviceStatusVisible(state),
+        audioChoice: getPrejoinAudioChoice(state),
+        audioChoiceEnabled: isPrejoinAudioChoiceEnabled(state),
+
+        // From the config only, as ConnectionStatus runs the pre-call test when it mounts.
+        connectionStatusInContent: isPreCallTestEnabled(state) && isPrejoinPhoneAudioConfigured(state),
+
+        // "Your devices are working" gives way to the warning, which points to phone audio.
+        deviceStatusVisible: isDeviceStatusVisible(state) && !(phoneRecommended && getDeviceStatusType(state) === 'ok'),
+        dialogOpen: isAnyDialogOpen(state),
         hasJoinByPhoneButton: isJoinByPhoneButtonVisible(state),
         isDisplayNameVisible: isPrejoinDisplayNameVisible(state),
         joiningInProgress,
         name,
         participantId,
+        phoneAudio,
+        phoneRecommended,
         prejoinConfig: state['features/base/config'].prejoinConfig,
         readOnlyName: isNameReadOnly(state),
-        showAudioTest: shouldShowAudioTestOnPrejoin(state),
+        showAudioTest: shouldShowAudioTestOnPrejoin(state) && !isPrejoinComputerAudioOff(state),
         showCameraPreview: !isVideoMutedByUser(state),
         showDialog: isJoinByPhoneDialogVisible(state),
         showErrorOnJoin,
