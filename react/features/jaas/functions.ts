@@ -110,7 +110,7 @@ export async function sendGetDetailsRequest({ appId, baseUrl }: {
  * @returns {boolean}
  */
 export function isFeatureDisabled(state: IReduxState, feature: ParticipantFeaturesKey) {
-    return state['features/jaas'].disabledFeatures.includes(feature);
+    return Boolean(state['features/jaas']?.disabledFeatures?.includes(feature));
 }
 
 /**

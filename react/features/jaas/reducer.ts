@@ -22,7 +22,10 @@ ReducerRegistry.register<IJaaSState>(
         switch (action.type) {
 
         case SET_DETAILS: {
-            return action.payload;
+            return {
+                ...DEFAULT_STATE,
+                ...action.payload
+            };
         }
 
         default:
