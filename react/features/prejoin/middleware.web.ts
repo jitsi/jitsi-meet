@@ -21,6 +21,7 @@ import {
     TRACK_NO_DATA_FROM_SOURCE
 } from '../base/tracks/actionTypes';
 import { preloadZxcvbn } from '../base/util/isInsecureRoomName';
+import { isInBreakoutRoom } from '../breakout-rooms/functions';
 import { isDialOutEnabled } from '../invite/functions';
 import { hideNotification, showErrorNotification, showNotification } from '../notifications/actions';
 import {
@@ -96,9 +97,10 @@ MiddlewareRegistry.register(store => next => action => {
         const result = next(action);
         const state = store.getState();
 
-        // Knocking in the lobby, the user already joined with the audio they chose.
+        // Joining, or knocking in the lobby, the user already joined with the audio they chose.
         if (isPrejoinAudioChoiceEnabled(state)
-                && (!isPrejoinPageVisible(state) || state['features/lobby'].knocking)
+                && (!isPrejoinPageVisible(state) || state['features/lobby'].knocking
+                    || state['features/prejoin'].joiningInProgress)
                 && state['features/base/premeeting'].preCallTestState.status === PreCallTestStatus.FINISHED
                 && getPreCallTestProblem(state) === PRE_CALL_TEST_PROBLEM.BLOCKED
                 && !state['features/prejoin'].phoneAudioOffer) {
@@ -226,6 +228,10 @@ function _conferenceJoined(store: IStore, next: Function, action: AnyAction) {
         // meeting.
         _setMediaRecovery(store, getPrejoinAudioChoice(state) === PrejoinAudio.COMPUTER
             ? JitsiMediaRecovery?.NONE : JitsiMediaRecovery?.RESTART_ONLY);
+
+        // The phone is a participant of its own and doesn't follow the computer.
+        isInBreakoutRoom(state)
+            && _notify(store, 'prejoin.phoneAudio.mainRoom', 'prejoin.phoneAudio.mainRoomDescription');
     } else {
         _offerPhoneAudio(store);
     }
@@ -365,8 +371,9 @@ function _offerPhoneAudio({ dispatch, getState }: IStore) {
     // A warning appearance would replace the action with an OK button, so only the icon warns.
     const offer = dispatch(showNotification({
         customActionHandler: [ () => {
-            // Call me from the meeting has dial-in to fall back to, so without it there is nothing to choose.
-            dispatch(isDialOutEnabled(getState())
+            // Call me from the meeting has dial-in to fall back to, so without it there is nothing to choose. Only
+            // moderators can call out, and in the meeting the rights no longer change.
+            dispatch(isDialOutEnabled(getState()) && isLocalParticipantModerator(getState())
                 ? openDialog('PhoneAudioDialog', PhoneAudioDialog)
                 : switchToPhoneAudio(PrejoinAudio.DIAL_IN));
 

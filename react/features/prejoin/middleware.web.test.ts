@@ -15,6 +15,8 @@ import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import { SET_DIALOUT_COUNTRY, SET_DIALOUT_NUMBER } from './actionTypes';
 import {
+    dialOut,
+    joinByDialingIn,
     joinConferenceWithoutAudio,
     joinWithAudioChoice,
     setJoinByPhoneDialogVisiblity,
@@ -27,11 +29,12 @@ import './middleware.web';
 import './reducer';
 
 const mocks = vi.hoisted(() => {
-    return { connect: vi.fn() };
+    return { connect: vi.fn(), dialOutRequest: vi.fn(), dialOutStatus: vi.fn() };
 });
 
 vi.mock('../base/conference/functions', () => ({
-    getCurrentConference: (state: any) => state['features/base/conference'].conference
+    getCurrentConference: (state: any) => state['features/base/conference'].conference,
+    getRoomName: () => 'room'
 }));
 vi.mock('../base/config/actions', () => ({
     updateConfig: (config: object) => ({ config, type: 'UPDATE_CONFIG' })
@@ -71,8 +74,11 @@ vi.mock('../base/tracks/actions.any', () => ({}));
 vi.mock('../base/tracks/functions', () => ({ getLocalAudioTrack: () => undefined }));
 vi.mock('../base/util/isInsecureRoomName', () => ({ preloadZxcvbn: vi.fn() }));
 vi.mock('../base/util/openURLInBrowser', () => ({}));
+vi.mock('../breakout-rooms/functions', () => ({ isInBreakoutRoom: (state: any) => Boolean(state.breakout) }));
 vi.mock('../device-permissions/functions', () => ({ isPermissionDenied: () => false }));
 vi.mock('../invite/functions', () => ({
+    executeDialOutRequest: mocks.dialOutRequest,
+    executeDialOutStatusRequest: mocks.dialOutStatus,
     isDialInEnabled: () => true,
     isDialOutEnabled: (state: any) => Boolean(state.outboundCall && state.sip),
     shouldDisplayDialIn: (dialIn: { available?: boolean; }) => Boolean(dialIn.available)
@@ -204,6 +210,15 @@ describe('prejoin phone audio middleware', () => {
             expect(store.getState()['features/prejoin'].phoneAudioOffer).toBeUndefined();
         });
 
+        it('arms the in-meeting offer for a result that arrives once the user is joining', () => {
+            const { store } = setUp();
+
+            store.dispatch({ type: 'PREJOIN_JOINING_IN_PROGRESS', value: true });
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+
+            expect(store.getState()['features/prejoin'].phoneAudioOffer).toBe('due');
+        });
+
         it('offers phone audio once admitted, when calls turn out to be blocked while knocking in the lobby', () => {
             const { fixture, sent, store } = setUp({ knocking: true, media: 'failed' });
             const { conference } = fixture['features/base/conference'];
@@ -256,6 +271,27 @@ describe('prejoin phone audio middleware', () => {
 
             expect(types('SET_JOIN_BY_PHONE_DIALOG_VISIBLITY')[0].value).toBe(true);
             expect(mocks.connect).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            [ 'joins once the guest call connects', false, 1 ],
+            [ 'ignores a guest call that connects after its dialog was closed', true, 0 ]
+        ])('%s', async (_, close, joins) => {
+            const { store } = setUp({ guestDialOut: true });
+            const onSuccess = vi.fn();
+            let answer: (status: string) => void = () => undefined;
+
+            mocks.dialOutRequest.mockResolvedValue({});
+            mocks.dialOutStatus.mockReturnValue(new Promise(resolve => {
+                answer = resolve;
+            }));
+            store.dispatch(setJoinByPhoneDialogVisiblity(true));
+            await store.dispatch(dialOut(onSuccess, vi.fn()));
+            close && store.dispatch(setJoinByPhoneDialogVisiblity(false));
+            answer('CONNECTED');
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(onSuccess).toHaveBeenCalledTimes(joins);
         });
 
         it('forgets the phone audio of a guest call that didn\'t go through when joining with the computer', () => {
@@ -365,6 +401,46 @@ describe('prejoin phone audio middleware', () => {
 
             expect(dial).not.toHaveBeenCalled();
             expect(titles()).toEqual([ 'prejoin.phoneAudio.title' ]);
+        });
+
+        it('shows the dial-in number after joining from the dial-in step of a guest call that failed', () => {
+            const { store, titles, types } = setUp({ guestDialOut: true });
+
+            store.dispatch({ type: SET_DIALOUT_NUMBER, value: '2071234567' });
+            store.dispatch(joinWithAudioChoice(PrejoinAudio.CALL_ME));
+            store.dispatch(joinByDialingIn());
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(choice(store)).toBe(PrejoinAudio.DIAL_IN);
+            expect(types('OPEN_DIALOG').map(a => a.name)).toEqual([ 'PhoneDialInDialog' ]);
+            expect(titles()).toEqual([]);
+        });
+
+        it('joins from the dial-in step as before when phone audio wasn\'t chosen in the join options', () => {
+            const { store } = setUp({ guestDialOut: true });
+
+            store.dispatch(joinByDialingIn());
+
+            expect(choice(store)).toBe(PrejoinAudio.COMPUTER);
+            expect(store.getState()['features/prejoin'].phoneAudioPending).toBeUndefined();
+        });
+
+        it('says the phone stays in the main room when the computer moves to a breakout room', () => {
+            const { fixture, store, titles } = setUp();
+
+            store.dispatch(setPhoneAudioPending(PrejoinAudio.DIAL_IN));
+            store.dispatch({ type: CONFERENCE_JOINED });
+            store.dispatch({ type: CONFERENCE_WILL_LEAVE });
+            fixture.breakout = true;
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.mainRoom' ]);
+
+            store.dispatch({ type: CONFERENCE_WILL_LEAVE });
+            fixture.breakout = false;
+            store.dispatch({ type: CONFERENCE_JOINED });
+
+            expect(titles()).toEqual([ 'prejoin.phoneAudio.mainRoom' ]);
         });
 
         it('calls the number from the meeting as a moderator', async () => {
@@ -642,6 +718,16 @@ describe('prejoin phone audio middleware', () => {
 
             expect(types('OPEN_DIALOG').map(a => a.name)).toEqual([ 'PhoneDialInDialog' ]);
             expect(setMediaRecovery).toHaveBeenCalledWith('none');
+        });
+
+        it('goes straight to dial-in for a participant who isn\'t a moderator, as only moderators can call out', () => {
+            const { sent, store, types } = setUp({ media: 'failed', moderator: false });
+
+            join(store);
+            store.dispatch(result(PreCallTestStatus.FINISHED, false));
+            offers(sent)[0].props.customActionHandler[0]();
+
+            expect(types('OPEN_DIALOG').map(a => a.name)).toEqual([ 'PhoneDialInDialog' ]);
         });
     });
 });

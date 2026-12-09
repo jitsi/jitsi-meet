@@ -1375,6 +1375,8 @@
             "dialInTitle": "Connect your audio by phone",
             "joinDescription": "Your phone carries the meeting's audio, and this computer's microphone and speakers turn off. Video and chat stay on this computer.",
             "lateDescription": "Audio and video couldn't connect. You can hear the meeting and talk by phone instead.",
+            "mainRoom": "Your phone is still in the main room",
+            "mainRoomDescription": "It carries the main room's audio, so people in this room can't hear you.",
             "notNow": "Not now",
             "number": "Number",
             "pin": "PIN",

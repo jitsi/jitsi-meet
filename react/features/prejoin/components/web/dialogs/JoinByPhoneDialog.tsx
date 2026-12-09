@@ -6,6 +6,7 @@ import { updateDialInNumbers } from '../../../../invite/actions.web';
 import { getConferenceId, getDefaultDialInNumber } from '../../../../invite/functions';
 import {
     dialOut as dialOutAction,
+    joinByDialingIn as joinByDialingInAction,
     joinConferenceWithoutAudio as joinConferenceWithoutAudioAction,
     openDialInPage as openDialInPageAction
 } from '../../../actions.web';
@@ -46,6 +47,11 @@ interface IProps {
      * Fetches conference dial in numbers & conference id.
      */
     fetchConferenceDetails: Function;
+
+    /**
+     * Joins the conference from the dial-in step.
+     */
+    joinByDialingIn: Function;
 
     /**
      * Joins the conference without audio.
@@ -173,7 +179,7 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
             dialOutStatus,
             dialInNumber,
             dialOutNumber,
-            joinConferenceWithoutAudio,
+            joinByDialingIn,
             passCode,
             onClose,
             openDialInPage
@@ -201,7 +207,7 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
                         <DialInDialog
                             number = { dialInNumber }
                             onBack = { _showDialOutDialog }
-                            onPrimaryButtonClick = { joinConferenceWithoutAudio }
+                            onPrimaryButtonClick = { joinByDialingIn }
                             onSmallTextClick = { openDialInPage }
                             onTextButtonClick = { onClose }
                             passCode = { passCode } />
@@ -237,6 +243,7 @@ function mapStateToProps(state: IReduxState, _ownProps: any) {
 const mapDispatchToProps = {
     dialOut: dialOutAction,
     fetchConferenceDetails: updateDialInNumbers,
+    joinByDialingIn: joinByDialingInAction,
     joinConferenceWithoutAudio: joinConferenceWithoutAudioAction,
     openDialInPage: openDialInPageAction
 };

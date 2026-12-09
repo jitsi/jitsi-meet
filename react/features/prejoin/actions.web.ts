@@ -94,6 +94,11 @@ function pollForStatus(
 
             const res = await executeDialOutStatusRequest(getDialOutStatusUrl(state) ?? '', reqId);
 
+            // Closed while the request was under way: the call is no longer wanted, and mustn't join the meeting.
+            if (!isJoinByPhoneDialogVisible(getState())) {
+                return;
+            }
+
             switch (res) {
             case DIAL_OUT_STATUS.INITIATED:
             case DIAL_OUT_STATUS.RINGING: {
@@ -188,6 +193,25 @@ export function dialOut(onSuccess: Function, onFail: Function) {
             logger.error('Error dialing out', err);
             onFail();
         }
+    };
+}
+
+/**
+ * Joins the meeting from the dial-in step of the join by phone dialog. When the user got there because the call
+ * chosen in the join options didn't go through, the meeting shows the dial-in details, as for "I'll dial in".
+ *
+ * @returns {Function}
+ */
+export function joinByDialingIn() {
+    return function(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+        const { joiningInProgress, phoneAudioPending } = getState()['features/prejoin'];
+
+        if (phoneAudioPending && !joiningInProgress) {
+            dispatch(setPrejoinAudioChoice(PrejoinAudio.DIAL_IN));
+            dispatch(setPhoneAudioPending(PrejoinAudio.DIAL_IN));
+        }
+
+        dispatch(joinConferenceWithoutAudio());
     };
 }
 
