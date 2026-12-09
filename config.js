@@ -1208,8 +1208,9 @@ var config = {
     // The custom panel (AI Assist), rendered in a side panel on web and on its own screen
     // on mobile. It needs `enabled`, `url`, `advisorAvailabilityUrl` and a JWT.
     // `url` has no default: without one the panel stays hidden on both platforms.
-    // `advisorAvailabilityUrl` is called after joining with the JWT and the meeting id; the
-    // button shows only if it confirms an advisor is deployed for the meeting.
+    // `advisorAvailabilityUrl` is called after joining with the JWT, the meeting id and the
+    // meeting URL; the button shows only if it confirms an advisor is deployed for the meeting.
+    // `url` is loaded with the same three values.
     // Both can also come from `customPanelUrl: { url, advisorAvailabilityUrl }` in the
     // dynamic branding data, which takes precedence over the values set here.
     // NOTE: `url` and `advisorAvailabilityUrl` cannot be overwritten through
