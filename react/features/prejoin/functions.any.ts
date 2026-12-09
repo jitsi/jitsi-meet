@@ -6,7 +6,6 @@ import {
     UNSAFE_ROOM_WARNING
 } from '../base/flags/constants';
 import { getFeatureFlag } from '../base/flags/functions';
-import { isAudioMuted, isVideoMutedByUser } from '../base/media/functions';
 import { getLobbyConfig } from '../lobby/functions';
 
 
@@ -18,22 +17,6 @@ import { getLobbyConfig } from '../lobby/functions';
  */
 export function isJoinByPhoneButtonVisible(state: IReduxState): boolean {
     return Boolean(getDialOutUrl(state) && getDialOutStatusUrl(state));
-}
-
-/**
- * Selector for determining if the device status strip is visible or not.
- *
- * @param {IReduxState} state - The state of the app.
- * @returns {boolean}
- */
-export function isDeviceStatusVisible(state: IReduxState): boolean {
-    return !(isAudioMuted(state) && isVideoMutedByUser(state))
-        && !state['features/base/config'].startSilent
-
-        // This handles the case where disableInitialGUM=true and we haven't yet tried to create any tracks. In this
-        // case we shouldn't display the the device status indicator. But once we create some tracks we can show it
-        // because we would know if we created the tracks successfully or not.
-        && (!state['features/base/config'].disableInitialGUM || state['features/base/tracks']?.length > 0);
 }
 
 /**

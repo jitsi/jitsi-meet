@@ -17,7 +17,7 @@ import { isToolboxVisible } from '../toolbox/functions.web';
 import { SET_VIDEO_PERMISSION_PROMPT } from './actionTypes';
 import PermissionBlockedDialog from './components/web/PermissionBlockedDialog';
 import PermissionPromptDialog from './components/web/PermissionPromptDialog';
-import { CaptureKind, getKindsToPrompt, shouldShowGuidance } from './functions';
+import { CaptureKind, PERMISSION_WARNINGS, getKindsToPrompt, shouldShowGuidance } from './functions';
 import logger from './logger';
 import { IDevicePermissionsState } from './reducer';
 
@@ -27,13 +27,6 @@ let dialogKey = 0;
 
 // The ended tracks already dealt with, the permission and the end of a track are reported separately.
 const endedTracks = new WeakSet();
-
-// The devices that the pre-join warnings about the access are about.
-const PERMISSION_WARNINGS: { [key: string]: CaptureKind[]; } = {
-    'prejoin.errorNoCameraPermission': [ 'video' ],
-    'prejoin.errorNoMicPermission': [ 'audio' ],
-    'prejoin.errorNoPermissions': [ 'audio', 'video' ]
-};
 
 // When each track that replaced an ended one was created.
 const retriedAt = new WeakMap<object, number>();
