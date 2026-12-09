@@ -48,6 +48,13 @@ export const SILENCE_SOUND_FILES = new Array(3).fill('reactions-crickets.mp3');
 export const HEART_SOUND_FILES = new Array(3).fill('reactions-love.mp3');
 
 /**
+ * The name of the bundled audio file which will be played for the celebration reaction sound.
+ *
+ * @type {Array<string>}
+ */
+export const CELEBRATION_SOUND_FILES = new Array(3).fill('reactions-applause.mp3');
+
+/**
  * The name of the bundled audio file which will be played for the raise hand sound.
  *
  * @type {string}
