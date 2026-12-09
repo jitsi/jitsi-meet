@@ -26,17 +26,18 @@ vi.mock('./logger', () => ({ default: { error: vi.fn(), info: vi.fn(), warn: vi.
 const LOGOUT_URL = 'https://idp.example.com/logout';
 const TIMEOUT = 1000;
 
+const getIframes = () => document.querySelectorAll('iframe');
+
 /**
  * Posts a message to the window as the logout page in the iframe would.
  *
  * @param {any} data - The message.
  * @param {string} origin - The origin of the sender.
+ * @param {Window | null} source - The window of the sender, by default the one of the logout iframe.
  * @returns {void}
  */
-const postFromLogoutPage = (data: any, origin = window.location.origin) =>
-    window.dispatchEvent(new MessageEvent('message', { data, origin }));
-
-const getIframes = () => document.querySelectorAll('iframe');
+const postFromLogoutPage = (data: any, origin = window.location.origin, source = getIframes()[0]?.contentWindow) =>
+    window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
 
 describe('silentLogout', () => {
     let addEventListener: ReturnType<typeof vi.spyOn>;
@@ -63,6 +64,18 @@ describe('silentLogout', () => {
         vi.spyOn(nodeConsole, 'error').mockImplementation(() => undefined);
         addEventListener = vi.spyOn(window, 'addEventListener');
         removeEventListener = vi.spyOn(window, 'removeEventListener');
+
+        // happy-dom gives the iframe no window, as it does not load the page. Give each iframe one of its own.
+        const iframeWindows = new WeakMap<HTMLIFrameElement, Window>();
+
+        vi.spyOn(HTMLIFrameElement.prototype, 'contentWindow', 'get').mockImplementation(function(
+                this: HTMLIFrameElement) {
+            if (!iframeWindows.has(this)) {
+                iframeWindows.set(this, {} as Window);
+            }
+
+            return iframeWindows.get(this) ?? null;
+        });
     });
 
     afterEach(async () => {
@@ -94,6 +107,7 @@ describe('silentLogout', () => {
     });
 
     it('rejects and cleans up when the logout page never reports back', async () => {
+        // happy-dom never loads the iframe (it fires 'error', not 'load'), so this is also the iframe that never loads.
         const logout = silentLogout(LOGOUT_URL, TIMEOUT);
         const settled = expect(logout).rejects.toThrow();
 
@@ -123,6 +137,8 @@ describe('silentLogout', () => {
         postFromLogoutPage({ type: 'logout-success' }, 'https://evil.example.com');
         postFromLogoutPage({ type: 'oauth-success' });
         postFromLogoutPage(null);
+        postFromLogoutPage(undefined);
+        postFromLogoutPage({});
         postFromLogoutPage('logout-success');
         expect(getIframes()).toHaveLength(1);
 
@@ -130,14 +146,62 @@ describe('silentLogout', () => {
         await settled;
     });
 
-    it('cleans up each of several pending logouts', async () => {
-        const logouts = [ silentLogout(LOGOUT_URL, TIMEOUT), silentLogout(LOGOUT_URL, TIMEOUT) ];
-        const settled = Promise.allSettled(logouts);
+    it('ignores a logout success reported by a window other than its iframe', async () => {
+        const logout = silentLogout(LOGOUT_URL, TIMEOUT);
+        const settled = expect(logout).rejects.toThrow();
 
-        expect(getIframes()).toHaveLength(2);
+        postFromLogoutPage({ type: 'logout-success' }, window.location.origin, window);
+        postFromLogoutPage({ type: 'logout-success' }, window.location.origin, null);
+        expect(getIframes()).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(TIMEOUT);
-        expect((await settled).map(({ status }) => status)).toEqual([ 'rejected', 'rejected' ]);
+        await settled;
+    });
+
+    it('runs one logout at a time', async () => {
+        const first = silentLogout(LOGOUT_URL, TIMEOUT);
+        const others = [ silentLogout(LOGOUT_URL, TIMEOUT), silentLogout(LOGOUT_URL, TIMEOUT) ];
+
+        expect(others).toEqual([ first, first ]);
+        expect(getIframes()).toHaveLength(1);
+        expect(pendingMessageListeners()).toBe(1);
+        expect(vi.getTimerCount()).toBe(1);
+
+        postFromLogoutPage({ type: 'logout-success' });
+
+        await expect(first).resolves.toBeUndefined();
+        expect(getIframes()).toHaveLength(0);
+        expect(pendingMessageListeners()).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
+
+        // The next logout, e.g. after logging in again, starts afresh.
+        const next = silentLogout(LOGOUT_URL, TIMEOUT);
+
+        expect(next).not.toBe(first);
+        expect(getIframes()).toHaveLength(1);
+        next.catch(() => undefined);
+    });
+
+    it('starts a new logout after a failed one', async () => {
+        const failed = silentLogout(LOGOUT_URL, TIMEOUT);
+        const settled = expect(failed).rejects.toThrow();
+        const failedWindow = getIframes()[0].contentWindow;
+
+        await vi.advanceTimersByTimeAsync(TIMEOUT);
+        await settled;
+
+        const retry = silentLogout(LOGOUT_URL, TIMEOUT);
+
+        expect(retry).not.toBe(failed);
+        expect(getIframes()).toHaveLength(1);
+
+        // A late report from the logout page of the failed attempt does not complete the retry.
+        postFromLogoutPage({ type: 'logout-success' }, window.location.origin, failedWindow);
+        expect(getIframes()).toHaveLength(1);
+
+        postFromLogoutPage({ type: 'logout-success' });
+
+        await expect(retry).resolves.toBeUndefined();
         expect(getIframes()).toHaveLength(0);
         expect(pendingMessageListeners()).toBe(0);
     });

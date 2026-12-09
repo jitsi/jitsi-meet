@@ -438,6 +438,7 @@
         "loginPopupBlocked": "Login popup was blocked by your browser.",
         "loginQuestion": "Are you sure you want to login and leave the conference?",
         "logoutFailed": "Logout failed.",
+        "logoutFailedDescription": "We could not confirm that you were logged out. Please try again.",
         "logoutQuestion": "Are you sure you want to logout and leave the conference?",
         "logoutTitle": "Logout",
         "maxUsersLimitReached": "The limit for maximum number of participants has been reached. The conference is full. Please contact the meeting owner or try again later!",
