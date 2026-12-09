@@ -27,7 +27,8 @@ vi.mock('../../../base/participants/functions', () => ({
 }));
 vi.mock('../../../base/react/components/web/BaseIndicator', () => ({ default: () => null }));
 
-// Like the real one, getPinnedActiveParticipants returns a new array on every call.
+// Unlike the real one, this getPinnedActiveParticipants is not memoized and returns a new array on every call, so the
+// tests also catch an indicator which depends on the reference of the list.
 vi.mock('../../functions.web', () => ({
     getPinnedActiveParticipants: (state: ITestState) => state.activeParticipants.filter(p => p.pinned),
     isStageFilmstripAvailable: (state: ITestState) => state.stageFilmstrip
@@ -153,6 +154,34 @@ describe('PinnedIndicator', () => {
             expect(commits).toBe(commitsAfterMount);
 
             root?.unmount();
+            root = undefined;
+        }
+    });
+
+    it('does not render again when another participant is pinned to the stage', () => {
+        for (const participantId of [ 'a', 'b' ]) {
+            const { store } = renderIndicator(participantId);
+            const commitsAfterMount = commits;
+
+            flushSync(() => {
+                store.dispatch({
+                    type: UPDATE_STATE,
+                    state: {
+                        activeParticipants: [
+                            ...INITIAL_STATE.activeParticipants,
+                            {
+                                participantId: 'c',
+                                pinned: true
+                            }
+                        ]
+                    }
+                });
+            });
+
+            expect(commits).toBe(commitsAfterMount);
+
+            root?.unmount();
+            root = undefined;
         }
     });
 
