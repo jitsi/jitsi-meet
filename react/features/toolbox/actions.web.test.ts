@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 
+import { AnyAction } from 'redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { IReduxState, IStore } from '../app/types';
+import { setPopoverTrigger } from '../base/popover/functions.web';
 
 import { SET_TOOLBOX_TIMEOUT, SET_TOOLBOX_VISIBLE } from './actionTypes';
 import { hideToolbox } from './actions.web';
@@ -21,6 +25,8 @@ vi.mock('../base/environment/utils', () => ({ isMobileBrowser: () => false }));
 vi.mock('../video-layout/functions.any', () => ({ isLayoutTileView: () => false }));
 vi.mock('./functions.web', () => ({ getToolbarTimeout: () => 4000 }));
 
+type Thunk = (dispatch: IStore['dispatch'], getState: IStore['getState']) => void;
+
 /**
  * Runs the thunk against a mock store and returns the plain actions it dispatched.
  *
@@ -28,16 +34,21 @@ vi.mock('./functions.web', () => ({ getToolbarTimeout: () => 4000 }));
  * @returns {Array<Object>}
  */
 function run(toolbox: object) {
-    const actions: any[] = [];
+    const actions: AnyAction[] = [];
     const state = {
         'features/base/config': {},
         'features/chat': { isOpen: false },
         'features/invite': { calleeInfoVisible: false },
         'features/toolbox': { hovered: false, pinned: false, ...toolbox }
     };
-    const getState = () => state;
-    const dispatch = (action: any): any =>
-        typeof action === 'function' ? action(dispatch, getState) : actions.push(action);
+    const getState = () => state as unknown as IReduxState;
+    const dispatch: IStore['dispatch'] = ((action: AnyAction | Thunk) => {
+        if (typeof action === 'function') {
+            action(dispatch, getState);
+        } else {
+            actions.push(action);
+        }
+    }) as IStore['dispatch'];
 
     dispatch(hideToolbox());
 
@@ -65,6 +76,28 @@ describe('hideToolbox', () => {
         document.getElementById('mic')?.focus();
 
         expect(run({})).not.toContain(SET_TOOLBOX_VISIBLE);
+    });
+
+    it('stays visible with keyboard focus in a portaled popover whose trigger is in the toolbar', () => {
+        const portal = document.createElement('div');
+
+        portal.innerHTML = '<button id="device"></button>';
+        document.body.appendChild(portal);
+        setPopoverTrigger(portal, document.getElementById('mic'));
+        document.getElementById('device')?.focus();
+
+        expect(run({})).not.toContain(SET_TOOLBOX_VISIBLE);
+    });
+
+    it('hides with keyboard focus in a portaled popover whose trigger is outside the toolbars', () => {
+        const portal = document.createElement('div');
+
+        portal.innerHTML = '<button id="device"></button>';
+        document.body.appendChild(portal);
+        setPopoverTrigger(portal, document.getElementById('out'));
+        document.getElementById('device')?.focus();
+
+        expect(run({})).toContain(SET_TOOLBOX_VISIBLE);
     });
 
     it('hides when the focus in the toolbar came from a pointer', () => {

@@ -1,14 +1,21 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isKeyboardNavigation } from './keyboardNavigation.web';
+let isKeyboardNavigation: () => boolean;
 
-const keydown = (key: string, init: KeyboardEventInit = {}) =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { key, ...init }));
+const keydown = (key: string, init: KeyboardEventInit = {}, target: EventTarget = document) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
 const pointerdown = () => document.dispatchEvent(new Event('pointerdown'));
 
 describe('isKeyboardNavigation', () => {
+    beforeEach(async () => {
+        // A fresh module per test, so the shared flag does not leak between tests.
+        vi.resetModules();
+        ({ isKeyboardNavigation } = await import('./keyboardNavigation.web'));
+        document.body.innerHTML = '';
+    });
+
     it('starts in keyboard mode, for screen reader cursors that send no key events', () => {
         expect(isKeyboardNavigation()).toBe(true);
     });
@@ -41,5 +48,29 @@ describe('isKeyboardNavigation', () => {
         keydown('Tab', { ctrlKey: true });
         keydown('Tab', { metaKey: true });
         expect(isKeyboardNavigation()).toBe(false);
+    });
+
+    it('ignores arrow keys, Home and End in editable fields', () => {
+        document.body.innerHTML = '<input id="text"><textarea id="area"></textarea><select id="sel"></select>'
+            + '<div id="rich" contenteditable="true"><span id="inner"></span></div>';
+
+        for (const id of [ 'text', 'area', 'sel', 'inner' ]) {
+            pointerdown();
+            keydown('ArrowLeft', {}, document.getElementById(id)!);
+            keydown('Home', {}, document.getElementById(id)!);
+            expect(isKeyboardNavigation()).toBe(false);
+        }
+    });
+
+    it('counts Tab in editable fields and arrow keys in radio groups', () => {
+        document.body.innerHTML = '<input id="text"><input id="radio" type="radio">';
+
+        pointerdown();
+        keydown('Tab', {}, document.getElementById('text')!);
+        expect(isKeyboardNavigation()).toBe(true);
+
+        pointerdown();
+        keydown('ArrowDown', {}, document.getElementById('radio')!);
+        expect(isKeyboardNavigation()).toBe(true);
     });
 });
