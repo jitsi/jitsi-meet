@@ -2,7 +2,7 @@ import { IStore } from '../app/types';
 import { overwriteConfig } from '../base/config/actions';
 import { isMobileBrowser } from '../base/environment/utils';
 import { getPopoverTrigger } from '../base/popover/functions.web';
-import { isTabNavigation } from '../base/util/tabNavigation.web';
+import { isKeyboardNavigation } from '../base/util/keyboardNavigation.web';
 import { isLayoutTileView } from '../video-layout/functions.any';
 
 import {
@@ -97,7 +97,7 @@ export function hideToolbox(force = false) {
         // or in a popover they opened (popovers render in a portal outside the toolbars).
         const toolbarsSelector = '.details-container, .new-toolbox';
         const focusedElem = document.activeElement;
-        const keyboardFocusInside = isTabNavigation()
+        const keyboardFocusInside = isKeyboardNavigation()
             && Boolean(focusedElem?.closest(toolbarsSelector)
                 || getPopoverTrigger(focusedElem)?.closest(toolbarsSelector));
 

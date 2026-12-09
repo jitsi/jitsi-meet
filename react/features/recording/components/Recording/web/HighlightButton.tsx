@@ -153,7 +153,8 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
         const { isNotificationOpen } = this.state;
 
         if (isNotificationOpen && (!_visible || !_disabled)) {
-            this.setState({ isNotificationOpen: false });
+            // The Start button unmounts; keep the focus off <body> when it was in the notice.
+            this._closeNotification(Boolean(this._containerRef.current?.contains(document.activeElement)));
 
             return;
         }
@@ -212,11 +213,20 @@ export class HighlightButton extends AbstractHighlightButton<IProps, IState> {
         }
 
         e.stopPropagation();
+        this._closeNotification(true);
+    }
 
+    /**
+     * Closes the notice.
+     *
+     * @param {boolean} restoreFocus - Whether to return the focus to the element that had it when the notice opened.
+     * @returns {void}
+     */
+    _closeNotification(restoreFocus: boolean) {
         const returnFocusElement = this._returnFocusElement;
 
         this.setState({ isNotificationOpen: false });
-        returnFocusElement?.isConnected && returnFocusElement.focus();
+        restoreFocus && returnFocusElement?.isConnected && returnFocusElement.focus();
     }
 
     /**
