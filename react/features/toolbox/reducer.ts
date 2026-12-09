@@ -13,6 +13,7 @@ import {
     SET_TOOLBAR_BUTTONS,
     SET_TOOLBAR_HOVERED,
     SET_TOOLBOX_ENABLED,
+    SET_TOOLBOX_PINNED,
     SET_TOOLBOX_SHIFT_UP,
     SET_TOOLBOX_TIMEOUT,
     SET_TOOLBOX_VISIBLE,
@@ -80,6 +81,13 @@ const INITIAL_STATE = {
     overflowMenuVisible: false,
 
     /**
+     * Keeps the Toolbox visible, e.g. while the highlight notice is open. Separate from hovered.
+     *
+     * @type {boolean}
+     */
+    pinned: false,
+
+    /**
      * Whether to shift the toolbar up (in case it overlaps the tiles names).
      */
     shiftUp: false,
@@ -118,6 +126,7 @@ export interface IToolboxState {
     overflowDrawer: boolean;
     overflowMenuVisible: boolean;
     participantMenuButtonsWithNotifyClick: Map<string, NOTIFY_CLICK_MODE>;
+    pinned: boolean;
     shiftUp: boolean;
     timeoutID?: number | null;
     toolbarButtons: Array<string>;
@@ -178,6 +187,12 @@ ReducerRegistry.register<IToolboxState>(
             return {
                 ...state,
                 hovered: action.hovered
+            };
+
+        case SET_TOOLBOX_PINNED:
+            return {
+                ...state,
+                pinned: action.pinned
             };
 
         case SET_TOOLBOX_ENABLED:
