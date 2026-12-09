@@ -44,6 +44,12 @@ class FaceLandmarksDetector {
     private noDetectionStartTimestamp: number | null = null;
 
     /**
+     * Identifies the current detection run. Grabbed frames, the worker's replies and the interval's callbacks carry
+     * the id of the run they started in, so that whatever finishes after a stop does not change the next run.
+     */
+    private runId = 0;
+
+    /**
      * Constructor for class, checks if the environment supports OffscreenCanvas.
     */
     private constructor() {
@@ -106,13 +112,15 @@ class FaceLandmarksDetector {
         workerUrl = window.URL.createObjectURL(workerBlob);
         this.worker = new Worker(workerUrl, { name: 'Face Landmarks Worker' });
         this.worker.onmessage = ({ data }: MessageEvent<any>) => {
-            // A frame sent before the detection stopped can still come back. It belongs to the run that ended, and
-            // would otherwise date the next run's first expression from before the camera was off.
-            if (!this.recognitionActive) {
+            const { faceExpression, faceBox, faceCount, runId } = data;
+
+            // A frame sent before the detection stopped can still come back, also after the detection started
+            // again. It belongs to the run that ended, and would otherwise date the next run's first expression (or
+            // its run without a face) from before the camera was off.
+            if (!this.isCurrentRun(runId)) {
                 return;
             }
 
-            const { faceExpression, faceBox, faceCount } = data;
             const messageTimestamp = Date.now();
 
             // if the number of faces detected is different from 1 we do not take into consideration that detection
@@ -213,6 +221,9 @@ class FaceLandmarksDetector {
         this.noDetectionStartTimestamp = null;
         this.imageCapture = new ImageCapture(firstVideoTrack);
         this.recognitionActive = true;
+
+        const runId = ++this.runId;
+
         logger.log('Start face landmarks detection');
 
         const { faceLandmarks } = state['features/base/config'];
@@ -221,8 +232,15 @@ class FaceLandmarksDetector {
 
             if (this.worker && this.imageCapture) {
                 this.sendDataToWorker(
+                    runId,
                     faceLandmarks?.faceCenteringThreshold
                 ).then(status => {
+                    // A frame grabbed before a stop must not count for or against the run started after it, nor
+                    // stop it.
+                    if (!this.isCurrentRun(runId)) {
+                        return;
+                    }
+
                     if (status) {
                         this.errorCount = 0;
                     } else if (++this.errorCount > FACE_LANDMARKS_DETECTION_ERROR_THRESHOLD) {
@@ -279,6 +297,16 @@ class FaceLandmarksDetector {
     }
 
     /**
+     * Whether the given run is the active one, that is it was neither stopped nor followed by another run.
+     *
+     * @param {number} runId - The id of the run.
+     * @returns {boolean}
+     */
+    private isCurrentRun(runId: number): boolean {
+        return this.recognitionActive && runId === this.runId;
+    }
+
+    /**
      * Dispatches the action for adding new face landmarks and changes the state of the class.
      *
      * @param {IStore.dispatch} dispatch - The redux dispatch function.
@@ -310,10 +338,11 @@ class FaceLandmarksDetector {
     /**
      * Sends the image data a canvas from the track in the image capture to the face detection worker.
      *
+     * @param {number} runId - The id of the detection run the frame is grabbed for.
      * @param {number} faceCenteringThreshold  - Movement threshold as percentage for sharing face coordinates.
      * @returns {Promise<boolean>} - True if sent, false otherwise.
      */
-    private async sendDataToWorker(faceCenteringThreshold = 10): Promise<boolean> {
+    private async sendDataToWorker(runId: number, faceCenteringThreshold = 10): Promise<boolean> {
         if (!this.imageCapture
             || !this.worker
             || !this.imageCapture) {
@@ -341,6 +370,13 @@ class FaceLandmarksDetector {
             return false;
         }
 
+        // The detection can have stopped, and started again, while the frame was grabbed.
+        if (!this.isCurrentRun(runId)) {
+            imageBitmap.close();
+
+            return false;
+        }
+
         if (typeof OffscreenCanvas === 'undefined' && this.canvas && this.context) {
             this.canvas.width = imageBitmap.width;
             this.canvas.height = imageBitmap.height;
@@ -353,6 +389,7 @@ class FaceLandmarksDetector {
         this.worker.postMessage({
             type: DETECT_FACE,
             image,
+            runId,
             threshold: faceCenteringThreshold
         });
 

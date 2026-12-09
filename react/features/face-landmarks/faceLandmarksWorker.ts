@@ -13,7 +13,11 @@ onmessage = async function({ data }: MessageEvent<any>) {
         const detections = await helper.detect(data);
 
         if (detections) {
-            self.postMessage(detections);
+            // The detector ignores the result unless the frame's detection run is still the current one.
+            self.postMessage({
+                ...detections,
+                runId: data.runId
+            });
         }
         break;
     }
