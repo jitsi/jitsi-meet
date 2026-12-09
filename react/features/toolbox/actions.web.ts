@@ -90,11 +90,18 @@ export function hideToolbox(force = false) {
             : '.filmstrip:hover,.remotevideomenu:hover';
         const hoveredElem = document.querySelector(hoverSelector);
 
+        // Keep the top bar and the toolbar visible while a keyboard user has focus in one of them.
+        // The class comes from the focus-visible polyfill (app.js), so mouse clicks do not count.
+        const focusedElem = document.activeElement;
+        const keyboardFocusInside = focusedElem?.classList.contains('focus-visible')
+            && Boolean(focusedElem.closest('.details-container, .new-toolbox'));
+
         if (!force
                 && (hovered
                     || state['features/invite'].calleeInfoVisible
                     || (state['features/chat'].isOpen && !autoHideWhileChatIsOpen)
-                    || hoveredElem)) {
+                    || hoveredElem
+                    || keyboardFocusInside)) {
             dispatch(
                 setToolboxTimeout(
                     () => dispatch(hideToolbox()),

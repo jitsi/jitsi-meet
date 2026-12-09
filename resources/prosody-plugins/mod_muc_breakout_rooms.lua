@@ -392,6 +392,12 @@ function on_message(event)
             return false
         end
 
+        -- Only participants of this conference (the main room or one of its breakout rooms) can be moved.
+        if not participant_jid or not get_occupant_by_real_jid(room, participant_jid) then
+            module:log('warn', 'Participant %s to move is not in %s', participant_jid, room.jid);
+            return false
+        end
+
         local json_msg, error = json.encode({
             type = BREAKOUT_ROOMS_IDENTITY_TYPE,
             event = JSON_TYPE_MOVE_TO_ROOM_REQUEST,

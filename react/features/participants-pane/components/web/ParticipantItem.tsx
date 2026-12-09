@@ -25,6 +25,16 @@ interface IProps extends WithTranslation {
     actionsTrigger?: ActionTrigger;
 
     /**
+     * 1-based position of this item in a virtualized list.
+     */
+    ariaPosinset?: number;
+
+    /**
+     * Total number of items in a virtualized list.
+     */
+    ariaSetsize?: number;
+
+    /**
      * Media state for audio.
      */
     audioMediaState?: MediaState;
@@ -111,7 +121,10 @@ const useStyles = makeStyles()(theme => {
 
         moderatorLabel: {
             ...theme.typography.labelBold,
-            color: theme.palette.participantModeratorLabel
+            color: theme.palette.participantModeratorLabel,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap'
         },
 
         avatar: {
@@ -128,6 +141,8 @@ const useStyles = makeStyles()(theme => {
  */
 function ParticipantItem({
     actionsTrigger = ACTION_TRIGGER.HOVER,
+    ariaPosinset,
+    ariaSetsize,
     audioMediaState = MEDIA_STATE.NONE,
     children,
     disableModeratorIndicator,
@@ -203,6 +218,8 @@ function ParticipantItem({
     return (
         <ListItem
             actions = { children }
+            ariaPosinset = { ariaPosinset }
+            ariaSetsize = { ariaSetsize }
             hideActions = { local }
             icon = { icon }
             id = { `participant-item-${participantID}` }

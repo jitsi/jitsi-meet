@@ -1,10 +1,13 @@
 import { IStore } from '../../app/types';
 import { SET_AUDIO_MUTED } from '../media/actionTypes';
 import {
+    CAMERA_FACING_MODE,
     MEDIA_TYPE,
     VIDEO_TYPE
 } from '../media/constants';
+import Platform from '../react/Platform.native';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
+import StateListenerRegistry from '../redux/StateListenerRegistry';
 
 import {
     TRACK_UPDATED
@@ -14,7 +17,8 @@ import {
     toggleScreensharing,
     trackMuteUnmuteFailed
 } from './actions.native';
-import { getLocalTrack, setTrackMuted } from './functions.any';
+import { getLocalJitsiVideoTrack, getLocalTrack, setTrackMuted } from './functions.any';
+import logger from './logger';
 
 import './middleware.any';
 
@@ -45,6 +49,51 @@ MiddlewareRegistry.register(store => next => action => {
 
     return next(action);
 });
+
+type NativeVideoEffectSelection = { effect: string; trackId: string; } | undefined;
+
+/**
+ * Applies the native video effect named by `nativeVideoEffect` to the local front camera track,
+ * again whenever the track, the camera or the effect changes, unless `virtualBackground.disabled`.
+ * The host app registers the processor with the SDK; react-native-webrtc chains it into the camera capturer.
+ */
+StateListenerRegistry.register(
+    /* selector */ (state): NativeVideoEffectSelection => {
+        const { nativeVideoEffect, virtualBackground } = state['features/base/config'];
+        const frontCamera = state['features/base/media'].video.facingMode !== CAMERA_FACING_MODE.ENVIRONMENT;
+        const effect = virtualBackground?.disabled || !frontCamera ? '' : nativeVideoEffect ?? '';
+        const jitsiTrack = getLocalJitsiVideoTrack(state);
+        const track = jitsiTrack?.videoType === VIDEO_TYPE.CAMERA ? jitsiTrack.getTrack() : undefined;
+
+        return track ? { effect, trackId: track.id } : undefined;
+    },
+    /* listener */ (selection: NativeVideoEffectSelection, store, previousSelection: NativeVideoEffectSelection) => {
+        if (!selection) {
+            return;
+        }
+
+        // A new track starts without effects; only clear one that had an effect.
+        if (!selection.effect && previousSelection?.trackId !== selection.trackId) {
+            return;
+        }
+        const track = getLocalJitsiVideoTrack(store.getState())?.getTrack();
+
+        if (typeof track?._setVideoEffects !== 'function') {
+            logger.warn(`Cannot set native video effect "${selection.effect}" on track ${selection.trackId}`);
+
+            return;
+        }
+
+        // Android: null removes the processor chain; iOS accepts only a list.
+        const noEffects = Platform.OS === 'android' ? null : [];
+
+        logger.info(selection.effect
+            ? `Applying native video effect "${selection.effect}" to track ${selection.trackId}`
+            : `Removing native video effect from track ${selection.trackId}`);
+        track._setVideoEffects(selection.effect ? [ selection.effect ] : noEffects);
+    },
+    { deepEquals: true }
+);
 
 /**
  * Mutes or unmutes a local track with a specific media type.

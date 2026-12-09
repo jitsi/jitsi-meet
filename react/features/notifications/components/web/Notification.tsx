@@ -178,6 +178,7 @@ const useStyles = makeStyles()((theme: Theme) => {
 
 const Notification = ({
     appearance = NOTIFICATION_TYPE.NORMAL,
+    customActionArguments,
     customActionHandler,
     customActionNameKey,
     customActionType,
@@ -248,7 +249,7 @@ const Notification = ({
             if (key?.length && handler?.length) {
                 return key.map((customAction: string, customActionIndex: number) => {
                     return {
-                        content: t(customAction),
+                        content: t(customAction, customActionArguments?.[customActionIndex]),
                         onClick: () => {
                             if (handler?.[customActionIndex]()) {
                                 onDismiss();
@@ -294,7 +295,15 @@ const Notification = ({
         default:
             return processCustomActions(customActionNameKey, customActionHandler, customActionType);
         }
-    }, [ appearance, onDismiss, customActionHandler, customActionNameKey, hideErrorSupportLink, supportUrl ]);
+    }, [
+        appearance,
+        onDismiss,
+        customActionArguments,
+        customActionHandler,
+        customActionNameKey,
+        hideErrorSupportLink,
+        supportUrl
+    ]);
 
     const getIcon = useCallback(() => {
         let iconToDisplay;
@@ -359,10 +368,12 @@ const Notification = ({
                 </div>
                 {!disableClosing && (
                     <Icon
+                        ariaLabel = { t('dialog.dismiss') }
                         className = { classes.closeIcon }
                         color = { theme.palette.notificationCloseIcon }
                         id = 'close-notification'
                         onClick = { onDismiss }
+                        role = 'button'
                         size = { 20 }
                         src = { IconCloseLarge }
                         tabIndex = { 0 }

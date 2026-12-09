@@ -861,7 +861,8 @@ var config = {
     // disablePermissionGuidanceDialog: false,
 
     // Disables the dialog that explains why the microphone and camera are needed before the browser asks for
-    // access, on the pre-join screen and when unmuting.
+    // access, on the pre-join screen and when unmuting. Unless this option is set, the pre-join and lobby screens show
+    // the device status only for a problem that no dialog explains.
     // disablePermissionPromptDialog: false,
 
     // Enabling the close page will ignore the welcome page redirection when
@@ -1750,6 +1751,10 @@ var config = {
         //     // inferenceStride: 1,
         // },
     },
+
+    // Mobile only. Name of a video frame processor that the host app registered with the SDK.
+    // Applied to the front camera; empty stops it. `virtualBackground.disabled` turns it off.
+    // nativeVideoEffect: '',
 
     // The URL of the moderated rooms microservice, if available. If it
     // is present, a link to the service will be rendered on the welcome page,
