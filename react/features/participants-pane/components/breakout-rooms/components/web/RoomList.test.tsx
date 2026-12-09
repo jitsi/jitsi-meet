@@ -37,21 +37,49 @@ interface ITestState {
     unrelated: number;
 }
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('tss-react/mui', () => ({ makeStyles: () => () => () => ({ classes: {} }) }));
+/**
+ * What the mocked useContextMenu returns: the same references on every render, like the real hook while its menu does
+ * not change.
+ */
+const contextMenu = vi.hoisted(() => {
+    return {
+        lowerMenu: vi.fn(),
+        raiseContext: {} as { entity?: { id: string; }; }
+    };
+});
+
+vi.mock('react-i18next', async importOriginal => ({
+    ...await importOriginal<typeof import('react-i18next')>(),
+    useTranslation: () => ({ t: (key: string) => key })
+}));
+vi.mock('tss-react/mui', async importOriginal => ({
+    ...await importOriginal<typeof import('tss-react/mui')>(),
+    makeStyles: () => () => () => ({ classes: {} })
+}));
+
+// Loading the real conference and participants functions would pull in lib-jitsi-meet, i18n and the legacy UI, so
+// these two stay full replacements.
 vi.mock('../../../../../base/conference/functions', () => ({
     getCurrentConference: (state: ITestState) => state['features/base/conference'].conference
 }));
-vi.mock('../../../../../base/environment/utils', () => ({ isMobileBrowser: () => false }));
+vi.mock('../../../../../base/environment/utils', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../../../base/environment/utils')>(),
+    isMobileBrowser: () => false
+}));
 vi.mock('../../../../../base/participants/functions', () => ({
     getLocalParticipant: () => undefined,
     getParticipantById: () => undefined,
     getParticipantCount: () => 1,
     isLocalParticipantModerator: () => true
 }));
-vi.mock('../../../../../base/ui/hooks/useContextMenu.web', () => ({
-    default: () => [ () => undefined, () => undefined, () => () => undefined, () => undefined, () => undefined, {} ]
-}));
+vi.mock('../../../../../base/ui/hooks/useContextMenu.web', () => {
+    const noop = () => undefined;
+    const toggleMenu = () => noop;
+
+    return {
+        default: () => [ contextMenu.lowerMenu, noop, toggleMenu, noop, noop, contextMenu.raiseContext ]
+    };
+});
 vi.mock('./AutoAssignButton', () => ({ AutoAssignButton: () => null }));
 vi.mock('./CollapsibleRoom', () => ({ CollapsibleRoom: ({ children }: { children?: unknown; }) => children }));
 vi.mock('./JoinQuickActionButton', () => ({ default: ({ room }: { room: { id: string; }; }) => `join ${room.id}` }));
@@ -172,6 +200,8 @@ function renderRoomList() {
 afterEach(() => {
     root?.unmount();
     root = undefined;
+    contextMenu.lowerMenu.mockClear();
+    contextMenu.raiseContext = {};
 });
 
 describe('RoomList', () => {
@@ -207,5 +237,44 @@ describe('RoomList', () => {
         });
 
         expect(container.textContent).not.toContain('join room1');
+    });
+
+    it('looks for the room of the open menu again only when the rooms change', () => {
+        contextMenu.raiseContext = { entity: { id: 'vanished' } };
+
+        const { store } = renderRoomList();
+
+        expect(contextMenu.lowerMenu).toHaveBeenCalledTimes(1);
+
+        // A render for another reason keeps the rooms, so the check does not run again.
+        flushSync(() => {
+            store.dispatch({
+                type: UPDATE_STATE,
+                state: {
+                    'features/base/config': {
+                        breakoutRooms: {
+                            hideJoinRoomButton: true
+                        }
+                    }
+                }
+            });
+        });
+
+        expect(contextMenu.lowerMenu).toHaveBeenCalledTimes(1);
+
+        flushSync(() => {
+            store.dispatch({
+                type: UPDATE_STATE,
+                state: {
+                    'features/breakout-rooms': {
+                        rooms: {
+                            main: INITIAL_STATE['features/breakout-rooms'].rooms.main
+                        }
+                    }
+                }
+            });
+        });
+
+        expect(contextMenu.lowerMenu).toHaveBeenCalledTimes(2);
     });
 });
