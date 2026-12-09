@@ -304,14 +304,12 @@ function is_author(room, entry, occupant)
     end
 
     local entry_occupant_id = entry.stanza:get_child('occupant-id', OCCUPANT_ID_NS);
-
-    local occupant_id = get_occupant_id(room, occupant);
-
-    if entry_occupant_id and occupant_id then
-        return entry_occupant_id.attr.id == occupant_id;
+    if not entry_occupant_id then
+        return true;
     end
 
-    return true;
+    local stored_id = entry_occupant_id.attr.id;
+    return stored_id ~= nil and stored_id == get_occupant_id(room, occupant);
 end
 
 function handle_correction(origin, room, stanza, occupant, target_id, body)
