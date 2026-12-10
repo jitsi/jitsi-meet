@@ -17,7 +17,7 @@ import { IRooms } from './types';
 StateListenerRegistry.register(
     state => state['features/base/conference'].conference,
     (conference, { dispatch }, previousConference) => {
-        if (conference && !previousConference) {
+        if (conference && conference !== previousConference) {
             conference.on(JitsiConferenceEvents.BREAKOUT_ROOMS_MOVE_TO_ROOM, (roomId: string) => {
                 logger.debug(`Moving to room: ${roomId}`);
                 dispatch(moveToRoom(roomId));

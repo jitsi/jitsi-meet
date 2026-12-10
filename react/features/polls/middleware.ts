@@ -51,7 +51,7 @@ StateListenerRegistry.register(
         if (conference !== previousConference) {
             dispatch(clearPolls());
 
-            if (conference && !previousConference) {
+            if (conference) {
                 conference.on(JitsiConferenceEvents.POLL_RECEIVED, (data: any) => {
                     _handleReceivedPollsData(data, dispatch, getState);
                 });
