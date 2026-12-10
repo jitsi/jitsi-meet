@@ -21,7 +21,7 @@ import {
     _FILE_LIST_RECEIVED,
     _FILE_REMOVED
 } from './actionTypes';
-import { addFile, removeFile, updateFileProgress } from './actions';
+import { addFile, updateFileProgress } from './actions';
 import { getFileExtension } from './functions.any';
 import logger from './logger';
 import { IFileMetadata } from './types';
@@ -309,7 +309,12 @@ function uploadFile(file: File, store: IStore, token: string): void {
     const handleError = () => {
         logger.warn('Could not upload file:', xhr.statusText);
 
-        store.dispatch(removeFile(fileId));
+        // The upload never finished, so nobody else knows about this file. REMOVE_FILE ignores files that are still
+        // uploading, so drop the local entry directly.
+        store.dispatch({
+            type: _FILE_REMOVED,
+            fileId
+        });
         store.dispatch(showErrorNotification({
             titleKey: 'fileSharing.uploadFailedTitle',
             descriptionKey: 'fileSharing.uploadFailedDescription',
