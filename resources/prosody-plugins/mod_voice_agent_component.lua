@@ -53,8 +53,9 @@
 --     active → agent.connected, failed → agent.failed, ended → teardown (agent.ended unless the agent had
 --     already failed: one terminal webhook per agent); forward-only, so a stale or duplicate report is
 --     acknowledged and ignored; 404 once the agent is gone
---     code: with failed, the kind of failure as the reporter names it (a lower-case token, such as the media
---       relay's endpoint_unavailable), passed on in agent.failed; anything else is dropped
+--     code: with failed, the kind of failure as the reporter names it (a lower-case token), passed on in
+--       agent.failed; anything else is dropped. The media relay sends endpoint_unavailable, invalid_config or
+--       protocol_violation; jicofo sends none yet, so its failures (no bridge available) carry a reason only
 --     auth: ASAP, or the voice_agent_status_secret (jicofo) / voice_agent_dial_secret (relay) shared secrets
 --   GET  /voice-agent/dial?conference=<jid>&agentId=<id>
 --     internal: the media relay fetches { agentId, conference, endpoint, customParameters, mediaFormat, fanIn,
