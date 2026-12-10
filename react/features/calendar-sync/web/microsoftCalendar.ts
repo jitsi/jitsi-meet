@@ -291,15 +291,18 @@ export const microsoftCalendarApi = {
                         .get()
                         .then(description => {
                             const body = description.body;
+                            const content: string = body.content ?? '';
 
-                            if (description.bodyPreview) {
-                                body.content
-                                    = `${description.bodyPreview}<br><br>`;
-                            }
+                            // Keep the whole description, bodyPreview is only a short plain-text summary of it. Graph
+                            // returns it as an HTML document, so add the invite inside its <body>.
+                            const bodyEnd = content.search(/<\/body>/i);
+                            const insertAt = bodyEnd === -1 ? content.length : bodyEnd;
+                            const separator = description.bodyPreview ? '<br><br>' : '';
 
                             // replace all new lines from the text with html
                             // <br> to make it pretty
-                            body.content += text.split('\n').join('<br>');
+                            body.content = `${content.slice(0, insertAt)}${separator}${
+                                text.split('\n').join('<br>')}${content.slice(insertAt)}`;
 
                             return client
                                 .api(`/me/calendar/events/${id}`)

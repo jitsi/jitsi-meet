@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../../app/types';
+import { getShareInfoText } from '../../invite/functions';
 
 import { microsoftCalendarApi } from './microsoftCalendar';
 
@@ -100,5 +101,32 @@ describe('Microsoft calendar paging', () => {
         }, 400));
 
         await expect(getCalendarEntries()).rejects.toThrow('Calendar page expired');
+    });
+});
+
+describe('Microsoft calendar event update', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('adds the invite at the end of the whole event description', async () => {
+        const description = '<html><head></head><body><p>Agenda</p><ol><li>Budget</li><li>Hiring</li></ol></body></html>';
+        const requests: { body?: string; method?: string; path: string; }[] = [];
+
+        vi.mocked(getShareInfoText).mockResolvedValue('Join the meeting:\nhttps://meet.example/room');
+        vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
+            requests.push({ body: options?.body as string, method: options?.method, path: new URL(input).pathname });
+
+            // bodyPreview is a short plain-text preview of the description, not the description itself.
+            return jsonResponse({ body: { content: description, contentType: 'html' }, bodyPreview: 'Agenda Budg' });
+        }));
+
+        await microsoftCalendarApi.updateCalendarEvent('event', 'calendar', 'https://meet.example/room')(vi.fn(), () => ({
+            'features/calendar-sync': { msAuthState: { accessToken: 'test-token' } }
+        } as IReduxState));
+
+        const patch = requests.find(request => request.method === 'PATCH');
+
+        expect(patch?.path).toBe('/v1.0/me/calendar/events/event');
+        expect(JSON.parse(patch?.body ?? '{}').body.content).toBe('<html><head></head><body><p>Agenda</p>'
+            + '<ol><li>Budget</li><li>Hiring</li></ol><br><br>Join the meeting:<br>https://meet.example/room</body></html>');
     });
 });
