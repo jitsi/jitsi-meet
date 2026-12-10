@@ -1490,8 +1490,8 @@ local function hook_room_destroyed(host_module)
             end
         end
         rooms_with_agents[room] = nil;
-    -- Ahead of mod_muc forgetting the room (priority 0), so streams can still check it against a token.
-    end, 1);
+    -- Before the room-end reports (1), so agent.ended comes first, and mod_muc forgetting the room (0), for stream checks.
+    end, 2);
 end
 
 process_host_module(muc_component_host, hook_room_destroyed);
