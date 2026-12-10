@@ -106,6 +106,8 @@ local timers = {};
 local host_hooks = {};
 -- The same hooks keyed by the host they were installed on (the module hooks the main and breakout MUC hosts).
 local host_hooks_by_host = {};
+-- The priority each hook was installed with, by host and event name.
+local host_hook_priorities = {};
 -- module:log calls, as { level, text }.
 local logs = {};
 -- Module events the module fires (module:fire_event); `fire_event_error` makes the next hook fail.
@@ -136,9 +138,11 @@ local util_stub = {
     is_healthcheck_room = function(_) return false; end,
     process_host_module = function(host, cb)
         host_hooks_by_host[host] = host_hooks_by_host[host] or {};
-        cb({ hook = function(_, name, fn)
+        host_hook_priorities[host] = host_hook_priorities[host] or {};
+        cb({ hook = function(_, name, fn, priority)
             host_hooks[name] = fn;
             host_hooks_by_host[host][name] = fn;
+            host_hook_priorities[host][name] = priority;
         end; fire_event = function(_, name)
             if name == 'room-metadata-changed' then metadata_events = metadata_events + 1; end
         end });
@@ -1194,6 +1198,11 @@ describe('mod_voice_agent_component', function()
             host_hooks['muc-room-destroyed']({ room = mock_room });
             host_hooks['muc-room-destroyed']({ room = mock_room });
             assert.are.equal(1, #webhook_payloads('agent.ended'));
+        end)
+
+        it('hooks the room destroy ahead of the modules that report it at priority 1', function()
+            assert.is_true(host_hook_priorities['conference.localhost']['muc-room-destroyed'] > 1);
+            assert.is_true(host_hook_priorities['breakout.localhost']['muc-room-destroyed'] > 1);
         end)
     end)
 
