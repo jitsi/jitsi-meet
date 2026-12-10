@@ -18,6 +18,10 @@ interface IProps {
 const useStyles = makeStyles()(theme => {
     return {
         container: {
+            border: 0,
+            textAlign: 'left',
+            width: '100%',
+            cursor: 'pointer',
             display: 'flex',
             padding: '10px',
             alignItems: 'center',
@@ -51,15 +55,16 @@ const CountryRow = ({ country, onEntryClick }: IProps) => {
     };
 
     return (
-        <div
+        <button
             className = { classes.container }
             // eslint-disable-next-line react/jsx-no-bind
-            onClick = { _onClick }>
+            onClick = { _onClick }
+            type = 'button'>
             <div className = { cx(classes.flag, 'iti-flag', country.code) } />
             <div className = { classes.text }>
                 {`${country.name} (+${country.dialCode})`}
             </div>
-        </div>
+        </button>
     );
 };
 
