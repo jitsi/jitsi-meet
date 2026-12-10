@@ -15,6 +15,7 @@ import { createTranslationLineBreak, createTranslationLink, translate } from '..
 import Platform from '../../base/react/Platform.web';
 import Button from '../../base/ui/components/web/Button';
 import { BUTTON_TYPES } from '../../base/ui/constants.any';
+import { safeDecodeURIComponent } from '../../base/util/uri';
 import {
     openDesktopApp,
     openWebApp
@@ -82,7 +83,7 @@ const useStyles = makeStyles()((theme: Theme) => {
 
 const DeepLinkingDesktopPage: React.FC<WithTranslation> = ({ t }) => {
     const dispatch = useDispatch();
-    const room = useSelector((state: IReduxState) => decodeURIComponent(state['features/base/conference'].room || ''));
+    const room = useSelector((state: IReduxState) => safeDecodeURIComponent(state['features/base/conference'].room || ''));
     const deeplinkingCfg = useSelector((state: IReduxState) =>
         state['features/base/config']?.deeplinking || {} as IDeeplinkingConfig);
 
