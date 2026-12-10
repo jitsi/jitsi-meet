@@ -1097,6 +1097,51 @@ describe('mod_voice_agent_component', function()
             local failed = webhook_payloads('agent.failed');
             assert.are.equal(1, #failed);
             assert.are.equal('dial refused', failed[1].reason);
+            assert.is_nil(failed[1].code);
+        end)
+
+        it('passes the code of a failure on in agent.failed', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; callbackUrl = CALLBACK });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'endpoint refused: HTTP 401'; code = 'endpoint_unavailable' });
+            local failed = webhook_payloads('agent.failed');
+            assert.are.equal(1, #failed);
+            assert.are.equal('endpoint_unavailable', failed[1].code);
+            assert.are.equal('endpoint refused: HTTP 401', failed[1].reason);
+        end)
+
+        it('keeps a code of 64 characters', function()
+            local longest = ('x'):rep(64);
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; callbackUrl = CALLBACK });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed'; reason = 'x'; code = longest });
+            assert.are.equal(longest, webhook_payloads('agent.failed')[1].code);
+        end)
+
+        it('drops a code that is not a short lower-case token', function()
+            local bad = { 'Endpoint_Unavailable', 'endpoint unavailable', '_endpoint', '9lives', '', 'a@b',
+                ('x'):rep(65), 42, true, { 'endpoint_unavailable' } };
+            for i, code in ipairs(bad) do
+                local id = 'bad' .. i;
+                invite({ conference = 'r'; displayName = 'Bot'; agentId = id; callbackUrl = CALLBACK });
+                assert.are.equal(200, status({ conference = 'r'; agentId = 'agent-' .. id; state = 'failed';
+                    reason = 'dial refused'; code = code }).status_code);
+                -- A failed agent counts toward the room cap until it has ended.
+                status({ conference = 'r'; agentId = 'agent-' .. id; state = 'ended' });
+            end
+            local failed = webhook_payloads('agent.failed');
+            assert.are.equal(#bad, #failed);
+            for _, payload in ipairs(failed) do
+                assert.is_nil(payload.code);
+                assert.are.equal('dial refused', payload.reason);
+            end
+        end)
+
+        it('reads a code only from a failed report', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; callbackUrl = CALLBACK });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active'; code = 'endpoint_unavailable' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'ended'; code = 'endpoint_unavailable' });
+            assert.is_nil(webhook_payloads('agent.connected')[1].code);
+            assert.is_nil(webhook_payloads('agent.ended')[1].code);
         end)
 
         it('tears the agent down on ended and fires agent.ended', function()
@@ -1231,6 +1276,16 @@ describe('mod_voice_agent_component', function()
             assert.are.equal(1, #events);
             assert.are.equal('agent.failed', events[1].payload.event);
             assert.are.equal('no bridge available', events[1].payload.reason);
+            assert.is_nil(events[1].payload.code);
+        end)
+
+        it('carries the code of a failure', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'endpoint refused: HTTP 401'; code = 'endpoint_unavailable' });
+            local events = lifecycle_events();
+            assert.are.equal(1, #events);
+            assert.are.equal('endpoint_unavailable', events[1].payload.code);
         end)
 
         it('fires on room destroy with the same payload as the webhook', function()
