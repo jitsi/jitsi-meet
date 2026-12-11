@@ -227,23 +227,27 @@ class WelcomePage extends AbstractWelcomePage<IProps> {
                         <span className = 'header-text-subtitle'>
                             {t('welcomepage.headerSubtitle')}
                         </span>
-                        <div id = 'enter_room'>
+                        <form
+                            id = 'enter_room'
+                            onSubmit = { this._onFormSubmit }>
+                            <label
+                                className = 'enter-room-label'
+                                htmlFor = 'enter_room_field'>
+                                { t('welcomepage.roomname') }
+                            </label>
                             <div className = 'join-meeting-container'>
                                 <div className = 'enter-room-input-container'>
-                                    <form onSubmit = { this._onFormSubmit }>
-                                        <input
-                                            aria-disabled = 'false'
-                                            aria-label = { t('welcomepage.accessibilityLabel.roomname') }
-                                            autoFocus = { true }
-                                            className = 'enter-room-input'
-                                            id = 'enter_room_field'
-                                            onChange = { this._onRoomChange }
-                                            pattern = { ROOM_NAME_VALIDATE_PATTERN_STR }
-                                            placeholder = { this.state.roomPlaceholder }
-                                            ref = { this._setRoomInputRef }
-                                            type = 'text'
-                                            value = { this.state.room } />
-                                    </form>
+                                    <input
+                                        aria-disabled = 'false'
+                                        autoFocus = { true }
+                                        className = 'enter-room-input'
+                                        id = 'enter_room_field'
+                                        onChange = { this._onRoomChange }
+                                        pattern = { ROOM_NAME_VALIDATE_PATTERN_STR }
+                                        placeholder = { this.state.roomPlaceholder }
+                                        ref = { this._setRoomInputRef }
+                                        type = 'text'
+                                        value = { this.state.room } />
                                 </div>
 
                                 <button
@@ -257,7 +261,7 @@ class WelcomePage extends AbstractWelcomePage<IProps> {
                                     {t('welcomepage.startMeeting')}
                                 </button>
                             </div>
-                        </div>
+                        </form>
                         {this._titleHasNotAllowCharacter && (
                             <div
                                 className = 'not-allow-title-character-div'
