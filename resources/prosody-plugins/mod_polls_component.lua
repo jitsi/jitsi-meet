@@ -366,7 +366,7 @@ end
 
             local voter = occupant_details;
 
-            -- A poll that came from the main prosody (on a visitor node) has no voter jids yet.
+            -- A poll created before a reload of this module has no voter jids.
             if not poll.voter_jids then
                 poll.voter_jids = {};
             end
@@ -408,7 +408,15 @@ end
                 return true;
             end
 
-            poll.voter_jids[voter.occupant_id] = voter.real_jid;
+            -- A voter that took back their vote has nothing left in the poll, so the voter id is free again.
+            local votes = false;
+            for _, vote_flag in ipairs(data.answers) do
+                if vote_flag then
+                    votes = true;
+                    break;
+                end
+            end
+            poll.voter_jids[voter.occupant_id] = votes and voter.real_jid or nil;
 
             -- Remove any previous votes by this voter before recording new ones,
             -- preventing duplicate votes for the same option.
@@ -519,6 +527,38 @@ end
 
     return true;
 end);
+
+--- On a visitor node, keeps the voter jids of a poll in step with the answers that came from the main prosody.
+--- A voter id there is a nick in the main room or on another visitor node, which a visitor here may have as well,
+--- so these voters get main_domain, which is never the jid of a visitor here. A voter that this node took keeps
+--- their jid, and a voter that no longer votes in the main prosody's answers is dropped.
+local function track_main_voters(poll)
+    if not poll.voter_jids then
+        poll.voter_jids = {};
+    end
+
+    local voting = {};
+    for _, answer in ipairs(poll.answers or {}) do
+        if type(answer.voters) == 'table' then
+            for _, v in ipairs(answer.voters) do
+                if type(v.id) == 'string' then
+                    voting[v.id] = true;
+                end
+            end
+        end
+    end
+
+    for id, voter_jid in pairs(poll.voter_jids) do
+        if voter_jid == main_domain and not voting[id] then
+            poll.voter_jids[id] = nil;
+        end
+    end
+    for id in pairs(voting) do
+        if not poll.voter_jids[id] then
+            poll.voter_jids[id] = main_domain;
+        end
+    end
+end
 
 -- Find in which poll in newPolls we have updated answers
 -- @returns poll, senderId, array of boolean values for the answers of this sender
@@ -639,6 +679,7 @@ local setup_muc_component = function(host_module, host)
                 room.polls.by_id[v.pollId] = v;
                 table.insert(room.polls.order, v);
                 room.polls.count = room.polls.count + 1;
+                track_main_voters(v);
             end
 
             return;
@@ -654,6 +695,7 @@ local setup_muc_component = function(host_module, host)
                 existing_poll.closed = true;
                 -- the main prosody's answers, without a vote taken here that it refused as the poll was closed
                 existing_poll.answers = v.answers;
+                track_main_voters(existing_poll);
 
                 local json_msg_str, error = json.encode({
                     answers = v.answers,
@@ -701,6 +743,7 @@ local setup_muc_component = function(host_module, host)
 
             -- we need to update the history
             room.polls.by_id[updatedPoll.pollId].answers = updatedPoll.answers;
+            track_main_voters(room.polls.by_id[updatedPoll.pollId]);
 
             local json_msg_str, error = json.encode(data);
             if not json_msg_str then
@@ -712,6 +755,7 @@ local setup_muc_component = function(host_module, host)
         end
 
         room.polls.by_id[new_poll.pollId] = new_poll;
+        track_main_voters(new_poll);
         table.insert(room.polls.order, new_poll);
         room.polls.count = room.polls.count + 1;
 

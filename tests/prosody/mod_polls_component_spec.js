@@ -1008,6 +1008,30 @@ describe('mod_polls_component', () => {
             await leave(voter, r, 'voter3');
             assert.deepEqual(await storedVoters(r, pollId), [ [], [ 'voter3' ] ]);
         });
+
+        it('the new occupant can vote once the voter took back their vote', async () => {
+            const r = nextRoom();
+
+            await focusJoin(r);
+            const creator = await joinAs(r, 'creator4');
+            const voter = await joinAs(r, 'voter4');
+            const pollId = await createPollFor(creator, voter);
+
+            voter.answerPoll(POLLS_COMPONENT, pollId, [ true, false ]);
+            await waitForPollCommand(creator, 'answer-poll');
+            voter.answerPoll(POLLS_COMPONENT, pollId, [ false, false ]);
+            await waitForPollCommand(creator, 'answer-poll');
+            await leave(voter, r, 'voter4');
+
+            const next = await joinAs(r, 'voter4');
+
+            await waitForPollCommand(next, 'old-polls');
+            next.answerPoll(POLLS_COMPONENT, pollId, [ false, true ]);
+
+            const answer = await waitForPollCommand(creator, 'answer-poll');
+
+            assert.deepEqual(answer.answers, [ false, true ]);
+        });
     });
 
     // ── Visitor node ────────────────────────────────────────────────────────
@@ -1078,10 +1102,19 @@ describe('mod_polls_component', () => {
          * Formats a poll as a Lua table.
          *
          * @param {object} poll
+         * @param {string} poll.pollId
+         * @param {boolean} [poll.closed]
+         * @param {Array<Array<string>>} [poll.voters] - The ids of the voters of each answer.
          * @returns {string}
          */
-        function luaPoll({ pollId, closed }) {
-            const answers = '{ { name = "A" }, { name = "B" } }';
+        function luaPoll({ pollId, closed, voters }) {
+            const answers = `{ ${[ 'A', 'B' ].map((name, i) => {
+                const ids = voters?.[i] ?? [];
+                const luaVoters = ids.length
+                    ? `, voters = { ${ids.map(id => `{ id = "${id}", name = "${id}" }`).join(', ')} }` : '';
+
+                return `{ name = "${name}"${luaVoters} }`;
+            }).join(', ')} }`;
 
             return `{ pollId = "${pollId}", senderId = "main", question = "Pick one", answers = ${answers}${
                 closed ? ', closed = true' : ''} }`;
@@ -1163,6 +1196,66 @@ describe('mod_polls_component', () => {
 
             assert.ok(errorReply.getChild('error')?.getChild('not-allowed'),
                 'a visitor node must reject a close with not-allowed');
+        });
+
+        it('refuses an answer from a visitor with the id of a voter of the main prosody', async () => {
+            const r = nextVnodeRoom();
+
+            await joinVnode(r, false);
+            const visitor = await joinVnode(r, true);
+            const pollId = nextPollId();
+
+            await mainUpdate(r, [ { pollId } ]);
+            await waitForVnodeCommand(visitor, 'new-poll');
+
+            // A voter in the main room has the id that the visitor has here.
+            await mainUpdate(r, [ { pollId,
+                voters: [ [ visitor.nick ], [] ] } ]);
+            await waitForVnodeCommand(visitor, 'answer-poll');
+
+            visitor.answerPoll(VNODE_POLLS, pollId, [ false, true ]);
+
+            const errorReply = await visitor.waitForMessage(s => s.attrs.type === 'error');
+
+            assert.ok(errorReply.getChild('error')?.getChild('not-allowed'),
+                'the answer must be rejected with not-allowed');
+            await assertNoVnodeMessage(visitor);
+
+            // Once that voter no longer votes, the id is free.
+            await mainUpdate(r, [ { pollId } ]);
+            await waitForVnodeCommand(visitor, 'answer-poll');
+
+            visitor.answerPoll(VNODE_POLLS, pollId, [ false, true ]);
+
+            const answer = await waitForVnodeCommand(visitor, 'answer-poll');
+
+            assert.deepEqual(answer.answers, [ false, true ]);
+        });
+
+        it('a visitor can change their own vote after the main prosody has it', async () => {
+            const r = nextVnodeRoom();
+
+            await joinVnode(r, false);
+            const visitor = await joinVnode(r, true);
+            const pollId = nextPollId();
+
+            await mainUpdate(r, [ { pollId } ]);
+            await waitForVnodeCommand(visitor, 'new-poll');
+
+            visitor.answerPoll(VNODE_POLLS, pollId, [ true, false ]);
+            await waitForVnodeCommand(visitor, 'answer-poll');
+
+            // The main prosody has the visitor's vote and a vote of its own.
+            await mainUpdate(r, [ { pollId,
+                voters: [ [ visitor.nick, 'mainvoter' ], [] ] } ]);
+            await waitForVnodeCommand(visitor, 'answer-poll');
+
+            visitor.answerPoll(VNODE_POLLS, pollId, [ false, true ]);
+
+            const answer = await waitForVnodeCommand(visitor, 'answer-poll');
+
+            assert.equal(answer.senderId, visitor.nick);
+            assert.deepEqual(answer.answers, [ false, true ]);
         });
 
         it('one update closes every poll it closed and still adds a new poll', async () => {
