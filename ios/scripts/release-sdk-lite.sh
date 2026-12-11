@@ -18,9 +18,6 @@ if [[ -n $(git rev-list HEAD..@{u}) ]]; then
     git pull --ff-only
 fi
 
-# Generate podspec file
-cat JitsiMeetSDKLite.podspec.tpl | sed -e s/VERSION/${SDK_VERSION}-lite/g > JitsiMeetSDKLite.podspec
-
 # Cleanup
 rm -rf lite/Frameworks/*
 
