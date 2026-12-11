@@ -10,7 +10,7 @@ import { IReduxState } from '../../app/types';
 import { IDeeplinkingConfig } from '../../base/config/configType';
 import { getLegalUrls } from '../../base/config/functions.any';
 import { isSupportedBrowser } from '../../base/environment/environment';
-import TranslationWithMarkup from '../../base/i18n/components/web/TranslationWithMarkup';
+import TranslationWithMarkup from '../../base/i18n/components/TranslationWithMarkup';
 import { createTranslationLineBreak, createTranslationLink, translate } from '../../base/i18n/functions';
 import Platform from '../../base/react/Platform.web';
 import Button from '../../base/ui/components/web/Button';

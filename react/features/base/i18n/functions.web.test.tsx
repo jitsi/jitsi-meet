@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import TranslationWithMarkup from './components/web/TranslationWithMarkup';
+import TranslationWithMarkup from './components/TranslationWithMarkup';
 import { REACT_I18NEXT_OPTIONS } from './constants';
 import { createTranslationLineBreak, createTranslationLink } from './functions.web';
 import i18n from './i18next';

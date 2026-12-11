@@ -1475,7 +1475,6 @@
         "about": "Podeu afegir un $t(lockRoomPassword) a la reunió. Els participants hauran de proporcionar la $t(lockRoomPassword) abans de poder entrar-hi.",
         "aboutReadOnly": "Els moderadors poden afegir una $t(lockRoomPassword) a la reunió. Caldrà que els participants proporcionin la $t(lockRoomPassword) abans per a ser autoritzats a entrar en la reunió.",
         "insecureRoomNameLabel": "Nom de sala insegur",
-        "insecureRoomNameWarningNative": "El nom de la sala no és segur. Els participants no desitjats poden unir-se a la vostra reunió. {{recommendAction}} Més informació sobre com assegurar la vostra reunió ",
         "insecureRoomNameWarningWeb": "El nom de la sala no és segur. Els participants no desitjats poden unir-se a la vostra reunió. {{recommendAction}} Més informació sobre com assegurar la vostra reunió <0>aquí</0>.",
         "title": "Opcions de seguretat",
         "unsafeRoomActions": {

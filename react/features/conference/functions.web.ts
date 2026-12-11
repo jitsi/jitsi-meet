@@ -2,7 +2,7 @@ import React from 'react';
 
 import { IStore } from '../app/types';
 import { isSuboptimalBrowser } from '../base/environment/environment';
-import TranslationWithMarkup from '../base/i18n/components/web/TranslationWithMarkup';
+import TranslationWithMarkup from '../base/i18n/components/TranslationWithMarkup';
 import { createTranslationLink } from '../base/i18n/functions';
 import { showWarningNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';

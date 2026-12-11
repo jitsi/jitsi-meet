@@ -1131,7 +1131,6 @@
     "security": {
         "about": "Du kan tilføje en $t(lockRoomPassword) til dit møde. Deltagerne bliver nødt til at give $t(lockRoomPassword), før de får lov til at deltage i mødet.",
         "aboutReadOnly": "Moderatorer kan tilføje en $t(lockRoomPassword) til mødet. Deltagerne bliver nødt til at give $t(lockRoomPassword), før de får lov til at deltage i mødet.",
-        "insecureRoomNameWarningNative": "Rummets navn er usikkert. Uønskede deltagere kan tilslutte sig mødet. {{recommendAction}} Lær mere om hvordan man sikre sit møde.",
         "insecureRoomNameWarningWeb": "Rummets navn er usikkert. Uønskede deltagere kan tilslutte sig mødet. {{recommendAction}} Lær mere om hvordan man sikre sit møde <0>her</0>.",
         "title": "Sikkerhedsindstillinger",
         "unsafeRoomActions": {

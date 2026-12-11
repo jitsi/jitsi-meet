@@ -1,7 +1,7 @@
 import React, { ReactElement, ReactNode, cloneElement, isValidElement } from 'react';
 import { Trans } from 'react-i18next';
 
-import i18next from '../../i18next';
+import i18next from '../i18next';
 
 /**
  * The character which replaces "<" in the values of a translation while Trans parses it. It is in a Unicode private

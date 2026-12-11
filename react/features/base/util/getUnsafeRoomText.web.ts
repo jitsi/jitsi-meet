@@ -1,6 +1,6 @@
 import React from 'react';
 
-import TranslationWithMarkup from '../i18n/components/web/TranslationWithMarkup';
+import TranslationWithMarkup from '../i18n/components/TranslationWithMarkup';
 import { createTranslationLink } from '../i18n/functions';
 
 import { SECURITY_URL } from './contants';
