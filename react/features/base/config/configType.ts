@@ -682,6 +682,15 @@ export interface IConfig {
         disableNextSpeakerNotification?: boolean;
         disableRemoveRaisedHandOnFocus?: boolean;
     };
+    reactions?: {
+        chat?: Array<string>;
+        menu?: Array<string | {
+            emoji?: string;
+            label?: string;
+            name: string;
+            sound?: string;
+        }>;
+    };
     readOnlyName?: boolean;
     recordingService?: {
         enabled?: boolean;

@@ -36,8 +36,13 @@ import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
 import { resetUnreadPollsCount } from '../polls/actions';
 import { ADD_REACTION_MESSAGE } from '../reactions/actionTypes';
 import { pushReactions } from '../reactions/actions.any';
-import { ENDPOINT_REACTION_NAME, REACTIONS } from '../reactions/constants';
-import { getReactionMessageFromBuffer, isReactionsEnabled } from '../reactions/functions.any';
+import { ENDPOINT_REACTION_NAME } from '../reactions/constants';
+import {
+    getReactionMessageFromBuffer,
+    getReactions,
+    isKnownReaction,
+    isReactionsEnabled
+} from '../reactions/functions.any';
 import { isCCTabEnabled } from '../subtitles/functions.any';
 import { showToolbox } from '../toolbox/actions';
 import { getDisplayName } from '../visitors/functions';
@@ -183,8 +188,10 @@ MiddlewareRegistry.register(store => next => action => {
 
         if (data?.name === ENDPOINT_REACTION_NAME) {
             // Only accept known reaction keys, skip duplicates and keep just 3.
+            const knownReactions = getReactions(state);
             const reactions = Array.from(new Set(Array.isArray(data.reactions) ? data.reactions : []))
-                .filter((reaction): reaction is string => typeof reaction === 'string' && reaction in REACTIONS)
+                .filter((reaction): reaction is string =>
+                    typeof reaction === 'string' && isKnownReaction(knownReactions, reaction))
                 .slice(0, 3);
 
             if (!reactions.length) {
@@ -207,7 +214,7 @@ MiddlewareRegistry.register(store => next => action => {
 
             _handleReceivedMessage(store, {
                 participantId: participant.getId(),
-                message: getReactionMessageFromBuffer(reactions),
+                message: getReactionMessageFromBuffer(reactions, knownReactions),
                 privateMessage: false,
                 lobbyChat: false,
                 timestamp: data.timestamp
