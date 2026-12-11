@@ -170,6 +170,12 @@ local function on_occupant_pre_join(event)
     local meeting_jid = get_meeting_jid(room.jid);
     local features_meeting = session.jitsi_meet_features_meeting;
 
+    -- This runs before the lobby (-4), members-only (-5) and password (-20) checks, so
+    -- it also runs for a join that one of them denies. That is intended: it only takes
+    -- features away, and a session that asks to join another meeting is not meant to
+    -- keep the features of the current one. The entry for a denied meeting in
+    -- jitsi_meetings is removed by is_in_other_meeting, because the session is not
+    -- an occupant there.
     if features_meeting and features_meeting ~= meeting_jid then
         reset_features_meeting(session);
     end
@@ -214,7 +220,6 @@ function process_set_affiliation(event)
                 module:log('info', 'Not granting features to %s, it is in another meeting', occupant_session.full_jid);
             elseif granting then
                 set_features_meeting(occupant_session, room.jid);
-
 
                 -- Keep the features the session had before the grant, so that a later
                 -- revoke can put them back. The value false marks a session that had no
