@@ -7,7 +7,7 @@ import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import { ADD_MESSAGE, CLOSE_CHAT, OPEN_CHAT, SET_FOCUSED_TAB, SET_LOBBY_CHAT_RECIPIENT } from './actionTypes';
-import { ChatTabs, MESSAGE_TYPE_REMOTE } from './constants';
+import { ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from './constants';
 import './reducer';
 
 vi.mock('./functions', () => ({
@@ -91,7 +91,7 @@ describe('Chat reducer', () => {
         expect(state.unreadMessagesCount).toBe(0);
     });
 
-    it('does not count hasRead or reaction messages when chat is closed', () => {
+    it('does not count local, error, or reaction messages when chat is closed', () => {
         let state = reducer(undefined, { type: 'UNKNOWN_ACTION' });
 
         state = reducer(state, { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
@@ -102,11 +102,28 @@ describe('Chat reducer', () => {
             lobbyChat: false,
             message: 'Local',
             messageId: 'message-2',
-            messageType: MESSAGE_TYPE_REMOTE,
+            messageType: MESSAGE_TYPE_LOCAL,
             participantId: 'participant-1',
             privateMessage: false,
             recipient: '',
             timestamp: 2,
+            type: ADD_MESSAGE
+        });
+
+        expect(state.unreadMessagesCount).toBe(0);
+
+        state = reducer(state, {
+            displayName: 'System',
+            hasRead: false,
+            isReaction: false,
+            lobbyChat: false,
+            message: 'Error',
+            messageId: 'message-3',
+            messageType: MESSAGE_TYPE_ERROR,
+            participantId: 'participant-1',
+            privateMessage: false,
+            recipient: '',
+            timestamp: 3,
             type: ADD_MESSAGE
         });
 
@@ -118,15 +135,38 @@ describe('Chat reducer', () => {
             isReaction: true,
             lobbyChat: false,
             message: '👍',
-            messageId: 'message-3',
+            messageId: 'message-4',
             messageType: MESSAGE_TYPE_REMOTE,
             participantId: 'participant-1',
             privateMessage: false,
             recipient: '',
-            timestamp: 3,
+            timestamp: 4,
             type: ADD_MESSAGE
         });
 
         expect(state.unreadMessagesCount).toBe(0);
+    });
+
+    it('counts remote messages with hasRead when chat is open on another tab', () => {
+        let state = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+
+        state = reducer(state, { type: OPEN_CHAT });
+        state = reducer(state, { tabId: ChatTabs.POLLS, type: SET_FOCUSED_TAB });
+        state = reducer(state, {
+            displayName: 'Alice',
+            hasRead: true,
+            isReaction: false,
+            lobbyChat: false,
+            message: 'Hello',
+            messageId: 'message-5',
+            messageType: MESSAGE_TYPE_REMOTE,
+            participantId: 'participant-1',
+            privateMessage: false,
+            recipient: '',
+            timestamp: 5,
+            type: ADD_MESSAGE
+        });
+
+        expect(state.unreadMessagesCount).toBe(1);
     });
 });

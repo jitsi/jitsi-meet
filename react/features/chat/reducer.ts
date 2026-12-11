@@ -30,7 +30,7 @@ import {
     SET_PRIVATE_MESSAGE_RECIPIENT,
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
-import { CHAT_SIZE, ChatTabs } from './constants';
+import { CHAT_SIZE, ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from './constants';
 import { addPendingEntry } from './functions';
 import { IMessage, IPendingEditsMap, IPendingModerationsMap } from './types';
 
@@ -171,12 +171,15 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         const isChatHidden = navigator.product === 'ReactNative'
             ? state.focusedTab !== ChatTabs.CHAT
             : !state.isOpen || state.focusedTab !== ChatTabs.CHAT;
+        const isCountable = !action.isReaction
+            && action.messageType !== MESSAGE_TYPE_LOCAL
+            && action.messageType !== MESSAGE_TYPE_ERROR;
 
         return {
             ...state,
             lastReadMessage:
                 action.hasRead ? finalMessage : state.lastReadMessage,
-            unreadMessagesCount: !action.hasRead && !action.isReaction && isChatHidden
+            unreadMessagesCount: isCountable && isChatHidden
                 ? state.unreadMessagesCount + 1
                 : state.unreadMessagesCount,
             messages,
