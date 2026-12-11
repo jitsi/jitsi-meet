@@ -17,6 +17,12 @@
 -- when an affiliation change triggers force_permissions_update (e.g. another
 -- moderator grants owner to this participant).
 --
+-- The features that this module gives a session (the default features, or the
+-- features of the moderator that granted owner) belong to one meeting: the room
+-- where it gave them, with its breakout rooms. A session that is also in another
+-- meeting does not get them, and a session that joins another meeting loses them
+-- and gets back the features of its token, if any.
+--
 -- auto loaded by meeting_id
 local filters = require 'util.filters';
 local jid = require 'util.jid';
@@ -29,6 +35,7 @@ local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local is_focus = util.is_focus;
 local presence_check_status = util.presence_check_status;
 local get_occupant_by_real_jid = util.get_occupant_by_real_jid;
+local process_host_module = util.process_host_module;
 
 local MUC_NS = 'http://jabber.org/protocol/muc';
 
@@ -82,6 +89,103 @@ local function load_config()
 end
 load_config();
 
+-- mod_muc_breakout_rooms and its options are on the main virtual host.
+local breakout_rooms_muc = module:context(muc_domain_base)
+    :get_option_string('breakout_rooms_muc', 'breakout.'..muc_domain_base);
+
+-- A meeting is a main room together with its breakout rooms. Returns the JID of
+-- the main room for a room on the main MUC or on the breakout rooms MUC.
+local function get_meeting_jid(room_jid)
+    if jid.host(room_jid) == module.host then
+        return room_jid;
+    end
+
+    local main_host = prosody.hosts[muc_domain_base];
+    local breakout_rooms_module = main_host and main_host.modules.muc_breakout_rooms;
+    local main_room_jid = breakout_rooms_module and breakout_rooms_module.get_main_room_jid(room_jid);
+
+    return main_room_jid or room_jid;
+end
+
+-- Returns true when the session is an occupant of a meeting other than the given one.
+-- session.jitsi_meetings holds the meetings that the session joined. An entry for a
+-- meeting that the session is no longer in is removed here.
+local function is_in_other_meeting(session, meeting_jid)
+    local meetings = session.jitsi_meetings;
+
+    if not meetings then
+        return false;
+    end
+
+    for other_jid in pairs(meetings) do
+        if other_jid ~= meeting_jid then
+            local other_room = get_room_from_jid(other_jid);
+
+            if other_room and get_occupant_by_real_jid(other_room, session.full_jid) then
+                return true;
+            end
+
+            meetings[other_jid] = nil;
+        end
+    end
+
+    return false;
+end
+
+-- This module gives features to a session for one meeting: the default features of a
+-- moderator, or the features of the moderator that granted owner. They are valid only
+-- in that meeting. Call this before the module changes the features of the session. The
+-- first call keeps the features that the session had before, which come back when the
+-- session joins another meeting.
+local function set_features_meeting(session, meeting_jid)
+    if session.jitsi_meet_features_meeting == nil then
+        session.jitsi_meet_features_meeting = meeting_jid;
+        session.jitsi_meet_features_before_meeting = session.jitsi_meet_context_features or false;
+    end
+end
+
+-- Puts back the features that the session had before this module gave it features for
+-- a meeting: the features of its token, or no features.
+local function reset_features_meeting(session)
+    local before = session.jitsi_meet_features_before_meeting;
+
+    session.jitsi_meet_context_features = before or nil;
+    session.jitsi_meet_features_meeting = nil;
+    session.jitsi_meet_features_before_meeting = nil;
+    session.pre_grant_jitsi_meet_context_features = nil;
+    session.granted_jitsi_meet_context_user_id = nil;
+    session.granted_jitsi_meet_context_group_id = nil;
+end
+
+-- Keeps track of the meetings that a session joins. When the session joins another
+-- meeting, it loses the features that this module gave it for the previous meeting.
+local function on_occupant_pre_join(event)
+    local session, room = event.origin, event.room;
+
+    if not session or session.type ~= 'c2s' or not session.full_jid
+        or is_admin(session.full_jid) or is_healthcheck_room(room.jid) then
+        return;
+    end
+
+    local meeting_jid = get_meeting_jid(room.jid);
+    local features_meeting = session.jitsi_meet_features_meeting;
+
+    -- This runs before the lobby (-4), members-only (-5) and password (-20) checks, so
+    -- it also runs for a join that one of them denies. That is intended: it only takes
+    -- features away, and a session that asks to join another meeting is not meant to
+    -- keep the features of the current one. The entry for a denied meeting in
+    -- jitsi_meetings is removed by is_in_other_meeting, because the session is not
+    -- an occupant there.
+    if features_meeting and features_meeting ~= meeting_jid then
+        reset_features_meeting(session);
+    end
+
+    if not session.jitsi_meetings then
+        session.jitsi_meetings = {};
+    end
+    session.jitsi_meetings[meeting_jid] = true;
+end
+
 function process_set_affiliation(event)
     local actor, affiliation, jid, previous_affiliation, room
         = event.actor, event.affiliation, event.jid, event.previous_affiliation, event.room;
@@ -110,7 +214,13 @@ function process_set_affiliation(event)
 
     for _, occupant_session in pairs(bare_session.sessions) do
         if get_occupant_by_real_jid(room, occupant_session.full_jid) then
-            if granting then
+            -- The granted features are valid only in this meeting, so a session that is
+            -- also in another meeting does not get them.
+            if granting and is_in_other_meeting(occupant_session, room.jid) then
+                module:log('info', 'Not granting features to %s, it is in another meeting', occupant_session.full_jid);
+            elseif granting then
+                set_features_meeting(occupant_session, room.jid);
+
                 -- Keep the features the session had before the grant, so that a later
                 -- revoke can put them back. The value false marks a session that had no
                 -- features, which is not the same as a session that had an empty table.
@@ -211,11 +321,20 @@ function filter_stanza(stanza, session)
         end
     end
 
-    session.force_permissions_update = false;
-
     if not session.jitsi_meet_context_features then
+        local meeting_jid = get_meeting_jid(room.jid);
+
+        -- The default features are valid only in this meeting. A session that is also in
+        -- another meeting gets them with a later self-presence, after it leaves that meeting.
+        if is_in_other_meeting(session, meeting_jid) then
+            return stanza;
+        end
+
+        set_features_meeting(session, meeting_jid);
         session.jitsi_meet_context_features = copy_features(default_permissions);
     end
+
+    session.force_permissions_update = false;
 
     room.send_default_permissions_to[bare_to] = nil;
 
@@ -242,6 +361,14 @@ module:hook('muc-pre-set-affiliation', function(event)
     room.send_default_permissions_to[jid] = true;
 
     process_set_affiliation(event);
+end);
+
+-- Priority 1 runs this before the handlers at the default priority that read the
+-- features of the joining session (mod_muc_flip, mod_filter_messages), so they do not
+-- see the features of the previous meeting.
+module:hook('muc-occupant-pre-join', on_occupant_pre_join, 1);
+process_host_module(breakout_rooms_muc, function(host_module)
+    host_module:hook('muc-occupant-pre-join', on_occupant_pre_join, 1);
 end);
 
 function filter_session(session)
