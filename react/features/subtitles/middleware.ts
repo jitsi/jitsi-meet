@@ -411,6 +411,19 @@ function _clearTranscribingEnabled(conference: IJitsiConference, getState: IStor
 }
 
 /**
+ * Checks whether a dial error represents an XMPP conflict error stanza
+ * (e.g. When a transcriber is already present in the room).
+ *
+ * @param {Object} error - The error returned by {@code conference.dial}.
+ * @private
+ * @returns {boolean}
+ */
+function _isConflictError(error?: { getElementsByTagName?: (name: string) => ArrayLike<unknown>; } | null): boolean {
+    return Boolean(error && typeof error.getElementsByTagName === 'function'
+        && error.getElementsByTagName('conflict').length > 0);
+}
+
+/**
  * Toggle the local property 'requestingTranscription'. This will cause Jicofo
  * and Jigasi to decide whether the transcriber needs to be in the room.
  *
@@ -451,6 +464,16 @@ function _requestingSubtitlesChange(
         if (!backendRecordingOn) {
             conference?.dial(TRANSCRIBER_DIAL_NUMBER)
                 .catch((e: any) => {
+                    if (_isConflictError(e)) {
+                        logger.warn('Transcriber already in room, ignoring conflict error', e);
+
+                        if (getState()['features/recording'].startRecordingIntent) {
+                            maybeNotifyRecordingStart(dispatch, getState);
+                        }
+
+                        return;
+                    }
+
                     logger.error('Error dialing', e);
 
                     // let's back to the correct state
