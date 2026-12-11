@@ -52,6 +52,7 @@ const commands = {
     kickParticipant: 'kick-participant',
     muteEveryone: 'mute-everyone',
     muteRemoteParticipant: 'mute-remote-participant',
+    openChatTab: 'open-chat-tab',
     overwriteConfig: 'overwrite-config',
     overwriteNames: 'overwrite-names',
     password: 'password',
@@ -912,6 +913,7 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {{
      *  'unreadCount': unreadCounter, // the unread message(s) counter,
      *  'isOpen': isOpen, // whether the chat panel is open or not
+     *  'tab': tab, // 'chat', 'polls', 'captions', 'files', or null when no tab is visible
      * }}
      * {@code incomingMessage} - receives event notifications about incoming
      * messages. The listener will receive object with the following structure:
@@ -1114,6 +1116,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {@code toggleVideo} - Mutes / unmutes video. No arguments.
      * {@code toggleFilmStrip} - Hides / shows the filmstrip. No arguments.
      * {@code toggleChat} - Hides / shows chat. No arguments.
+     * {@code openChatTab} - Opens the side panel on 'chat', 'polls', 'captions' or 'files'.
+     * Unknown or unavailable tabs are ignored. Calling it again leaves the panel open.
      * {@code toggleShareScreen} - Starts / stops screen sharing. No arguments.
      *
      * @param {Object} commandList - The object with commands to be executed.

@@ -78,7 +78,9 @@ import {
     setPrivateMessageRecipient,
     toggleChat
 } from '../../react/features/chat/actions';
-import { openChat } from '../../react/features/chat/actions.web';
+import { openChat, openChatTab } from '../../react/features/chat/actions.web';
+import { ChatTabs } from '../../react/features/chat/constants';
+import { getFocusedTab } from '../../react/features/chat/functions';
 import { showDesktopPicker } from '../../react/features/desktop-picker/actions';
 import {
     processExternalDeviceRequest
@@ -167,6 +169,14 @@ import {
 } from './constants';
 
 const logger = Logger.getLogger('api:core');
+
+const chatTabsByName = new Map([
+    [ 'chat', ChatTabs.CHAT ],
+    [ 'polls', ChatTabs.POLLS ],
+    [ 'captions', ChatTabs.CLOSED_CAPTIONS ],
+    [ 'files', ChatTabs.FILE_SHARING ]
+]);
+const chatTabNames = new Map(Array.from(chatTabsByName, ([ name, tab ]) => [ tab, name ]));
 
 /**
  * List of the available commands.
@@ -372,6 +382,18 @@ function initCommands() {
         },
         'toggle-lobby': enabled => {
             APP.store.dispatch(toggleLobbyMode(enabled));
+        },
+        'open-chat-tab': name => {
+            const tab = chatTabsByName.get(name);
+
+            if (!tab) {
+                logger.warn('Ignoring openChatTab command for an unknown tab');
+
+                return;
+            }
+
+            sendAnalytics(createApiEvent('chat.tab.opened', { tab: name }));
+            APP.store.dispatch(openChatTab(tab));
         },
         'password': password => {
             const { conference, passwordRequired }
@@ -1568,10 +1590,13 @@ class API {
      * @returns {void}
      */
     notifyChatUpdated(unreadCount, isOpen) {
+        const focusedTab = isOpen ? getFocusedTab(APP.store.getState()) : undefined;
+
         this._sendEvent({
             name: 'chat-updated',
             unreadCount,
-            isOpen
+            isOpen,
+            tab: chatTabNames.get(focusedTab) ?? null
         });
     }
 

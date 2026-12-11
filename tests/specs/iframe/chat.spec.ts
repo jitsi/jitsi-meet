@@ -34,6 +34,7 @@ describe('Chat', () => {
 
         const chatUpdatedEvent: {
             isOpen: boolean;
+            tab: string | null;
             unreadCount: number;
         } = await p2.driver.waitUntil(() => p2.getIframeAPI().getEventResult('chatUpdated'), {
             timeout: 3000,
@@ -42,6 +43,7 @@ describe('Chat', () => {
 
         expect(chatUpdatedEvent).toEqual({
             isOpen: false,
+            tab: null,
             unreadCount: 1
         });
 
@@ -175,6 +177,7 @@ describe('Chat', () => {
 
         const chatUpdatedEvent: {
             isOpen: boolean;
+            tab: string | null;
             unreadCount: number;
         } = await p2.driver.waitUntil(() => p2.getIframeAPI().getEventResult('chatUpdated'), {
             timeout: 3000,
@@ -183,6 +186,7 @@ describe('Chat', () => {
 
         expect(chatUpdatedEvent).toEqual({
             isOpen: false,
+            tab: null,
             unreadCount: 0
         });
     });
@@ -197,6 +201,7 @@ describe('Chat', () => {
 
         const chatUpdatedEvent: {
             isOpen: boolean;
+            tab: string | null;
             unreadCount: number;
         } = await p2.driver.waitUntil(() => p2.getIframeAPI().getEventResult('chatUpdated'), {
             timeout: 3000,
@@ -206,8 +211,116 @@ describe('Chat', () => {
         // All the messages were read when the panel was closed in the previous test.
         expect(chatUpdatedEvent).toEqual({
             isOpen: true,
+            tab: 'polls',
             unreadCount: 0
         });
+    });
+
+    it('opens and selects the polls tab through the IFrame API', async () => {
+        const api = p2.getIframeAPI();
+        const chatPanel = p2.getChatPanel();
+
+        // The previous test left the panel open. Close it to exercise opening it from the host.
+        await api.clearEventResults('chatUpdated');
+        await api.executeCommand('toggleChat');
+        expect(await api.waitForEventResult('chatUpdated', 'The side panel did not close'))
+            .toMatchObject({ isOpen: false, tab: null });
+
+        await api.clearEventResults('chatUpdated');
+        await api.executeCommand('openChatTab', 'polls');
+        expect(await api.waitForEventResult('chatUpdated', 'The side panel did not open'))
+            .toEqual({ isOpen: true,
+                tab: 'polls',
+                unreadCount: 0 });
+
+        await p2.switchToIFrame();
+        expect(await chatPanel.isPollsTabVisible()).toBe(true);
+        await p2.switchToMainFrame();
+
+        await api.executeCommand('toggleChat');
+        await api.executeCommand('toggleChat');
+        await api.isAudioMuted();
+
+        await p2.switchToIFrame();
+        expect(await chatPanel.isOpen()).toBe(true);
+        expect(await chatPanel.isPollsTabVisible()).toBe(false);
+        await p2.switchToMainFrame();
+
+        await api.clearEventResults('chatUpdated');
+        await api.executeCommand('openChatTab', 'polls');
+        expect(await api.waitForEventResult('chatUpdated', 'The tab change was not reported'))
+            .toMatchObject({ isOpen: true, tab: 'polls' });
+
+        await api.clearEventResults('chatUpdated');
+        await api.executeCommand('openChatTab', 'polls');
+        await api.isAudioMuted();
+        expect(await api.getEventResult('chatUpdated')).toBe(false);
+
+        await p2.switchToIFrame();
+        expect(await chatPanel.isPollsTabVisible()).toBe(true);
+        await p2.switchToMainFrame();
+    });
+
+    it('selects captions, files and chat while preserving the private chat recipient', async () => {
+        await p2.switchToIFrame();
+        await p2.hangup();
+        p2 = await joinMuc({ name: 'p2', iFrameApi: true }, {
+            configOverwrite: { transcription: { enabled: true } }
+        });
+
+        // The upload endpoint is deployment config and cannot be set by an embedder.
+        await p2.switchToIFrame();
+        await p2.execute(() => {
+            APP.store.dispatch({
+                type: 'OVERWRITE_CONFIG',
+                config: { fileSharing: { apiUrl: window.location.origin, enabled: true } }
+            });
+        });
+
+        const recipientId = await p1.getEndpointId();
+
+        await p2.switchToMainFrame();
+        const api = p2.getIframeAPI();
+
+        await api.addEventListener('chatUpdated');
+        await api.executeCommand('initiatePrivateChat', recipientId);
+        await api.isAudioMuted();
+
+        for (const [ tab, panelId ] of [
+            [ 'captions', 'cc-tab-panel' ],
+            [ 'files', 'file_sharing-tab-panel' ],
+            [ 'chat', 'chat-tab-panel' ]
+        ]) {
+            await api.clearEventResults('chatUpdated');
+            await api.executeCommand('openChatTab', tab);
+            expect(await api.waitForEventResult('chatUpdated', 'The tab change was not reported'))
+                .toMatchObject({ isOpen: true, tab });
+
+            await p2.switchToIFrame();
+            await expect(p2.driver.$(`#${panelId}`)).toBeDisplayed();
+            await p2.switchToMainFrame();
+        }
+
+        await p2.switchToIFrame();
+        await expect(p2.driver.$('#select-chat-recipient')).toHaveValue(recipientId);
+        await p2.switchToMainFrame();
+    });
+
+    it('ignores unknown and unavailable tabs', async () => {
+        await p2.switchToIFrame();
+        await p2.hangup();
+        p2 = await joinMuc({ name: 'p2', iFrameApi: true }, { configOverwrite: { disablePolls: true } });
+
+        await p2.switchToMainFrame();
+        const api = p2.getIframeAPI();
+
+        await api.executeCommand('openChatTab', 'polls');
+        await api.executeCommand('openChatTab', 'unknown');
+        await api.isAudioMuted();
+
+        await p2.switchToIFrame();
+        expect(await p2.getChatPanel().isOpen()).toBe(false);
+        await p2.switchToMainFrame();
     });
 });
 
@@ -223,6 +336,7 @@ async function testSendGroupMessageWithChatOpen(sender: Participant, receiver: P
 
     const chatUpdatedEvent: {
         isOpen: boolean;
+        tab: string | null;
         unreadCount: number;
     } = await receiver.driver.waitUntil(() => receiver.getIframeAPI().getEventResult('chatUpdated'), {
         timeout: 3000,
@@ -231,6 +345,7 @@ async function testSendGroupMessageWithChatOpen(sender: Participant, receiver: P
 
     expect(chatUpdatedEvent).toEqual({
         isOpen: true,
+        tab: 'chat',
         unreadCount: 0
     });
 

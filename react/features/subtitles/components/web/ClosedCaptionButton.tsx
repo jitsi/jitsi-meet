@@ -4,7 +4,8 @@ import { IReduxState } from '../../../app/types';
 import { translate } from '../../../base/i18n/functions';
 import { DEFAULT_LANGUAGE } from '../../../base/i18n/i18next';
 import { IconSubtitles } from '../../../base/icons/svg';
-import { openCCPanel } from '../../../chat/actions.any';
+import { openChatTab } from '../../../chat/actions.web';
+import { ChatTabs } from '../../../chat/constants';
 import { getTranscriptionLanguage } from '../../../transcribing/functions';
 import { setRequestingSubtitles } from '../../actions.any';
 import { toggleLanguageSelectorDialog } from '../../actions.web';
@@ -84,7 +85,7 @@ class ClosedCaptionButton
         const { dispatch, _isCCTabEnabled, _isTranslationEnabled, _requestingSubtitles } = this.props;
 
         if (_isCCTabEnabled) {
-            dispatch(openCCPanel());
+            dispatch(openChatTab(ChatTabs.CLOSED_CAPTIONS));
         } else if (_isTranslationEnabled) {
             dispatch(toggleLanguageSelectorDialog());
         } else {
