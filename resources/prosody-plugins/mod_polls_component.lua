@@ -84,8 +84,11 @@ local function validate_polls(data)
     return false;
 end
 
---- Returns a table having occupant id and occupant name.
+--- Returns a table having occupant id, occupant name and the bare jid of the occupant (real_jid).
 --- If the id cannot be extracted from nick a nil value is returned same and for name
+--- The occupant id is the nick, which another occupant can take once this one has left. So a poll keeps the real jid
+--- of its creator and of each voter as well. It stays on the server: old-polls and the visitor node updates copy only
+--- the public fields of a poll.
 local function get_occupant_details(occupant)
     if not occupant then
         return nil
@@ -99,7 +102,7 @@ local function get_occupant_details(occupant)
     if not occupant_id then
         return nil
     end
-    return { ["occupant_id"] = occupant_id, ["occupant_name"] = occupant_name }
+    return { ["occupant_id"] = occupant_id, ["occupant_name"] = occupant_name, ["real_jid"] = occupant.bare_jid }
 end
 
 --- Returns the room and the voter id of a vote forwarded by a visitor node, which sends it from the voter's
@@ -224,7 +227,12 @@ end
             end
         else
             -- this is a vote from a visitor node connected to the room, we will trust the name it sends
-            occupant_details = { occupant_id = vnode_voter_id; occupant_name = data.senderName; };
+            -- the visitor node checks the voter itself, so here the voter id belongs to that node
+            occupant_details = {
+                occupant_id = vnode_voter_id;
+                occupant_name = data.senderName;
+                real_jid = jid.host(stanza.attr.from);
+            };
         end
 
         if data.command == "new-poll" then
@@ -271,7 +279,11 @@ end
                 question = data.question,
                 answers = answers,
                 -- a voter can choose only one answer of such a poll
-                singleAnswer = data.singleAnswer == true or nil
+                singleAnswer = data.singleAnswer == true or nil,
+                -- not sent to clients, see get_occupant_details
+                creator_jid = poll_creator.real_jid,
+                -- voter id -> real jid of the voter, not sent to clients
+                voter_jids = {}
             };
 
             room.polls.by_id[data.pollId] = poll
@@ -354,6 +366,22 @@ end
 
             local voter = occupant_details;
 
+            -- A poll created before a reload of this module has no voter jids.
+            if not poll.voter_jids then
+                poll.voter_jids = {};
+            end
+
+            -- The voter id is a nick, which another occupant can take once the voter has left.
+            local voter_jid = poll.voter_jids[voter.occupant_id];
+            if voter_jid and voter_jid ~= voter.real_jid then
+                module:log('warn', 'Answer for poll %s from %s, the voter id %s is of another voter',
+                    data.pollId, stanza.attr.from, voter.occupant_id);
+                if session.type ~= 's2sin' then
+                    session.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Answer not allowed'));
+                end
+                return true;
+            end
+
             -- Capture the voter's current vote state so we can detect changes.
             local previous_answers = {};
             for idx, answer in ipairs(poll.answers) do
@@ -379,6 +407,16 @@ end
             if not vote_changed then
                 return true;
             end
+
+            -- A voter that took back their vote has nothing left in the poll, so the voter id is free again.
+            local votes = false;
+            for _, vote_flag in ipairs(data.answers) do
+                if vote_flag then
+                    votes = true;
+                    break;
+                end
+            end
+            poll.voter_jids[voter.occupant_id] = votes and voter.real_jid or nil;
 
             -- Remove any previous votes by this voter before recording new ones,
             -- preventing duplicate votes for the same option.
@@ -455,8 +493,11 @@ end
                 return true;
             end
 
-            -- Only the creator of the poll and a moderator can close it.
-            if poll.senderId ~= occupant_details.occupant_id and occupant.role ~= 'moderator' then
+            -- Only the creator of the poll and a moderator can close it. The creator id is a nick, which another
+            -- occupant can take once the creator has left, so the real jid has to match as well.
+            local is_creator = poll.senderId == occupant_details.occupant_id
+                and poll.creator_jid ~= nil and poll.creator_jid == occupant_details.real_jid;
+            if not is_creator and occupant.role ~= 'moderator' then
                 session.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Closing the poll not allowed'));
                 return true;
             end
@@ -486,6 +527,38 @@ end
 
     return true;
 end);
+
+--- On a visitor node, keeps the voter jids of a poll in step with the answers that came from the main prosody.
+--- A voter id there is a nick in the main room or on another visitor node, which a visitor here may have as well,
+--- so these voters get main_domain, which is never the jid of a visitor here. A voter that this node took keeps
+--- their jid, and a voter that no longer votes in the main prosody's answers is dropped.
+local function track_main_voters(poll)
+    if not poll.voter_jids then
+        poll.voter_jids = {};
+    end
+
+    local voting = {};
+    for _, answer in ipairs(poll.answers or {}) do
+        if type(answer.voters) == 'table' then
+            for _, v in ipairs(answer.voters) do
+                if type(v.id) == 'string' then
+                    voting[v.id] = true;
+                end
+            end
+        end
+    end
+
+    for id, voter_jid in pairs(poll.voter_jids) do
+        if voter_jid == main_domain and not voting[id] then
+            poll.voter_jids[id] = nil;
+        end
+    end
+    for id in pairs(voting) do
+        if not poll.voter_jids[id] then
+            poll.voter_jids[id] = main_domain;
+        end
+    end
+end
 
 -- Find in which poll in newPolls we have updated answers
 -- @returns poll, senderId, array of boolean values for the answers of this sender
@@ -606,6 +679,7 @@ local setup_muc_component = function(host_module, host)
                 room.polls.by_id[v.pollId] = v;
                 table.insert(room.polls.order, v);
                 room.polls.count = room.polls.count + 1;
+                track_main_voters(v);
             end
 
             return;
@@ -621,6 +695,7 @@ local setup_muc_component = function(host_module, host)
                 existing_poll.closed = true;
                 -- the main prosody's answers, without a vote taken here that it refused as the poll was closed
                 existing_poll.answers = v.answers;
+                track_main_voters(existing_poll);
 
                 local json_msg_str, error = json.encode({
                     answers = v.answers,
@@ -668,6 +743,7 @@ local setup_muc_component = function(host_module, host)
 
             -- we need to update the history
             room.polls.by_id[updatedPoll.pollId].answers = updatedPoll.answers;
+            track_main_voters(room.polls.by_id[updatedPoll.pollId]);
 
             local json_msg_str, error = json.encode(data);
             if not json_msg_str then
@@ -679,6 +755,7 @@ local setup_muc_component = function(host_module, host)
         end
 
         room.polls.by_id[new_poll.pollId] = new_poll;
+        track_main_voters(new_poll);
         table.insert(room.polls.order, new_poll);
         room.polls.count = room.polls.count + 1;
 
