@@ -274,6 +274,32 @@ describe('mod_polls_component s2s messages', function()
         assert.same({ 'voter1' }, voters(current_room, 2))
     end)
 
+    it('does not let a visitor node change the vote of a voter in the main room with the same id', function()
+        current_room = make_room({ ['v1.meet.jitsi'] = true })
+        local poll = current_room.polls.by_id.poll1
+        poll.answers[2].voters = { { id = 'voter1', name = 'Voter' } }
+        poll.voter_jids = { voter1 = 'voter1@example.com' }
+
+        send_s2s(vnode_voter('voter1'), answer('voter1'))
+
+        assert.same({}, voters(current_room, 1))
+        assert.same({ 'voter1' }, voters(current_room, 2))
+        assert.equal(0, #current_room.routed)
+    end)
+
+    it('lets a visitor change their own vote', function()
+        current_room = make_room({ ['v1.meet.jitsi'] = true })
+
+        send_s2s(vnode_voter('visitor1'), answer('visitor1'))
+        local changed = answer('visitor1')
+        changed.answers = { false, true }
+        send_s2s(vnode_voter('visitor1'), changed)
+
+        assert.same({}, voters(current_room, 1))
+        assert.same({ 'visitor1' }, voters(current_room, 2))
+        assert.equal(2, #current_room.routed)
+    end)
+
     it('rejects a new poll from a connected visitor node without replying over s2s', function()
         current_room = make_room({ ['v1.meet.jitsi'] = true })
 

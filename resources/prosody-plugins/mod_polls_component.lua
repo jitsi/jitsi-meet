@@ -84,8 +84,11 @@ local function validate_polls(data)
     return false;
 end
 
---- Returns a table having occupant id and occupant name.
+--- Returns a table having occupant id, occupant name and the bare jid of the occupant (real_jid).
 --- If the id cannot be extracted from nick a nil value is returned same and for name
+--- The occupant id is the nick, which another occupant can take once this one has left. So a poll keeps the real jid
+--- of its creator and of each voter as well. It stays on the server: old-polls and the visitor node updates copy only
+--- the public fields of a poll.
 local function get_occupant_details(occupant)
     if not occupant then
         return nil
@@ -99,7 +102,7 @@ local function get_occupant_details(occupant)
     if not occupant_id then
         return nil
     end
-    return { ["occupant_id"] = occupant_id, ["occupant_name"] = occupant_name }
+    return { ["occupant_id"] = occupant_id, ["occupant_name"] = occupant_name, ["real_jid"] = occupant.bare_jid }
 end
 
 --- Returns the room and the voter id of a vote forwarded by a visitor node, which sends it from the voter's
@@ -224,7 +227,12 @@ end
             end
         else
             -- this is a vote from a visitor node connected to the room, we will trust the name it sends
-            occupant_details = { occupant_id = vnode_voter_id; occupant_name = data.senderName; };
+            -- the visitor node checks the voter itself, so here the voter id belongs to that node
+            occupant_details = {
+                occupant_id = vnode_voter_id;
+                occupant_name = data.senderName;
+                real_jid = jid.host(stanza.attr.from);
+            };
         end
 
         if data.command == "new-poll" then
@@ -271,7 +279,11 @@ end
                 question = data.question,
                 answers = answers,
                 -- a voter can choose only one answer of such a poll
-                singleAnswer = data.singleAnswer == true or nil
+                singleAnswer = data.singleAnswer == true or nil,
+                -- not sent to clients, see get_occupant_details
+                creator_jid = poll_creator.real_jid,
+                -- voter id -> real jid of the voter, not sent to clients
+                voter_jids = {}
             };
 
             room.polls.by_id[data.pollId] = poll
@@ -354,6 +366,22 @@ end
 
             local voter = occupant_details;
 
+            -- A poll that came from the main prosody (on a visitor node) has no voter jids yet.
+            if not poll.voter_jids then
+                poll.voter_jids = {};
+            end
+
+            -- The voter id is a nick, which another occupant can take once the voter has left.
+            local voter_jid = poll.voter_jids[voter.occupant_id];
+            if voter_jid and voter_jid ~= voter.real_jid then
+                module:log('warn', 'Answer for poll %s from %s, the voter id %s is of another voter',
+                    data.pollId, stanza.attr.from, voter.occupant_id);
+                if session.type ~= 's2sin' then
+                    session.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Answer not allowed'));
+                end
+                return true;
+            end
+
             -- Capture the voter's current vote state so we can detect changes.
             local previous_answers = {};
             for idx, answer in ipairs(poll.answers) do
@@ -379,6 +407,8 @@ end
             if not vote_changed then
                 return true;
             end
+
+            poll.voter_jids[voter.occupant_id] = voter.real_jid;
 
             -- Remove any previous votes by this voter before recording new ones,
             -- preventing duplicate votes for the same option.
@@ -455,8 +485,11 @@ end
                 return true;
             end
 
-            -- Only the creator of the poll and a moderator can close it.
-            if poll.senderId ~= occupant_details.occupant_id and occupant.role ~= 'moderator' then
+            -- Only the creator of the poll and a moderator can close it. The creator id is a nick, which another
+            -- occupant can take once the creator has left, so the real jid has to match as well.
+            local is_creator = poll.senderId == occupant_details.occupant_id
+                and poll.creator_jid ~= nil and poll.creator_jid == occupant_details.real_jid;
+            if not is_creator and occupant.role ~= 'moderator' then
                 session.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Closing the poll not allowed'));
                 return true;
             end

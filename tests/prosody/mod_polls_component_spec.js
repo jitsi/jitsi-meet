@@ -1,5 +1,6 @@
 import assert from 'assert';
 
+import { getContainer } from './helpers/container.js';
 import { mintAsapToken } from './helpers/jwt.js';
 import { prosodyShell } from './helpers/prosody_shell.js';
 import { getServerFeatures } from './helpers/server_features.js';
@@ -140,6 +141,25 @@ describe('mod_polls_component', () => {
         await c.joinRoom(roomJid);
 
         return c;
+    }
+
+    /**
+     * Creates a poll from creator and waits until both clients received it.
+     *
+     * @param {object} creator
+     * @param {object} other
+     * @returns {Promise<string>} The id of the poll.
+     */
+    async function createPollFor(creator, other) {
+        const pollId = nextPollId();
+
+        creator.createPoll(POLLS_COMPONENT, pollId, 'Pick one', [ { name: 'A' }, { name: 'B' } ]);
+        await Promise.all([
+            waitForPollCommand(creator, 'new-poll'),
+            waitForPollCommand(other, 'new-poll')
+        ]);
+
+        return pollId;
     }
 
     // ── Poll creation ───────────────────────────────────────────────────────
@@ -676,25 +696,6 @@ describe('mod_polls_component', () => {
             return c;
         }
 
-        /**
-         * Creates a poll from creator and waits until both clients received it.
-         *
-         * @param {object} creator
-         * @param {object} other
-         * @returns {Promise<string>} The id of the poll.
-         */
-        async function createPollFor(creator, other) {
-            const pollId = nextPollId();
-
-            creator.createPoll(POLLS_COMPONENT, pollId, 'Pick one', [ { name: 'A' }, { name: 'B' } ]);
-            await Promise.all([
-                waitForPollCommand(creator, 'new-poll'),
-                waitForPollCommand(other, 'new-poll')
-            ]);
-
-            return pollId;
-        }
-
         it('the creator can close a poll and everyone is told', async () => {
             const r = nextRoom();
 
@@ -858,6 +859,154 @@ describe('mod_polls_component', () => {
             closePoll(creator, nextPollId());
 
             await assertNoPollBroadcast(creator);
+        });
+    });
+
+    // ── A nick taken by another occupant ────────────────────────────────────
+
+    // The polls component identifies a creator and a voter by the nick. Once an occupant has left, another one can
+    // join with the same nick when mod_muc_resource_validate runs with anonymous_strict = false (its default). The
+    // test config has anonymous_strict = true, so this block turns it off.
+    describe('a nick taken by another occupant after the first one left', () => {
+        const PROSODY_CFG = '/etc/prosody/cfg/conference.cfg.lua';
+
+        /**
+         * Sets anonymous_strict of mod_muc_resource_validate and reloads Prosody, as in
+         * mod_muc_resource_validate_spec.js.
+         *
+         * @param {boolean} enabled
+         */
+        async function setStrictMode(enabled) {
+            const container = getContainer();
+            const from = enabled ? 'anonymous_strict = false' : 'anonymous_strict = true';
+            const to = enabled ? 'anonymous_strict = true' : 'anonymous_strict = false';
+
+            await container.exec([ 'sed', '-i', `s/${from}/${to}/`, PROSODY_CFG ]);
+            await container.exec([ 'prosodyctl', 'reload' ]);
+
+            // prosodyctl reload returns before Prosody has handled config-reloaded.
+            await new Promise(resolve => setTimeout(resolve, 500));
+        }
+
+        before(() => setStrictMode(false));
+        after(() => setStrictMode(true));
+
+        /**
+         * Connects a client for the room and joins it with the given nick.
+         *
+         * @param {string} roomJid
+         * @param {string} nick
+         * @returns {Promise<object>}
+         */
+        async function joinAs(roomJid, nick) {
+            const c = await createXmppClient({ params: { room: roomJid.split('@')[0] } });
+
+            clients.push(c);
+            await c.joinRoom(roomJid, nick);
+
+            return c;
+        }
+
+        /**
+         * Makes the client leave the room and disconnect, so its nick is free.
+         *
+         * @param {object} client
+         * @param {string} roomJid
+         * @param {string} nick
+         */
+        async function leave(client, roomJid, nick) {
+            await client.leaveRoom(roomJid, nick);
+            await client.disconnect();
+            clients.splice(clients.indexOf(client), 1);
+        }
+
+        /**
+         * The ids of the voters of each answer of the poll, as a late joiner gets them. The test config allows two
+         * occupants besides focus, so the room must have a free place.
+         *
+         * @param {string} roomJid
+         * @param {string} pollId
+         * @returns {Promise<Array<Array<string>>>}
+         */
+        async function storedVoters(roomJid, pollId) {
+            const late = await joinParticipant(roomJid);
+            const history = await waitForPollCommand(late, 'old-polls');
+
+            // cjson encodes an empty voters table as {}.
+            return history.polls.find(p => p.pollId === pollId).answers
+                .map(a => (Array.isArray(a.voters) ? a.voters : []).map(v => v.id));
+        }
+
+        it('the new occupant cannot close the poll of the creator', async () => {
+            const r = nextRoom();
+
+            await focusJoin(r);
+            const creator = await joinAs(r, 'creator1');
+            const other = await joinAs(r, 'other1');
+            const pollId = await createPollFor(creator, other);
+
+            await leave(creator, r, 'creator1');
+
+            const next = await joinAs(r, 'creator1');
+
+            await waitForPollCommand(next, 'old-polls');
+            next.sendPollsMessage(POLLS_COMPONENT, JSON.stringify({ command: 'close-poll',
+                pollId,
+                type: 'polls' }));
+
+            const errorReply = await next.waitForMessage(s => s.attrs.type === 'error');
+
+            assert.ok(errorReply.getChild('error')?.getChild('not-allowed'),
+                'closing must be rejected with not-allowed');
+            await assertNoPollBroadcast(other);
+        });
+
+        it('the new occupant cannot change the vote of the voter', async () => {
+            const r = nextRoom();
+
+            await focusJoin(r);
+            const creator = await joinAs(r, 'creator2');
+            const voter = await joinAs(r, 'voter2');
+            const pollId = await createPollFor(creator, voter);
+
+            voter.answerPoll(POLLS_COMPONENT, pollId, [ true, false ]);
+            await waitForPollCommand(creator, 'answer-poll');
+            await leave(voter, r, 'voter2');
+
+            const next = await joinAs(r, 'voter2');
+
+            await waitForPollCommand(next, 'old-polls');
+            next.answerPoll(POLLS_COMPONENT, pollId, [ false, true ]);
+
+            const errorReply = await next.waitForMessage(s => s.attrs.type === 'error');
+
+            assert.ok(errorReply.getChild('error')?.getChild('not-allowed'),
+                'the answer must be rejected with not-allowed');
+            await assertNoPollBroadcast(creator);
+
+            await leave(next, r, 'voter2');
+            assert.deepEqual(await storedVoters(r, pollId), [ [ 'voter2' ], [] ],
+                'the stored vote must be unchanged');
+        });
+
+        it('a voter can still change their own vote', async () => {
+            const r = nextRoom();
+
+            await focusJoin(r);
+            const creator = await joinAs(r, 'creator3');
+            const voter = await joinAs(r, 'voter3');
+            const pollId = await createPollFor(creator, voter);
+
+            voter.answerPoll(POLLS_COMPONENT, pollId, [ true, false ]);
+            await waitForPollCommand(creator, 'answer-poll');
+            voter.answerPoll(POLLS_COMPONENT, pollId, [ false, true ]);
+
+            const changed = await waitForPollCommand(creator, 'answer-poll');
+
+            assert.deepEqual(changed.answers, [ false, true ]);
+
+            await leave(voter, r, 'voter3');
+            assert.deepEqual(await storedVoters(r, pollId), [ [], [ 'voter3' ] ]);
         });
     });
 
