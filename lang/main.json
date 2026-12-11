@@ -456,7 +456,7 @@
         "copied": "Copied",
         "copy": "Copy",
         "currentLinks": "Current Links",
-        "demoteParticipantDialog": "Are you sure you want to move this participant to viewer?",
+        "demoteParticipantDialog": "Are you sure you want to move this participant to viewer? New participants may also join as viewers and can raise their hand to request to participate.",
         "demoteParticipantTitle": "Move to viewer",
         "dismiss": "Dismiss",
         "dismissAll": "Dismiss All",
