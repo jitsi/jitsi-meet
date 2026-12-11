@@ -160,6 +160,10 @@ const styles = (theme: Theme) => {
             width: 'max-content'
         },
 
+        checkboxFullRow: {
+            gridColumn: '1 / -1'
+        },
+
         checkboxGrid: {
             display: 'grid',
             gridTemplateColumns: 'auto auto',
@@ -461,7 +465,7 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, IState> {
                         onChange = { this._onToggleAudioSettings } />
                     <Checkbox
                         checked = { noiseSuppressionEnabled }
-                        className = { clsx(classes.checkbox, {
+                        className = { clsx(classes.checkbox, classes.checkboxFullRow, {
                             [classes.hidden]: !shouldDisplayNoiseSuppressionCheckbox,
                         }) }
                         disabled = { shouldDisabledNoiseSupressionCheckbox }
