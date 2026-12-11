@@ -40,7 +40,7 @@ class JoinButton extends Component<IProps> {
 
         // Bind event handler so it is only bound once for every instance.
         this._onClick = this._onClick.bind(this);
-        this._onKeyPress = this._onKeyPress.bind(this);
+        this._onKeyDown = this._onKeyDown.bind(this);
     }
 
     /**
@@ -55,10 +55,12 @@ class JoinButton extends Component<IProps> {
             <Tooltip
                 content = { t('calendarSync.joinTooltip') }>
                 <div
+                    aria-label = { t('calendarSync.joinTooltip') }
                     className = 'button join-button'
                     onClick = { this._onClick }
-                    onKeyPress = { this._onKeyPress }
-                    role = 'button'>
+                    onKeyDown = { this._onKeyDown }
+                    role = 'button'
+                    tabIndex = { 0 }>
                     <Icon
                         size = '14'
                         src = { IconPlus } />
@@ -79,13 +81,13 @@ class JoinButton extends Component<IProps> {
     }
 
     /**
-     * KeyPress handler for accessibility.
+     * KeyDown handler for accessibility.
      *
      * @param {Object} e - The key event to handle.
      *
      * @returns {void}
      */
-    _onKeyPress(e: React.KeyboardEvent) {
+    _onKeyDown(e: React.KeyboardEvent) {
         if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
             this._onClick();
