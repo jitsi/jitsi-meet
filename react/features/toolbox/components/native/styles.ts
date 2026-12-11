@@ -183,6 +183,7 @@ ColorSchemeRegistry.register('Toolbox', {
     reactionRow: {
         alignItems: 'center',
         flexDirection: 'row',
+        flexWrap: 'wrap',
         justifyContent: 'space-between'
     },
 
