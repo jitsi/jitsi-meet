@@ -20,7 +20,7 @@ export default function getUnsafeRoomText(state: IReduxState, t: Function, conte
     const securityUrl = state['features/base/config'].legalUrls?.security ?? SECURITY_URL;
     const link = React.createElement(Link, {
         url: securityUrl,
-        children: 'here',
+        children: t('security.learnMoreLink'),
         key: 'support-link',
         style: { color: BaseTheme.palette.action01 } });
 
