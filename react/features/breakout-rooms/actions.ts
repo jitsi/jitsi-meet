@@ -1,5 +1,5 @@
 import i18next from 'i18next';
-import { chunk, filter, shuffle } from 'lodash-es';
+import { filter, shuffle } from 'lodash-es';
 
 import { createBreakoutRoomsEvent } from '../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../analytics/functions';
@@ -131,17 +131,27 @@ export function autoAssignToBreakoutRooms() {
         const rooms = getBreakoutRooms(getState);
         const breakoutRooms = filter(rooms, room => !room.isMainRoom);
 
-        if (breakoutRooms) {
-            sendAnalytics(createBreakoutRoomsEvent('auto.assign'));
-            const participantIds = Array.from(getRemoteParticipants(getState).keys());
-            const length = Math.ceil(participantIds.length / breakoutRooms.length);
-
-            chunk(shuffle(participantIds), length).forEach((group, index) =>
-                group.forEach(participantId => {
-                    dispatch(sendParticipantToRoom(participantId, breakoutRooms[index].id));
-                })
-            );
+        if (!breakoutRooms.length) {
+            return;
         }
+
+        const participantIds: string[] = [];
+
+        getRemoteParticipants(getState).forEach((participant, id) => {
+            if (!participant.fakeParticipant) {
+                participantIds.push(id);
+            }
+        });
+
+        if (!participantIds.length) {
+            return;
+        }
+
+        sendAnalytics(createBreakoutRoomsEvent('auto.assign'));
+
+        shuffle(participantIds).forEach((participantId, index) => {
+            dispatch(sendParticipantToRoom(participantId, breakoutRooms[index % breakoutRooms.length].id));
+        });
     };
 }
 
