@@ -1408,7 +1408,6 @@
     "security": {
         "about": "Görüşünüzə $t(lockRoomPassword) əlavə edə bilərsiniz. İştirakçıların görüşə qoşulmasına icazə verilməzdən əvvəl $t(lockRoomPassword) təqdim etmələri lazım gələcək.",
         "aboutReadOnly": "Moderator iştirakçılar görüşə $t(lockRoomPassword) əlavə edə bilərlər. İştirakçıların görüşə qoşulmasına icazə verilməzdən əvvəl $t(lockRoomPassword) təqdim etmələri lazım gələcək.",
-        "insecureRoomNameWarningNative": "Otaq adı təhlükəsiz deyil. Arzuolunmaz iştirakçılar görüşünüzə qoşula bilər. {{recommendAction}} Görüşünüzün təhlükəsizliyini təmin etmək haqqında daha ətraflı öyrənin ",
         "insecureRoomNameWarningWeb": "Otaq adı təhlükəsiz deyil. Arzuolunmaz iştirakçılar görüşünüzə qoşula bilər. {{recommendAction}} Görüşünüzün təhlükəsizliyini təmin etmək haqqında daha ətraflı öyrənin <0>burada</0>.",
         "title": "Təhlükəsizlik Seçimləri",
         "unsafeRoomActions": {

@@ -1000,7 +1000,6 @@
     "security": {
         "about": "Vi povas aldoni $t(lockRoomPassword) al via renkontiĝo. Partoprenantoj devos doni la $t(lockRoomPassword) antaŭ ol ili rajtas aliĝi al la renkontiĝo.",
         "aboutReadOnly": "Moderaciuloj povas aldoni $t(lockRoomPassword) al la renkontiĝo. Partoprenantoj devos doni la $t(lockRoomPassword) antaŭ ol ili rajtas aliĝi al la renkontiĝo.",
-        "insecureRoomNameWarningNative": "La nomo de la ĉambro estas nesekura. Nedezirataj partoprenantoj povus aliĝi al via kunsido. {{recommendAction}} Lernu pli pri sekurigo de via kunsido ",
         "insecureRoomNameWarningWeb": "Ĉi-tiu ĉambro ne estas sekura. Nevolataj partoprenantoj povas aliĝi vian kunvenvon. {{recommendAction}} Lerni pli pri sekuri vian kunvenon <0>ĉi-tie</0>.",
         "title": "Sekurecaj Opcioj",
         "unsafeRoomActions": {

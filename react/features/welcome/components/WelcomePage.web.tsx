@@ -2,7 +2,7 @@ import React from 'react';
 import { connect } from 'react-redux';
 
 import { isMobileBrowser } from '../../base/environment/utils';
-import TranslationWithMarkup from '../../base/i18n/components/web/TranslationWithMarkup';
+import TranslationWithMarkup from '../../base/i18n/components/TranslationWithMarkup';
 import { createTranslationLink, translate } from '../../base/i18n/functions';
 import Icon from '../../base/icons/components/Icon';
 import { IconWarning } from '../../base/icons/svg';

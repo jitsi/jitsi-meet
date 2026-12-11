@@ -1020,7 +1020,6 @@
     "security": {
         "about": "Anda dapat menambahkan $t(lockRoomPassword) ke rapat Anda. Peserta harus memasukkan $t(lockRoomPassword) tersebut sebelum dapat bergabung ke rapat.",
         "aboutReadOnly": "Peserta dengan peran moderator dapat menambahkan $t(lockRoomPassword) ke rapat. Peserta harus memasukkan $t(lockRoomPassword) tersebut sebelum dapat bergabung ke rapat.",
-        "insecureRoomNameWarningNative": "Nama ruangan tidak aman. Peserta yang tidak diinginkan dapat bergabung dengan pertemuan Anda. {{recommendAction}} Pelajari lebih lanjut tentang mengamankan pertemuan Anda",
         "insecureRoomNameWarningWeb": "Nama ruangan tidak aman. Peserta yang tidak diinginkan dapat bergabung dengan pertemuan Anda. {{recommendAction}} Pelajari lebih lanjut tentang mengamankan pertemuan Anda <0>di sini</0>.",
         "title": "Opsi Keamanan",
         "unsafeRoomActions": {

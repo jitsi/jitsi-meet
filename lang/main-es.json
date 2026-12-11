@@ -1259,7 +1259,6 @@
     "security": {
         "about": "Puede añadir una $t(lockRoomPassword) a la reunión. Los participantes deberán proporcionar la $t(lockRoomPassword) antes de que se les permita unirse a la reunión.",
         "aboutReadOnly": "Los participantes moderadores pueden añadir una $t(lockRoomPassword) a la reunión. Los participantes deberán proporcionar la $t(lockRoomPassword) antes de que se les permita unirse a la reunión.",
-        "insecureRoomNameWarningNative": "El nombre de esta sala es inseguro. Participantes indeseados podrían entrar en su reunión. {{recommendAction}} Más información sobre cómo proteger su reunión ",
         "insecureRoomNameWarningWeb": "El nombre de esta sala es inseguro. Participantes indeseados podrían entrar en su reunión. {{recommendAction}} Más información sobre cómo proteger su reunión <0>aquí</0>.",
         "title": "Opciones de seguridad",
         "unsafeRoomActions": {

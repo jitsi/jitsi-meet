@@ -1,8 +1,8 @@
 import React from 'react';
 import { Text } from 'react-native';
 
-
 import { IReduxState } from '../../app/types';
+import TranslationWithMarkup from '../i18n/components/TranslationWithMarkup';
 import Link from '../react/components/native/Link';
 import BaseTheme from '../ui/components/BaseTheme.native';
 
@@ -19,14 +19,14 @@ import { SECURITY_URL } from './contants';
 export default function getUnsafeRoomText(state: IReduxState, t: Function, context: 'meeting' | 'prejoin' | 'welcome') {
     const securityUrl = state['features/base/config'].legalUrls?.security ?? SECURITY_URL;
     const link = React.createElement(Link, {
-        url: securityUrl,
-        children: 'here',
-        key: 'support-link',
-        style: { color: BaseTheme.palette.action01 } });
+        children: null,
+        style: { color: BaseTheme.palette.action01 },
+        url: securityUrl
+    });
 
-    const options = {
-        recommendAction: t(`security.unsafeRoomActions.${context}`)
-    };
-
-    return React.createElement(Text, { children: [ t('security.insecureRoomNameWarningNative', options), link, '.' ] });
+    return React.createElement(Text, null, React.createElement(TranslationWithMarkup, {
+        components: [ link ],
+        i18nKey: 'security.insecureRoomNameWarningWeb',
+        values: { recommendAction: t(`security.unsafeRoomActions.${context}`) }
+    }));
 }

@@ -1475,7 +1475,6 @@
         "about": "Du kan skydda mötet med ett $t(lockRoomPassword). Deltagarna måste ange detta $t(lockRoomPassword) för att få gå med.",
         "aboutReadOnly": "Moderatorer kan skydda mötet med ett $t(lockRoomPassword). Deltagarna måste ange detta $t(lockRoomPassword) för att få gå med.",
         "insecureRoomNameLabel": "Osäkert rumsnamn",
-        "insecureRoomNameWarningNative": "Rumsnamnet är osäkert. Oönskade deltagare kan ansluta till mötet. {{recommendAction}} Läs mer om hur du skyddar mötet ",
         "insecureRoomNameWarningWeb": "Rumsnamnet är osäkert. Oönskade deltagare kan ansluta till mötet. {{recommendAction}} Läs mer om hur du skyddar mötet <0>här</0>.",
         "title": "Säkerhetsalternativ",
         "unsafeRoomActions": {

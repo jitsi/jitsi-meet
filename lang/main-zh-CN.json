@@ -1123,7 +1123,6 @@
     "security": {
         "about": "你可以为会议添加一个$t(lockRoomPassword)，参会者需要输入$t(lockRoomPassword)才能加入会议。",
         "aboutReadOnly": "主持人可以为会议添加一个$t(lockRoomPassword))，参会者需要输入$t(lockRoomPassword)才能加入会议。",
-        "insecureRoomNameWarningNative": "房间名称不安全，不受欢迎的参与者可能会加入你的会议，{{recommendAction}} 了解更多有关保护你的会议的信息",
         "insecureRoomNameWarningWeb": "房间名称不安全，不受欢迎的参与者可能会加入你的会议，{{recommendAction}} 了解更多有关保护你的会议的信息<0>这里</0>。",
         "title": "安全选项",
         "unsafeRoomActions": {

@@ -3,7 +3,7 @@ import React, { useCallback } from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import { openDialog } from '../../../base/dialog/actions';
-import TranslationWithMarkup from '../../../base/i18n/components/web/TranslationWithMarkup';
+import TranslationWithMarkup from '../../../base/i18n/components/TranslationWithMarkup';
 import { createTranslationLineBreak, translate } from '../../../base/i18n/functions';
 import Dialog from '../../../base/ui/components/web/Dialog';
 import { RecordingTranscriptionDialog } from '../../../recording/components/Recording';
