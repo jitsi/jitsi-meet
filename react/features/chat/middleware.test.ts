@@ -1,0 +1,969 @@
+import { AnyAction, Middleware, applyMiddleware, createStore } from 'redux';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { IReduxState } from '../app/types';
+import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
+import { IParticipant } from '../base/participants/types';
+import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
+import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { ADD_REACTION_MESSAGE } from '../reactions/actionTypes';
+
+import {
+    ADD_MESSAGE,
+    CLEAR_CHAT_STATE,
+    CLOSE_CHAT,
+    EDIT_MESSAGE,
+    OPEN_CHAT,
+    RETRACT_MESSAGE,
+    SEND_MESSAGE,
+    SEND_MESSAGE_EDIT,
+    SEND_MESSAGE_MODERATION,
+    SEND_MESSAGE_RETRACTION,
+    SEND_REACTION,
+    SET_FOCUSED_TAB
+} from './actionTypes';
+import {
+    ChatTabs,
+    INCOMING_MSG_SOUND_ID,
+    LOBBY_CHAT_MESSAGE,
+    MESSAGE_TYPE_LOCAL,
+    MESSAGE_TYPE_REMOTE
+} from './constants';
+import './middleware';
+import { IMessage } from './types';
+
+interface IStoreProvider {
+    getState?: () => IReduxState;
+}
+
+interface ITestStoreOptions {
+    subscribeListeners?: boolean;
+}
+
+type Stateful = IReduxState | (() => IReduxState) | IStoreProvider;
+
+/**
+ * Resolves either a plain state object, getState function, or Redux store to IReduxState.
+ *
+ * @param {Stateful} stateful - State, getState callback, or store.
+ * @returns {IReduxState}
+ */
+function resolveState(stateful: Stateful): IReduxState {
+    if (typeof stateful === 'function') {
+        return stateful();
+    }
+
+    if (stateful && typeof (stateful as IStoreProvider).getState === 'function') {
+        return (stateful as Required<IStoreProvider>).getState();
+    }
+
+    return stateful as IReduxState;
+}
+
+const mocks = vi.hoisted(() => ({
+    addGif: vi.fn((participantId: string, gifUrl: string) => ({
+        gifUrl,
+        participantId,
+        type: 'MOCK_ADD_GIF'
+    })),
+    arePollsDisabled: vi.fn(() => false),
+    extractGifURL: vi.fn(() => 'https://example.com/cat.gif'),
+    getGifDisplayMode: vi.fn(() => 'tile'),
+    isCCTabEnabled: vi.fn(() => true),
+    isFileSharingEnabled: vi.fn(() => true),
+    isGifEnabled: vi.fn(() => false),
+    isGifMessage: vi.fn(() => false),
+    isJwtFeatureEnabled: vi.fn((_state: IReduxState, _feature: string, fallback = false) => fallback),
+    isPrivateChatEnabled: vi.fn(() => true),
+    openChat: vi.fn((participant?: Object, _disablePolls?: boolean) => ({ participant, type: OPEN_CHAT })),
+    openDialog: vi.fn((_id: string, component: unknown, props?: Object) => ({
+        component,
+        props,
+        type: 'MOCK_OPEN_DIALOG'
+    })),
+    playSound: vi.fn((soundId: string) => ({ soundId, type: 'MOCK_PLAY_SOUND' })),
+    pushReactions: vi.fn((reactions: string[]) => ({ reactions, type: 'MOCK_PUSH_REACTIONS' })),
+    registerSound: vi.fn((soundId: string, file: string) => ({ file, soundId, type: 'MOCK_REGISTER_SOUND' })),
+    resetUnreadPollsCount: vi.fn(() => ({ type: 'MOCK_RESET_UNREAD_POLLS_COUNT' })),
+    showMessageNotification: vi.fn((props: Object, timeout: number) => ({
+        props,
+        timeout,
+        type: 'MOCK_SHOW_MESSAGE_NOTIFICATION'
+    })),
+    showToolbox: vi.fn((timeout?: number) => ({ timeout, type: 'MOCK_SHOW_TOOLBOX' })),
+    unregisterSound: vi.fn((soundId: string) => ({ soundId, type: 'MOCK_UNREGISTER_SOUND' }))
+}));
+
+vi.mock('../base/conference/functions', () => ({
+    getCurrentConference: (stateful: Stateful) => resolveState(stateful)['features/base/conference']?.conference
+}));
+
+vi.mock('../base/dialog/actions', () => ({
+    openDialog: mocks.openDialog
+}));
+
+vi.mock('../base/i18n/dateUtil', () => ({
+    getLocalizedDateFormatter: () => ({
+        format: () => '12:00'
+    })
+}));
+
+vi.mock('../base/i18n/i18next', () => ({
+    default: {
+        t: (key: string, params?: Record<string, unknown>) => params ? `${key}:${JSON.stringify(params)}` : key
+    }
+}));
+
+vi.mock('../base/jwt/functions', () => ({
+    isJwtFeatureEnabled: mocks.isJwtFeatureEnabled
+}));
+
+vi.mock('../base/lib-jitsi-meet', () => ({
+    JitsiConferenceErrors: {
+        CHAT_ERROR: 'conference.chatError'
+    },
+    JitsiConferenceEvents: {
+        CONFERENCE_ERROR: 'conference.error',
+        MESSAGE_CORRECTED: 'conference.messageCorrected',
+        MESSAGE_MODERATED: 'conference.messageModerated',
+        MESSAGE_MODERATION_SUPPORTED_CHANGED: 'conference.messageModerationSupportedChanged',
+        MESSAGE_RECEIVED: 'conference.messageReceived',
+        MESSAGE_RETRACTED: 'conference.messageRetracted',
+        PRIVATE_MESSAGE_RECEIVED: 'conference.privateMessageReceived',
+        REACTION_RECEIVED: 'conference.reactionReceived'
+    }
+}));
+
+vi.mock('../base/participants/functions', () => ({
+    getLocalParticipant: (stateful: Stateful) => resolveState(stateful)['features/base/participants']?.local,
+    getParticipantById: (stateful: Stateful, id: string) => {
+        const participants = resolveState(stateful)['features/base/participants'];
+
+        if (participants?.local?.id === id) {
+            return participants.local;
+        }
+
+        return participants?.remote?.get(id);
+    },
+    getParticipantDisplayName: (stateful: Stateful, id: string) => {
+        const participants = resolveState(stateful)['features/base/participants'];
+        const participant = participants?.local?.id === id
+            ? participants.local
+            : participants?.remote?.get(id);
+
+        return participant?.name ?? 'Fellow Jitster';
+    },
+    isLocalParticipantModerator: (stateful: Stateful) =>
+        resolveState(stateful)['features/base/participants']?.local?.role === 'moderator',
+    isPrivateChatEnabled: mocks.isPrivateChatEnabled
+}));
+
+vi.mock('../base/sounds/actions', () => ({
+    playSound: mocks.playSound,
+    registerSound: mocks.registerSound,
+    unregisterSound: mocks.unregisterSound
+}));
+
+vi.mock('../conference/functions.any', () => ({
+    arePollsDisabled: mocks.arePollsDisabled
+}));
+
+vi.mock('../custom-panel/functions', () => ({
+    getCustomPanelWidth: () => 0
+}));
+
+vi.mock('../file-sharing/functions.any', () => ({
+    isFileSharingEnabled: mocks.isFileSharingEnabled
+}));
+
+vi.mock('../gifs/actions', () => ({
+    addGif: mocks.addGif
+}));
+
+vi.mock('../gifs/function.any', () => ({
+    extractGifURL: mocks.extractGifURL,
+    getGifDisplayMode: mocks.getGifDisplayMode,
+    isGifEnabled: mocks.isGifEnabled,
+    isGifMessage: mocks.isGifMessage
+}));
+
+vi.mock('../notifications/actions', () => ({
+    showMessageNotification: mocks.showMessageNotification
+}));
+
+vi.mock('../notifications/constants', () => ({
+    NOTIFICATION_TIMEOUT_TYPE: {
+        MEDIUM: 'medium'
+    }
+}));
+
+vi.mock('../participants-pane/functions', () => ({
+    getParticipantsPaneWidth: () => 0
+}));
+
+vi.mock('../polls/actions', () => ({
+    resetUnreadPollsCount: mocks.resetUnreadPollsCount
+}));
+
+vi.mock('../reactions/actions.any', () => ({
+    pushReactions: mocks.pushReactions
+}));
+
+vi.mock('../reactions/constants', () => ({
+    ENDPOINT_REACTION_NAME: 'endpoint_reaction',
+    REACTIONS: {
+        clap: { message: ':clap:' },
+        heart: { message: ':heart:' },
+        joy: { message: ':joy:' },
+        like: { message: ':+1:' }
+    }
+}));
+
+vi.mock('../reactions/functions.any', () => ({
+    getReactionMessageFromBuffer: (reactions: string[]) => reactions.join(' '),
+    isReactionsEnabled: (stateful: Stateful) => !resolveState(stateful)['features/base/config']?.disableReactions
+}));
+
+vi.mock('../subtitles/functions.any', () => ({
+    isCCTabEnabled: mocks.isCCTabEnabled
+}));
+
+vi.mock('../toolbox/actions', () => ({
+    showToolbox: mocks.showToolbox
+}));
+
+vi.mock('../visitors/functions', () => ({
+    getDisplayName: (_state: IReduxState, fallback?: string) => fallback ?? 'Visitor'
+}));
+
+vi.mock('./actions', async () => {
+    const actualAny = await vi.importActual<typeof import('./actions.any')>('./actions.any');
+
+    return {
+        ...actualAny,
+        openChat: mocks.openChat
+    };
+});
+
+vi.mock('./components', () => ({
+    ChatPrivacyDialog: 'ChatPrivacyDialog'
+}));
+
+vi.mock('./logger', () => ({
+    default: {
+        debug: vi.fn(),
+        error: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn()
+    }
+}));
+
+vi.mock('./sounds', () => ({
+    INCOMING_MSG_SOUND_FILE: 'incomingMessage.mp3'
+}));
+
+vi.mock('./subscriber', () => ({}));
+
+type ConferenceListeners = Map<string, (...args: unknown[]) => unknown>;
+
+/**
+ * Creates a fake JitsiConference with inspectable methods and captured event listeners.
+ *
+ * @returns {Object} Conference mock and listener map.
+ */
+function createMockConference() {
+    const listeners: ConferenceListeners = new Map();
+    const conference = {
+        getParticipantById: vi.fn(),
+        isModerationSupported: vi.fn(() => false),
+        moderateMessage: vi.fn(),
+        myLobbyUserId: vi.fn(() => 'lobby-local-id'),
+        on: vi.fn((event: string, listener: (...args: unknown[]) => unknown) => {
+            listeners.set(event, listener);
+        }),
+        sendLobbyMessage: vi.fn(),
+        sendLobbyMessageRetraction: vi.fn(),
+        sendMessageCorrection: vi.fn(),
+        sendMessageRetraction: vi.fn(),
+        sendPrivateTextMessage: vi.fn(),
+        sendReaction: vi.fn(),
+        sendTextMessage: vi.fn()
+    };
+
+    return {
+        conference,
+        listeners
+    };
+}
+
+/**
+ * Creates a Redux test store wired with MiddlewareRegistry and optional StateListenerRegistry.
+ *
+ * @param {Partial<IReduxState>} initialState - Initial state slices for testing.
+ * @param {ITestStoreOptions} options - Test store configuration.
+ * @returns {Object} Store helpers for dispatching and inspecting passed actions.
+ */
+function createTestStore(
+        initialState: Partial<IReduxState> = {},
+        options: ITestStoreOptions = {}
+) {
+    const passedToNext: AnyAction[] = [];
+    const defaultState: Partial<IReduxState> = {
+        'features/base/conference': { conference: undefined } as unknown as IReduxState['features/base/conference'],
+        'features/base/config': {} as unknown as IReduxState['features/base/config'],
+        'features/base/jwt': {} as unknown as IReduxState['features/base/jwt'],
+        'features/base/participants': {
+            local: { id: 'local-1', local: true, name: 'Local User', role: 'participant' } as IParticipant,
+            remote: new Map()
+        } as unknown as IReduxState['features/base/participants'],
+        'features/base/settings': {
+            soundsIncomingMessage: true,
+            userSelectedNotifications: {
+                'notify.chatMessages': true
+            }
+        } as unknown as IReduxState['features/base/settings'],
+        'features/chat': {
+            focusedTab: ChatTabs.CHAT,
+            isLobbyChatActive: false,
+            isOpen: false,
+            lastPrivateMessageId: '',
+            lastReadMessage: undefined,
+            lobbyMessageRecipient: undefined,
+            messageModerationSupported: false,
+            messages: [],
+            moderatedMessages: new Map(),
+            nbUnreadMessages: 0,
+            pendingModerations: {},
+            privateMessageRecipient: undefined
+        } as unknown as IReduxState['features/chat'],
+        'features/dynamic-branding': {
+            groupChatRequiresPermission: false
+        } as unknown as IReduxState['features/dynamic-branding'],
+        'features/lobby': {
+            knockingParticipants: []
+        } as unknown as IReduxState['features/lobby'],
+        'features/polls': { unreadMessagesCount: 0 } as unknown as IReduxState['features/polls']
+    };
+
+    let currentState: Partial<IReduxState> = {
+        ...defaultState,
+        ...initialState,
+        'features/chat': {
+            ...defaultState['features/chat'],
+            ...initialState['features/chat']
+        } as unknown as IReduxState['features/chat']
+    };
+
+    const thunkMiddleware: Middleware = ({ dispatch, getState }) => next => action => {
+        if (typeof action === 'function') {
+            return action(dispatch, getState);
+        }
+
+        return next(action);
+    };
+
+    const recorderMiddleware: Middleware = () => next => action => {
+        passedToNext.push(action as AnyAction);
+
+        return next(action);
+    };
+
+    const reducer = (state: Partial<IReduxState> = currentState, action: AnyAction) => {
+        if (action.type === 'TEST_SET_STATE') {
+            currentState = {
+                ...state,
+                ...action.state
+            };
+
+            return currentState;
+        }
+
+        return state;
+    };
+
+    const store = createStore(
+        reducer,
+        currentState,
+        applyMiddleware(thunkMiddleware, ...MiddlewareRegistry._elements, recorderMiddleware)
+    );
+
+    if (options.subscribeListeners) {
+        StateListenerRegistry.subscribe(store);
+    }
+
+    return {
+        passedToNext,
+        store,
+        updateState: (patch: Partial<IReduxState>) => {
+            store.dispatch({
+                state: patch,
+                type: 'TEST_SET_STATE'
+            });
+        }
+    };
+}
+
+/**
+ * Creates a chat message fixture for middleware tests.
+ *
+ * @param {Partial<IMessage>} overrides - Properties to override.
+ * @returns {IMessage}
+ */
+function createMessage(overrides: Partial<IMessage> = {}): IMessage {
+    return {
+        displayName: 'Remote User',
+        isReaction: false,
+        lobbyChat: false,
+        message: 'Hello',
+        messageId: 'msg-1',
+        messageType: MESSAGE_TYPE_REMOTE,
+        participantId: 'remote-1',
+        privateMessage: false,
+        reactions: new Map(),
+        recipient: 'Local User',
+        timestamp: 1000,
+        ...overrides
+    };
+}
+
+describe('chat/middleware', () => {
+    let notifyChatUpdated: ReturnType<typeof vi.fn>;
+    let notifySendingChatMessage: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.arePollsDisabled.mockReturnValue(false);
+        mocks.isCCTabEnabled.mockReturnValue(true);
+        mocks.isFileSharingEnabled.mockReturnValue(true);
+        mocks.isGifEnabled.mockReturnValue(false);
+        mocks.isGifMessage.mockReturnValue(false);
+        mocks.getGifDisplayMode.mockReturnValue('tile');
+        mocks.isJwtFeatureEnabled.mockImplementation((_s, _f, fallback = false) => fallback);
+        mocks.isPrivateChatEnabled.mockReturnValue(true);
+
+        notifyChatUpdated = vi.fn();
+        notifySendingChatMessage = vi.fn();
+        vi.stubGlobal('APP', {
+            API: {
+                notifyChatUpdated,
+                notifyReceivedChatMessage: vi.fn(),
+                notifySendingChatMessage
+            }
+        });
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    describe('ADD_MESSAGE, APP_WILL_MOUNT, APP_WILL_UNMOUNT & CLOSE_CHAT', () => {
+        it('forces hasRead=false for reaction messages and updates unread count via APP.API', () => {
+            const { passedToNext, store } = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isOpen: false,
+                    messages: [ createMessage({ messageId: 'm0' }) ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({
+                displayName: 'Alice',
+                hasRead: true,
+                isReaction: true,
+                message: 'Ã°Å¸â€˜Â',
+                messageType: MESSAGE_TYPE_REMOTE,
+                type: ADD_MESSAGE
+            });
+
+            const passed = passedToNext.find(a => a.type === ADD_MESSAGE);
+
+            expect(passed?.hasRead).toBe(false);
+            expect(notifyChatUpdated).toHaveBeenCalledWith(1, false);
+        });
+
+        it('increments unread count for unread regular messages and resets to 0 when read', () => {
+            const { store } = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isOpen: false,
+                    messages: [ createMessage({ messageId: 'm0' }) ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({
+                hasRead: false,
+                isReaction: false,
+                message: 'Second',
+                type: ADD_MESSAGE
+            });
+            expect(notifyChatUpdated).toHaveBeenCalledWith(2, false);
+
+            store.dispatch({
+                hasRead: true,
+                isReaction: false,
+                message: 'Read',
+                type: ADD_MESSAGE
+            });
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, false);
+        });
+
+        it('registers and unregisters the incoming message sound on mount and unmount', () => {
+            const { store } = createTestStore();
+
+            store.dispatch({ type: APP_WILL_MOUNT });
+            expect(mocks.registerSound).toHaveBeenCalledWith(INCOMING_MSG_SOUND_ID, 'incomingMessage.mp3');
+
+            store.dispatch({ type: APP_WILL_UNMOUNT });
+            expect(mocks.unregisterSound).toHaveBeenCalledWith(INCOMING_MSG_SOUND_ID);
+        });
+
+        it('resets unread polls count on CLOSE_CHAT only when POLLS tab is focused', () => {
+            const pollsStore = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.POLLS,
+                    isOpen: true,
+                    messages: []
+                } as unknown as IReduxState['features/chat']
+            });
+
+            pollsStore.store.dispatch({ type: CLOSE_CHAT });
+
+            expect(mocks.resetUnreadPollsCount).toHaveBeenCalledTimes(1);
+            expect(notifyChatUpdated).toHaveBeenCalledWith(0, false);
+
+            vi.clearAllMocks();
+
+            const chatStore = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isOpen: true,
+                    messages: []
+                } as unknown as IReduxState['features/chat']
+            });
+
+            chatStore.store.dispatch({ type: CLOSE_CHAT });
+
+            expect(mocks.resetUnreadPollsCount).not.toHaveBeenCalled();
+            expect(notifyChatUpdated).toHaveBeenCalledWith(0, false);
+        });
+    });
+
+    describe('SET_FOCUSED_TAB & OPEN_CHAT', () => {
+        it('skips tab side effects when SET_FOCUSED_TAB targets disabled tabs', () => {
+            mocks.arePollsDisabled.mockReturnValue(true);
+            mocks.isFileSharingEnabled.mockReturnValue(false);
+            mocks.isCCTabEnabled.mockReturnValue(false);
+            mocks.isPrivateChatEnabled.mockReturnValue(false);
+
+            const { store } = createTestStore({
+                'features/base/config': {
+                    disableChat: true
+                } as unknown as IReduxState['features/base/config']
+            });
+
+            store.dispatch({ tabId: ChatTabs.POLLS, type: SET_FOCUSED_TAB });
+            store.dispatch({ tabId: ChatTabs.FILE_SHARING, type: SET_FOCUSED_TAB });
+            store.dispatch({ tabId: ChatTabs.CLOSED_CAPTIONS, type: SET_FOCUSED_TAB });
+            store.dispatch({ tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+
+            expect(mocks.resetUnreadPollsCount).not.toHaveBeenCalled();
+            expect(notifyChatUpdated).not.toHaveBeenCalled();
+        });
+
+        it('switches to enabled tab and resets polls count when POLLS is focused', () => {
+            const { passedToNext, store } = createTestStore();
+
+            store.dispatch({ tabId: ChatTabs.POLLS, type: SET_FOCUSED_TAB });
+
+            expect(passedToNext).toContainEqual({ tabId: ChatTabs.POLLS, type: SET_FOCUSED_TAB });
+            expect(mocks.resetUnreadPollsCount).toHaveBeenCalledTimes(1);
+        });
+
+        it('skips OPEN_CHAT notification when CHAT tab is disabled', () => {
+            mocks.arePollsDisabled.mockReturnValue(true);
+            mocks.isPrivateChatEnabled.mockReturnValue(false);
+
+            const { store } = createTestStore({
+                'features/base/config': {
+                    disableChat: true
+                } as unknown as IReduxState['features/base/config']
+            });
+
+            store.dispatch({ type: OPEN_CHAT });
+
+            expect(notifyChatUpdated).not.toHaveBeenCalled();
+        });
+
+        it('attaches existing privateMessageRecipient on OPEN_CHAT when group chat is restricted and private chat is enabled', () => {
+            const recipient = { id: 'p-2', name: 'Bob' } as IParticipant;
+            const { passedToNext, store } = createTestStore({
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, name: 'Local User', role: 'participant' } as IParticipant,
+                    remote: new Map([ [ 'p-2', recipient ] ])
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    groupChatWithPermissions: true,
+                    messages: [],
+                    privateChatWithPermissions: false,
+                    privateMessageRecipient: recipient
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({ type: OPEN_CHAT });
+
+            expect(passedToNext).toContainEqual({
+                participant: recipient,
+                type: OPEN_CHAT
+            });
+            expect(notifyChatUpdated).toHaveBeenCalledWith(0, true);
+        });
+
+        it('opens POLLS tab on OPEN_CHAT and notifies with unread chat count', () => {
+            const { passedToNext, store } = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.POLLS,
+                    messages: [ createMessage({ messageId: 'unread-1' }) ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({ type: OPEN_CHAT });
+
+            expect(passedToNext).toContainEqual({ type: OPEN_CHAT });
+            expect(mocks.resetUnreadPollsCount).toHaveBeenCalledTimes(1);
+            expect(notifyChatUpdated).toHaveBeenCalledWith(1, true);
+        });
+    });
+
+    describe('SEND_MESSAGE, SEND_MESSAGE_RETRACTION, SEND_MESSAGE_EDIT, SEND_REACTION, SEND_MESSAGE_MODERATION', () => {
+        it('opens ChatPrivacyDialog before sending group message right after receiving a private message', () => {
+            const { conference } = createMockConference();
+            const { store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, name: 'Local User', role: 'participant' } as IParticipant,
+                    remote: new Map([ [ 'remote-1', { id: 'remote-1', name: 'Remote User' } as IParticipant ] ])
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [
+                        createMessage({
+                            messageId: 'pm-1',
+                            messageType: MESSAGE_TYPE_REMOTE,
+                            participantId: 'remote-1',
+                            privateMessage: true
+                        })
+                    ],
+                    privateMessageRecipient: undefined
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({
+                ignorePrivacy: false,
+                message: 'Accidental public reply?',
+                type: SEND_MESSAGE
+            });
+
+            expect(mocks.openDialog).toHaveBeenCalledWith(
+                'ChatPrivacyDialog',
+                'ChatPrivacyDialog',
+                {
+                    displayName: 'Remote User',
+                    isFromVisitor: false,
+                    message: 'Accidental public reply?',
+                    participantID: 'remote-1'
+                }
+            );
+            expect(conference.sendTextMessage).not.toHaveBeenCalled();
+
+            store.dispatch({
+                ignorePrivacy: true,
+                message: 'Intentional public reply',
+                type: SEND_MESSAGE
+            });
+            expect(notifySendingChatMessage).toHaveBeenCalledWith('Intentional public reply', false);
+            expect(conference.sendTextMessage).toHaveBeenCalledWith(
+                'Intentional public reply',
+                undefined,
+                undefined,
+                expect.any(String)
+            );
+        });
+
+        it('sends lobby and private messages and persists local private entries', () => {
+            const { conference } = createMockConference();
+            const recipient = { id: 'p-2', name: 'Bob' } as IParticipant;
+
+            // Lobby chat
+            const lobbyStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isLobbyChatActive: true,
+                    lobbyMessageRecipient: { id: 'lobby-user-1', name: 'Knocker' },
+                    messages: []
+                } as unknown as IReduxState['features/chat']
+            });
+
+            lobbyStore.store.dispatch({ ignorePrivacy: false, message: 'Hi knocker', type: SEND_MESSAGE });
+            expect(conference.sendLobbyMessage).toHaveBeenCalledWith(
+                {
+                    message: 'Hi knocker',
+                    messageId: expect.any(String),
+                    type: LOBBY_CHAT_MESSAGE
+                },
+                'lobby-user-1'
+            );
+            expect(lobbyStore.passedToNext.some(a => a.type === ADD_MESSAGE && a.lobbyChat === true)).toBe(true);
+
+            // Private chat
+            const privateStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, name: 'Local User', role: 'participant' } as IParticipant,
+                    remote: new Map([ [ 'p-2', recipient ] ])
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [],
+                    privateMessageRecipient: recipient
+                } as unknown as IReduxState['features/chat']
+            });
+
+            privateStore.store.dispatch({ ignorePrivacy: false, message: 'Secret DM', type: SEND_MESSAGE });
+            expect(notifySendingChatMessage).toHaveBeenCalledWith('Secret DM', true);
+            expect(conference.sendPrivateTextMessage).toHaveBeenCalledWith(
+                'p-2',
+                'Secret DM',
+                'body',
+                false,
+                undefined,
+                expect.any(String)
+            );
+            expect(privateStore.passedToNext.some(a => a.type === ADD_MESSAGE
+                && a.privateMessage === true
+                && a.recipient === 'Bob')).toBe(true);
+        });
+
+        it('handles SEND_MESSAGE_RETRACTION for group, private, and lobby messages and rejects foreign messages', () => {
+            const { conference } = createMockConference();
+            const { passedToNext, store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference']
+            });
+
+            // Foreign message ignored
+            store.dispatch({
+                message: createMessage({ messageId: 'm-foreign', participantId: 'someone-else' }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendMessageRetraction).not.toHaveBeenCalled();
+
+            // Group message retraction delegates to server echo without immediate local retractMessage
+            store.dispatch({
+                message: createMessage({ messageId: 'm-group', participantId: 'local-1' }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendMessageRetraction).toHaveBeenCalledWith('m-group', undefined, undefined);
+            expect(passedToNext.filter(a => a.type === RETRACT_MESSAGE)).toHaveLength(0);
+
+            // Private message retraction retracts locally and sends via conference
+            store.dispatch({
+                message: createMessage({
+                    messageId: 'm-priv',
+                    participantId: 'local-1',
+                    privateMessage: true,
+                    recipientId: 'p-2',
+                    sentToVisitor: false
+                }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendMessageRetraction).toHaveBeenCalledWith('m-priv', 'p-2', false);
+            expect(passedToNext).toContainEqual({
+                messageId: 'm-priv',
+                retractedBy: 'local-1',
+                type: RETRACT_MESSAGE
+            });
+
+            // Lobby message retraction sends lobby retraction and retracts locally
+            store.dispatch({
+                message: createMessage({
+                    lobbyChat: true,
+                    messageId: 'm-lobby',
+                    participantId: 'local-1',
+                    recipientId: 'knocker-1'
+                }),
+                type: SEND_MESSAGE_RETRACTION
+            });
+            expect(conference.sendLobbyMessageRetraction).toHaveBeenCalledWith('m-lobby', 'knocker-1');
+            expect(passedToNext).toContainEqual({
+                messageId: 'm-lobby',
+                retractedBy: 'local-1',
+                type: RETRACT_MESSAGE
+            });
+        });
+
+        it('handles SEND_MESSAGE_EDIT for group and private messages while rejecting invalid edits', () => {
+            const { conference } = createMockConference();
+            const groupMsg = createMessage({
+                message: 'Initial text',
+                messageId: 'm-1',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1'
+            });
+            const privateMsg = createMessage({
+                message: 'Secret old',
+                messageId: 'm-2',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1',
+                privateMessage: true,
+                recipientId: 'p-2',
+                sentToVisitor: false
+            });
+            const visitorMsg = createMessage({
+                isFromVisitor: true,
+                message: 'Visitor',
+                messageId: 'm-3',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1'
+            });
+
+            const { passedToNext, store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [ groupMsg, privateMsg, visitorMsg ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            // Visitor message and unchanged text should be ignored
+            store.dispatch({ message: 'Edited', messageId: 'm-3', type: SEND_MESSAGE_EDIT });
+            store.dispatch({ message: '  Initial text  ', messageId: 'm-1', type: SEND_MESSAGE_EDIT });
+            expect(conference.sendMessageCorrection).not.toHaveBeenCalled();
+
+            // Valid group edit
+            store.dispatch({ message: '  Updated group text  ', messageId: 'm-1', type: SEND_MESSAGE_EDIT });
+            expect(conference.sendMessageCorrection).toHaveBeenCalledWith('m-1', 'Updated group text');
+            expect(passedToNext).toContainEqual({
+                message: {
+                    editedAt: expect.any(Number),
+                    message: 'Updated group text',
+                    messageId: 'm-1',
+                    participantId: 'local-1'
+                },
+                type: EDIT_MESSAGE
+            });
+
+            // Valid private edit uses 4 arguments including recipientId and sentToVisitor
+            store.dispatch({ message: 'Updated private', messageId: 'm-2', type: SEND_MESSAGE_EDIT });
+            expect(conference.sendMessageCorrection).toHaveBeenCalledWith(
+                'm-2',
+                'Updated private',
+                'p-2',
+                false
+            );
+            expect(passedToNext).toContainEqual({
+                message: {
+                    editedAt: expect.any(Number),
+                    message: 'Updated private',
+                    messageId: 'm-2',
+                    participantId: 'local-1'
+                },
+                type: EDIT_MESSAGE
+            });
+        });
+
+        it('handles SEND_REACTION and enforces moderation permission on SEND_MESSAGE_MODERATION', () => {
+            const { conference } = createMockConference();
+            const targetMsg = createMessage({
+                messageId: 'm-target',
+                messageType: MESSAGE_TYPE_REMOTE,
+                participantId: 'remote-1'
+            });
+
+            const nonModStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference']
+            });
+
+            nonModStore.store.dispatch({
+                message: targetMsg,
+                reason: 'spam',
+                type: SEND_MESSAGE_MODERATION
+            });
+            expect(conference.moderateMessage).not.toHaveBeenCalled();
+
+            const modStore = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, role: 'moderator' } as IParticipant,
+                    remote: new Map()
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messageModerationSupported: true,
+                    messages: [ targetMsg ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            modStore.store.dispatch({
+                messageId: 'm-target',
+                reaction: '❤️',
+                receiverId: 'remote-1',
+                type: SEND_REACTION
+            });
+            expect(conference.sendReaction).toHaveBeenCalledWith('❤️', 'm-target', 'remote-1');
+
+            modStore.store.dispatch({
+                message: targetMsg,
+                reason: 'bad content',
+                type: SEND_MESSAGE_MODERATION
+            });
+            expect(conference.moderateMessage).toHaveBeenCalledWith('m-target', 'bad content');
+        });
+
+        it('dispatches reaction message on ADD_REACTION_MESSAGE', () => {
+            const { passedToNext, store } = createTestStore();
+
+            store.dispatch({
+                message: '🔥',
+                participantId: 'local-1',
+                type: ADD_REACTION_MESSAGE
+            });
+
+            expect(passedToNext.some(a => a.type === ADD_MESSAGE
+                && a.isReaction === true
+                && a.message === '🔥')).toBe(true);
+        });
+    });
+
+    describe('StateListenerRegistry subscriptions', () => {
+        it('clears chat state and closes chat when current conference changes, and shows toolbox when chat opens', () => {
+            const { conference: conf1 } = createMockConference();
+            const { conference: conf2 } = createMockConference();
+            const { passedToNext, updateState } = createTestStore(
+                {
+                    'features/base/conference': {
+                        conference: conf1
+                    } as unknown as IReduxState['features/base/conference']
+                },
+                { subscribeListeners: true }
+            );
+
+            updateState({
+                'features/base/conference': {
+                    conference: conf2
+                } as unknown as IReduxState['features/base/conference'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isOpen: true,
+                    messages: [],
+                    pendingModerations: {}
+                } as unknown as IReduxState['features/chat']
+            });
+
+            expect(passedToNext).toContainEqual({ type: CLOSE_CHAT });
+            expect(passedToNext).toContainEqual({ type: CLEAR_CHAT_STATE });
+            expect(mocks.showToolbox).toHaveBeenCalledTimes(1);
+        });
+    });
+});
