@@ -70,7 +70,7 @@ vi.mock('../../../base/react/functions', () => {
 vi.mock('../../../base/settings/actions', () => {
     return { updateSettings: vi.fn() };
 });
-vi.mock('../../../prejoin/functions.any', () => {
+vi.mock('../../../prejoin/functions', () => {
     return { isDeviceStatusVisible: vi.fn() };
 });
 vi.mock('../../actions', () => {
