@@ -69,7 +69,7 @@ export default class Label extends Component<IProps, State> {
     /**
      * A reference to the started animation of this label.
      */
-    animationReference: Animated.CompositeAnimation;
+    animationReference?: Animated.CompositeAnimation;
 
     /**
      * Instantiates a new instance of {@code Label}.
@@ -80,7 +80,7 @@ export default class Label extends Component<IProps, State> {
         super(props);
 
         this.state = {
-            pulseAnimation: new Animated.Value(0)
+            pulseAnimation: new Animated.Value(1)
         };
     }
 
@@ -103,6 +103,15 @@ export default class Label extends Component<IProps, State> {
     }
 
     /**
+     * Implements {@code Component#componentWillUnmount}.
+     *
+     * @inheritdoc
+     */
+    override componentWillUnmount() {
+        this.animationReference?.stop();
+    }
+
+    /**
      * Implements React {@link Component}'s render.
      *
      * @inheritdoc
@@ -110,18 +119,11 @@ export default class Label extends Component<IProps, State> {
     override render() {
         const { icon, text, status, style, iconColor, textStyle } = this.props;
 
-        let extraStyle = null;
-
-        switch (status) {
-        case STATUS_IN_PROGRESS:
-            extraStyle = {
-                opacity: this.state.pulseAnimation
-            };
-            break;
-        case STATUS_OFF:
-            extraStyle = styles.labelOff;
-            break;
-        }
+        // The opacity stays bound to the animated value after the pulse of the in progress status ends, and the value
+        // goes back to 1. The pulse runs on the native driver: unbinding the value instead would leave the opacity of
+        // the view to the native side, which does not reliably restore it, and the label could stay faded or hidden
+        // until it is mounted again.
+        const extraStyle = status === STATUS_OFF ? styles.labelOff : { opacity: this.state.pulseAnimation };
 
         return (
             <Animated.View
@@ -174,6 +176,7 @@ export default class Label extends Component<IProps, State> {
                 && oldStatus === STATUS_IN_PROGRESS) {
             // Animation must be stopped
             this.animationReference.stop();
+            pulseAnimation.setValue(1);
         }
     }
 }
