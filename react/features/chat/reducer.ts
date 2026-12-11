@@ -168,11 +168,15 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             delete pendingEdits[action.messageId];
         }
 
+        const isChatHidden = navigator.product === 'ReactNative'
+            ? state.focusedTab !== ChatTabs.CHAT
+            : !state.isOpen || state.focusedTab !== ChatTabs.CHAT;
+
         return {
             ...state,
             lastReadMessage:
                 action.hasRead ? finalMessage : state.lastReadMessage,
-            unreadMessagesCount: !state.isOpen || state.focusedTab !== ChatTabs.CHAT
+            unreadMessagesCount: !action.hasRead && !action.isReaction && isChatHidden
                 ? state.unreadMessagesCount + 1
                 : state.unreadMessagesCount,
             messages,
@@ -416,7 +420,8 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             isOpen: true,
-            privateMessageRecipient: action.participant
+            privateMessageRecipient: action.participant,
+            unreadMessagesCount: state.focusedTab === ChatTabs.CHAT ? 0 : state.unreadMessagesCount
         };
 
     case CLOSE_CHAT:
@@ -428,7 +433,8 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             privateMessageRecipient: action.participant,
             isLobbyChatActive: false,
             searchQuery: '',
-            searchMatchIndex: 0
+            searchMatchIndex: 0,
+            unreadMessagesCount: 0
         };
 
     case SET_LOBBY_CHAT_RECIPIENT:
@@ -437,15 +443,24 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             isLobbyChatActive: true,
             lobbyMessageRecipient: action.participant,
             privateMessageRecipient: undefined,
-            isOpen: action.open
+            isOpen: action.open,
+            unreadMessagesCount: action.open && state.focusedTab === ChatTabs.CHAT
+                ? 0
+                : state.unreadMessagesCount
         };
-    case SET_LOBBY_CHAT_ACTIVE_STATE:
+    case SET_LOBBY_CHAT_ACTIVE_STATE: {
+        const isOpen = action.payload || state.isOpen;
+
         return {
             ...state,
             isLobbyChatActive: action.payload,
-            isOpen: action.payload || state.isOpen,
-            privateMessageRecipient: undefined
+            isOpen,
+            privateMessageRecipient: undefined,
+            unreadMessagesCount: isOpen && state.focusedTab === ChatTabs.CHAT
+                ? 0
+                : state.unreadMessagesCount
         };
+    }
 
     case REMOVE_LOBBY_CHAT_PARTICIPANT: {
         const messages = action.removeLobbyChatMessages

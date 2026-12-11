@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
-import { ADD_MESSAGE, CLOSE_CHAT, OPEN_CHAT, SET_FOCUSED_TAB } from './actionTypes';
+import { ADD_MESSAGE, CLOSE_CHAT, OPEN_CHAT, SET_FOCUSED_TAB, SET_LOBBY_CHAT_RECIPIENT } from './actionTypes';
 import { ChatTabs, MESSAGE_TYPE_REMOTE } from './constants';
 import './reducer';
 
@@ -55,5 +55,78 @@ describe('Chat reducer', () => {
         state = reducer(state, { type: OPEN_CHAT });
 
         expect(addIncomingMessage(state).unreadMessagesCount).toBe(0);
+    });
+
+    it('keeps unread count when reopening on another tab and clears it when switching to chat', () => {
+        let state = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+
+        state = reducer(state, { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+        state = reducer(state, { type: OPEN_CHAT });
+        state = reducer(state, { type: CLOSE_CHAT });
+        state = addIncomingMessage(state);
+
+        expect(state.unreadMessagesCount).toBe(1);
+
+        state = reducer(state, { tabId: ChatTabs.POLLS, type: SET_FOCUSED_TAB });
+        state = reducer(state, { type: OPEN_CHAT });
+
+        expect(state.unreadMessagesCount).toBe(1);
+
+        state = reducer(state, { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+
+        expect(state.unreadMessagesCount).toBe(0);
+    });
+
+    it('clears unread count when opening lobby chat on the chat tab', () => {
+        let state = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+
+        state = reducer(state, { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+        state = addIncomingMessage(state);
+
+        expect(state.unreadMessagesCount).toBe(1);
+
+        state = reducer(state, { open: true, participant: { id: 'lobby-1', name: 'Lobby' }, type: SET_LOBBY_CHAT_RECIPIENT });
+
+        expect(state.isOpen).toBe(true);
+        expect(state.unreadMessagesCount).toBe(0);
+    });
+
+    it('does not count hasRead or reaction messages when chat is closed', () => {
+        let state = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+
+        state = reducer(state, { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+        state = reducer(state, {
+            displayName: 'Alice',
+            hasRead: true,
+            isReaction: false,
+            lobbyChat: false,
+            message: 'Local',
+            messageId: 'message-2',
+            messageType: MESSAGE_TYPE_REMOTE,
+            participantId: 'participant-1',
+            privateMessage: false,
+            recipient: '',
+            timestamp: 2,
+            type: ADD_MESSAGE
+        });
+
+        expect(state.unreadMessagesCount).toBe(0);
+
+        state = reducer(state, {
+            displayName: 'Alice',
+            hasRead: false,
+            isReaction: true,
+            lobbyChat: false,
+            message: '👍',
+            messageId: 'message-3',
+            messageType: MESSAGE_TYPE_REMOTE,
+            participantId: 'participant-1',
+            privateMessage: false,
+            recipient: '',
+            timestamp: 3,
+            type: ADD_MESSAGE
+        });
+
+        expect(state.unreadMessagesCount).toBe(0);
     });
 });
