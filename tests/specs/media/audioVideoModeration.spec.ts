@@ -6,7 +6,12 @@ import {
     ensureThreeParticipants, ensureTwoParticipants,
     hangupAllParticipants
 } from '../../helpers/participants';
-import { unmuteAudioAndCheck, unmuteVideoAndCheck } from '../helpers/mute';
+import {
+    tryToAudioUnmuteAndCheck,
+    tryToVideoUnmuteAndCheck,
+    unmuteAudioAndCheck,
+    unmuteVideoAndCheck
+} from '../helpers/mute';
 
 setTestProperties(__filename, {
     usesBrowsers: [ 'p1', 'p2', 'p3' ]
@@ -304,34 +309,4 @@ async function unmuteByModerator(
 
         await moderatorParticipantsPane.close();
     }
-}
-
-/**
- * In case of moderation, tries to audio unmute but stays muted.
- * Checks locally and remotely that this is still the case.
- * @param participant
- * @param observer
- */
-async function tryToAudioUnmuteAndCheck(participant: Participant, observer: Participant) {
-    // try to audio unmute and check
-    await participant.getToolbar().clickAudioUnmuteButton();
-
-    // Check local audio muted icon state
-    await participant.getFilmstrip().assertAudioMuteIconIsDisplayed(participant);
-    await observer.getFilmstrip().assertAudioMuteIconIsDisplayed(participant);
-}
-
-/**
- * In case of moderation, tries to video unmute but stays muted.
- * Checks locally and remotely that this is still the case.
- * @param participant
- * @param observer
- */
-async function tryToVideoUnmuteAndCheck(participant: Participant, observer: Participant) {
-    // try to video unmute and check
-    await participant.getToolbar().clickVideoUnmuteButton();
-
-    // Check local audio muted icon state
-    await participant.getParticipantsPane().assertVideoMuteIconIsDisplayed(participant);
-    await observer.getParticipantsPane().assertVideoMuteIconIsDisplayed(participant);
 }
