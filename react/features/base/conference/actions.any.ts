@@ -1,5 +1,5 @@
 import { maybeRedirectToTokenAuthUrl } from '../../app/actions.any';
-import { IReduxState, IStore } from '../../app/types';
+import { IStore } from '../../app/types';
 import { isTokenAuthInline } from '../../authentication/functions.any';
 import { transcriberJoined, transcriberLeft } from '../../transcribing/actions';
 import { setIAmVisitor } from '../../visitors/actions';
@@ -95,11 +95,11 @@ import { IConferenceMetadata, IJitsiConference } from './reducer';
  *
  * @param {JitsiConference} conference - The JitsiConference instance.
  * @param {Dispatch} dispatch - The Redux dispatch function.
- * @param {Object} state - The Redux state.
+ * @param {Function} getState - The Redux getState function.
  * @private
  * @returns {void}
  */
-function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore['dispatch'], state: IReduxState) {
+function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore['dispatch'], getState: IStore['getState']) {
     // A simple logger for conference errors received through
     // the listener. These errors are not handled now, but logged.
     conference.on(JitsiConferenceEvents.CONFERENCE_ERROR,
@@ -109,7 +109,7 @@ function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore[
 
     // we want to ignore this event in case of tokenAuthUrl config
     // we are deprecating this and at some point will get rid of it
-    if (!state['features/base/config'].tokenAuthUrl) {
+    if (!getState()['features/base/config'].tokenAuthUrl) {
         conference.on(
             JitsiConferenceEvents.AUTH_STATUS_CHANGED,
             (authEnabled: boolean, authLogin: string) => dispatch(authStatusChanged(authEnabled, authLogin)));
@@ -151,7 +151,7 @@ function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore[
         (participant: any, reason: any, isReplaced: boolean) => {
 
             if (isReplaced) {
-                const localParticipant = getLocalParticipant(state);
+                const localParticipant = getLocalParticipant(getState());
 
                 dispatch(participantUpdated({
                     conference,
@@ -200,6 +200,8 @@ function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore[
         JitsiConferenceEvents.START_MUTED_POLICY_CHANGED,
         ({ audio, video }: { audio: boolean; video: boolean; }) => {
             dispatch(onStartMutedPolicyChanged(audio, video));
+
+            const state = getState();
 
             updateTrackMuteState(state, dispatch, true);
             updateTrackMuteState(state, dispatch, false);
@@ -294,7 +296,7 @@ function _addConferenceListeners(conference: IJitsiConference, dispatch: IStore[
     conference.addCommandListener(
         AVATAR_URL_COMMAND,
         (data: { value: string; }, id: string) => {
-            const participant = getParticipantByIdOrUndefined(state, id);
+            const participant = getParticipantByIdOrUndefined(getState(), id);
 
             // if already set from presence(jwt), skip the command processing
             if (!participant?.avatarURL) {
@@ -652,7 +654,7 @@ export function createConference(overrideRoom?: string | String) {
 
         dispatch(_conferenceWillJoin(conference));
 
-        _addConferenceListeners(conference, dispatch, state);
+        _addConferenceListeners(conference, dispatch, getState);
 
         sendLocalParticipant(state, conference);
 
