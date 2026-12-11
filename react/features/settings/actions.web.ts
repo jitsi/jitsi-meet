@@ -25,6 +25,7 @@ import {
     enableKeyboardShortcuts,
     setCtrlAltReactionShortcutsEnabled
 } from '../keyboard-shortcuts/actions';
+import { hideNotification, showErrorNotification } from '../notifications/actions';
 import { toggleBackgroundEffect } from '../virtual-background/actions';
 import virtualBackgroundLogger from '../virtual-background/logger';
 
@@ -48,6 +49,13 @@ import {
 import logger from './logger';
 import { IConfigOptionValues, IExperimentalTabState } from './types';
 
+const LOGOUT_FAILED_NOTIFICATION_ID = 'LOGOUT_FAILED_NOTIFICATION_ID';
+
+/**
+ * The last silent logout whose outcome {@code openLogoutDialog} handles.
+ */
+let handledSilentLogout: Promise<void> | undefined;
+
 /**
  * Opens {@code LogoutDialog}.
  *
@@ -70,11 +78,30 @@ export function openLogoutDialog() {
                 url += `${logoutUrl.indexOf('?') === -1 ? '?' : '&'}id_token_hint=${idToken}`;
             }
 
-            silentLogout(url)
+            const logout = silentLogout(url);
+
+            // A click while a logout is in progress gets that logout back, whose outcome is handled already.
+            if (logout === handledSilentLogout) {
+                return;
+            }
+
+            handledSilentLogout = logout;
+
+            // A new attempt (e.g. a retry) replaces the notice of an earlier failure.
+            dispatch(hideNotification(LOGOUT_FAILED_NOTIFICATION_ID));
+
+            logout
                 .then(() => {
                     dispatch(setJWT());
                 })
-                .catch(() => logger.error('logout failed'));
+                .catch((error: Error) => {
+                    logger.error('logout failed', error);
+                    dispatch(showErrorNotification({
+                        descriptionKey: 'dialog.logoutFailedDescription',
+                        titleKey: 'dialog.logoutFailed',
+                        uid: LOGOUT_FAILED_NOTIFICATION_ID
+                    }));
+                });
 
             return;
         }
