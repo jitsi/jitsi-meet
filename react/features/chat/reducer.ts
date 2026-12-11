@@ -30,7 +30,7 @@ import {
     SET_PRIVATE_MESSAGE_RECIPIENT,
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
-import { CHAT_SIZE, ChatTabs } from './constants';
+import { CHAT_SIZE, ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from './constants';
 import { addPendingEntry } from './functions';
 import { IMessage, IPendingEditsMap, IPendingModerationsMap } from './types';
 
@@ -168,11 +168,20 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             delete pendingEdits[action.messageId];
         }
 
+        const isChatHidden = navigator.product === 'ReactNative'
+            ? state.focusedTab !== ChatTabs.CHAT
+            : !state.isOpen || state.focusedTab !== ChatTabs.CHAT;
+        const isCountable = !action.isReaction
+            && action.messageType !== MESSAGE_TYPE_LOCAL
+            && action.messageType !== MESSAGE_TYPE_ERROR;
+
         return {
             ...state,
             lastReadMessage:
                 action.hasRead ? finalMessage : state.lastReadMessage,
-            unreadMessagesCount: state.focusedTab !== ChatTabs.CHAT ? state.unreadMessagesCount + 1 : state.unreadMessagesCount,
+            unreadMessagesCount: isCountable && isChatHidden
+                ? state.unreadMessagesCount + 1
+                : state.unreadMessagesCount,
             messages,
             pendingEdits
         };
@@ -414,7 +423,8 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             isOpen: true,
-            privateMessageRecipient: action.participant
+            privateMessageRecipient: action.participant,
+            unreadMessagesCount: state.focusedTab === ChatTabs.CHAT ? 0 : state.unreadMessagesCount
         };
 
     case CLOSE_CHAT:
@@ -426,7 +436,8 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             privateMessageRecipient: action.participant,
             isLobbyChatActive: false,
             searchQuery: '',
-            searchMatchIndex: 0
+            searchMatchIndex: 0,
+            unreadMessagesCount: 0
         };
 
     case SET_LOBBY_CHAT_RECIPIENT:
@@ -435,15 +446,24 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             isLobbyChatActive: true,
             lobbyMessageRecipient: action.participant,
             privateMessageRecipient: undefined,
-            isOpen: action.open
+            isOpen: action.open,
+            unreadMessagesCount: action.open && state.focusedTab === ChatTabs.CHAT
+                ? 0
+                : state.unreadMessagesCount
         };
-    case SET_LOBBY_CHAT_ACTIVE_STATE:
+    case SET_LOBBY_CHAT_ACTIVE_STATE: {
+        const isOpen = action.payload || state.isOpen;
+
         return {
             ...state,
             isLobbyChatActive: action.payload,
-            isOpen: action.payload || state.isOpen,
-            privateMessageRecipient: undefined
+            isOpen,
+            privateMessageRecipient: undefined,
+            unreadMessagesCount: isOpen && state.focusedTab === ChatTabs.CHAT
+                ? 0
+                : state.unreadMessagesCount
         };
+    }
 
     case REMOVE_LOBBY_CHAT_PARTICIPANT: {
         const messages = action.removeLobbyChatMessages
