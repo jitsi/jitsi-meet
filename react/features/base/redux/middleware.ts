@@ -1,5 +1,7 @@
 import { throttle } from 'lodash-es';
 
+import { APP_STATE_CHANGED } from '../../mobile/background/actionTypes';
+
 import MiddlewareRegistry from './MiddlewareRegistry';
 import PersistenceRegistry from './PersistenceRegistry';
 import { toState } from './functions';
@@ -48,6 +50,12 @@ MiddlewareRegistry.register(store => next => action => {
     const newState = toState(store);
 
     oldState === newState || throttledPersistState(newState);
+
+    // Mobile only. Once the app is no longer active its timers may not run, and it may be killed at any time without
+    // notice, as when the user closes it from the app switcher, so persist a pending state change right away.
+    if (action.type === APP_STATE_CHANGED && action.appState !== 'active') {
+        throttledPersistState.flush();
+    }
 
     return result;
 });
