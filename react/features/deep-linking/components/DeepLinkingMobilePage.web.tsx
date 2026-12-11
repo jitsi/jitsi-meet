@@ -14,6 +14,7 @@ import { isIosMobileBrowser } from '../../base/environment/utils';
 import { translate } from '../../base/i18n/functions';
 import Platform from '../../base/react/Platform.web';
 import Button from '../../base/ui/components/web/Button';
+import { safeDecodeURIComponent } from '../../base/util/uri';
 import DialInSummary from '../../invite/components/dial-in-summary/web/DialInSummary';
 import { openWebApp } from '../actions';
 import { _TNS } from '../constants';
@@ -100,7 +101,7 @@ const DeepLinkingMobilePage: React.FC<WithTranslation> = ({ t }) => {
         state['features/base/config']?.deeplinking || {} as IDeeplinkingConfig);
     const { hideLogo } = deeplinkingCfg;
     const deepLinkingUrl: string = useSelector(generateDeepLinkingURL);
-    const room = useSelector((state: IReduxState) => decodeURIComponent(state['features/base/conference'].room || ''));
+    const room = useSelector((state: IReduxState) => safeDecodeURIComponent(state['features/base/conference'].room || ''));
     const url = useSelector((state: IReduxState) => state['features/base/connection'] || {});
     const dispatch = useDispatch();
     const { classes: styles } = useStyles();
