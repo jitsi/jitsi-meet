@@ -358,9 +358,12 @@ module:hook('muc-pre-set-affiliation', function(event)
     process_set_affiliation(event);
 end);
 
-module:hook('muc-occupant-pre-join', on_occupant_pre_join);
+-- Priority 1 runs this before the handlers at the default priority that read the
+-- features of the joining session (mod_muc_flip, mod_filter_messages), so they do not
+-- see the features of the previous meeting.
+module:hook('muc-occupant-pre-join', on_occupant_pre_join, 1);
 process_host_module(breakout_rooms_muc, function(host_module)
-    host_module:hook('muc-occupant-pre-join', on_occupant_pre_join);
+    host_module:hook('muc-occupant-pre-join', on_occupant_pre_join, 1);
 end);
 
 function filter_session(session)
