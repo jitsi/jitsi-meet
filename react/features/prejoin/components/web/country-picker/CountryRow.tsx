@@ -1,6 +1,8 @@
 import React from 'react';
 import { makeStyles } from 'tss-react/mui';
 
+import { onActivationKey } from '../../../../base/ui/functions.web';
+
 
 interface IProps {
 
@@ -54,7 +56,11 @@ const CountryRow = ({ country, onEntryClick }: IProps) => {
         <div
             className = { classes.container }
             // eslint-disable-next-line react/jsx-no-bind
-            onClick = { _onClick }>
+            onClick = { _onClick }
+            // eslint-disable-next-line react/jsx-no-bind
+            onKeyDown = { onActivationKey(_onClick) }
+            role = 'button'
+            tabIndex = { 0 }>
             <div className = { cx(classes.flag, 'iti-flag', country.code) } />
             <div className = { classes.text }>
                 {`${country.name} (+${country.dialCode})`}
