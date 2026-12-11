@@ -1,6 +1,16 @@
 import type { Participant } from '../../helpers/Participant';
 import { setTestProperties } from '../../helpers/TestProperties';
-import { ensureTwoParticipants } from '../../helpers/participants';
+import {
+    checkForScreensharingTile,
+    ensureTwoParticipants,
+    hangupAllParticipants
+} from '../../helpers/participants';
+import {
+    muteVideoAndCheck,
+    tryToAudioUnmuteAndCheck,
+    tryToVideoUnmuteAndCheck,
+    unmuteVideoAndCheck
+} from '../helpers/mute';
 
 setTestProperties(__filename, {
     usesBrowsers: [ 'p1', 'p2' ]
@@ -37,6 +47,39 @@ async function moveBothToBreakoutRoom(p1: Participant, p2: Participant) {
         async () => await p1.isInMuc() && await p1.isInBreakoutRoom(), {
             timeout: 10000,
             timeoutMsg: 'p1 did not join the breakout room'
+        });
+}
+
+/**
+ * Moves p1 and then p2 back to the main room and removes the breakout room they were in. The main room is empty
+ * until p1 is back, so p1 goes first to stay the moderator there.
+ *
+ * @param {Participant} p1 - The moderator.
+ * @param {Participant} p2 - The other participant.
+ * @returns {Promise<void>}
+ */
+async function moveBothToMainRoom(p1: Participant, p2: Participant) {
+    for (const p of [ p1, p2 ]) {
+        await p.getBreakoutRooms().leaveBreakoutRoom();
+        await p.driver.waitUntil(
+            async () => await p.isInMuc() && !await p.isInBreakoutRoom(), {
+                timeout: 10000,
+                timeoutMsg: `${p.name} did not go back to the main room`
+            });
+    }
+
+    const p1BreakoutRooms = p1.getBreakoutRooms();
+
+    await p1.driver.waitUntil(
+        async () => await p1BreakoutRooms.getRoomsCount() === 1, {
+            timeout: 5000,
+            timeoutMsg: 'No breakout room listed for p1'
+        });
+    await (await p1BreakoutRooms.getRooms())[0].removeRoom();
+    await p1.driver.waitUntil(
+        async () => await p1BreakoutRooms.getRoomsCount() === 0, {
+            timeout: 5000,
+            timeoutMsg: 'The breakout room was not removed'
         });
 }
 
@@ -80,5 +123,97 @@ describe('Breakout rooms - microphone state after a move', () => {
 
         await p1.waitForAudioMuted(p2, false);
         await p2.getFilmstrip().assertAudioMuteIconIsDisplayed(p2, true);
+    });
+});
+
+describe('Breakout rooms - audio/video moderation after a move', () => {
+    it('setup', async () => {
+        // Join again with camera and microphone, the previous suite joins without media.
+        await hangupAllParticipants();
+        await ensureTwoParticipants();
+
+        const { p1, p2 } = ctx;
+
+        if (!await p1.isModerator() || await p2.isModerator()) {
+            ctx.skipSuiteTests = `Unsupported moderator configuration: p1=${await p1.isModerator()},\
+             p2=${await p2.isModerator()}`;
+        }
+    });
+
+    it('audio moderation of the main room does not apply in a breakout room', async () => {
+        const { p1, p2 } = ctx;
+        const p1ParticipantsPane = p1.getParticipantsPane();
+
+        await p2.getToolbar().clickAudioMuteButton();
+        await p1.waitForAudioMuted(p2, true);
+        await p1ParticipantsPane.clickContextMenuButton();
+        await p1ParticipantsPane.getAVModerationMenu().clickStartAudioModeration();
+        await p1ParticipantsPane.close();
+        await tryToAudioUnmuteAndCheck(p2, p1);
+
+        await moveBothToBreakoutRoom(p1, p2);
+        await p2.getNotifications().closeAVModerationMutedNotification(true);
+        await p2.getToolbar().clickAudioUnmuteButton();
+        await p1.waitForAudioMuted(p2, false);
+        await p2.getFilmstrip().assertAudioMuteIconIsDisplayed(p2, true);
+
+        // The main room is still moderated.
+        await p2.getToolbar().clickAudioMuteButton();
+        await p1.waitForAudioMuted(p2, true);
+        await moveBothToMainRoom(p1, p2);
+        await tryToAudioUnmuteAndCheck(p2, p1);
+
+        await p1ParticipantsPane.clickContextMenuButton();
+        await p1ParticipantsPane.getAVModerationMenu().clickStopAudioModeration();
+        await p1ParticipantsPane.close();
+    });
+
+    it('video moderation of the main room does not apply in a breakout room', async () => {
+        const { p1, p2 } = ctx;
+        const p1ParticipantsPane = p1.getParticipantsPane();
+
+        await muteVideoAndCheck(p2, p1);
+        await p1ParticipantsPane.clickContextMenuButton();
+        await p1ParticipantsPane.getAVModerationMenu().clickStartVideoModeration();
+        await p1ParticipantsPane.close();
+        await tryToVideoUnmuteAndCheck(p2, p1);
+
+        await moveBothToBreakoutRoom(p1, p2);
+        await unmuteVideoAndCheck(p2, p1);
+
+        // The main room is still moderated.
+        await muteVideoAndCheck(p2, p1);
+        await moveBothToMainRoom(p1, p2);
+
+        // The main room is moderated again, so p2's attempt to unmute must not reach p1.
+        await p2.getToolbar().clickVideoUnmuteButton();
+        await p1ParticipantsPane.assertVideoMuteIconIsDisplayed(p2);
+
+        await p1ParticipantsPane.clickContextMenuButton();
+        await p1ParticipantsPane.getAVModerationMenu().clickStopVideoModeration();
+        await p1ParticipantsPane.close();
+        await unmuteVideoAndCheck(p2, p1);
+    });
+
+    it('desktop moderation of the main room does not apply in a breakout room', async () => {
+        const { p1, p2 } = ctx;
+        const p1ParticipantsPane = p1.getParticipantsPane();
+
+        // The screen sharing tile is expected next to a camera video.
+        await p1ParticipantsPane.assertVideoMuteIconIsDisplayed(p2, true);
+        await p1ParticipantsPane.clickContextMenuButton();
+        await p1ParticipantsPane.getAVModerationMenu().clickStartDesktopModeration();
+        await p1ParticipantsPane.close();
+
+        await moveBothToBreakoutRoom(p1, p2);
+        await p2.getToolbar().clickDesktopSharingButton();
+        await checkForScreensharingTile(p2, p1);
+        await p2.getToolbar().clickStopDesktopSharingButton();
+        await checkForScreensharingTile(p2, p1, true);
+
+        await moveBothToMainRoom(p1, p2);
+        await p1ParticipantsPane.clickContextMenuButton();
+        await p1ParticipantsPane.getAVModerationMenu().clickStopDesktopModeration();
+        await p1ParticipantsPane.close();
     });
 });
