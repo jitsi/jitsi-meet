@@ -10,7 +10,7 @@ import { IInputProps } from '../types';
 
 import { HiddenDescription } from './HiddenDescription';
 
-interface IProps extends IInputProps {
+interface IBaseProps extends IInputProps {
     accessibilityLabel?: string;
     autoComplete?: string;
     autoFocus?: boolean;
@@ -18,13 +18,6 @@ interface IProps extends IInputProps {
     className?: string;
     describedBy?: string;
     hiddenDescription?: string; // Text that will be announced by screen readers but not displayed visually.
-
-    /**
-     * Accessible name for the icon when {@code iconClick} is set. The icon is
-     * then in the tab order, so assistive tech needs a name for it.
-     */
-    iconAccessibilityLabel?: string;
-    iconClick?: () => void;
 
     /**
      * The id to set on the input element.
@@ -57,6 +50,29 @@ interface IProps extends IInputProps {
     textarea?: boolean;
     type?: 'text' | 'email' | 'number' | 'password';
 }
+
+interface IClickableIconProps {
+
+    /**
+     * Accessible name for the icon. It is in the tab order, so assistive tech
+     * needs a name for it.
+     */
+    iconAccessibilityLabel: string;
+
+    /**
+     * Whether the panel controlled by the icon is expanded.
+     */
+    iconAriaExpanded?: boolean;
+    iconClick: () => void;
+}
+
+interface INonClickableIconProps {
+    iconAccessibilityLabel?: never;
+    iconAriaExpanded?: never;
+    iconClick?: never;
+}
+
+type IProps = IBaseProps & (IClickableIconProps | INonClickableIconProps);
 
 const useStyles = makeStyles()(theme => {
     return {
@@ -186,6 +202,7 @@ const Input = React.forwardRef<any, IProps>(({
     hiddenDescription,
     icon,
     iconAccessibilityLabel,
+    iconAriaExpanded,
     iconClick,
     id,
     invalidReason,
@@ -260,6 +277,7 @@ const Input = React.forwardRef<any, IProps>(({
             <div className = { styles.fieldContainer }>
                 {icon && <Icon
                     { ...(iconClick ? {
+                        ariaExpanded: iconAriaExpanded,
                         ariaLabel: iconAccessibilityLabel,
                         role: 'button',
                         tabIndex: 0
