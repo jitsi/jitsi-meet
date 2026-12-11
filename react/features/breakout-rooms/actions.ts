@@ -1,5 +1,5 @@
 import i18next from 'i18next';
-import { chunk, filter, shuffle } from 'lodash-es';
+import { filter, shuffle } from 'lodash-es';
 
 import { createBreakoutRoomsEvent } from '../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../analytics/functions';
@@ -132,16 +132,18 @@ export function autoAssignToBreakoutRooms() {
         const rooms = getBreakoutRooms(getState);
         const breakoutRooms = filter(rooms, room => !room.isMainRoom);
 
-        if (breakoutRooms) {
+        if (breakoutRooms.length) {
             sendAnalytics(createBreakoutRoomsEvent('auto.assign'));
-            const participantIds = Array.from(getRemoteParticipants(getState).keys());
-            const length = Math.ceil(participantIds.length / breakoutRooms.length);
 
-            chunk(shuffle(participantIds), length).forEach((group, index) =>
-                group.forEach(participantId => {
-                    dispatch(sendParticipantToRoom(participantId, breakoutRooms[index].id));
-                })
-            );
+            // Leave out the shared video, the whiteboard and the screen shares, which cannot be moved.
+            const participantIds = Array.from(getRemoteParticipants(getState).values())
+                .filter(p => !p.fakeParticipant)
+                .map(p => p.id);
+
+            // Deal the participants out one at a time, so that the rooms differ by one participant at most.
+            shuffle(participantIds).forEach((participantId, index) => {
+                dispatch(sendParticipantToRoom(participantId, breakoutRooms[index % breakoutRooms.length].id));
+            });
         }
     };
 }
