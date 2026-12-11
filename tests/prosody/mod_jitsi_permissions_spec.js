@@ -597,12 +597,99 @@ describe('mod_jitsi_permissions', () => {
             assert.notStrictEqual(breakoutPresence.attrs.type, 'error');
             await c.leaveRoom(r);
 
+            assert.strictEqual((await getSessionFeatures(c.jid)).recording, true,
+                'a breakout room is part of the same meeting, so the granted features stay');
+
             // The recipient is no longer an occupant of the main room, but its
             // affiliation there still decides its role in the breakout room.
             const reply = await granter.sendMucAdmin(r, { jid: bare,
                 affiliation: 'member' });
 
             assert.strictEqual(reply.attrs.type, 'result');
+
+            const restored = await getSessionFeatures(c.jid);
+
+            assert.ok(restored !== null, 'the token features should come back');
+            assert.strictEqual(restored.recording, false);
+        });
+
+        it('does not grant features to a session that is also in another meeting', async () => {
+            const roomA = nextRoom();
+            const roomB = nextRoom();
+
+            clients.push(await joinWithFocus(roomA));
+            clients.push(await joinWithFocus(roomB));
+
+            const granter = await joinAsGranter(connect, roomB);
+            const c = await connect();
+
+            await c.joinRoom(roomA);
+            await c.joinRoom(roomB);
+
+            const reply = await granter.sendMucAdmin(roomB, { jid: c.jid.split('/')[0],
+                affiliation: 'owner' });
+
+            assert.strictEqual(reply.attrs.type, 'result');
+            assert.strictEqual(await getSessionFeatures(c.jid), null,
+                'the granted features belong to room B only, and the session is also in room A');
+            assert.strictEqual(
+                await jibriStartErrorCondition(c, roomA),
+                'forbidden',
+                'a participant of room A must not reach Jibri');
+        });
+
+        it('drops the granted features when the session joins another meeting', async () => {
+            const roomA = nextRoom();
+            const roomB = nextRoom();
+
+            clients.push(await joinWithFocus(roomA));
+            clients.push(await joinWithFocus(roomB));
+
+            const granter = await joinAsGranter(connect, roomB);
+            const c = await connect();
+
+            await c.joinRoom(roomB);
+            await granter.sendMucAdmin(roomB, { jid: c.jid.split('/')[0],
+                affiliation: 'owner' });
+
+            assert.strictEqual((await getSessionFeatures(c.jid)).recording, true, 'grant should set features');
+
+            await c.leaveRoom(roomB);
+            await c.joinRoom(roomA);
+
+            assert.strictEqual(await getSessionFeatures(c.jid), null,
+                'the features granted in room B must not stay for room A');
+            assert.strictEqual(
+                await jibriStartErrorCondition(c, roomA),
+                'forbidden',
+                'a participant of room A must not reach Jibri');
+        });
+
+        it('restores the token features when the session joins another meeting', async () => {
+            const roomA = nextRoom();
+            const roomB = nextRoom();
+
+            clients.push(await joinWithFocus(roomA));
+            clients.push(await joinWithFocus(roomB));
+
+            const granter = await joinAsGranter(connect, roomB);
+            const token = mintAsapToken({
+                room: '*',
+                context: {
+                    user: { id: 'user-two-meetings' },
+                    features: { recording: false }
+                }
+            });
+            const c = await connect({ params: { token } });
+
+            await c.joinRoom(roomB);
+            await granter.sendMucAdmin(roomB, { jid: c.jid.split('/')[0],
+                affiliation: 'owner' });
+
+            assert.strictEqual((await getSessionFeatures(c.jid)).recording, true, 'grant should set features');
+
+            await c.leaveRoom(roomB);
+            await c.joinRoom(roomA);
 
             const restored = await getSessionFeatures(c.jid);
 
@@ -729,6 +816,37 @@ describe('mod_jitsi_permissions', () => {
             for (const key of DEFAULT_PERMISSION_KEYS) {
                 assert.strictEqual(features[key], true, `expected ${key}=true`);
             }
+        });
+
+        it('sets no default permissions on a session that is a moderator in two meetings', async () => {
+            const roomA = nextRoom();
+            const roomB = nextRoom();
+
+            clients.push(await joinWithFocus(roomA));
+            clients.push(await joinWithFocus(roomB));
+
+            const token = mintAsapToken({ room: '*',
+                context: { user: { moderator: true } } });
+            const c = await connect({ params: { token } });
+
+            await c.joinRoom(roomA);
+
+            assert.ok(await getSessionFeatures(c.jid) !== null, 'the first meeting sets the default permissions');
+
+            const presence = await c.joinRoom(roomB);
+
+            assert.strictEqual(getPermissions(presence), null,
+                'the default permissions of room B must not be sent while the session is in room A');
+            assert.strictEqual(await getSessionFeatures(c.jid), null,
+                'the default permissions of room A must not stay while the session is in room B');
+
+            await c.leaveRoom(roomA);
+            await c.leaveRoom(roomB);
+
+            const rejoined = await c.joinRoom(roomB);
+
+            assert.ok(getPermissions(rejoined) !== null,
+                'the default permissions come back when the session is in one meeting again');
         });
 
         it('sets no features on session for non-moderator without token features', async () => {
