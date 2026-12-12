@@ -175,6 +175,30 @@ describe('mod_rate_limit', function ()
             assert.equal(0, session.jitsi_throttle_violations);
         end)
 
+        it('keeps the limit for a full timeout after a later stanza violation', function ()
+            local state = load();
+            local session = exceed_login_rate(state, '198.51.100.7')[4];
+            local filter_stanza = state.filters[session]['stanzas/in'];
+            local message = { name = 'message' };
+
+            -- shortly before the timeout the session goes over message_rate once
+            for _ = 1, 4 do
+                filter_stanza(message, session);
+            end
+            assert.equal(1, session.jitsi_throttle_violations);
+
+            -- the first timer is replaced by a new one, so it does not lift the limit
+            assert.equal(2, #state.timers);
+            assert.is_true(state.timers[1].stopped);
+            assert.equal(TIMEOUT, state.timers[2].delay);
+            assert.same({ 2000 }, session.limits);
+            assert.is_true(session.jitsi_throttle_setlimit);
+
+            state.timers[2].callback();
+            assert.same({ 2000, 0 }, session.limits);
+            assert.equal(0, session.jitsi_throttle_violations);
+        end)
+
         it('is not limited by its connection forever when the connection has no setlimit', function ()
             local state = load();
             local session = exceed_login_rate(state, '198.51.100.7', false)[4];
