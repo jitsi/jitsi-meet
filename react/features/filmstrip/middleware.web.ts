@@ -2,6 +2,12 @@ import { batch } from 'react-redux';
 
 // @ts-expect-error
 import VideoLayout from '../../../modules/UI/videolayout/VideoLayout';
+import { IReduxState, IStore } from '../app/types';
+import {
+    CONFERENCE_FAILED,
+    CONFERENCE_LEFT,
+    CONFERENCE_WILL_LEAVE
+} from '../base/conference/actionTypes';
 import {
     DOMINANT_SPEAKER_CHANGED,
     PARTICIPANT_JOINED,
@@ -16,6 +22,10 @@ import {
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { CLIENT_RESIZED } from '../base/responsive-ui/actionTypes';
 import { SETTINGS_UPDATED } from '../base/settings/actionTypes';
+import {
+    SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS,
+    SET_FOLLOW_ME_MODERATOR
+} from '../follow-me/actionTypes';
 import { setTileView } from '../video-layout/actions.web';
 import { LAYOUTS } from '../video-layout/constants';
 import { getCurrentLayout } from '../video-layout/functions.web';
@@ -63,6 +73,45 @@ import './subscriber.web';
  * @type {Map}
  */
 const timers = new Map();
+
+/**
+ * Returns the effective maximum number of stage participants, preferring any
+ * active Follow Me override over the user's saved preference.
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @returns {number|undefined}
+ */
+function _getEffectiveMaxStageParticipants(state: IReduxState) {
+    return state['features/follow-me']?.maxStageParticipants
+        ?? state['features/base/settings'].maxStageParticipants;
+}
+
+/**
+ * Removes excess active stage participants when the effective stage capacity
+ * decreases below the current number of active participants.
+ *
+ * @param {IStore} store - The Redux store.
+ * @returns {void}
+ */
+function _trimStageParticipants(store: IStore) {
+    const state = store.getState();
+    const maxParticipants = _getEffectiveMaxStageParticipants(state);
+
+    if (maxParticipants === undefined) {
+        return;
+    }
+
+    const { activeParticipants } = state['features/filmstrip'];
+    const newMax = Math.min(MAX_ACTIVE_PARTICIPANTS, maxParticipants);
+
+    if (newMax < activeParticipants.length) {
+        const toRemove = activeParticipants.slice(0, activeParticipants.length - newMax);
+
+        batch(() => {
+            toRemove.forEach(p => store.dispatch(removeStageParticipant(p.participantId)));
+        });
+    }
+}
 
 /**
  * The middleware of the feature Filmstrip.
@@ -139,17 +188,27 @@ MiddlewareRegistry.register(store => next => action => {
             }
         }
         if (action.settings?.maxStageParticipants !== undefined) {
-            const maxParticipants = action.settings.maxStageParticipants;
-            const { activeParticipants } = store.getState()['features/filmstrip'];
-            const newMax = Math.min(MAX_ACTIVE_PARTICIPANTS, maxParticipants);
-
-            if (newMax < activeParticipants.length) {
-                const toRemove = activeParticipants.slice(0, activeParticipants.length - newMax);
-
-                batch(() => {
-                    toRemove.forEach(p => store.dispatch(removeStageParticipant(p.participantId)));
-                });
-            }
+            result = next(action);
+            _trimStageParticipants(store);
+        }
+        break;
+    }
+    case CONFERENCE_FAILED:
+    case CONFERENCE_LEFT:
+    case CONFERENCE_WILL_LEAVE: {
+        result = next(action);
+        _trimStageParticipants(store);
+        break;
+    }
+    case SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS: {
+        result = next(action);
+        _trimStageParticipants(store);
+        break;
+    }
+    case SET_FOLLOW_ME_MODERATOR: {
+        if (!action.id) {
+            result = next(action);
+            _trimStageParticipants(store);
         }
         break;
     }
@@ -169,7 +228,7 @@ MiddlewareRegistry.register(store => next => action => {
         const { participantId, pinned } = action;
         const state = getState();
         const { activeParticipants } = state['features/filmstrip'];
-        const { maxStageParticipants } = state['features/base/settings'];
+        const maxStageParticipants = _getEffectiveMaxStageParticipants(state);
         const isWhiteboardActive = isWhiteboardVisible(state);
         let queue;
 

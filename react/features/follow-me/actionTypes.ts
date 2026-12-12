@@ -1,4 +1,15 @@
 /**
+ * The type of (redux) action which updates the temporary Follow Me
+ * maximum stage participants override.
+ *
+ * {
+ *     type: SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS,
+ *     maxStageParticipants: number | undefined
+ * }
+ */
+export const SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS = 'SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS';
+
+/**
  * The id of the Follow Me moderator.
  *
  * {
