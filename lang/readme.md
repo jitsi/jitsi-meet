@@ -1,12 +1,12 @@
 # Jitsi Meet Translation
 
-Jitsi Meet uses [i18next](http://i18next.com) library for translation.
-i18next uses separate json files for each language.
+Jitsi Meet uses the [i18next](https://www.i18next.com) library for translation.
+i18next uses separate JSON files for each language.
 
 
 ## Translating Jitsi Meet
 
-The translation of Jitsi Meet is handled editing manually the language files.
+The translation of Jitsi Meet is handled by editing the language files manually.
 
 You can use the `update-translation.js` script as follows to help you with that:
 
@@ -18,38 +18,54 @@ node update-translation.js main-es.json
 That will cause the `main-es.json` file to be updated with all the missing keys set as empty
 strings. All that's missing is for you to fill in the blanks!
 
+To sort and validate language files before opening a PR (CI runs these checks whenever files under `lang/` change):
+
+```sh
+npm run lang-sort
+npm run lint:lang
+npm run lint:i18n
+```
+
 ## Development
 
-If you want to add new functionality for Jitsi Meet and you have texts that need to be translated you must add key and value in main.json file in English for each translatable text.
-Than you can use the key to get the translated text for the current language.
+If you want to add new functionality for Jitsi Meet and you have text that needs to be translated, add the key and English value to `lang/main.json` for each translatable string.
+Then use one of the React/i18next helpers to render the translated string for the active language:
 
-You can add translatable text in the HTML:
+* **In React function components** – use the `useTranslation` hook from `react-i18next`:
 
+ ```tsx
+ import { useTranslation } from 'react-i18next';
 
-* **via attribute on HTML element** - add **data-i18n** attribute with value the key of the translatable text.
+ const { t } = useTranslation();
 
-
- ```html
- <span data-i18n="dialog.OK">OK</span>
+ return <span>{ t('dialog.Ok') }</span>;
  ```
 
+* **In React class components** – wrap the component with `translate()` from `react/features/base/i18n/functions` (which wraps `withTranslation` from `react-i18next`) and call `this.props.t(...)`:
 
- You can also use APP.translation.generateTranslationHTML(key, options) to get this HTML code as Javascript string.
+ ```tsx
+ import { WithTranslation } from 'react-i18next';
+ import { translate } from 'react/features/base/i18n/functions'; // use relative path from your file
 
+ interface IProps extends WithTranslation {
+     // component props
+ }
 
- ```js
- APP.translation.generateTranslationHTML("dialog.OK") // returns <span data-i18n="dialog.OK">OK</span>
+ // Inside render():
+ // this.props.t('dialog.Ok')
+ export default translate(MyComponent);
  ```
 
- The value in the options parameter will be added in data-i18n-options attribute of the element.
+* **Outside React components** (for example in Redux actions or middleware) – call `i18next.t(...)` using `react/features/base/i18n/i18next`:
 
- **Note:** If you dynamically add HTML elements don't forget to call APP.translation.translateElement(jquery_selector) to translate the text initially.
+ ```ts
+ import i18next from 'react/features/base/i18n/i18next'; // use relative path from your file
 
-
- ```js
- APP.translation.translateString("dialog.OK") // returns the value for the key of the current language file. "OK" for example.
+ i18next.t('dialog.Ok');
  ```
 
-For the available values of ``options`` parameter for the above methods of translation module see [i18next documentation](http://i18next.com/pages/doc_features).
+* **Translations containing links or line breaks (web)** – use `TranslationWithMarkup` (`react/features/base/i18n/components/web/TranslationWithMarkup`) with indexed tags (such as `<0>text</0>` or `<0/>`) and `createTranslationLink` / `createTranslationLineBreak` from `react/features/base/i18n/functions`. Translators can reorder `<0>...</0>` tags per language while application code controls the link target.
 
-**Note:** It is useful to add attributes in the HTML for persistent HTML elements because when the language is changed the text will be automatically translated.
+**Note:** Do not translate DOM elements via `data-i18n` attributes or raw HTML strings; `modules/translation/translation.js` intentionally avoids DOM-wide attribute translation to prevent HTML injection.
+
+For interpolation and other translation options, see the [i18next documentation](https://www.i18next.com/translation-function/essentials).
