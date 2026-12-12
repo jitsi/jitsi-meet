@@ -122,6 +122,13 @@ MiddlewareRegistry.register(store => next => action => {
             for (const file of action.files) {
                 uploadFile(file, store, token);
             }
+        })
+        .catch((err: unknown) => {
+            logger.error('Failed to get short-term credentials for file upload', err);
+            store.dispatch(showErrorNotification({
+                titleKey: 'fileSharing.uploadFailedTitle',
+                descriptionKey: 'fileSharing.uploadFailedDescription'
+            }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
         });
 
         return next(action);
