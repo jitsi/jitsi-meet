@@ -235,7 +235,8 @@ MiddlewareRegistry.register(store => next => action => {
                     return APP.conference.startConference(jitsiTracks);
                 })
                 .catch(logger.error);
-            });
+            })
+            .catch(logger.error);
         } else {
             promise.then(({ tracks }) => {
                 let tracksToUse = tracks ?? [];
