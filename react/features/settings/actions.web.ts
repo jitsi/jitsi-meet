@@ -1,4 +1,4 @@
-import { batch } from 'react-redux';
+import { batch, shallowEqual } from 'react-redux';
 
 import { IStore } from '../app/types';
 import { silentLogout } from '../authentication/actions.web';
@@ -440,19 +440,27 @@ export function submitVirtualBackgroundTab(newState: any, isCancel = false) {
         const track = getLocalVideoTrack(state['features/base/tracks'])?.jitsiTrack;
         const { localFlipX } = state['features/base/settings'];
 
+        if (isCancel) {
+            const initial = newState.options ?? {};
+
+            if (!shallowEqual(initial, state['features/virtual-background'])) {
+                await dispatch(toggleBackgroundEffect(initial, track));
+            }
+
+            return;
+        }
+
         if (newState.options?.selectedThumbnail) {
             await dispatch(toggleBackgroundEffect(newState.options, track));
 
-            if (!isCancel) {
-                // Set x scale to default value.
-                dispatch(updateSettings({
-                    localFlipX
-                }));
+            // Set x scale to default value.
+            dispatch(updateSettings({
+                localFlipX
+            }));
 
-                virtualBackgroundLogger.info(`Virtual background type: '${
-                    typeof newState.options.backgroundType === 'undefined'
-                        ? 'none' : newState.options.backgroundType}' applied!`);
-            }
+            virtualBackgroundLogger.info(`Virtual background type: '${
+                typeof newState.options.backgroundType === 'undefined'
+                    ? 'none' : newState.options.backgroundType}' applied!`);
         }
     };
 }
