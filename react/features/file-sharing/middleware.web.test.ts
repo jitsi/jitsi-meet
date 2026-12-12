@@ -157,4 +157,15 @@ describe('file upload', () => {
         expect(api.notifyFileDeleted).not.toHaveBeenCalled();
     });
 
+    it('shows one upload failed notification when it cannot get a token for the file server', async () => {
+        const error = new Error('no credentials');
+        const { files, store, titles } = setUp(() => Promise.reject(error));
+
+        store.dispatch(uploadFiles([ new File([ 'abc' ], 'a.txt'), new File([ 'def' ], 'b.txt') ]));
+
+        await vi.waitFor(() => expect(titles()).toEqual([ 'fileSharing.uploadFailedTitle' ]));
+        expect(mocks.warn).toHaveBeenCalledWith('Could not get a token to upload files:', error);
+        expect(FakeXMLHttpRequest.last).toBeUndefined();
+        expect(files().size).toBe(0);
+    });
 });
