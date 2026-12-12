@@ -21,6 +21,7 @@ const PollAnswer = (props: AbstractProps) => {
         checkBoxStates,
         closePoll,
         creatorName,
+        isSendDisabled,
         poll,
         sendPoll,
         setCheckbox,
@@ -92,6 +93,7 @@ const PollAnswer = (props: AbstractProps) => {
                             type = { SECONDARY } />
                         <Button
                             accessibilityLabel = 'polls.answer.send'
+                            disabled = { isSendDisabled }
                             id = { t('polls.answer.send') }
                             labelKey = 'polls.answer.send'
                             onClick = { sendPoll }
