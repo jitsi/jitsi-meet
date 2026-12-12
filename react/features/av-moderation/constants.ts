@@ -24,15 +24,6 @@ export const MEDIA_TYPE_TO_WHITELIST_STORE_KEY: { [key: string]: string; } = {
     [MEDIA_TYPE.VIDEO]: 'videoWhitelist'
 };
 
-/**
- * Mapping between a media type and the pending reducer key.
- */
-export const MEDIA_TYPE_TO_PENDING_STORE_KEY: { [key: string]: 'pendingAudio' | 'pendingDesktop' | 'pendingVideo'; } = {
-    [MEDIA_TYPE.AUDIO]: 'pendingAudio',
-    [MEDIA_TYPE.DESKTOP]: 'pendingDesktop',
-    [MEDIA_TYPE.VIDEO]: 'pendingVideo'
-};
-
 export const ASKED_TO_UNMUTE_NOTIFICATION_ID = 'asked-to-unmute';
 export const ASKED_TO_UNMUTE_SOUND_ID = 'ASKED_TO_UNMUTE_SOUND';
 

@@ -198,6 +198,8 @@ export interface IVirtualBackgroundConfig {
 export interface IConfig {
     _desktopSharingSourceDevice?: string;
     _immediateReloadThreshold?: string;
+    _peerConnStatusOutOfLastNTimeout?: number;
+    _peerConnStatusRtcMuteTimeout?: number;
     _screenshotHistoryRegionUrl?: number;
     analytics?: {
         amplitudeAPPKey?: string;
@@ -248,6 +250,7 @@ export interface IConfig {
      * @deprecated Use `lobby.autoKnock` instead.
      */
     autoKnockLobby?: boolean;
+    avgRtpStatsN?: number;
     backgroundAlpha?: number;
     bosh?: string;
     brandingDataUrl?: string;
@@ -587,6 +590,13 @@ export interface IConfig {
     microsoftApiApplicationClientID?: string;
     moderatedRoomServiceUrl?: string;
     mouseMoveCallbackInterval?: number;
+
+    /**
+     * Mobile only: name of a native video frame processor, registered by the host app with the SDK,
+     * to apply to the local front camera track. Empty or absent means no effect. Top-level, not in
+     * `virtualBackground`, so a shallow `overwriteConfig` cannot drop `virtualBackground.disabled`.
+     */
+    nativeVideoEffect?: string;
     noiseSuppression?: INoiseSuppressionConfig;
     noticeMessage?: string;
     notificationTimeouts?: {
@@ -656,12 +666,14 @@ export interface IConfig {
      */
     preferredTranscribeLanguage?: string;
     prejoinConfig?: {
+        disableAudioChoice?: boolean;
         enabled?: boolean;
         hideDisplayName?: boolean;
         hideExtraJoinButtons?: Array<string>;
         preCallTestEnabled?: boolean;
         preCallTestHelpUrl?: string;
         preCallTestICEUrl?: string;
+        showAudioTest?: boolean;
         showHangUp?: boolean;
     };
     raisedHands?: {
@@ -700,6 +712,13 @@ export interface IConfig {
     resolution?: number;
     roomPasswordNumberOfDigits?: number;
     salesforceUrl?: string;
+    screenShareSettings?: {
+        desktopDisplaySurface?: string;
+        desktopPreferCurrentTab?: boolean;
+        desktopSelfBrowserSurface?: string;
+        desktopSurfaceSwitching?: string;
+        desktopSystemAudio?: string;
+    };
     screenshotCapture?: {
         enabled?: boolean;
         mode?: 'always' | 'recording';

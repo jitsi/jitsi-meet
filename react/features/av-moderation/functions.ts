@@ -5,7 +5,6 @@ import { isInBreakoutRoom } from '../breakout-rooms/functions';
 
 import {
     MEDIA_TYPE,
-    MEDIA_TYPE_TO_PENDING_STORE_KEY,
     MEDIA_TYPE_TO_WHITELIST_STORE_KEY,
     MediaType
 } from './constants';
@@ -17,14 +16,6 @@ import {
  * @returns {Object} Feature state.
  */
 const getState = (state: IReduxState) => state['features/av-moderation'];
-
-/**
- * We use to construct once the empty array so we can keep the same instance between calls
- * of getParticipantsAskingToAudioUnmute.
- *
- * @type {any[]}
- */
-const EMPTY_ARRAY: any[] = [];
 
 /**
  * Returns whether moderation is enabled per media type.
@@ -113,35 +104,6 @@ export const isParticipantApproved = (id: string, mediaType: MediaType) => (stat
     const stateForMediaType = avModerationState[storeKey as keyof typeof avModerationState];
 
     return Boolean(stateForMediaType && stateForMediaType[id as keyof typeof stateForMediaType]);
-};
-
-/**
- * Returns a selector creator which determines if the participant is pending or not for a media type.
- *
- * @param {IParticipant} participant - The participant.
- * @param {MEDIA_TYPE} mediaType - The media type to check.
- * @returns {boolean}
- */
-export const isParticipantPending = (participant: IParticipant, mediaType: MediaType) => (state: IReduxState) => {
-    const storeKey = MEDIA_TYPE_TO_PENDING_STORE_KEY[mediaType];
-    const arr = getState(state)[storeKey];
-
-    return Boolean(arr.find(pending => pending.id === participant.id));
-};
-
-/**
- * Selector which returns a list with all the participants asking to audio unmute.
- * This is visible only for the moderator.
- *
- * @param {Object} state - The global state.
- * @returns {Array<Object>}
- */
-export const getParticipantsAskingToAudioUnmute = (state: IReduxState) => {
-    if (isLocalParticipantModerator(state)) {
-        return getState(state).pendingAudio;
-    }
-
-    return EMPTY_ARRAY;
 };
 
 /**

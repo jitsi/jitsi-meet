@@ -3,6 +3,7 @@ import { getCurrentConference } from '../base/conference/functions';
 import { doGetJSON } from '../base/util/httpUtils';
 
 import { SET_CUSTOM_PANEL_ADVISOR_AVAILABLE } from './actionTypes';
+import { getCustomPanelMeetingUrl } from './functions.any';
 import logger from './logger';
 
 /**
@@ -48,6 +49,13 @@ export function resolveCustomPanelAdvisor() {
 
         url.searchParams.set('token', jwt);
         url.searchParams.set('sessionId', meetingId);
+
+        // An advisor can be deployed to a meeting room, which the backend knows by its URL.
+        const meetingUrl = getCustomPanelMeetingUrl(state);
+
+        if (meetingUrl) {
+            url.searchParams.set('meetingUrl', meetingUrl);
+        }
 
         try {
             const { candidates, resolved } = await doGetJSON(url.toString());

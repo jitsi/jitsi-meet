@@ -3,12 +3,14 @@ import assert from 'assert';
 
 import { mintAsapToken } from './helpers/jwt.js';
 import { prosodyShell } from './helpers/prosody_shell.js';
+import { getServerFeatures } from './helpers/server_features.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
 const CONFERENCE = 'conference.localhost';
 const BREAKOUT_MUC = 'breakout.conference.localhost';
 const METADATA_COMPONENT = 'metadata.localhost';
 const JITMEET_NS = 'http://jitsi.org/jitmeet';
+const JOIN_PERMISSIONS_FEATURE = 'http://jitsi.org/protocol/breakout_rooms#join_permissions';
 
 // JSON message type constants (must match mod_muc_breakout_rooms.lua)
 const BREAKOUT_ROOMS_TYPE = 'breakout_rooms';
@@ -125,6 +127,19 @@ describe('mod_muc_breakout_rooms', () => {
 
     afterEach(async () => {
         await Promise.all(clients.map(c => c.disconnect()));
+    });
+
+    it('advertises the join permissions feature on the main virtual host', async () => {
+        const c = await createXmppClient();
+
+        clients.push(c);
+
+        const { disco, jiconop } = await getServerFeatures(c);
+
+        for (const feature of [ JOIN_PERMISSIONS_FEATURE ]) {
+            assert.ok(jiconop.includes(feature), `jiconop must contain ${feature}`);
+            assert.ok(disco.includes(feature), `disco#info must contain ${feature}`);
+        }
     });
 
     // -------------------------------------------------------------------------
@@ -582,6 +597,21 @@ describe('mod_muc_breakout_rooms', () => {
                 assert.notEqual(presence.attrs.type, 'error', 'join after a move must be allowed');
             });
 
+        it('a moderator cannot move a participant of another conference', async () => {
+            const { participant } = await setup(false);
+            const other = await setup(false);
+
+            await other.moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_MOVE, {
+                participantJid: participant.jid,
+                roomJid: other.room1
+            });
+
+            await assert.rejects(
+                participant.waitForMessage(s => parseJsonMessage(s)?.event === OP_MOVE, 2000),
+                /Timeout waiting for message stanza/,
+                'a participant of another conference must not get the move request');
+        });
+
         it('a move to one breakout room does not allow joining another one', async () => {
             const { moderator, participant, room1, room2 } = await setup(true);
 
@@ -652,8 +682,12 @@ describe('mod_muc_breakout_rooms', () => {
             const other = await setup(true);
             const { moderator, room1 } = await setup(true);
 
-            // The moderator of this conference moves the participant of the other conference to its own room.
-            await move(moderator, other.participant, room1);
+            // The moderator of this conference asks to move the participant of the other conference. The request is
+            // dropped, and it must not allow a join in either conference.
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_MOVE, {
+                participantJid: other.participant.jid,
+                roomJid: room1
+            });
 
             const presence = await other.participant.joinRoom(other.room1);
 

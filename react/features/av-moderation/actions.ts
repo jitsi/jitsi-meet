@@ -3,17 +3,14 @@ import { batch } from 'react-redux';
 import { IStore } from '../app/types';
 import { getConferenceState } from '../base/conference/functions';
 import { getParticipantById } from '../base/participants/functions';
-import { IParticipant } from '../base/participants/types';
 
 import {
     DISABLE_MODERATION,
-    DISMISS_PENDING_PARTICIPANT,
     ENABLE_MODERATION,
     LOCAL_PARTICIPANT_APPROVED,
     LOCAL_PARTICIPANT_MODERATION_NOTIFICATION,
     LOCAL_PARTICIPANT_REJECTED,
     PARTICIPANT_APPROVED,
-    PARTICIPANT_PENDING_AUDIO,
     PARTICIPANT_REJECTED,
     REQUEST_DISABLE_AUDIO_MODERATION,
     REQUEST_DISABLE_DESKTOP_MODERATION,
@@ -162,32 +159,6 @@ export const disableModeration = (mediaType: MediaType, actor: Object) => {
     };
 };
 
-
-/**
- * Hides the notification with the participant that asked to unmute audio.
- *
- * @param {IParticipant} participant - The participant for which the notification to be hidden.
- * @returns {Object}
- */
-export function dismissPendingAudioParticipant(participant: IParticipant) {
-    return dismissPendingParticipant(participant.id, MEDIA_TYPE.AUDIO);
-}
-
-/**
- * Hides the notification with the participant that asked to unmute.
- *
- * @param {string} id - The participant id for which the notification to be hidden.
- * @param {MediaType} mediaType - The media type.
- * @returns {Object}
- */
-export function dismissPendingParticipant(id: string, mediaType: MediaType) {
-    return {
-        type: DISMISS_PENDING_PARTICIPANT,
-        id,
-        mediaType
-    };
-}
-
 /**
  * Audio or video moderation is enabled.
  *
@@ -323,19 +294,6 @@ export function showModeratedNotification(mediaType: MediaType) {
     return {
         type: LOCAL_PARTICIPANT_MODERATION_NOTIFICATION,
         mediaType
-    };
-}
-
-/**
- * Shows a notification with the participant that asked to audio unmute.
- *
- * @param {IParticipant} participant - The participant for which is the notification.
- * @returns {Object}
- */
-export function participantPendingAudio(participant: IParticipant) {
-    return {
-        type: PARTICIPANT_PENDING_AUDIO,
-        participant
     };
 }
 

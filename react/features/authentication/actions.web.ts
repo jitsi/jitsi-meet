@@ -17,6 +17,16 @@ export * from './actions.any';
 const PROMPT_POPUP_NOTIFICATION_ID = 'PROMPT_POPUP_NOTIFICATION_ID';
 
 /**
+ * How long {@code silentLogout} waits for the logout page to report success.
+ */
+const SILENT_LOGOUT_TIMEOUT_MS = 15000;
+
+/**
+ * The silent logout in progress, if any. Set while its iframe waits for the logout page and cleared once it settles.
+ */
+let pendingSilentLogout: Promise<void> | undefined;
+
+/**
  * Custom error that includes a recovery callback.
  */
 class PopupBlockedError extends Error {
@@ -35,7 +45,7 @@ class PopupBlockedError extends Error {
  * programmatically (e.g. the participant is admitted to the conference while
  * the popup is still open), as opposed to failing to authenticate.
  */
-class LoginCancelledError extends Error {
+export class LoginCancelledError extends Error {
     constructor(message: string = 'Login cancelled') {
         super(message);
         this.name = 'LoginCancelledError';
@@ -48,8 +58,10 @@ class LoginCancelledError extends Error {
  * and settles its pending promise. It is set while a popup is open and cleared
  * once the popup is closed, so it can be used to dismiss the popup when it is no
  * longer needed (e.g. when the participant is admitted to the conference).
+ * Unless {@code clearStorage} is false, it also clears the login data kept in
+ * the session storage.
  */
-let closeActiveLoginPopup: (() => void) | undefined;
+let closeActiveLoginPopup: ((clearStorage?: boolean) => void) | undefined;
 
 /**
  * Cancels {@ink LoginDialog}.
@@ -158,12 +170,27 @@ export function loginWithPopup(tokenAuthServiceUrl: string, popup?: Window | nul
             return;
         }
 
+        // Only one login popup at a time. A new login (e.g. the login button clicked again while the popup is hidden
+        // behind the meeting) replaces the pending one, which would otherwise also take the tokens of the new popup
+        // and authenticate a second time. Replace it only once the new popup is open, so a blocked popup leaves the
+        // pending login usable. Keep the session storage: it now holds the code verifier of the new login.
+        closeActiveLoginPopup?.(false);
+
         let closedPollInterval: ReturnType<typeof setInterval> | undefined = undefined;
-        const cleanup = (handler: (event: MessageEvent) => void) => {
+        const thisLogin: { close?: typeof closeActiveLoginPopup; } = {};
+        const cleanup = (handler: (event: MessageEvent) => void, clearStorage = true) => {
             window.removeEventListener('message', handler);
             clearInterval(closedPollInterval);
             popup?.close();
-            closeActiveLoginPopup = undefined;
+
+            // A newer login may have replaced this one already: leave its closer in place.
+            if (closeActiveLoginPopup === thisLogin.close) {
+                closeActiveLoginPopup = undefined;
+            }
+
+            if (!clearStorage) {
+                return;
+            }
 
             try {
                 sessionStorage.removeItem('oauth_nonce');
@@ -204,10 +231,11 @@ export function loginWithPopup(tokenAuthServiceUrl: string, popup?: Window | nul
         // Expose a way to close this popup externally, so it can be dismissed
         // when it is no longer needed (e.g. the participant was admitted to the
         // conference while the popup was still open).
-        closeActiveLoginPopup = () => {
-            cleanup(handler);
+        thisLogin.close = (clearStorage = true) => {
+            cleanup(handler, clearStorage);
             reject(new LoginCancelledError());
         };
+        closeActiveLoginPopup = thisLogin.close;
 
         // Detect manual popup close before authentication completes
         closedPollInterval = setInterval(() => {
@@ -223,31 +251,68 @@ export function loginWithPopup(tokenAuthServiceUrl: string, popup?: Window | nul
  * Performs silent logout by loading the token authentication logout service URL in an
  * invisible iframe.
  *
+ * Only one silent logout runs at a time: a call made while one is in progress (e.g. the logout button clicked again)
+ * gets the promise of the one in progress instead of loading the logout URL in another iframe.
+ *
  * @param {string} tokenAuthLogoutServiceUrl - Logout service URL.
- * @returns {Promise<any>} A promise that resolves when logout is complete.
+ * @param {number} [timeoutMs] - How long to wait for the logout page to report success.
+ * @returns {Promise<void>} A promise that resolves when logout is complete and rejects if the logout page does not
+ * report success in time.
  */
-export function silentLogout(tokenAuthLogoutServiceUrl: string): any {
-    return new Promise<void>(resolve => {
+export function silentLogout(
+        tokenAuthLogoutServiceUrl: string,
+        timeoutMs: number = SILENT_LOGOUT_TIMEOUT_MS): Promise<void> {
+    if (pendingSilentLogout) {
+        return pendingSilentLogout;
+    }
+
+    pendingSilentLogout = new Promise<void>((resolve, reject) => {
         const iframe = document.createElement('iframe');
+        let timeout: ReturnType<typeof setTimeout> | undefined = undefined;
 
-        iframe.style.display = 'none';
-        iframe.src = tokenAuthLogoutServiceUrl;
-        document.body.appendChild(iframe);
+        const cleanup = (handler: (event: MessageEvent) => void) => {
+            clearTimeout(timeout);
+            window.removeEventListener('message', handler);
+            iframe.remove();
+        };
 
-        // Listen for logout completion
-        const handler = (event: any) => {
+        // Listen for logout completion. Only the logout page in this iframe can report it: a message from another
+        // window of the same origin (e.g. another frame or popup of the app) does not mean that this logout completed.
+        const handler = (event: MessageEvent) => {
             if (event.origin !== window.location.origin) return;
 
-            if (event.data.type === 'logout-success') {
-                window.removeEventListener('message', handler);
-                document.body.removeChild(iframe);
+            if (!iframe.contentWindow || event.source !== iframe.contentWindow) return;
 
+            if (event.data?.type === 'logout-success') {
+                cleanup(handler);
                 resolve();
             }
         };
 
+        // The logout page may never report back: the provider may refuse to be framed, fail, or stop on a page of
+        // its own. Give up then, so that the iframe and the listener do not stay around and the caller gets to know.
+        // The time counts from the start rather than from the iframe's first load: the iframe may never load (e.g. a
+        // provider that does not answer), the browser fires 'load' for its error page when the provider refuses to be
+        // framed, and after redirects the first load is often the logout page itself. The default 15 s allows for the
+        // usual redirects through the provider. A slower provider may have logged the user out already when the
+        // iframe is removed: the user is then told that the logout could not be confirmed, keeps the local token and
+        // can retry.
+        timeout = setTimeout(() => {
+            cleanup(handler);
+            reject(new Error(`Logout did not complete within ${timeoutMs}ms`));
+        }, timeoutMs);
+
         window.addEventListener('message', handler);
+
+        iframe.style.display = 'none';
+        iframe.src = tokenAuthLogoutServiceUrl;
+        document.body.appendChild(iframe);
+    }).finally(() => {
+        // Once it settles, whatever the outcome, the next logout (e.g. a retry after a failure) starts afresh.
+        pendingSilentLogout = undefined;
     });
+
+    return pendingSilentLogout;
 }
 
 /**

@@ -20,6 +20,12 @@ interface IProps {
     allowClick?: boolean;
 
     /**
+     * Adds aria-haspopup and aria-expanded to the container. Only applies when the container is the trigger button
+     * (hover trigger, focusable, no hasFocusableTrigger).
+     */
+    ariaHasPopup?: boolean;
+
+    /**
      * A child React Element to use as the trigger for showing the dialog.
      */
     children: ReactNode;
@@ -41,14 +47,15 @@ interface IProps {
     disablePopover?: boolean;
 
     /**
-     * Whether we can reach the popover element via keyboard or not when trigger is 'hover' (true by default).
-     *
-     * Only works when trigger is set to 'hover'.
-     *
-     * There are some rare cases where we want to set this to false,
-     * when the popover content is not necessary for screen reader users, because accessible elsewhere.
+     * Makes a hover popover reachable by keyboard (default true): the container becomes a button tab stop unless
+     * hasFocusableTrigger. Set to false when the content is accessible elsewhere.
      */
     focusable?: boolean;
+
+    /**
+     * The child is already a native button, so the container is not a tab stop and the button's click opens it.
+     */
+    hasFocusableTrigger?: boolean;
 
     /**
      * The id of the dom element acting as the Popover label (matches aria-labelledby).
@@ -67,6 +74,12 @@ interface IProps {
      * component.
      */
     id?: string;
+
+    /**
+     * Whether to leave the focus where it is when the popover opens, e.g. when the app opens it rather than the user.
+     * Without the focus lock, the content isn't announced as a dialog.
+     */
+    noFocusLock?: boolean;
 
     /**
     * Callback to invoke when the popover has closed.
@@ -282,13 +295,17 @@ class Popover extends Component<IProps, IState> {
      * @returns {ReactElement}
      */
     override render() {
-        const { children,
+        const {
+            ariaHasPopup,
+            children,
             className,
             content,
             focusable,
+            hasFocusableTrigger,
             headingId,
             headingLabel,
             id,
+            noFocusLock,
             overflowDrawer,
             visible,
             trigger
@@ -325,15 +342,19 @@ class Popover extends Component<IProps, IState> {
                     onMouseEnter: this._onShowDialog,
                     onMouseLeave: this._onHideDialog
                 } : {}) }
-                { ...(trigger === 'hover' && focusable && {
+                { ...(trigger === 'hover' && focusable && !hasFocusableTrigger && {
                     role: 'button',
-                    tabIndex: 0
+                    tabIndex: 0,
+                    ...(ariaHasPopup && {
+                        'aria-expanded': Boolean(visible),
+                        'aria-haspopup': true
+                    })
                 }) }
                 ref = { this._containerRef }>
                 { visible && (
                     <DialogPortal
                         getRef = { this._setContextMenuRef }
-                        onVisible = { this._isInteractive() ? this._enableFocusLock : undefined }
+                        onVisible = { this._isInteractive() && !noFocusLock ? this._enableFocusLock : undefined }
                         setSize = { this._setContextMenuStyle }
                         style = { this.state.contextMenuStyle }
                         targetSelector = '.popover-content'>
@@ -465,6 +486,11 @@ class Popover extends Component<IProps, IState> {
             if (visible) {
                 this._onHideDialog();
             } else {
+                if (this.props.hasFocusableTrigger) {
+                    // Mouse users open it on hover, so a click on the closed trigger comes from a keyboard or a
+                    // screen reader (some send a real mouse click). Move the focus into the menu.
+                    this._openedWithKeyboard = !this.props.disablePopover;
+                }
                 this._onShowDialog();
             }
         }
@@ -496,6 +522,11 @@ class Popover extends Component<IProps, IState> {
      * @returns {void}
      */
     _onKeyPress(e: React.KeyboardEvent) {
+        // A native button trigger opens via its own click; handling the key too would toggle twice on Space.
+        if (this.props.hasFocusableTrigger) {
+            return;
+        }
+
         // first check that the element we pressed is the actual popover toggle or any of its descendant,
         // otherwise pressing space or enter in any child element of the popover _dialog_ will trigger this.
         if (e.currentTarget.contains(e.target as Node) && (e.key === ' ' || e.key === 'Enter')) {

@@ -14,9 +14,18 @@ function authorize(authUrl: string, redirectURI: string): Promise<string> {
     const windowName = `oauth${uuidv4()}`;
     const redirectOrigin = new URL(redirectURI).origin;
 
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         // eslint-disable-next-line prefer-const
-        let popup: any;
+        let popup: Window | null = null;
+        let closedCheckInterval: ReturnType<typeof setInterval> | undefined;
+
+        const clearTimer = () => {
+            if (closedCheckInterval !== undefined) {
+                clearInterval(closedCheckInterval);
+                closedCheckInterval = undefined;
+            }
+        };
+
         const handleAuth = ({ data, origin, source }: MessageEvent) => {
             if (source === popup
                     && origin === redirectOrigin
@@ -25,13 +34,33 @@ function authorize(authUrl: string, redirectURI: string): Promise<string> {
                 if (popup) {
                     popup.close();
                 }
+                clearTimer();
                 window.removeEventListener('message', handleAuth);
                 resolve(data.url);
             }
         };
 
+        const cleanup = () => {
+            clearTimer();
+            window.removeEventListener('message', handleAuth);
+        };
+
         window.addEventListener('message', handleAuth);
         popup = window.open(authUrl, windowName);
+
+        if (!popup) {
+            cleanup();
+            reject(new Error('Dropbox authorization popup was blocked'));
+
+            return;
+        }
+
+        closedCheckInterval = setInterval(() => {
+            if (popup?.closed) {
+                cleanup();
+                reject(new Error('Dropbox authorization popup was closed'));
+            }
+        }, 500);
     });
 }
 
@@ -64,9 +93,14 @@ export function _authorizeDropbox(
         .then(authUrl => authorize(authUrl, redirectURI))
         .then(returnUrl => {
             const params = new URLSearchParams(new URL(returnUrl).search);
+            const error = params.get('error');
             const code = params.get('code');
 
-            return dropbox.getAccessTokenFromCode(redirectURI, code ?? '');
+            if (error || !code) {
+                throw new Error(params.get('error_description') ?? error ?? 'Missing authorization code');
+            }
+
+            return dropbox.getAccessTokenFromCode(redirectURI, code);
         })
         .then((resp: any) => {
             return {

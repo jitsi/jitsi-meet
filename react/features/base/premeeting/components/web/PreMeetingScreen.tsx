@@ -52,9 +52,20 @@ interface IProps {
     className?: string;
 
     /**
+     * Whether the children show the pre-call test result themselves, by their own controls, rather than below the
+     * toolbar.
+     */
+    connectionStatusInContent?: boolean;
+
+    /**
      * The name of the participant.
      */
     name?: string;
+
+    /**
+     * Shown over the camera preview.
+     */
+    previewContent?: ReactNode;
 
     /**
      * Indicates whether the copy url button should be shown.
@@ -196,6 +207,8 @@ const PreMeetingScreen = ({
     _roomName,
     children,
     className,
+    connectionStatusInContent,
+    previewContent,
     showDeviceStatus,
     showRecordingWarning,
     showUnsafeRoomWarning,
@@ -259,7 +272,7 @@ const PreMeetingScreen = ({
                             {skipPrejoinButton}
                             {showUnsafeRoomWarning && <UnsafeRoomWarning />}
                             {showDeviceStatus && <DeviceStatus />}
-                            {_isPreCallTestEnabled && <ConnectionStatus />}
+                            {_isPreCallTestEnabled && !connectionStatusInContent && <ConnectionStatus />}
                             {showRecordingWarning && <RecordingWarning />}
                         </div>
                     </div>
@@ -267,7 +280,9 @@ const PreMeetingScreen = ({
             </div>
             <Preview
                 videoMuted = { videoMuted }
-                videoTrack = { videoTrack } />
+                videoTrack = { videoTrack }>
+                {previewContent}
+            </Preview>
         </div>
     );
 };

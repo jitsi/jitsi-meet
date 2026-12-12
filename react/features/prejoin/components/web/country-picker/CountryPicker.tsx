@@ -26,9 +26,9 @@ interface IProps {
     dialOutNumber: string;
 
     /**
-     * Handler used when user presses 'Enter'.
+     * Handler used when user presses 'Enter'. Not needed in a dialog, whose own Enter handling submits it.
      */
-    onSubmit: Function;
+    onSubmit?: Function;
 
     /**
      * Sets the dial out country.
@@ -105,9 +105,9 @@ const CountryPicker = (props: IProps) => {
     };
 
     const onKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === ' ' || e.key === 'Enter') {
+        if (e.key === 'Enter') {
             e.preventDefault();
-            props.onSubmit();
+            props.onSubmit?.();
         }
     };
 

@@ -1,4 +1,5 @@
 import { Theme } from '@mui/material/styles';
+import { createSelector } from 'reselect';
 
 import { IReduxState } from '../app/types';
 import { IStateful } from '../base/app/types';
@@ -717,16 +718,16 @@ export function getActiveParticipantsIds(state: IReduxState) {
 }
 
 /**
- * Gets the ids of the active participants.
+ * Gets the active participants pinned to the stage filmstrip.
+ * Memoized: returns the same array until the active participants change.
  *
  * @param {Object} state - Redux state.
  * @returns {Array<Object>}
  */
-export function getPinnedActiveParticipants(state: IReduxState) {
-    const { activeParticipants } = state['features/filmstrip'];
-
-    return activeParticipants.filter(p => p.pinned);
-}
+export const getPinnedActiveParticipants = createSelector(
+    (state: IReduxState) => state['features/filmstrip'].activeParticipants,
+    activeParticipants => activeParticipants.filter(p => p.pinned)
+);
 
 /**
  * Get whether or not the stage filmstrip is available (enabled & can be used).

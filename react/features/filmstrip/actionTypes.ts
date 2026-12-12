@@ -90,6 +90,19 @@ export const SET_VERTICAL_VIEW_DIMENSIONS = 'SET_VERTICAL_VIEW_DIMENSIONS';
 export const SET_VOLUME = 'SET_VOLUME';
 
 /**
+ * The type of (redux) action which mutes a thumbnail's audio for the local
+ * participant by setting its volume to 0, or unmutes it back to the volume it
+ * had before.
+ *
+ * {
+ *     type: SET_VOLUME_MUTED,
+ *     muted: boolean,
+ *     participantId: string
+ * }
+ */
+export const SET_VOLUME_MUTED = 'SET_VOLUME_MUTED';
+
+/**
  * The type of the action which sets the list of visible remote participants in the filmstrip by storing the start and
  * end index in the remote participants array.
  *

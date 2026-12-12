@@ -82,18 +82,15 @@ async function _handleNoAudioSignalNotification({ dispatch, getState }: IStore, 
 
 
         let descriptionKey = 'toolbar.noAudioSignalDesc';
+        let customActionArguments;
         let customActionNameKey;
         let customActionHandler;
 
         // In case the detector picked up a device show a notification with a device suggestion
         if (activeDevice.deviceLabel !== '') {
             descriptionKey = 'toolbar.noAudioSignalDescSuggestion';
-
-            // Preferably the label should be passed as an argument paired with a i18next string, however
-            // at the point of the implementation the showNotification function only supports doing that for
-            // the description.
-            // TODO Add support for arguments to showNotification title and customAction strings.
-            customActionNameKey = [ `Switch to ${formatDeviceLabel(activeDevice.deviceLabel)}` ];
+            customActionNameKey = [ 'toolbar.noAudioSignalSwitchTo' ];
+            customActionArguments = [ { deviceLabel: formatDeviceLabel(activeDevice.deviceLabel) } ];
             customActionHandler = [ () => {
                 // Select device callback
                 dispatch(
@@ -111,6 +108,7 @@ async function _handleNoAudioSignalNotification({ dispatch, getState }: IStore, 
             titleKey: 'toolbar.noAudioSignalTitle',
             description: <DialInLink />,
             descriptionKey,
+            customActionArguments,
             customActionNameKey,
             customActionHandler
         }, NOTIFICATION_TIMEOUT_TYPE.LONG));

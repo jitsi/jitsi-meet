@@ -187,6 +187,53 @@ describe('mod_muc_lobby_rooms', () => {
 
             assert.notEqual(presence.attrs.type, 'error', 'whitelisted domain must bypass lobby');
         });
+
+        it('a password join with a taken nick leaves the nick holder\'s role unchanged', async () => {
+            const r = room();
+            const focus = await focusJoin(r);
+
+            const moderator = await connect();
+
+            await setAffiliation(r, moderator.jid.split('/')[0], 'owner');
+
+            const joined = await moderator.joinRoom(r, undefined, { displayName: 'Moderator' });
+
+            assert.equal(getRoleAndAffiliation(joined).role, 'moderator', 'owner must join as moderator');
+
+            await focus.setRoomPassword(r, 'testpass');
+            await enableLobby(r);
+
+            // The transcriber account is not on an anonymous domain, so mod_muc_resource_validate lets it
+            // ask for a nick other than its own jid prefix.
+            const other = await connect({
+                domain: 'recorder.localhost',
+                username: 'transcriber',
+                password: 'transcribersecret'
+            });
+
+            // Prosody runs the pre-join hooks for this join with the occupant that already holds the nick
+            // (the moderator) and rejects the join only afterwards.
+            const conflict = await other.joinRoom(r, moderator.nick, {
+                password: 'testpass',
+                displayName: 'Other'
+            });
+
+            assert.equal(conflict.attrs.type, 'error', 'joining with a taken nick must fail');
+            assert.ok(conflict.getChild('error')?.getChild('conflict'),
+                'joining with a taken nick must fail with conflict');
+
+            // The stored role shows in the next presence broadcast of the moderator.
+            const ownJid = `${r}/${moderator.nick}`;
+
+            await moderator.sendPresence(ownJid, [ xml('status', {}, 'after-conflict') ]);
+
+            const update = await moderator.waitForPresence(
+                s => s.attrs.from === ownJid && s.getChildText('status') === 'after-conflict');
+            const { role, affiliation } = getRoleAndAffiliation(update);
+
+            assert.equal(role, 'moderator', 'nick holder must stay moderator');
+            assert.equal(affiliation, 'owner', 'nick holder must stay owner');
+        });
     });
 
     // -------------------------------------------------------------------------

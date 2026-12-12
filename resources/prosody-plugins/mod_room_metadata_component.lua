@@ -119,6 +119,7 @@ local blocked_metadata_keys = module:get_option_set('room_metadata_blocked_keys'
     'services',
     'transcriberType',
     'transcription',
+    'translation',
     'visitorsEnabled',
 });
 

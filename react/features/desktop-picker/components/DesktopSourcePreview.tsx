@@ -1,6 +1,4 @@
 import React, { useCallback } from 'react';
-import { useTranslation } from 'react-i18next';
-
 
 /**
  * The type of the React {@code Component} props of
@@ -21,9 +19,7 @@ interface IProps {
     onDoubleClick: Function;
 
     /**
-     * The indicator which determines whether this DesktopSourcePreview is
-     * selected. If true, the 'is-selected' CSS class will be added to the root
-     * of Component.
+     * Whether this source is selected. Sets the 'is-selected' class and aria-selected.
      */
     selected: boolean;
 
@@ -31,6 +27,11 @@ interface IProps {
      * The DesktopCapturerSource to display.
      */
     source: any;
+
+    /**
+     * Roving tabindex: 0 on the selected option (the first when none is selected), -1 on the rest.
+     */
+    tabIndex: number;
 
     /**
      * The source type of the DesktopCapturerSources to display.
@@ -49,10 +50,9 @@ const DesktopSourcePreview = ({
     onDoubleClick,
     selected,
     source,
+    tabIndex,
     type
 }: IProps) => {
-    const { t } = useTranslation();
-
     const _onClick = useCallback(() => {
         onClick(source.id, type);
     }, [ onClick, source.id, type ]);
@@ -74,12 +74,16 @@ const DesktopSourcePreview = ({
 
     return (
         <div
+            aria-label = { source.name }
+            aria-selected = { selected }
             className = { displayClasses }
             onClick = { _onClick }
-            onDoubleClick = { _onDoubleClick }>
+            onDoubleClick = { _onDoubleClick }
+            role = 'option'
+            tabIndex = { tabIndex }>
             <div className = 'desktop-source-preview-image-container'>
                 <img
-                    alt = { t('welcomepage.logo.desktopPreviewThumbnail') }
+                    alt = ''
                     className = 'desktop-source-preview-thumbnail'
                     src = { srcImage } />
             </div>

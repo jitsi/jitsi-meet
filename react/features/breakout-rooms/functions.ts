@@ -2,6 +2,7 @@ import { find } from 'lodash-es';
 
 import { IStateful } from '../base/app/types';
 import { getCurrentConference } from '../base/conference/functions';
+import { IConfig } from '../base/config/configType';
 import {
     getLocalParticipant,
     getParticipantById,
@@ -189,6 +190,12 @@ export const isInBreakoutRoom = (stateful: IStateful) => {
 };
 
 /**
+ * The breakout rooms config when the config has none. It is one shared object, so that selectors which return the
+ * config keep returning the same reference and do not re-render their components on every redux action.
+ */
+const EMPTY_BREAKOUT_ROOMS_CONFIG: Readonly<NonNullable<IConfig['breakoutRooms']>> = Object.freeze({});
+
+/**
  * Returns the breakout rooms config.
  *
  * @param {IStateful} stateful - The redux store, the redux
@@ -197,7 +204,7 @@ export const isInBreakoutRoom = (stateful: IStateful) => {
  */
 export const getBreakoutRoomsConfig = (stateful: IStateful) => {
     const state = toState(stateful);
-    const { breakoutRooms = {} } = state['features/base/config'];
+    const { breakoutRooms = EMPTY_BREAKOUT_ROOMS_CONFIG } = state['features/base/config'];
 
     return breakoutRooms;
 };

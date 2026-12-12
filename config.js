@@ -146,15 +146,15 @@ var config = {
     // disablePolls: false,
 
     // Shows/hides the "Allow only one answer" option when creating a poll. The option is sent with
-    // lib-jitsi-meet's createPoll and enforced by the mod_polls_component prosody module, thus enable this
-    // only when both support it. With visitors, enable it only once the main and all visitor prosodies run a
-    // mod_polls_component with single answer support: an old visitor node shows checkboxes and keeps multi-answer
-    // votes locally.
+    // lib-jitsi-meet's createPoll and enforced by the mod_polls_component prosody module, thus the option is shown
+    // only when this is enabled and the server advertises that support. With visitors, enable it only once the
+    // main and all visitor prosodies run a mod_polls_component with single answer support: an old visitor node
+    // shows checkboxes and keeps multi-answer votes locally.
     // showPollSingleAnswerSetting: false,
 
     // Shows/hides the "End poll" button for the poll's creator and moderators. Closing a poll is enforced by
-    // the mod_polls_component prosody module, thus enable this only when the server runs a version of that
-    // module that supports it.
+    // the mod_polls_component prosody module, thus the button is shown only when this is enabled and the server
+    // advertises that support.
     // showEndPollButton: false,
 
     // Disables chat feature entirely including notifications, sounds, and private messages.
@@ -171,19 +171,19 @@ var config = {
 
     // Shows/hides the moderator settings that restrict group chat and private chat to the participants with the
     // `send-groupchat` and `send-private-message` permissions. The restrictions are enforced by the
-    // mod_filter_messages prosody module, thus enable this only when that module is loaded on the main MUC
-    // component and on the breakout rooms MUC component.
+    // mod_filter_messages prosody module, thus the settings are shown only when this is enabled and the server
+    // advertises that module. The server advertises features with mod_features_identity on the main virtual host.
     // showChatPermissionsModeratorSetting: false,
 
     // Shows/hides the moderator setting that restricts video sharing to the participants with the
-    // `share-video` permission. The restriction is enforced by the mod_filter_messages prosody module,
-    // thus enable this only when that module is loaded on the main MUC component and on the breakout rooms MUC
-    // component.
+    // `share-video` permission. The restriction is enforced by the mod_filter_messages prosody module, thus the
+    // setting is shown only when this is enabled and the server advertises that module. Load it on the main MUC
+    // component and on the breakout rooms MUC component.
     // showSharedVideoPermissionsModeratorSetting: false,
 
     // Shows/hides the moderator setting that restricts joining a breakout room to the room a moderator
-    // assigns. The restriction is enforced by the mod_muc_breakout_rooms prosody module, thus enable this
-    // only when the server runs a version of that module that supports it. Older clients still show Join while
+    // assigns. The restriction is enforced by the mod_muc_breakout_rooms prosody module, thus the setting is shown
+    // only when this is enabled and the server advertises that support. Older clients still show Join while
     // the restriction is on: the server refuses that join and lib-jitsi-meet moves them back to the main room.
     // showBreakoutRoomJoinPermissionsModeratorSetting: false,
 
@@ -861,7 +861,8 @@ var config = {
     // disablePermissionGuidanceDialog: false,
 
     // Disables the dialog that explains why the microphone and camera are needed before the browser asks for
-    // access, on the pre-join screen and when unmuting.
+    // access, on the pre-join screen and when unmuting. Unless this option is set, the pre-join and lobby screens show
+    // the device status only for a problem that no dialog explains.
     // disablePermissionPromptDialog: false,
 
     // Enabling the close page will ignore the welcome page redirection when
@@ -943,13 +944,22 @@ var config = {
 
     // Configs for prejoin page.
     // prejoinConfig: {
+    //     // Where phone audio is available, "Join with phone audio" in the join options lets the user be called
+    //     // or dial in after joining. Phone audio needs the guest dial-out service (guestDialOutUrl), or dial-in
+    //     // numbers (dialInNumbersUrl) that the deployment returns; with dial-in, a token that allows outbound calls
+    //     // also offers Call me. When the pre-call test (preCallTestEnabled) finds calls blocked, the join options
+    //     // open with phone audio first. When that result only arrives after joining, phone audio is offered in the
+    //     // meeting if audio and video then fail to connect and the meeting offers dial-in.
+    //     // Set to true to keep the previous join by phone dialog and not offer phone audio in the meeting.
+    //     disableAudioChoice: false,
     //     // When 'true', it shows an intermediate page before joining, where the user can configure their devices.
     //     enabled: true,
     //     // Hides the participant name editing field in the prejoin screen.
     //     // If requireDisplayName is also set as true, a name should still be provided through
     //     // either the jwt or the userInfo from the iframe api init object in order for this to have an effect.
     //     hideDisplayName: false,
-    //     // List of buttons to hide from the extra join options dropdown.
+    //     // List of buttons to hide from the extra join options dropdown. Hiding 'by-phone' also keeps phone audio
+    //     // from being offered in the meeting.
     //     hideExtraJoinButtons: ['no-audio', 'by-phone'],
     //     // Configuration for pre-call test
     //     // By setting preCallTestEnabled, the prejoin page checks that the browser can connect through the TURN
@@ -959,6 +969,9 @@ var config = {
     //     preCallTestEnabled: false,
     //     preCallTestHelpUrl: '',
     //     preCallTestICEUrl: '',
+    //     // Offers the audio test in the camera preview to a user who hasn't gone through it, or skipped it, yet.
+    //     // Set to false to turn it off.
+    //     showAudioTest: true,
     //     // Shows the hangup button in the lobby screen.
     //     showHangUp: true,
     // },
@@ -1195,8 +1208,9 @@ var config = {
     // The custom panel (AI Assist), rendered in a side panel on web and on its own screen
     // on mobile. It needs `enabled`, `url`, `advisorAvailabilityUrl` and a JWT.
     // `url` has no default: without one the panel stays hidden on both platforms.
-    // `advisorAvailabilityUrl` is called after joining with the JWT and the meeting id; the
-    // button shows only if it confirms an advisor is deployed for the meeting.
+    // `advisorAvailabilityUrl` is called after joining with the JWT, the meeting id and the
+    // meeting URL; the button shows only if it confirms an advisor is deployed for the meeting.
+    // `url` is loaded with the same three values.
     // Both can also come from `customPanelUrl: { url, advisorAvailabilityUrl }` in the
     // dynamic branding data, which takes precedence over the values set here.
     // NOTE: `url` and `advisorAvailabilityUrl` cannot be overwritten through
@@ -1738,6 +1752,10 @@ var config = {
         //     // inferenceStride: 1,
         // },
     },
+
+    // Mobile only. Name of a video frame processor that the host app registered with the SDK.
+    // Applied to the front camera; empty stops it. `virtualBackground.disabled` turns it off.
+    // nativeVideoEffect: '',
 
     // The URL of the moderated rooms microservice, if available. If it
     // is present, a link to the service will be rendered on the welcome page,
