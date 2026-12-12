@@ -294,10 +294,16 @@ export const microsoftCalendarApi = {
                             const content: string = body.content ?? '';
 
                             // Keep the whole description, bodyPreview is only a short plain-text summary of it. Graph
-                            // returns it as an HTML document, so add the invite inside its <body>.
-                            const bodyEnd = content.search(/<\/body>/i);
-                            const insertAt = bodyEnd === -1 ? content.length : bodyEnd;
-                            const separator = description.bodyPreview ? '<br><br>' : '';
+                            // returns it as an HTML document, so add the invite inside its <body>, before the last
+                            // </body>: forwarded email HTML or a comment in the description can hold another one.
+                            // Match it with a regex, toLowerCase() can change the length of the text (İ).
+                            const insertAt = Array.from(content.matchAll(/<\/body>/gi)).pop()?.index ?? content.length;
+                            const bodyStart = /<body\b[^>]*>/i.exec(content);
+                            const descriptionStart = bodyStart ? bodyStart.index + bodyStart[0].length : 0;
+
+                            // bodyPreview is empty for a description with no text, such as a single image, so
+                            // separate the invite from anything but whitespace inside the body.
+                            const separator = content.slice(descriptionStart, insertAt).trim() ? '<br><br>' : '';
 
                             // replace all new lines from the text with html
                             // <br> to make it pretty

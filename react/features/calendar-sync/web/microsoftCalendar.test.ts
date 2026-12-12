@@ -105,18 +105,22 @@ describe('Microsoft calendar paging', () => {
 });
 
 describe('Microsoft calendar event update', () => {
-    afterEach(() => vi.unstubAllGlobals());
+    const INVITE = 'Join the meeting:<br>https://meet.example/room';
+    let requests: { body?: string; method?: string; path: string; }[];
 
-    it('adds the invite at the end of the whole event description', async () => {
-        const description = '<html><head></head><body><p>Agenda</p><ol><li>Budget</li><li>Hiring</li></ol></body></html>';
-        const requests: { body?: string; method?: string; path: string; }[] = [];
-
+    /**
+     * Adds the invite to an event whose description Graph returns as the given body, and returns the PATCH request.
+     *
+     * @param {string} content - The event's body.content.
+     * @param {string} bodyPreview - The event's plain-text preview.
+     * @returns {Promise<Object>}
+     */
+    async function updateEvent(content: string, bodyPreview: string) {
         vi.mocked(getShareInfoText).mockResolvedValue('Join the meeting:\nhttps://meet.example/room');
         vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
             requests.push({ body: options?.body as string, method: options?.method, path: new URL(input).pathname });
 
-            // bodyPreview is a short plain-text preview of the description, not the description itself.
-            return jsonResponse({ body: { content: description, contentType: 'html' }, bodyPreview: 'Agenda Budg' });
+            return jsonResponse({ body: { content, contentType: 'html' }, bodyPreview });
         }));
 
         await microsoftCalendarApi.updateCalendarEvent('event', 'calendar', 'https://meet.example/room')(vi.fn(), () => ({
@@ -126,7 +130,99 @@ describe('Microsoft calendar event update', () => {
         const patch = requests.find(request => request.method === 'PATCH');
 
         expect(patch?.path).toBe('/v1.0/me/calendar/events/event');
-        expect(JSON.parse(patch?.body ?? '{}').body.content).toBe('<html><head></head><body><p>Agenda</p>'
-            + '<ol><li>Budget</li><li>Hiring</li></ol><br><br>Join the meeting:<br>https://meet.example/room</body></html>');
+
+        return JSON.parse(patch?.body ?? '{}');
+    }
+
+    beforeEach(() => {
+        requests = [];
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('keeps the whole formatted description and adds the invite before </body>', async () => {
+        const description = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head>'
+            + '<body><p>Agenda: <b>budget</b></p><ol><li>Budget</li><li><a href="https://example.com/doc">Doc</a>'
+            + '</li></ol></body></html>';
+
+        // bodyPreview is a short plain-text preview of the description, not the description itself.
+        const patch = await updateEvent(description, 'Agenda: budget Budg');
+
+        expect(patch).toEqual({
+            body: {
+                content: '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head>'
+                    + '<body><p>Agenda: <b>budget</b></p><ol><li>Budget</li><li><a href="https://example.com/doc">Doc'
+                    + `</a></li></ol><br><br>${INVITE}</body></html>`,
+                contentType: 'html'
+            },
+            location: { displayName: 'https://meet.example/room' }
+        });
+        expect(requests.map(({ method, path }) => `${method ?? 'GET'} ${path}`)).toEqual([
+            'GET /v1.0/me/events/event',
+            'PATCH /v1.0/me/calendar/events/event'
+        ]);
+    });
+
+    it.each([
+        {
+            name: 'a </body> in a comment and in forwarded email HTML',
+            content: '<html><body><p>Intro</p><!-- </body> --><blockquote><html><body><p>Forwarded</p></body></html>'
+                + '</blockquote><p>Outro</p></body></html>',
+            bodyPreview: 'Intro Forwarded Outro',
+            expected: '<html><body><p>Intro</p><!-- </body> --><blockquote><html><body><p>Forwarded</p></body></html>'
+                + `</blockquote><p>Outro</p><br><br>${INVITE}</body></html>`
+        },
+        {
+            name: 'text that gets longer when lowercased',
+            content: '<html><body><p>\u0130stanbul office</p></body></html>',
+            bodyPreview: '\u0130stanbul office',
+            expected: `<html><body><p>\u0130stanbul office</p><br><br>${INVITE}</body></html>`
+        },
+        {
+            name: 'an image-only description with an empty preview',
+            content: '<html><head></head><body><img src="cid:logo"></body></html>',
+            bodyPreview: '',
+            expected: `<html><head></head><body><img src="cid:logo"><br><br>${INVITE}</body></html>`
+        },
+        {
+            name: 'mixed-case tags and body attributes',
+            content: '<HTML><HEAD></HEAD><BODY dir="ltr" class="Msg"><IMG src="cid:logo"></BODY></HTML>',
+            bodyPreview: '',
+            expected: `<HTML><HEAD></HEAD><BODY dir="ltr" class="Msg"><IMG src="cid:logo"><br><br>${INVITE}</BODY></HTML>`
+        },
+        {
+            name: 'a fragment without </body>',
+            content: '<p>Agenda</p>',
+            bodyPreview: 'Agenda',
+            expected: `<p>Agenda</p><br><br>${INVITE}`
+        },
+        {
+            name: 'an image-only fragment with an empty preview',
+            content: '<img src="cid:logo">',
+            bodyPreview: '',
+            expected: `<img src="cid:logo"><br><br>${INVITE}`
+        },
+        {
+            name: 'an empty body with head content',
+            content: '<html><head><style>p { margin: 0; }</style></head><body></body></html>',
+            bodyPreview: '',
+            expected: `<html><head><style>p { margin: 0; }</style></head><body>${INVITE}</body></html>`
+        },
+        {
+            name: 'a whitespace-only body with attributes',
+            content: '<html><head></head><Body Dir="ltr">\r\n  \r\n</Body></html>',
+            bodyPreview: '',
+            expected: `<html><head></head><Body Dir="ltr">\r\n  \r\n${INVITE}</Body></html>`
+        },
+        {
+            name: 'an empty description',
+            content: '',
+            bodyPreview: '',
+            expected: INVITE
+        }
+    ])('adds the invite in the right place for $name', async ({ bodyPreview, content, expected }) => {
+        const patch = await updateEvent(content, bodyPreview);
+
+        expect(patch.body).toEqual({ content: expected, contentType: 'html' });
     });
 });
