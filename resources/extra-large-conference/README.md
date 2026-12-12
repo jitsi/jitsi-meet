@@ -1,9 +1,3 @@
-WARNING: This is still a Work In Progress
-
-The final implementation may diverge. Currently, only the participants after a
-configured threshold will be just viewers (visitors) and there is no promotion
-mechanism to become a main participant yet.
-
 TODO:
 * Polls
 * Speaker stats
@@ -11,18 +5,22 @@ TODO:
 
 # Low-latency conference streaming to very large audiences
 
-Think of this architecture as a **main stage with overflow viewing halls**:
-- **Main prosody (the stage):** Hosts the active speakers and moderators who publish audio/video and interact directly—up to the configured `jicofo.visitors.max-participants` threshold.
-- **Visitor prosodies (overflow viewing halls):** Once the main room reaches capacity, additional participants are routed to separate prosody instances ("visitor nodes") as viewers. Like seating extra audience members in satellite viewing rooms, they still receive the live media streams from the bridges without overloading the main room's signaling.
-- **Promotion (calling someone onto the stage):** When promotion is enabled, a moderator can invite a viewer from an overflow hall into the main prosody as a regular participant.
-- **`s2sout_override` and `s2s_whitelist` (private backstage lines):** Because visitor prosodies run on local ports (such as `52691`–`52698`) rather than public DNS names, the main prosody needs explicit routing (`s2sout_override`) and an allowlist (`s2s_whitelist`) so only those trusted overflow halls can exchange room state and polls with the main room.
-
 To have a low-latency conference with a very large audience, the media and
 signaling load must be spread beyond what can be handled by a typical Jitsi
 installation. A call with 10k participants requires around 50 bridges on decent
 vms (8+ cores). The main participants of a conference with a very large
 audience will share a main prosody, like with normal conferences, and
 additional prosody vms are needed to support signaling to the audience.
+
+The main prosody handles active participants and moderators who publish media up to
+`jicofo.visitors.max-participants`, while subsequent participants connect to visitor
+prosodies as viewers who receive media streams without adding signaling load to the main
+prosody. When promotion is enabled, a moderator can promote a visitor into the main
+prosody as a regular participant. Because visitor prosodies run on local ports (such as
+`52691`–`52698` in an 8-instance setup) rather than resolvable DNS names, the main
+prosody uses `s2sout_override` to route server-to-server traffic to them and
+`s2s_whitelist` (which must also be enabled in the main MUC component's `modules_enabled`,
+as described below) to restrict which domains can connect to the main room.
 
 In the example configuration we use a 16 core machine. Eight of the cores are
 used for the main prosody and other services (nginx, jicofo, etc) and the other
@@ -40,11 +38,14 @@ Use the `pre-configure.sh` script to configure your system, passing it the
 number of visitor prosodies to set up.
 `./pre-configure.sh 8`
 
-The script will add for each visitor prosody:
-- `/etc/prosody-v{i}` configuration folders (symlinking `/etc/prosody/certs`)
-- `/usr/lib/systemd/system/prosody-v@.service` systemd unit template (enabled as `prosody-v@{i}.service`)
+The script will configure once:
+- `/usr/lib/systemd/system/prosody-v@.service` systemd unit template
+- `jicofo.bridge.*` strategies in `/etc/jitsi/jicofo/jicofo.conf`
+
+And for each visitor prosody:
+- `/etc/prosody-v{i}` configuration folders (symlinking `/etc/prosody/certs`) and an enabled `prosody-v@{i}.service` unit
 - a `focus@auth.meet.jitsi` user registered on each visitor prosody for Jicofo
-- `jicofo.bridge.*` and `jicofo.xmpp.visitors.*` entries in `/etc/jitsi/jicofo/jicofo.conf`
+- `jicofo.xmpp.visitors.v{i}.*` entries in `/etc/jitsi/jicofo/jicofo.conf`
 
 Setting up configuration for the main prosody is a manual process:
 - Add to the global `modules_enabled` list in `/etc/prosody/prosody.cfg.lua`:

@@ -3,8 +3,6 @@
 Jitsi Meet uses the [i18next](https://www.i18next.com) library for translation.
 i18next uses separate JSON files for each language.
 
-Think of `lang/main.json` as the app's **master script**, and each `lang/main-<lang>.json` file as a **localized translation book** sharing the same keys (for example, `dialog.Ok`). Components look up a key instead of hardcoding UI text—like reading a numbered cue card—so switching languages updates every screen cleanly without changing component markup.
-
 
 ## Translating Jitsi Meet
 
@@ -47,7 +45,7 @@ Then use one of the React/i18next helpers to render the translated string for th
 
  ```tsx
  import { WithTranslation } from 'react-i18next';
- import { translate } from '../base/i18n/functions';
+ import { translate } from 'react/features/base/i18n/functions'; // use relative path from your file
 
  interface IProps extends WithTranslation {
      // component props
@@ -61,12 +59,12 @@ Then use one of the React/i18next helpers to render the translated string for th
 * **Outside React components** (for example in Redux actions or middleware) – call `i18next.t(...)` using `react/features/base/i18n/i18next`:
 
  ```ts
- import i18next from '../base/i18n/i18next';
+ import i18next from 'react/features/base/i18n/i18next'; // use relative path from your file
 
  i18next.t('dialog.Ok');
  ```
 
-* **Translations containing links or line breaks (web)** – use `TranslationWithMarkup` (`react/features/base/i18n/components/web/TranslationWithMarkup`) with indexed tags (such as `<0>text</0>` or `<0/>`) and `createTranslationLink` / `createTranslationLineBreak` from `react/features/base/i18n/functions`. Think of indexed tags as **numbered fill-in-the-blank slots**: translators can move `<0>...</0>` to fit their language's sentence order while the app code keeps full control over the link's `href` target.
+* **Translations containing links or line breaks (web)** – use `TranslationWithMarkup` (`react/features/base/i18n/components/web/TranslationWithMarkup`) with indexed tags (such as `<0>text</0>` or `<0/>`) and `createTranslationLink` / `createTranslationLineBreak` from `react/features/base/i18n/functions`. Translators can reorder `<0>...</0>` tags per language while application code controls the link target.
 
 **Note:** Do not translate DOM elements via `data-i18n` attributes or raw HTML strings; `modules/translation/translation.js` intentionally avoids DOM-wide attribute translation to prevent HTML injection.
 
