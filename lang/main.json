@@ -1297,7 +1297,9 @@
         },
         "notification": {
             "description": "Open polls tab to vote",
-            "title": "A new poll was added to this meeting"
+            "title": "A new poll was added to this meeting",
+            "tooLongDescription": "Shorten the question or the options and try again.",
+            "tooLongTitle": "This poll is too long"
         },
         "results": {
             "changeVote": "Change vote",

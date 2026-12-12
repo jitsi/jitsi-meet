@@ -5,7 +5,7 @@ import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { getLocalParticipant, isLocalParticipantModerator } from '../base/participants/functions';
 import { iAmVisitor } from '../visitors/functions';
 
-import { POLLS_CLOSE_FEATURE } from './constants';
+import { POLLS_CLOSE_FEATURE, POLL_PAYLOAD_LIMIT } from './constants';
 import { IAnswerData } from './types';
 
 /**
@@ -55,6 +55,60 @@ export function getUnreadPollCount(state: IReduxState) {
  */
 export function isSubmitAnswerDisabled(checkBoxStates: Array<boolean>) {
     return !checkBoxStates.find(checked => checked);
+}
+
+/**
+ * UTF-8 byte length of a JavaScript string. The polls component measures the
+ * JSON text with Lua string.len, which counts those bytes.
+ *
+ * @param {string} value - The text to measure.
+ * @returns {number}
+ */
+function _utf8ByteLength(value: string): number {
+    let bytes = 0;
+
+    for (const char of value) {
+        const code = char.codePointAt(0) ?? 0;
+
+        if (code <= 0x7f) {
+            bytes += 1;
+        } else if (code <= 0x7ff) {
+            bytes += 2;
+        } else if (code <= 0xffff) {
+            bytes += 3;
+        } else {
+            bytes += 4;
+        }
+    }
+
+    return bytes;
+}
+
+/**
+ * Whether a new poll would be dropped by the server. The body is the object
+ * lib-jitsi-meet createPoll sends. The singleAnswer field is included only when it is true.
+ *
+ * @param {string} pollId - The poll id.
+ * @param {string} question - The poll question.
+ * @param {Array<IAnswerData>} answers - The poll answers.
+ * @param {boolean} [singleAnswer] - Whether the poll allows one answer.
+ * @returns {boolean}
+ */
+export function isPollPayloadTooLarge(
+        pollId: string,
+        question: string,
+        answers: Array<IAnswerData>,
+        singleAnswer?: boolean): boolean {
+    const body = JSON.stringify({
+        answers,
+        command: 'new-poll',
+        pollId,
+        question,
+        ...singleAnswer === true ? { singleAnswer: true } : {},
+        type: 'polls'
+    });
+
+    return _utf8ByteLength(body) >= POLL_PAYLOAD_LIMIT;
 }
 
 /**
