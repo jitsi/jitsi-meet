@@ -1,0 +1,246 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { IReduxState } from '../app/types';
+import { MEET_FEATURES } from '../base/jwt/constants';
+
+import { POLLS_CLOSE_FEATURE } from './constants';
+import {
+    canClosePoll,
+    getPoll,
+    getUnreadPollCount,
+    hasIdenticalAnswers,
+    isCreatePollDisabled,
+    isSubmitAnswerDisabled,
+    shouldShowResults
+} from './functions';
+import { IAnswerData, IPollData } from './types';
+
+const mocks = vi.hoisted(() => {
+    return {
+        getLocalParticipant: vi.fn(),
+        iAmVisitor: vi.fn(),
+        isJwtFeatureEnabled: vi.fn(),
+        isLocalParticipantModerator: vi.fn(),
+        isServerFeatureSupported: vi.fn()
+    };
+});
+
+vi.mock('../base/connection/functions', () => ({
+    isServerFeatureSupported: mocks.isServerFeatureSupported
+}));
+vi.mock('../base/jwt/functions', () => ({
+    isJwtFeatureEnabled: mocks.isJwtFeatureEnabled
+}));
+vi.mock('../base/participants/functions', () => ({
+    getLocalParticipant: mocks.getLocalParticipant,
+    isLocalParticipantModerator: mocks.isLocalParticipantModerator
+}));
+vi.mock('../visitors/functions', () => ({
+    iAmVisitor: mocks.iAmVisitor
+}));
+
+interface IStateOverrides {
+    closePollFn?: unknown;
+    pollCreationRequiresPermission?: boolean;
+    pollCreationRestricted?: boolean;
+    polls?: { [pollId: string]: Partial<IPollData>; };
+    showEndPollButton?: boolean;
+    unreadPollsCount?: number;
+}
+
+/**
+ * Builds a minimal Redux state for testing polls functions.
+ *
+ * @param {IStateOverrides} overrides - Optional state fields to override.
+ * @returns {IReduxState}
+ */
+function makeState(overrides: IStateOverrides = {}): IReduxState {
+    const polls: { [pollId: string]: IPollData; } = {};
+
+    for (const [ id, poll ] of Object.entries(overrides.polls ?? {})) {
+        polls[id] = {
+            answers: [ { name: 'Yes' }, { name: 'No' } ],
+            changingVote: false,
+            closed: false,
+            editing: false,
+            lastVote: null,
+            pollId: id,
+            question: 'Question?',
+            saved: false,
+            senderId: 'creator-1',
+            showResults: false,
+            ...poll
+        };
+    }
+
+    return {
+        'features/base/conference': {
+            conference: overrides.closePollFn === undefined
+                ? { getPolls: () => ({ closePoll: vi.fn() }) }
+                : { getPolls: () => ({ closePoll: overrides.closePollFn }) },
+            metadata: {
+                permissions: {
+                    pollCreationRestricted: overrides.pollCreationRestricted ?? false
+                }
+            }
+        },
+        'features/base/config': {
+            showEndPollButton: overrides.showEndPollButton ?? true
+        },
+        'features/dynamic-branding': {
+            pollCreationRequiresPermission: overrides.pollCreationRequiresPermission ?? false
+        },
+        'features/polls': {
+            polls,
+            unreadPollsCount: overrides.unreadPollsCount ?? 0
+        }
+    } as unknown as IReduxState;
+}
+
+describe('Polls Functions Unit Tests', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.iAmVisitor.mockReturnValue(false);
+        mocks.isJwtFeatureEnabled.mockReturnValue(false);
+        mocks.isServerFeatureSupported.mockReturnValue(true);
+        mocks.getLocalParticipant.mockReturnValue({ id: 'local-1' });
+        mocks.isLocalParticipantModerator.mockReturnValue(false);
+    });
+
+    describe('shouldShowResults', () => {
+        it.each([
+            [ 'showResults is true', { showResults: true, closed: false }, 'poll-1', true ],
+            [ 'poll is closed', { showResults: false, closed: true }, 'poll-1', true ],
+            [ 'neither showResults nor closed is true', { showResults: false, closed: false }, 'poll-1', false ],
+            [ 'poll does not exist', {}, 'missing-poll', false ]
+        ])('returns %s when %s', (_, pollOverrides, targetId, expected) => {
+            const state = makeState({
+                polls: { 'poll-1': pollOverrides }
+            });
+
+            expect(shouldShowResults(targetId)(state)).toBe(expected);
+        });
+    });
+
+    describe('getPoll and getUnreadPollCount', () => {
+        it('returns the requested poll or undefined if missing', () => {
+            const state = makeState({ polls: { 'poll-1': { question: 'Ready?' } } });
+
+            expect(getPoll('poll-1')(state)?.question).toBe('Ready?');
+            expect(getPoll('missing')(state)).toBeUndefined();
+        });
+
+        it('returns unreadPollsCount from state', () => {
+            const state = makeState({ unreadPollsCount: 4 });
+
+            expect(getUnreadPollCount(state)).toBe(4);
+        });
+    });
+
+    describe('isSubmitAnswerDisabled', () => {
+        it.each([
+            [ [], true ],
+            [ [ false, false ], true ],
+            [ [ false, true ], false ],
+            [ [ true, true ], false ]
+        ])('for %j returns %s', (checkBoxStates, expected) => {
+            expect(isSubmitAnswerDisabled(checkBoxStates)).toBe(expected);
+        });
+    });
+
+    describe('hasIdenticalAnswers', () => {
+        it.each<[string, Array<IAnswerData>, boolean]>([
+            [ 'distinct non-empty answers', [ { name: 'Yes' }, { name: 'No' } ], false ],
+            [ 'duplicate non-empty answers', [ { name: 'Yes' }, { name: 'Yes' } ], true ],
+            [ 'multiple empty answers', [ { name: '' }, { name: '' }, { name: 'Yes' } ], false ],
+            [ 'empty answers with duplicate non-empty answers', [ { name: '' }, { name: 'A' }, { name: 'A' } ], true ]
+        ])('handles %s', (_, answers, expected) => {
+            expect(hasIdenticalAnswers(answers)).toBe(expected);
+        });
+    });
+
+    describe('isCreatePollDisabled', () => {
+        it('disables poll creation for visitors', () => {
+            mocks.iAmVisitor.mockReturnValue(true);
+            const state = makeState();
+
+            expect(isCreatePollDisabled(state)).toBe(true);
+            expect(mocks.isJwtFeatureEnabled).not.toHaveBeenCalled();
+        });
+
+        it('allows poll creation when neither branding nor room metadata restricts it', () => {
+            const state = makeState({
+                pollCreationRequiresPermission: false,
+                pollCreationRestricted: false
+            });
+
+            expect(isCreatePollDisabled(state)).toBe(false);
+        });
+
+        it.each([
+            [ 'branding restriction with JWT feature enabled', true, false, true, false ],
+            [ 'branding restriction with JWT feature disabled', true, false, false, true ],
+            [ 'room metadata restriction with JWT feature enabled', false, true, true, false ],
+            [ 'room metadata restriction with JWT feature disabled', false, true, false, true ]
+        ])('checks JWT feature for %s', (_, brandingRestricted, roomRestricted, jwtEnabled, expectedDisabled) => {
+            mocks.isJwtFeatureEnabled.mockReturnValue(jwtEnabled);
+            const state = makeState({
+                pollCreationRequiresPermission: brandingRestricted,
+                pollCreationRestricted: roomRestricted
+            });
+
+            expect(isCreatePollDisabled(state)).toBe(expectedDisabled);
+            expect(mocks.isJwtFeatureEnabled).toHaveBeenCalledWith(state, MEET_FEATURES.CREATE_POLLS, false);
+        });
+    });
+
+    describe('canClosePoll', () => {
+        it('returns false when showEndPollButton is disabled in config', () => {
+            const state = makeState({
+                polls: { 'poll-1': { senderId: 'local-1' } },
+                showEndPollButton: false
+            });
+
+            expect(canClosePoll(state, 'poll-1')).toBe(false);
+        });
+
+        it('returns false when server does not support POLLS_CLOSE_FEATURE', () => {
+            mocks.isServerFeatureSupported.mockReturnValue(false);
+            const state = makeState({
+                polls: { 'poll-1': { senderId: 'local-1' } }
+            });
+
+            expect(canClosePoll(state, 'poll-1')).toBe(false);
+            expect(mocks.isServerFeatureSupported).toHaveBeenCalledWith(state, POLLS_CLOSE_FEATURE);
+        });
+
+        it('returns false when poll is missing, already closed, or closePoll API is unavailable', () => {
+            expect(canClosePoll(makeState(), 'missing')).toBe(false);
+            expect(canClosePoll(makeState({ polls: { 'poll-1': { closed: true, senderId: 'local-1' } } }), 'poll-1')).toBe(false);
+            expect(canClosePoll(makeState({ closePollFn: null, polls: { 'poll-1': { senderId: 'local-1' } } }), 'poll-1')).toBe(false);
+        });
+
+        it('allows the poll creator or a moderator to close an open poll', () => {
+            const creatorState = makeState({
+                polls: { 'poll-1': { senderId: 'local-1' } }
+            });
+
+            expect(canClosePoll(creatorState, 'poll-1')).toBe(true);
+
+            mocks.isLocalParticipantModerator.mockReturnValue(true);
+            const moderatorState = makeState({
+                polls: { 'poll-1': { senderId: 'other-user' } }
+            });
+
+            expect(canClosePoll(moderatorState, 'poll-1')).toBe(true);
+        });
+
+        it('returns false when local participant is neither creator nor moderator', () => {
+            const state = makeState({
+                polls: { 'poll-1': { senderId: 'other-user' } }
+            });
+
+            expect(canClosePoll(state, 'poll-1')).toBe(false);
+        });
+    });
+});
