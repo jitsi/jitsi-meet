@@ -9,8 +9,8 @@ import {
 import { updateSettings } from '../../../base/settings/actions';
 import Switch from '../../../base/ui/components/native/Switch';
 import { setFollowMe, setFollowMeRecorder, setFollowMeRecorderExclusive } from '../../../follow-me/actions';
+import { MODERATOR_PERMISSION_SETTINGS } from '../../constants';
 import { getModeratorTabProps } from '../../functions.native';
-import { MODERATOR_PERMISSION_SETTINGS } from '../../moderatorPermissions';
 
 import FormRow from './FormRow';
 import FormSection from './FormSection';

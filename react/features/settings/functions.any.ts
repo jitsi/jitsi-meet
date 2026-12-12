@@ -2,6 +2,7 @@ import { IReduxState } from '../app/types';
 import { MEDIA_TYPE } from '../av-moderation/constants';
 import { isEnabledFromState } from '../av-moderation/functions';
 import { IStateful } from '../base/app/types';
+import { IJitsiConference } from '../base/conference/reducer';
 import { isNameReadOnly } from '../base/config/functions.any';
 import { isServerFeatureSupported } from '../base/connection/functions';
 import { SERVER_URL_CHANGE_ENABLED } from '../base/flags/constants';
@@ -22,6 +23,7 @@ import { isSharedVideoEnabled } from '../shared-video/functions';
 import { areClosedCaptionsEnabled } from '../subtitles/functions.any';
 import { iAmVisitor } from '../visitors/functions';
 
+import { MODERATOR_PERMISSION_SETTINGS, ModeratorPermissionValues } from './constants';
 import { shouldShowModeratorSettings } from './functions';
 
 /**
@@ -320,4 +322,37 @@ export function getAudioSettingsVisibility(state: IReduxState) {
  */
 export function getVideoSettingsVisibility(state: IReduxState) {
     return state['features/settings'].videoSettingsVisible;
+}
+
+/**
+ * Returns whether any of the permission toggles has a different value in the two given states.
+ *
+ * @param {ModeratorPermissionValues} newState - The new values.
+ * @param {ModeratorPermissionValues} currentState - The current values.
+ * @returns {boolean}
+ */
+export function haveModeratorPermissionsChanged(
+        newState: ModeratorPermissionValues, currentState: ModeratorPermissionValues) {
+    return MODERATOR_PERMISSION_SETTINGS.some(({ propKey }) => newState[propKey] !== currentState[propKey]);
+}
+
+/**
+ * Saves the given permission toggle values into the {@code permissions} conference metadata, keeping the rest of
+ * the current permissions.
+ *
+ * All permissions are set in a single metadata update. The metadata only changes once the server confirms it, so
+ * separate consecutive updates would each start from the same stale permissions and overwrite one another.
+ *
+ * @param {IJitsiConference|undefined} conference - The conference whose metadata to update.
+ * @param {ModeratorPermissionValues} values - The toggle values, keyed by their props key.
+ * @returns {void}
+ */
+export function setModeratorPermissions(conference: IJitsiConference | undefined, values: ModeratorPermissionValues) {
+    const permissions = { ...conference?.getMetadataHandler().getMetadata().permissions };
+
+    MODERATOR_PERMISSION_SETTINGS.forEach(({ metadataKey, propKey }) => {
+        permissions[metadataKey] = values[propKey];
+    });
+
+    conference?.getMetadataHandler().setMetadata('permissions', permissions);
 }

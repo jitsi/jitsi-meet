@@ -44,10 +44,11 @@ import {
     getMoreTabProps,
     getNotificationsTabProps,
     getProfileTabProps,
-    getShortcutsTabProps
+    getShortcutsTabProps,
+    haveModeratorPermissionsChanged,
+    setModeratorPermissions
 } from './functions.web';
 import logger from './logger';
-import { haveModeratorPermissionsChanged, setModeratorPermissions } from './moderatorPermissions';
 import { IConfigOptionValues, IExperimentalTabState } from './types';
 
 const LOGOUT_FAILED_NOTIFICATION_ID = 'LOGOUT_FAILED_NOTIFICATION_ID';

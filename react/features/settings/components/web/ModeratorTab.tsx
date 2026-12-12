@@ -7,7 +7,7 @@ import AbstractDialogTab, {
     IProps as AbstractDialogTabProps } from '../../../base/dialog/components/web/AbstractDialogTab';
 import { translate } from '../../../base/i18n/functions';
 import Checkbox from '../../../base/ui/components/web/Checkbox';
-import { MODERATOR_PERMISSION_SETTINGS } from '../../moderatorPermissions';
+import { MODERATOR_PERMISSION_SETTINGS } from '../../constants';
 
 /**
  * The type of the React {@code Component} props of {@link ModeratorTab}.
@@ -145,6 +145,14 @@ const styles = (theme: Theme) => {
  */
 class ModeratorTab extends AbstractDialogTab<IProps, any> {
     /**
+     * The change handler of each permission toggle.
+     */
+    _permissionChangeHandlers = new Map(MODERATOR_PERMISSION_SETTINGS.map(({ propKey }) => [
+        propKey,
+        ({ target: { checked } }: React.ChangeEvent<HTMLInputElement>) => super._onChange({ [propKey]: checked })
+    ]));
+
+    /**
      * Initializes a new {@code ModeratorTab} instance.
      *
      * @param {Object} props - The read-only properties with which the new
@@ -159,7 +167,6 @@ class ModeratorTab extends AbstractDialogTab<IProps, any> {
         this._onStartReactionsMutedChanged = this._onStartReactionsMutedChanged.bind(this);
         this._onFollowMeEnabledChanged = this._onFollowMeEnabledChanged.bind(this);
         this._onFollowMeRecorderEnabledChanged = this._onFollowMeRecorderEnabledChanged.bind(this);
-        this._onPermissionChanged = this._onPermissionChanged.bind(this);
         this._onAudioTranslationEnabledChanged = this._onAudioTranslationEnabledChanged.bind(this);
     }
 
@@ -240,19 +247,6 @@ class ModeratorTab extends AbstractDialogTab<IProps, any> {
     }
 
     /**
-     * Callback invoked when one of the permission toggles changes.
-     *
-     * @param {Object} e - The key event to handle.
-     *
-     * @returns {void}
-     */
-    _onPermissionChanged({ target: { checked, name } }: React.ChangeEvent<HTMLInputElement>) {
-        const setting = MODERATOR_PERMISSION_SETTINGS.find(s => s.name === name);
-
-        setting && super._onChange({ [setting.propKey]: checked });
-    }
-
-    /**
      * Implements React's {@link Component#render()}.
      *
      * @inheritdoc
@@ -327,7 +321,7 @@ class ModeratorTab extends AbstractDialogTab<IProps, any> {
                             key = { name }
                             label = { t(labelKey) }
                             name = { name }
-                            onChange = { this._onPermissionChanged } />
+                            onChange = { this._permissionChangeHandlers.get(propKey)! } />
                     )) }
                 { showAudioTranslation
                     && <Checkbox
