@@ -73,7 +73,7 @@ async function moveBothToMainRoom(p1: Participant, p2: Participant) {
     await p1.driver.waitUntil(
         async () => await p1BreakoutRooms.getRoomsCount() === 1, {
             timeout: 5000,
-            timeoutMsg: 'No breakout room listed for p1'
+            timeoutMsg: 'p1 does not see exactly one breakout room'
         });
     await (await p1BreakoutRooms.getRooms())[0].removeRoom();
     await p1.driver.waitUntil(
@@ -130,6 +130,13 @@ describe('Breakout rooms - audio/video moderation after a move', () => {
     it('setup', async () => {
         // Join again with camera and microphone, the previous suite joins without media.
         await hangupAllParticipants();
+
+        // because the participants rejoin so fast, the meeting is not properly ended,
+        // so the previous breakout rooms would still be there.
+        // To avoid this issue we use a different meeting
+        // Respect room name suffix as it is important in multi-shard testing
+        ctx.roomName += `new-${ctx.roomName}`;
+
         await ensureTwoParticipants();
 
         const { p1, p2 } = ctx;
