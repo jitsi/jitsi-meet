@@ -115,7 +115,7 @@ MiddlewareRegistry.register(store => next => action => {
         _maybeHideCalleeInfo(action, store);
 
         const newParticipantPresence
-            = getParticipantPresenceStatus(state, action.participant.id);
+            = getParticipantPresenceStatus(getState(), action.participant.id);
 
         if (oldParticipantPresence === newParticipantPresence) {
             break;
