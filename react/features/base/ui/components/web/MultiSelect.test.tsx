@@ -6,6 +6,15 @@ import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MultiSelect from './MultiSelect';
 
+vi.mock('react-i18next', () => {
+    const t = (key: string, options?: { name?: string; }) => (options?.name ? `${key}(${options.name})` : key);
+
+    return {
+        useTranslation: () => {
+            return { t };
+        }
+    };
+});
 vi.mock('../../../icons/svg', async (importOriginal: () => Promise<object>) => {
     const icon = () => null;
 
@@ -34,17 +43,41 @@ const ITEMS = [
 
 describe('MultiSelect', () => {
     let container: HTMLDivElement;
+    let onParentKeyDown: Mock<(e: React.KeyboardEvent) => void>;
     let onSelected: Mock<(item: object) => void>;
     let root: Root;
 
     /**
+     * Renders the select inside a parent which listens for key presses, like the invite form does.
+     *
+     * @param {Array<Object>} items - The suggestions.
+     * @returns {void}
+     */
+    function render(items: typeof ITEMS) {
+        flushSync(() => {
+            root.render(
+                <div onKeyDown = { onParentKeyDown }>
+                    <MultiSelect
+                        id = 'invite-input'
+                        isOpen = { true }
+                        items = { items }
+                        noMatchesText = 'No matches'
+                        onRemoved = { vi.fn() }
+                        onSelected = { onSelected }
+                        selectedItems = { [ ITEMS[0], ITEMS[2] ] } />
+                </div>
+            );
+        });
+    }
+
+    /**
      * Presses a key on the given element.
      *
-     * @param {Element | null} element - The element which has the focus.
+     * @param {Element | null | undefined} element - The element which has the focus.
      * @param {string} key - The key.
      * @returns {void}
      */
-    function press(element: Element | null, key: string) {
+    function press(element: Element | null | undefined, key: string) {
         flushSync(() => {
             element?.dispatchEvent(new KeyboardEvent('keydown', {
                 bubbles: true,
@@ -65,22 +98,12 @@ describe('MultiSelect', () => {
     }
 
     beforeEach(() => {
+        onParentKeyDown = vi.fn();
         onSelected = vi.fn();
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-
-        flushSync(() => {
-            root.render(
-                <MultiSelect
-                    id = 'invite-input'
-                    isOpen = { true }
-                    items = { ITEMS }
-                    onRemoved = { vi.fn() }
-                    onSelected = { onSelected }
-                    selectedItems = { [ ITEMS[0] ] } />
-            );
-        });
+        render(ITEMS);
     });
 
     afterEach(() => {
@@ -88,9 +111,9 @@ describe('MultiSelect', () => {
         container.remove();
     });
 
-    it('lists the suggestions as options and keeps disabled ones out of the tab order', () => {
-        expect(container.querySelector('[role="listbox"]')).not.toBeNull();
-        expect(option('Alice')?.tabIndex).toBe(0);
+    it('lists the suggestions in a named listbox with a single tab stop', () => {
+        expect(container.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toBe('dialog.suggestions');
+        expect(option('Alice')?.tabIndex).toBe(-1);
         expect(option('Bob')?.getAttribute('aria-disabled')).toBe('true');
         expect(option('Bob')?.hasAttribute('tabindex')).toBe(false);
     });
@@ -104,42 +127,56 @@ describe('MultiSelect', () => {
         expect(document.activeElement).toBe(option('Alice'));
     });
 
-    it('moves between suggestions with the arrow keys and back to the field', () => {
-        const input = document.getElementById('invite-input');
-
+    it('skips disabled suggestions with the arrow keys and goes back to the field', () => {
         option('Alice')?.focus();
-        press(option('Alice') ?? null, 'ArrowDown');
+        press(option('Alice'), 'ArrowDown');
 
-        expect(document.activeElement).toBe(option('Bob'));
+        expect(document.activeElement).toBe(option('Carol'));
 
-        option('Alice')?.focus();
-        press(option('Alice') ?? null, 'ArrowUp');
+        press(option('Carol'), 'ArrowUp');
 
-        expect(document.activeElement).toBe(input);
+        expect(document.activeElement).toBe(option('Alice'));
+
+        press(option('Alice'), 'ArrowUp');
+
+        expect(document.activeElement).toBe(document.getElementById('invite-input'));
     });
 
     it('selects a suggestion with Enter or Space and gives the focus back to the field', () => {
         option('Carol')?.focus();
-        press(option('Carol') ?? null, 'Enter');
+        press(option('Carol'), 'Enter');
 
         expect(onSelected).toHaveBeenCalledWith(ITEMS[2]);
         expect(document.activeElement).toBe(document.getElementById('invite-input'));
 
-        press(option('Alice') ?? null, ' ');
+        press(option('Alice'), ' ');
 
         expect(onSelected).toHaveBeenCalledWith(ITEMS[0]);
     });
 
+    it('does not let Enter or Space on a suggestion reach the form', () => {
+        press(option('Carol'), 'Enter');
+        press(option('Alice'), ' ');
+
+        expect(onParentKeyDown).not.toHaveBeenCalled();
+    });
+
     it('does not select a disabled suggestion from the keyboard', () => {
-        press(option('Bob') ?? null, 'Enter');
+        press(option('Bob'), 'Enter');
 
         expect(onSelected).not.toHaveBeenCalled();
     });
 
-    it('gives the remove button a name and no duplicate dialog id', () => {
-        const remove = container.querySelector('[aria-label="dialog.Remove"]');
+    it('shows the no matches text outside of a listbox', () => {
+        render([]);
 
-        expect(remove).not.toBeNull();
+        expect(container.textContent).toContain('No matches');
+        expect(container.querySelector('[role="listbox"]')).toBeNull();
+    });
+
+    it('names each remove button after its item', () => {
+        expect(container.querySelector('[aria-label="dialog.removeItem(Alice)"]')).not.toBeNull();
+        expect(container.querySelector('[aria-label="dialog.removeItem(Carol)"]')).not.toBeNull();
         expect(container.querySelector('#modal-header-close-button')).toBeNull();
     });
 });

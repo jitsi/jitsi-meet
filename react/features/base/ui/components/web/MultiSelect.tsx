@@ -133,13 +133,19 @@ const MultiSelect = ({
     const onItemKeyDown = useCallback((item: MultiSelectItem) => (e: React.KeyboardEvent<HTMLElement>) => {
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
+            e.stopPropagation();
             onSelected(item);
 
             document.getElementById(id)?.focus();
         } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
 
-            const sibling = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+            const next = e.key === 'ArrowDown' ? 'nextElementSibling' : 'previousElementSibling';
+            let sibling = e.currentTarget[next];
+
+            while (sibling?.getAttribute('aria-disabled') === 'true') {
+                sibling = sibling[next];
+            }
 
             if (sibling instanceof HTMLElement && sibling.getAttribute('role') === 'option') {
                 sibling.focus();
@@ -150,13 +156,14 @@ const MultiSelect = ({
     }, [ id, onSelected ]);
 
     const foundItems = useMemo(() => (
-        <div
-            className = { `${classes.items} found` }
-            ref = { listRef }
-            role = 'listbox'>
-            {
-                items.length > 0
-                    ? items.map(item => (
+        items.length > 0
+            ? (
+                <div
+                    aria-label = { t('dialog.suggestions') }
+                    className = { `${classes.items} found` }
+                    ref = { listRef }
+                    role = 'listbox'>
+                    {items.map(item => (
                         <div
                             aria-disabled = { item.isDisabled ? true : undefined }
                             className = { `${classes.listItem} ${item.isDisabled ? 'disabled' : ''} found` }
@@ -164,18 +171,22 @@ const MultiSelect = ({
                             onClick = { item.isDisabled ? undefined : selectItem(item) }
                             onKeyDown = { item.isDisabled ? undefined : onItemKeyDown(item) }
                             role = 'option'
-                            tabIndex = { item.isDisabled ? undefined : 0 }>
+                            tabIndex = { item.isDisabled ? undefined : -1 }>
                             {item.elemBefore}
                             <div className = { `content ${item.elemBefore ? '' : 'without-before'}` }>
                                 {item.content}
                                 {item.description && <p>{item.description}</p>}
                             </div>
                         </div>
-                    ))
-                    : <div className = { classes.listItem }>{noMatchesText}</div>
-            }
-        </div>
-    ), [ items, onItemKeyDown ]);
+                    ))}
+                </div>
+            )
+            : (
+                <div className = { `${classes.items} found` }>
+                    <div className = { classes.listItem }>{noMatchesText}</div>
+                </div>
+            )
+    ), [ items, noMatchesText, onItemKeyDown, selectItem, t ]);
 
     const errorMessageDialog = useMemo(() =>
         error && <div className = { classes.errorMessage }>
@@ -206,7 +217,7 @@ const MultiSelect = ({
                                 <p>{item.content}</p>
                             </div>
                             <ClickableIcon
-                                accessibilityLabel = { t('dialog.Remove') }
+                                accessibilityLabel = { t('dialog.removeItem', { name: item.content }) }
                                 icon = { IconCloseLarge }
                                 onClick = { removeItem(item) } />
                         </div>
