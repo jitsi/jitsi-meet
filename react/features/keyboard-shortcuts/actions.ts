@@ -211,6 +211,10 @@ export function initKeyboardShortcuts() {
         };
 
         keyDownHandler = (e: KeyboardEvent) => {
+            if (e.repeat) {
+                return;
+            }
+
             const state = getState();
             const enabled = areKeyboardShortcutsEnabled(state);
 
