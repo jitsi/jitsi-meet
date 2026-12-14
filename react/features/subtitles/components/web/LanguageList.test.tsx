@@ -6,15 +6,13 @@ import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LanguageList from './LanguageList';
 
-vi.mock('../../../base/i18n/functions', () => {
+vi.mock('react-i18next', () => {
     const t = (key: string) => key;
 
     return {
-        translate: (Component: React.ComponentType<any>) => (props: object) =>
-            React.createElement(Component, {
-                ...props,
-                t
-            })
+        useTranslation: () => {
+            return { t };
+        }
     };
 });
 vi.mock('../../../base/icons/svg', async (importOriginal: () => Promise<object>) => {
@@ -48,12 +46,30 @@ describe('LanguageList', () => {
     let root: Root;
 
     /**
-     * Returns the radio buttons of the list.
+     * Renders the list.
+     *
+     * @param {Array<Object>} items - The languages.
+     * @param {Function} callback - The callback for a selected language.
+     * @returns {void}
+     */
+    function render(items: typeof ITEMS, callback: (lang: string) => void) {
+        flushSync(() => {
+            root.render(
+                <LanguageList
+                    items = { items }
+                    onLanguageSelected = { callback }
+                    selectedLanguage = 'translation-languages:en' />
+            );
+        });
+    }
+
+    /**
+     * Returns the items of the list.
      *
      * @returns {Array<HTMLElement>}
      */
-    function radios() {
-        return Array.from(container.querySelectorAll<HTMLElement>('[role="radio"]'));
+    function options() {
+        return Array.from(container.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
     }
 
     /**
@@ -77,15 +93,7 @@ describe('LanguageList', () => {
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-
-        flushSync(() => {
-            root.render(
-                <LanguageList
-                    items = { ITEMS }
-                    onLanguageSelected = { onLanguageSelected }
-                    selectedLanguage = 'translation-languages:en' />
-            );
-        });
+        render(ITEMS, onLanguageSelected);
     });
 
     afterEach(() => {
@@ -93,15 +101,29 @@ describe('LanguageList', () => {
         container.remove();
     });
 
-    it('renders the languages as a group of focusable radio buttons', () => {
-        expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('transcribing.subtitles');
-        expect(radios().map(radio => radio.getAttribute('aria-checked'))).toEqual([ 'false', 'true', 'false' ]);
-        expect(radios().map(radio => radio.tabIndex)).toEqual([ 0, 0, 0 ]);
+    it('renders the languages as a named menu of radio items', () => {
+        expect(container.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('transcribing.subtitles');
+        expect(options().map(option => option.getAttribute('aria-checked'))).toEqual([ 'false', 'true', 'false' ]);
+    });
+
+    it('keeps a single tab stop on the selected language', () => {
+        expect(options().map(option => option.tabIndex)).toEqual([ -1, 0, -1 ]);
+    });
+
+    it('puts the tab stop on the first language when none is selected', () => {
+        render(ITEMS.map(item => {
+            return {
+                ...item,
+                selected: false
+            };
+        }), onLanguageSelected);
+
+        expect(options().map(option => option.tabIndex)).toEqual([ 0, -1, -1 ]);
     });
 
     it('selects a language with Enter or Space', () => {
-        press(radios()[2], 'Enter');
-        press(radios()[0], ' ');
+        press(options()[2], 'Enter');
+        press(options()[0], ' ');
 
         expect(onLanguageSelected.mock.calls).toEqual([
             [ 'translation-languages:de' ],
@@ -109,30 +131,38 @@ describe('LanguageList', () => {
         ]);
     });
 
-    it('moves between languages with the arrow keys', () => {
-        radios()[1].focus();
-        press(radios()[1], 'ArrowDown');
+    it('moves between languages with the arrow keys and wraps around', () => {
+        options()[1].focus();
+        press(options()[1], 'ArrowDown');
 
-        expect(document.activeElement).toBe(radios()[2]);
+        expect(document.activeElement).toBe(options()[2]);
 
-        press(radios()[2], 'ArrowUp');
+        press(options()[2], 'ArrowDown');
 
-        expect(document.activeElement).toBe(radios()[1]);
+        expect(document.activeElement).toBe(options()[0]);
+
+        press(options()[0], 'ArrowUp');
+
+        expect(document.activeElement).toBe(options()[2]);
         expect(onLanguageSelected).not.toHaveBeenCalled();
+    });
+
+    it('moves to the first and last language with Home and End', () => {
+        options()[1].focus();
+        press(options()[1], 'End');
+
+        expect(document.activeElement).toBe(options()[2]);
+
+        press(options()[2], 'Home');
+
+        expect(document.activeElement).toBe(options()[0]);
     });
 
     it('selects with the latest callback after a re-render', () => {
         const latest = vi.fn();
 
-        flushSync(() => {
-            root.render(
-                <LanguageList
-                    items = { ITEMS }
-                    onLanguageSelected = { latest }
-                    selectedLanguage = 'translation-languages:en' />
-            );
-        });
-        flushSync(() => radios()[2].click());
+        render(ITEMS, latest);
+        flushSync(() => options()[2].click());
 
         expect(latest).toHaveBeenCalledWith('translation-languages:de');
         expect(onLanguageSelected).not.toHaveBeenCalled();

@@ -2,6 +2,8 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
+import { Provider } from 'react-redux';
+import { AnyAction, createStore } from 'redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LanguageSelectorDialog from './LanguageSelectorDialog';
@@ -12,8 +14,19 @@ const { dispatch } = vi.hoisted(() => {
     };
 });
 
+vi.mock('react-focus-on', () => {
+    return {
+        FocusOn: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div>
+    };
+});
+vi.mock('../../../popover/functions.web', () => {
+    return {
+        getPopoverTrigger: () => undefined
+    };
+});
 vi.mock('../../../base/dialog/actions', () => {
     return {
+        hideDialog: () => ({ type: 'HIDE_DIALOG_TEST' }),
         openDialog: () => ({ type: 'OPEN_DIALOG_TEST' })
     };
 });
@@ -28,9 +41,10 @@ vi.mock('../../../base/i18n/functions', () => {
         translate: (Component: React.ComponentType<any>) => Component
     };
 });
-vi.mock('../../../base/ui/components/web/Dialog', () => {
+vi.mock('../../../base/icons/svg', async (importOriginal: () => Promise<object>) => {
     return {
-        default: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div>
+        ...await importOriginal(),
+        IconCloseLarge: () => null
     };
 });
 vi.mock('../../../recording/components/Recording', () => {
@@ -78,6 +92,7 @@ vi.mock('./LanguageList', () => {
 });
 
 describe('LanguageSelectorDialog', () => {
+    let actions: AnyAction[];
     let container: HTMLDivElement;
     let root: Root;
 
@@ -87,17 +102,29 @@ describe('LanguageSelectorDialog', () => {
      * @returns {HTMLElement}
      */
     function sourceLanguageLink() {
-        return container.querySelector('[role="button"]') as HTMLElement;
+        return Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'))
+            .find(element => element.textContent?.includes('transcribing.sourceLanguageHere')) as HTMLElement;
     }
 
     beforeEach(() => {
+        actions = [];
         dispatch.mockClear();
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
 
+        const store = createStore((state = {}, action: AnyAction) => {
+            actions.push(action);
+
+            return state;
+        });
+
         flushSync(() => {
-            root.render(<LanguageSelectorDialog />);
+            root.render(
+                <Provider store = { store }>
+                    <LanguageSelectorDialog />
+                </Provider>
+            );
         });
     });
 
@@ -107,7 +134,6 @@ describe('LanguageSelectorDialog', () => {
     });
 
     it('makes the source language link a focusable button', () => {
-        expect(sourceLanguageLink().textContent).toContain('transcribing.sourceLanguageHere');
         expect(sourceLanguageLink().tabIndex).toBe(0);
     });
 
@@ -131,5 +157,17 @@ describe('LanguageSelectorDialog', () => {
                 type: 'OPEN_SETTINGS_DIALOG_TEST'
             } ]
         ]);
+    });
+
+    it('does not let the dialog hide itself on Enter', () => {
+        flushSync(() => {
+            sourceLanguageLink().dispatchEvent(new KeyboardEvent('keydown', {
+                bubbles: true,
+                key: 'Enter'
+            }));
+        });
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+        expect(actions.map(action => action.type)).not.toContain('HIDE_DIALOG_TEST');
     });
 });
