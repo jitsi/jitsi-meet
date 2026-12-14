@@ -27,8 +27,6 @@ import { IParticipant } from '../base/participants/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { playSound, registerSound, unregisterSound } from '../base/sounds/actions';
-import { arePollsDisabled } from '../conference/functions.any';
-import { isFileSharingEnabled } from '../file-sharing/functions.any';
 import { addGif } from '../gifs/actions';
 import { extractGifURL, getGifDisplayMode, isGifEnabled, isGifMessage } from '../gifs/function.any';
 import { showMessageNotification } from '../notifications/actions';
@@ -38,7 +36,6 @@ import { ADD_REACTION_MESSAGE } from '../reactions/actionTypes';
 import { pushReactions } from '../reactions/actions.any';
 import { ENDPOINT_REACTION_NAME, REACTIONS } from '../reactions/constants';
 import { getReactionMessageFromBuffer, isReactionsEnabled } from '../reactions/functions.any';
-import { isCCTabEnabled } from '../subtitles/functions.any';
 import { showToolbox } from '../toolbox/actions';
 import { getDisplayName } from '../visitors/functions';
 
@@ -84,6 +81,7 @@ import {
     getFocusedTab,
     getUnreadCount,
     isChatDisabled,
+    isChatTabEnabled,
     isGroupChatRestricted,
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
@@ -241,19 +239,14 @@ MiddlewareRegistry.register(store => next => action => {
     case SET_FOCUSED_TAB:
     case OPEN_CHAT: {
         const state = store.getState();
-        const focusedTab = action.tabId || getFocusedTab(state);
+        const previousTab = getFocusedTab(state);
+        const focusedTab = action.tabId || previousTab;
+
+        if (focusedTab && !isChatTabEnabled(state, focusedTab)) {
+            return next(action);
+        }
 
         if (focusedTab === ChatTabs.CHAT) {
-            // Don't allow opening chat if it's disabled AND user is trying to open the CHAT tab.
-            if (isChatDisabled(state)) {
-                return next(action);
-            }
-            unreadCount = 0;
-
-            if (typeof APP !== 'undefined') {
-                APP.API.notifyChatUpdated(unreadCount, true);
-            }
-
             const { privateMessageRecipient } = state['features/chat'];
 
             if (
@@ -272,30 +265,17 @@ MiddlewareRegistry.register(store => next => action => {
                 }
             }
         } else if (focusedTab === ChatTabs.POLLS) {
-            // Don't allow opening chat panel if polls are disabled AND user is trying to open the POLLS tab.
-            if (arePollsDisabled(state)) {
-                return next(action);
-            }
             dispatch(resetUnreadPollsCount());
-
-        // Don't allow opening chat panel if file sharing is disabled AND user is trying to open the
-        // FILE_SHARING tab.
-        } else if (focusedTab === ChatTabs.FILE_SHARING && !isFileSharingEnabled(state)) {
-            return next(action);
-
-        // Don't allow opening chat panel if closed captions are disabled AND user is trying to open the
-        // CLOSED_CAPTIONS tab.
-        } else if (focusedTab === ChatTabs.CLOSED_CAPTIONS && !isCCTabEnabled(state)) {
-            return next(action);
         }
 
-        // Polls, Files and CC open the same panel, so the embedder needs to know too. The chat tab case is handled
-        // above. The chat messages are still unread here, so send the real count.
-        if (action.type === OPEN_CHAT && focusedTab !== ChatTabs.CHAT && typeof APP !== 'undefined') {
-            APP.API.notifyChatUpdated(getUnreadCount(state), true);
+        const result = next(action);
+        const tabChanged = state['features/chat'].isOpen && focusedTab !== previousTab;
+
+        if (typeof APP !== 'undefined' && (action.type === OPEN_CHAT || tabChanged)) {
+            APP.API.notifyChatUpdated(focusedTab === ChatTabs.CHAT ? 0 : getUnreadCount(state), true);
         }
 
-        break;
+        return result;
     }
 
     case PARTICIPANT_JOINED: {

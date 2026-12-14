@@ -184,6 +184,28 @@ export function isChatDisabled(state: IReduxState): boolean {
 }
 
 /**
+ * Returns whether the specified side-panel tab is available.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {ChatTabs} tab - The side-panel tab.
+ * @returns {boolean}
+ */
+export function isChatTabEnabled(state: IReduxState, tab: ChatTabs): boolean {
+    switch (tab) {
+    case ChatTabs.CHAT:
+        return !isChatDisabled(state);
+    case ChatTabs.POLLS:
+        return !arePollsDisabled(state);
+    case ChatTabs.FILE_SHARING:
+        return isFileSharingEnabled(state);
+    case ChatTabs.CLOSED_CAPTIONS:
+        return isCCTabEnabled(state);
+    default:
+        return false;
+    }
+}
+
+/**
  * Gets the default focused tab based on what features are enabled.
  * Returns the first available tab in priority order: CHAT -> POLLS -> FILE_SHARING -> CLOSED_CAPTIONS.
  *
@@ -191,23 +213,8 @@ export function isChatDisabled(state: IReduxState): boolean {
  * @returns {ChatTabs | undefined} The default focused tab.
  */
 export function getDefaultFocusedTab(state: IReduxState): ChatTabs | undefined {
-    if (!isChatDisabled(state)) {
-        return ChatTabs.CHAT;
-    }
-
-    if (!arePollsDisabled(state)) {
-        return ChatTabs.POLLS;
-    }
-
-    if (isFileSharingEnabled(state)) {
-        return ChatTabs.FILE_SHARING;
-    }
-
-    if (isCCTabEnabled(state)) {
-        return ChatTabs.CLOSED_CAPTIONS;
-    }
-
-    return undefined;
+    return [ ChatTabs.CHAT, ChatTabs.POLLS, ChatTabs.FILE_SHARING, ChatTabs.CLOSED_CAPTIONS ]
+        .find(tab => isChatTabEnabled(state, tab));
 }
 
 /**
