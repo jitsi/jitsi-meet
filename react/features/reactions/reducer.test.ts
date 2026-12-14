@@ -59,12 +59,12 @@ describe('Reactions Reducer Unit Tests', () => {
     describe('ADD_REACTION_BUFFER & FLUSH_REACTION_BUFFER', () => {
         it('updates buffer and timeoutID on ADD_REACTION_BUFFER and clears them on FLUSH_REACTION_BUFFER', () => {
             const buffered = reducer(createState(), {
-                buffer: [ 'thumbsUp', 'fire' ],
+                buffer: [ 'like', 'love' ],
                 timeoutID: 123,
                 type: ADD_REACTION_BUFFER
             });
 
-            expect(buffered.buffer).toEqual([ 'thumbsUp', 'fire' ]);
+            expect(buffered.buffer).toEqual([ 'like', 'love' ]);
             expect(buffered.timeoutID).toBe(123);
 
             const flushed = reducer(createState(buffered), { type: FLUSH_REACTION_BUFFER });
@@ -74,7 +74,7 @@ describe('Reactions Reducer Unit Tests', () => {
         });
 
         it('defaults buffer to empty array and timeoutID to null when omitted in ADD_REACTION_BUFFER', () => {
-            const state = reducer(createState({ buffer: [ 'fire' ], timeoutID: 99 }), { type: ADD_REACTION_BUFFER });
+            const state = reducer(createState({ buffer: [ 'love' ], timeoutID: 99 }), { type: ADD_REACTION_BUFFER });
 
             expect(state.buffer).toEqual([]);
             expect(state.timeoutID).toBeNull();
@@ -83,7 +83,7 @@ describe('Reactions Reducer Unit Tests', () => {
 
     describe('SET_REACTION_QUEUE', () => {
         it('sets queue or defaults to empty array', () => {
-            const queue = [ { reaction: 'fire', uid: 'u1' } ];
+            const queue = [ { reaction: 'love', uid: 'u1' } ];
             const withQueue = reducer(createState(), { queue, type: SET_REACTION_QUEUE });
 
             expect(withQueue.queue).toEqual(queue);
