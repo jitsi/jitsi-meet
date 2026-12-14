@@ -387,7 +387,7 @@ function initCommands() {
             const tab = chatTabsByName.get(name);
 
             if (!tab) {
-                logger.warn('Ignoring openChatTab command for an unknown tab');
+                logger.warn(`Ignoring openChatTab command for an unknown tab: ${name}`);
 
                 return;
             }

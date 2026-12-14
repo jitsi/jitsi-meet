@@ -10,7 +10,7 @@ import {
 } from './actionTypes';
 import { closeChat, setFocusedTab } from './actions.any';
 import { ChatTabs } from './constants';
-import { getFocusedTab, isChatDisabled, isChatTabEnabled } from './functions';
+import { getDefaultFocusedTab, getFocusedTab, isChatDisabled, isChatTabEnabled } from './functions';
 import logger from './logger';
 
 export * from './actions.any';
@@ -75,7 +75,7 @@ export function toggleChat() {
         if (state['features/chat'].isOpen) {
             dispatch(closeChat());
         } else if (isChatDisabled(state)) {
-            dispatch(openChat());
+            dispatch(openChatTab(getDefaultFocusedTab(state)));
         } else {
             dispatch(openChatTab(ChatTabs.CHAT));
         }
