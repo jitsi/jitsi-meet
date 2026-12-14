@@ -56,6 +56,13 @@ describe('Whiteboard Reducer Unit Tests', () => {
             const closed = reducer(createState(opened), { isOpen: false, type: SET_WHITEBOARD_OPEN });
 
             expect(closed.isOpen).toBe(false);
+
+            const coerced = reducer(createState({ isOpen: true }), {
+                isOpen: undefined as unknown as boolean,
+                type: SET_WHITEBOARD_OPEN
+            });
+
+            expect(coerced.isOpen).toBe(false);
         });
     });
 

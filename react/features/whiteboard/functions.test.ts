@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
@@ -33,14 +34,14 @@ vi.mock('../base/conference/functions', () => ({
     getCurrentConference: vi.fn()
 }));
 vi.mock('../base/participants/functions', () => ({
-    getParticipantCount: vi.fn(() => 1),
+    getParticipantCount: vi.fn(),
     getPinnedParticipant: vi.fn(),
-    getRemoteParticipants: vi.fn(() => new Map()),
-    isLocalParticipantModerator: vi.fn(() => false)
+    getRemoteParticipants: vi.fn(),
+    isLocalParticipantModerator: vi.fn()
 }));
 vi.mock('../breakout-rooms/functions', () => ({
-    getCurrentRoomId: vi.fn(() => 'main-room'),
-    isInBreakoutRoom: vi.fn(() => false)
+    getCurrentRoomId: vi.fn(),
+    isInBreakoutRoom: vi.fn()
 }));
 
 const defaultConfig: Partial<IReduxState['features/base/config']> = {};
@@ -128,7 +129,7 @@ describe('Whiteboard Functions Unit Tests', () => {
     });
 
     describe('isWhiteboardEnabled', () => {
-        it('returns true when enabled, collabServerBaseUrl is set, and metadata handler is supported', () => {
+        it('returns truthy when enabled, collabServerBaseUrl is set, and metadata handler is supported', () => {
             vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
 
             const state = createState({
@@ -140,13 +141,40 @@ describe('Whiteboard Functions Unit Tests', () => {
                 }
             });
 
+            // isWhiteboardEnabled returns collabServerBaseUrl (string) or undefined at runtime despite its boolean type.
             expect(Boolean(isWhiteboardEnabled(state))).toBe(true);
         });
 
-        it('returns falsy when collabServerBaseUrl or metadata support is missing', () => {
+        it('returns falsy when collabServerBaseUrl is missing', () => {
+            vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
+
             expect(Boolean(isWhiteboardEnabled(createState({
                 'features/base/config': { whiteboard: { enabled: true } }
             })))).toBe(false);
+        });
+
+        it('returns falsy when metadata handler is not supported', () => {
+            expect(Boolean(isWhiteboardEnabled(createState({
+                'features/base/config': {
+                    whiteboard: {
+                        collabServerBaseUrl: 'https://collab.example.com',
+                        enabled: true
+                    }
+                }
+            })))).toBe(false);
+        });
+
+        it('falls back to hasCollabDetails when enabled is omitted', () => {
+            vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
+
+            expect(Boolean(isWhiteboardEnabled(createState({
+                'features/base/config': {
+                    whiteboard: { collabServerBaseUrl: 'https://collab.example.com' }
+                },
+                'features/whiteboard': {
+                    collabDetails: { roomId: 'r1', roomKey: 'k1' }
+                }
+            })))).toBe(true);
         });
     });
 
@@ -170,21 +198,47 @@ describe('Whiteboard Functions Unit Tests', () => {
     });
 
     describe('isWhiteboardButtonVisible & isWhiteboardAllowed', () => {
-        it('checks enabled state plus moderator, open, or collabDetails', () => {
-            vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
+        const enabledConfig = {
+            whiteboard: { collabServerBaseUrl: 'https://collab.example.com', enabled: true }
+        };
 
-            const baseEnabled = createState({
-                'features/base/config': {
-                    whiteboard: { collabServerBaseUrl: 'https://collab.example.com', enabled: true }
-                }
+        it('returns false when enabled but user is not moderator and whiteboard is closed without collabDetails', () => {
+            vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
+            const state = createState({ 'features/base/config': enabledConfig });
+
+            expect(Boolean(isWhiteboardButtonVisible(state))).toBe(false);
+            expect(Boolean(isWhiteboardAllowed(state))).toBe(false);
+        });
+
+        it('returns true for moderators', () => {
+            vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
+            vi.mocked(isLocalParticipantModerator).mockReturnValue(true);
+            const state = createState({ 'features/base/config': enabledConfig });
+
+            expect(Boolean(isWhiteboardButtonVisible(state))).toBe(true);
+            expect(Boolean(isWhiteboardAllowed(state))).toBe(true);
+        });
+
+        it('returns true for isWhiteboardButtonVisible when whiteboard is open', () => {
+            vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
+            const state = createState({
+                'features/base/config': enabledConfig,
+                'features/whiteboard': { isOpen: true }
             });
 
-            expect(Boolean(isWhiteboardButtonVisible(baseEnabled))).toBe(false);
-            expect(Boolean(isWhiteboardAllowed(baseEnabled))).toBe(false);
+            expect(Boolean(isWhiteboardButtonVisible(state))).toBe(true);
+            expect(Boolean(isWhiteboardAllowed(state))).toBe(false);
+        });
 
-            vi.mocked(isLocalParticipantModerator).mockReturnValue(true);
-            expect(Boolean(isWhiteboardButtonVisible(baseEnabled))).toBe(true);
-            expect(Boolean(isWhiteboardAllowed(baseEnabled))).toBe(true);
+        it('returns true for isWhiteboardButtonVisible when collabDetails exist', () => {
+            vi.mocked(getCurrentConference).mockReturnValue(supportedConference);
+            const state = createState({
+                'features/base/config': enabledConfig,
+                'features/whiteboard': { collabDetails: { roomId: 'r1', roomKey: 'k1' } }
+            });
+
+            expect(Boolean(isWhiteboardButtonVisible(state))).toBe(true);
+            expect(Boolean(isWhiteboardAllowed(state))).toBe(false);
         });
     });
 
@@ -205,31 +259,62 @@ describe('Whiteboard Functions Unit Tests', () => {
     });
 
     describe('generateCollabServerUrl', () => {
-        it('returns undefined when collabServerBaseUrl is missing and appends room param when set', () => {
+        it('returns undefined when collabServerBaseUrl is missing', () => {
             expect(generateCollabServerUrl(createState())).toBeUndefined();
+        });
 
+        it('appends md5 of location pathname as room param for main room', () => {
             const url = generateCollabServerUrl(createState({
                 'features/base/config': {
                     whiteboard: { collabServerBaseUrl: 'https://collab.example.com' }
                 }
             }));
+            const expectedRoom = createHash('md5').update('/my-room').digest('hex');
 
-            expect(url).toMatch(/^https:\/\/collab\.example\.com\/\?room=[a-f0-9]{32}$/);
+            expect(url).toBe(`https://collab.example.com/?room=${expectedRoom}`);
+        });
+
+        it('uses a different room hash when in a breakout room', () => {
+            const state = createState({
+                'features/base/config': {
+                    whiteboard: { collabServerBaseUrl: 'https://collab.example.com' }
+                }
+            });
+            const mainUrl = generateCollabServerUrl(state);
+
+            vi.mocked(isInBreakoutRoom).mockReturnValue(true);
+            vi.mocked(getCurrentRoomId).mockReturnValue('breakout-1');
+            const breakoutUrl = generateCollabServerUrl(state);
+            const expectedBreakoutRoom = createHash('md5').update('/my-room|breakout-1').digest('hex');
+
+            expect(breakoutUrl).toBe(`https://collab.example.com/?room=${expectedBreakoutRoom}`);
+            expect(breakoutUrl).not.toBe(mainUrl);
         });
     });
 
     describe('shouldEnforceUserLimit & shouldNotifyUserLimit', () => {
-        it('enforces and notifies based on participant count vs userLimit', () => {
+        it('returns false for both when userLimit is not configured', () => {
+            vi.mocked(getParticipantCount).mockReturnValue(50);
+
+            expect(shouldEnforceUserLimit(createState())).toBe(false);
+            expect(shouldNotifyUserLimit(createState())).toBe(false);
+        });
+
+        it('clamps userLimit below MIN_USER_LIMIT (10) and enforces at count > limit', () => {
             const state = createState({
-                'features/base/config': { whiteboard: { userLimit: 10 } }
+                'features/base/config': { whiteboard: { userLimit: 3 } }
             });
 
-            vi.mocked(getParticipantCount).mockReturnValue(8);
+            vi.mocked(getParticipantCount).mockReturnValue(10);
             expect(shouldEnforceUserLimit(state)).toBe(false);
             expect(shouldNotifyUserLimit(state)).toBe(true);
 
             vi.mocked(getParticipantCount).mockReturnValue(11);
             expect(shouldEnforceUserLimit(state)).toBe(true);
+        });
+
+        it('does not notify when iAmRecorder is true', () => {
+            vi.mocked(getParticipantCount).mockReturnValue(8);
 
             expect(shouldNotifyUserLimit(createState({
                 'features/base/config': { iAmRecorder: true, whiteboard: { userLimit: 10 } }
@@ -256,6 +341,15 @@ describe('Whiteboard Functions Unit Tests', () => {
             );
 
             expect(uri).toContain(`https://meet.example.com/${WHITEBOARD_PATH_NAME}#state=`);
+            const encodedState = uri?.split('#state=')[1] ?? '';
+            const decoded = JSON.parse(Buffer.from(encodedState, 'base64url').toString('utf8'));
+
+            expect(decoded).toEqual({
+                collabServerUrl: 'https://collab.example.com',
+                localParticipantName: 'Alice',
+                roomId: 'r1',
+                roomKey: 'k1'
+            });
         });
     });
 });
