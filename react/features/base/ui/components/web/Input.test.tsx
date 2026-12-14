@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import React, { ReactElement } from 'react';
+import React, { ReactElement, act } from 'react';
 import { Root, createRoot } from 'react-dom/client';
-import { act } from 'react-dom/test-utils';
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => {
