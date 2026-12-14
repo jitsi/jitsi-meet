@@ -63,11 +63,23 @@ const PollsList = ({ setCreateMode }: IPollListProps) => {
         }
     }, [ pollListEndRef.current ]);
 
-    useEffect(() => {
-        scrollToBottom();
-    }, [ polls ]);
-
     const listPolls = Object.keys(polls);
+    const pollIdsKey = listPolls.join(',');
+
+    const previousPollIdsKeyRef = useRef('');
+
+    useEffect(() => {
+        const previousIds = previousPollIdsKeyRef.current
+            ? previousPollIdsKeyRef.current.split(',')
+            : [];
+        const nextIds = pollIdsKey ? pollIdsKey.split(',') : [];
+
+        previousPollIdsKeyRef.current = pollIdsKey;
+
+        if (nextIds.some(id => !previousIds.includes(id))) {
+            scrollToBottom();
+        }
+    }, [ pollIdsKey, scrollToBottom ]);
 
     return (
         <>

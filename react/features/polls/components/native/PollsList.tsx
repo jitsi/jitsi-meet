@@ -30,13 +30,27 @@ const PollsList = ({ setCreateMode }: IPollListProps) => {
 
     const flatlistRef = useRef<FlatList>(null);
 
-    const scrollToBottom = () => {
+    const scrollToBottom = useCallback(() => {
         flatlistRef.current?.scrollToEnd({ animated: true });
-    };
+    }, []);
+
+    const pollIdsKey = listPolls.join(',');
+
+    // Votes and other updates replace the polls object without adding an id.
+    const previousPollIdsKeyRef = useRef('');
 
     useEffect(() => {
-        scrollToBottom();
-    }, [ polls ]);
+        const previousIds = previousPollIdsKeyRef.current
+            ? previousPollIdsKeyRef.current.split(',')
+            : [];
+        const nextIds = pollIdsKey ? pollIdsKey.split(',') : [];
+
+        previousPollIdsKeyRef.current = pollIdsKey;
+
+        if (nextIds.some(id => !previousIds.includes(id))) {
+            scrollToBottom();
+        }
+    }, [ pollIdsKey, scrollToBottom ]);
 
     const renderEmptyComponent = useCallback(() => (
         <View style = { pollsStyles.noPollContent as ViewStyle }>
