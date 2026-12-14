@@ -29,8 +29,9 @@
 -- Initial delivery: a stanza filter intercepts the self-presence (status 110)
 -- about to be sent to a newly-joining occupant and, before it goes out, pushes
 -- the current metadata to that client. TURN credentials (from external_services)
--- are included in this initial push. room.sent_initial_metadata[bare_jid] is
--- set to prevent double-delivery on admin reconnects.
+-- are included in this initial push when any are configured.
+-- room.sent_initial_metadata[bare_jid] is set to prevent double-delivery on
+-- admin reconnects.
 --
 -- Broadcast: broadcastMetadata() / send_metadata() send a <json-message> to
 -- every occupant. Admins (jicofo) additionally receive the room's participant
@@ -228,10 +229,10 @@ function send_metadata(occupant, room, json_msg, include_services)
             metadata_to_send = get_client_metadata(room);
 
             if include_services then
-                metadata_to_send.services = {};
+                local services = {};
 
                 for _, srv in ipairs(get_services()) do
-                    table.insert(metadata_to_send.services, {
+                    table.insert(services, {
                         type = srv.type;
                         transport = srv.transport;
                         host = srv.host;
@@ -241,6 +242,13 @@ function send_metadata(occupant, room, json_msg, include_services)
                         expires = srv.expires and dt.datetime(srv.expires) or nil;
                         restricted = srv.restricted and '1' or nil;
                     });
+                end
+
+                -- Send services only when there are some. An empty table is encoded as a JSON object ({}),
+                -- and the client takes any services value as its full list of ICE servers: it would drop
+                -- the STUN servers from its own config and P2P would gather only host candidates.
+                if #services > 0 then
+                    metadata_to_send.services = services;
                 end
             end
         end

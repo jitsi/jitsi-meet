@@ -376,6 +376,22 @@ describe('mod_room_metadata_component', () => {
             assert.equal(parseBroadcast(broadcast).metadata.freshKey, 'freshVal');
         });
 
+        it('initial metadata has no services when none are configured', async () => {
+            // The test config sets external_services only on the main VirtualHost,
+            // so the metadata component has no services to send.
+            const r = nextRoom();
+            const foc = await joinWithFocus(r);
+            const member = await connectMember(r);
+
+            clients.push(foc, member);
+            await member.joinRoom(r);
+
+            const broadcast = await waitForMetadata(member, 2000);
+
+            assert.ok(!('services' in parseBroadcast(broadcast).metadata),
+                'services must be left out when the list is empty');
+        });
+
     });
 
     // ── startMuted presence shim ──────────────────────────────────────────────
