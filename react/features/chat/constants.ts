@@ -101,6 +101,8 @@ export const MAX_PENDING_ENTRIES = 200;
 
 /**
  * The prefix of the id of a group chat message from a visitor. Such a message has no participant id, so its id
- * is built from the display name of the visitor.
+ * is built from the display name of the visitor. The prefix keeps the id apart from participant ids only where
+ * mod_muc_resource_validate rejects ':' in a MUC resource, so the chat does not rely on it: for a message with
+ * isFromVisitor set, it does not look up a participant or an avatar by the id, and grouping checks the flag too.
  */
 export const VISITOR_ID_PREFIX = 'visitor:';

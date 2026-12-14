@@ -916,7 +916,9 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {@code incomingMessage} - receives event notifications about incoming
      * messages. The listener will receive object with the following structure:
      * {{
-     *  'from': from,//JID of the user that sent the message
+     *  'from': from,//JID of the user that sent the message. For a group
+     *  //message from a visitor, which has no participant ID, it is
+     *  //'visitor:' followed by the display name of the visitor
      *  'nick': nick,//the nickname of the user that sent the message
      *  'message': txt,//the text of the message
      *  'privateMessage': privateMessage,//whether the message is private
