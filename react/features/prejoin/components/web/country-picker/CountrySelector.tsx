@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import Icon from '../../../../base/icons/components/Icon';
@@ -12,6 +12,11 @@ interface IProps {
     country: { code: string; dialCode: string; name: string; };
 
     /**
+     * Whether the country dropdown is open.
+     */
+    expanded: boolean;
+
+    /**
      * Click handler for the selector.
      */
     onClick: () => void;
@@ -20,6 +25,9 @@ interface IProps {
 const useStyles = makeStyles()(theme => {
     return {
         container: {
+            border: 0,
+            font: 'inherit',
+            textAlign: 'left',
             padding: '8px 10px',
             display: 'flex',
             alignItems: 'center',
@@ -49,27 +57,22 @@ const useStyles = makeStyles()(theme => {
  *
  * @returns {ReactElement}
  */
-function CountrySelector({ country: { code, dialCode }, onClick }: IProps) {
+function CountrySelector({ country: { code, dialCode }, expanded, onClick }: IProps) {
     const { classes, cx } = useStyles();
 
-    const onKeyPressHandler = useCallback(e => {
-        if (onClick && (e.key === ' ' || e.key === 'Enter')) {
-            e.preventDefault();
-            onClick();
-        }
-    }, [ onClick ]);
-
     return (
-        <div
+        <button
+            aria-expanded = { expanded }
+            aria-haspopup = { true }
             className = { classes.container }
             onClick = { onClick }
-            onKeyPress = { onKeyPressHandler }>
+            type = 'button'>
             <div className = { cx(classes.flag, 'iti-flag', code) } />
             <span className = { classes.text }>{`+${dialCode}`}</span>
             <Icon
                 size = { 16 }
                 src = { IconArrowDown } />
-        </div>
+        </button>
     );
 }
 

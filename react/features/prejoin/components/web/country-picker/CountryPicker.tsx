@@ -122,6 +122,7 @@ const CountryPicker = (props: IProps) => {
             <div className = { classes.container }>
                 <CountrySelector
                     country = { props.dialOutCountry }
+                    expanded = { isOpen }
                     onClick = { onCountrySelectorClick } />
                 <input
                     className = { classes.input }
