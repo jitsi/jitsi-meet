@@ -1,6 +1,7 @@
 import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
+import { IReduxState } from '../app/types';
 import { CONFERENCE_PROPERTIES_CHANGED, CONFERENCE_WILL_LEAVE } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
@@ -15,9 +16,9 @@ import {
     UPDATE_VISITORS_LIST,
     VISITOR_PROMOTION_REQUEST
 } from './actionTypes';
-import type { IVisitorsState } from './reducer';
-// eslint-disable-next-line no-duplicate-imports
 import './reducer';
+
+type IVisitorsState = IReduxState['features/visitors'];
 
 describe('Visitors Reducer Unit Tests', () => {
     const reducer: Reducer<IVisitorsState> = ReducerRegistry._elements['features/visitors'];
