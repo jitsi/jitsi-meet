@@ -1,5 +1,6 @@
 import assert from 'assert';
 
+import { mintAsapToken } from './helpers/jwt.js';
 import { prosodyShell } from './helpers/prosody_shell.js';
 import { createTestContext } from './helpers/test_context.js';
 import { getRoomState } from './helpers/test_observer.js';
@@ -218,6 +219,133 @@ describe('mod_time_restricted', () => {
         } finally {
             await probe.disconnect();
         }
+    });
+
+    // mod_muc_wait_for_host creates the room when the first guest arrives and
+    // holds guests in a lobby until a host joins. The waiting time is not part
+    // of the meeting, so the clock starts when the host arrives.
+    describe('with mod_muc_wait_for_host', () => {
+        // No muc_meeting_id on this component, so a JWT host can join directly.
+        // It has the same short limits as conference.localhost.
+        const WFH_CONFERENCE = 'conference-waitforhost.localhost';
+
+        // How long the guest waits for the host. Long enough that a clock still
+        // running from the room's creation would visibly differ.
+        const WAIT_FOR_HOST_MS = 4000;
+
+        let _wfhCounter = 0;
+        const wfhRoom = () => `time-restricted-wfh-${++_wfhCounter}@${WFH_CONFERENCE}`;
+
+        /**
+         * Predicate: the unavailable presence that announces the room's destroy.
+         *
+         * @param {object} p - A received <presence> stanza.
+         * @returns {boolean}
+         */
+        const isDestroyPresence = p => p.attrs.type === 'unavailable'
+            && Boolean(p.getChild('x', 'http://jabber.org/protocol/muc#user')?.getChild('destroy'));
+
+        /**
+         * Returns the reason text of a destroy presence.
+         *
+         * @param {object} p - The destroy presence.
+         * @returns {string}
+         */
+        const destroyReason = p => p.getChild('x', 'http://jabber.org/protocol/muc#user')
+            .getChild('destroy')
+            .getChildText('reason') || '';
+
+        /**
+         * Creates the room with focus and has a guest arrive before any host,
+         * so the room waits for its host.
+         *
+         * @param {string} r - The room JID.
+         * @returns {Promise<object>} the focus client and the time the room was created.
+         */
+        async function roomWaitingForHost(r) {
+            // Focus creates and unlocks the room, as jicofo does. Without it the
+            // guest would be the room creator and get in without a host.
+            const focus = await ctx.connectFocus(r);
+            const createdAt = Date.now();
+
+            const guest = await ctx.connect();
+            const blocked = await guest.joinRoom(r);
+
+            assert.equal(blocked.attrs.type, 'error', 'the guest must wait for the host');
+
+            return { focus,
+                createdAt };
+        }
+
+        /**
+         * Connects a JWT-authenticated client, which mod_muc_wait_for_host
+         * treats as a host.
+         *
+         * @param {string} r - The room JID.
+         * @returns {Promise<object>}
+         */
+        function connectHost(r) {
+            return ctx.connect({ params: { token: mintAsapToken({ room: r.split('@')[0] }) } });
+        }
+
+        before(() => prosodyShell(`module:load("time_restricted", "${WFH_CONFERENCE}")`));
+
+        after(() => prosodyShell(`module:unload("time_restricted", "${WFH_CONFERENCE}")`)
+            .catch(() => { /* best effort */ }));
+
+        it('starts the clock when the host arrives, not when the first guest does', async () => {
+            const r = wfhRoom();
+            const { createdAt } = await roomWaitingForHost(r);
+
+            await new Promise(resolve => setTimeout(resolve, WAIT_FOR_HOST_MS));
+
+            const host = await connectHost(r);
+            const joined = await host.joinRoom(r);
+            const hostArrivedAt = Date.now();
+
+            assert.notEqual(joined.attrs.type, 'error', 'the host must get in');
+
+            const msg = await host.waitForMessage(isTimeRestrictedMessage, NOTIFY_WAIT_MS);
+            const payload = payloadOf(msg);
+
+            assert.equal(payload.durationSeconds, DURATION_SECONDS);
+            assert.ok(
+                payload.elapsedSeconds <= 1,
+                `the time spent waiting for the host must not count, got ${payload.elapsedSeconds}`
+            );
+
+            // A clock started at the room's creation would destroy the room here.
+            const pastCreationLimitMs = createdAt + ((DURATION_SECONDS + GRACE_SECONDS + 1.5) * 1000);
+
+            await assert.rejects(
+                host.waitForPresence(isDestroyPresence, Math.max(0, pastCreationLimitMs - Date.now())),
+                'the room must outlive a limit counted from its creation'
+            );
+
+            const presence = await host.waitForPresence(isDestroyPresence, DESTROY_WAIT_MS);
+            const destroyedAfterMs = Date.now() - hostArrivedAt;
+
+            assert.match(destroyReason(presence), /time limit/i);
+            assert.ok(
+                destroyedAfterMs >= ((DURATION_SECONDS + GRACE_SECONDS - 1) * 1000),
+                `the full limit must run from the host's arrival, destroyed after ${destroyedAfterMs} ms`
+            );
+        });
+
+        it('closes a room whose host never came without blocking its name', async () => {
+            const r = wfhRoom();
+            const { focus } = await roomWaitingForHost(r);
+
+            const presence = await focus.waitForPresence(isDestroyPresence, DESTROY_WAIT_MS);
+
+            assert.match(destroyReason(presence), /host did not join/i);
+
+            // No meeting took place, so the host can still start one.
+            const host = await connectHost(r);
+            const joined = await host.joinRoom(r);
+
+            assert.notEqual(joined.attrs.type, 'error', 'the host must be able to start the meeting');
+        });
     });
 
     // The client only trusts a `time_restricted` message because it arrives from
