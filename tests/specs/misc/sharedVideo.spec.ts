@@ -2,6 +2,7 @@ import { extractYoutubeIdOrURL } from '../../../react/features/shared-video/yout
 import { Participant } from '../../helpers/Participant';
 import { setTestProperties } from '../../helpers/TestProperties';
 import { ensureTwoParticipants, joinThirdParticipant } from '../../helpers/participants';
+import { OK_BUTTON } from '../../pageobjects/BaseDialog';
 
 setTestProperties(__filename, {
     usesBrowsers: [ 'p1', 'p2', 'p3' ]
@@ -94,6 +95,31 @@ describe('Shared video', () => {
         expect(await getParticipantInfo(p3, p1Id)).toEqual({ exists: true, fake: false });
         expect(await getParticipantInfo(p3, p2Id)).toEqual({ exists: true, fake: false });
     });
+
+    it('a video to confirm goes away when its sharer leaves', async () => {
+        const { p3 } = ctx;
+
+        // The deployment is not on the default allowlist, so the others are asked whether to play its file. It has to be
+        // one that plays: p2 stops sharing a video that fails to load, and that closes the dialogs as well.
+        const url = new URL('/sounds/outgoingStart.mp3', await p2.driver.getUrl()).href;
+
+        await sendSharedVideoCommand(p2, url, 'start');
+        await p2.driver.waitUntil(
+            () => p2.execute(() =>
+                [ 'playing', 'pause' ].includes(APP.store.getState()['features/shared-video'].status ?? '')), {
+                timeout: 10_000,
+                timeoutMsg: 'p2 does not play the video it shares'
+            });
+        await Promise.all([ waitForConfirmation(p1), waitForConfirmation(p3) ]);
+
+        // Leaving sends no stop command, the others only see the participant leave.
+        await p2.hangup();
+        await Promise.all([ waitForConfirmation(p1, true), waitForConfirmation(p3, true) ]);
+
+        // A video shared afterwards plays, instead of being ignored as the unanswered one is.
+        await sendSharedVideoCommand(p3, VIDEO_ID, 'start');
+        await waitForSharedVideoParticipant(p1);
+    });
 });
 
 /**
@@ -137,6 +163,21 @@ function getParticipantInfo(observer: Participant, id: string) {
             fake: Boolean(participant?.fakeParticipant)
         };
     }, id);
+}
+
+/**
+ * Waits for the dialog asking the observer whether to play a shared video to show up, or to go away.
+ *
+ * @param {Participant} observer - The participant who is asked.
+ * @param {boolean} reverse - Whether to wait for the dialog to go away.
+ * @returns {Promise<void>}
+ */
+async function waitForConfirmation(observer: Participant, reverse = false) {
+    await observer.driver.$(`#${OK_BUTTON}`).waitForDisplayed({
+        reverse,
+        timeout: 10_000,
+        timeoutMsg: `${observer.name} was ${reverse ? 'still' : 'not'} asked to play the shared video`
+    });
 }
 
 /**
