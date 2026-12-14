@@ -2,6 +2,7 @@ import { xml } from '@xmpp/client';
 import assert from 'assert';
 
 import { mintAsapToken } from './helpers/jwt.js';
+import { prosodyShell } from './helpers/prosody_shell.js';
 import { getRoomMetadata } from './helpers/test_observer.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
@@ -390,6 +391,36 @@ describe('mod_room_metadata_component', () => {
 
             assert.ok(!('services' in parseBroadcast(broadcast).metadata),
                 'services must be left out when the list is empty');
+        });
+
+        it('initial metadata has the services when some are configured', async () => {
+            // mod_external_services also returns the services that modules add as
+            // "external_service" items on its host, so add one on the metadata component.
+            const component = `prosody.hosts["${METADATA_COMPONENT}"].modules.room_metadata_component`;
+
+            await prosodyShell(`>local m = ${component}; `
+                + 'm.test_service = { type = "stun", host = "127.0.0.1", port = 3479 }; '
+                + 'm.module:add_item("external_service", m.test_service)');
+
+            try {
+                const r = nextRoom();
+                const foc = await joinWithFocus(r);
+                const member = await connectMember(r);
+
+                clients.push(foc, member);
+                await member.joinRoom(r);
+
+                const broadcast = await waitForMetadata(member, 2000);
+
+                assert.deepEqual(parseBroadcast(broadcast).metadata.services, [ {
+                    type: 'stun',
+                    host: '127.0.0.1',
+                    port: '3479'
+                } ]);
+            } finally {
+                await prosodyShell(`>local m = ${component}; `
+                    + 'm.module:remove_item("external_service", m.test_service); m.test_service = nil');
+            }
         });
 
     });
