@@ -11,6 +11,7 @@ import { IConfig } from '../config/configType';
 import '../config/reducer';
 import { CONNECTION_ESTABLISHED, SET_LOCATION_URL } from '../connection/actionTypes';
 import '../connection/reducer';
+import { participantUpdated } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
 import '../participants/reducer';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
@@ -19,6 +20,7 @@ import StateListenerRegistry from '../redux/StateListenerRegistry';
 import { encodeToBase64URL } from '../util/httpUtils';
 
 import { setJWT } from './actions';
+import logger from './logger';
 import './middleware.any';
 import './reducer';
 
@@ -190,10 +192,76 @@ describe('jwt middleware', () => {
         });
     });
 
-    it('does not throw when the token is malformed', () => {
-        const { dispatch } = setUp();
+    it('logs a malformed token and leaves the local participant unchanged', () => {
+        const { dispatch, getLocal } = setUp();
 
         expect(() => dispatch(setJWT('malformed'))).not.toThrow();
+        expect(logger.error).toHaveBeenCalledTimes(1);
+        expect(getLocal()).toEqual(LOCAL_PARTICIPANT);
+    });
+
+    // APP is undefined here, like on mobile, the only platform where the local participant is reset.
+    describe('clearing the token', () => {
+        const token = createToken({
+            context: {
+                features: FEATURES,
+                user: {
+                    avatar: AVATAR_URL,
+                    email: 'alice@example.com',
+                    name: 'Alice'
+                }
+            }
+        });
+
+        it('clears the features and the user info set by the token', () => {
+            const { dispatch, getLocal } = setUp({}, AVATAR_URL);
+
+            dispatch(setJWT(token));
+
+            expect(getLocal()).toEqual({
+                ...LOCAL_PARTICIPANT,
+                avatarURL: AVATAR_URL,
+                email: 'alice@example.com',
+                features: FEATURES,
+                name: 'Alice'
+            });
+
+            dispatch(setJWT());
+
+            expect(getLocal()).toEqual({
+                id: 'local',
+                local: true
+            });
+        });
+
+        it('keeps the user info changed after the token was set', () => {
+            const changed = {
+                avatarURL: 'https://example.com/bob.png',
+                email: 'bob@example.com',
+                id: 'local',
+                local: true,
+                name: 'Bob'
+            };
+            const { dispatch, getLocal } = setUp({}, AVATAR_URL);
+
+            dispatch(setJWT(token));
+            dispatch(participantUpdated(changed));
+            dispatch(setJWT());
+
+            expect(getLocal()).toEqual(changed);
+        });
+
+        it('clears the login', () => {
+            const { dispatch, getState } = setUp();
+
+            dispatch(setJWT(createToken({ email: 'alice@example.com' })));
+
+            expect(getState()['features/base/conference'].authLogin).toBe('alice@example.com');
+
+            dispatch(setJWT());
+
+            expect(getState()['features/base/conference'].authLogin).toBeUndefined();
+        });
     });
 
     describe('user info outside the token context', () => {
@@ -207,7 +275,6 @@ describe('jwt middleware', () => {
             const { dispatch, getLocal, getState } = setUp({ tokenGetUserInfoOutOfContext: true });
 
             dispatch(setJWT(createToken(userInfo)));
-            dispatch({ type: CONNECTION_ESTABLISHED });
 
             expect(getLocal()).toEqual({
                 ...LOCAL_PARTICIPANT,
