@@ -97,7 +97,10 @@ MiddlewareRegistry.register(store => next => action => {
                     // when confirmShowVideo is false we ignore everything except stop that resets it
                     if (state['features/shared-video'].confirmShowVideo === false) {
                         // Keep the asked video as its sharer plays it, to start it there once confirmed.
-                        if (pendingConfirm?.from === from && pendingConfirm.videoUrl === value) {
+                        if (pendingConfirm?.from === from && pendingConfirm.videoUrl === value
+                                && (pendingConfirm.attributes.state !== attributes.state
+                                    || pendingConfirm.attributes.time !== attributes.time
+                                    || pendingConfirm.attributes.muted !== attributes.muted)) {
                             dispatch(setConfirmShowVideo(false, { ...pendingConfirm, attributes }));
                         }
 

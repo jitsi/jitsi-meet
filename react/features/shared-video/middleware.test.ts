@@ -14,6 +14,7 @@ import { getParticipantById } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
+import { SET_CONFIRM_SHOW_VIDEO } from './actionTypes';
 import { ShareVideoConfirmDialog } from './components';
 import { SHARED_VIDEO } from './constants';
 
@@ -186,10 +187,12 @@ function leave(id: string, from: IFakeConference = conference) {
  * @param {string} value - The shared video URL.
  * @param {string} state - The playback state: start, playing, pause or stop.
  * @param {number} time - The playback position.
+ * @param {boolean} muted - Whether the sharer muted the video.
+ * @param {Object} other - The attributes of the command that do not affect the playback.
  * @returns {void}
  */
-function receive(from: string, value: string, state: string, time = 0) {
-    conference.listener?.({ attributes: { muted: 'false', state, time: String(time) }, value }, from);
+function receive(from: string, value: string, state: string, time = 0, muted = false, other = {}) {
+    conference.listener?.({ attributes: { ...other, muted: String(muted), state, time: String(time) }, value }, from);
 }
 
 const sharedVideo = () => store.getState()['features/shared-video'];
@@ -197,6 +200,7 @@ const dialogState = () => store.getState()['features/base/dialog'];
 const dialogProps = () => dialogState().componentProps as { actorName: string; onSubmit: () => unknown; };
 const isConfirmDialogOpen = () => dialogState().component === ShareVideoConfirmDialog;
 const dialogOpenings = () => actions.filter(a => a.type === OPEN_DIALOG).length;
+const confirmUpdates = () => actions.filter(a => a.type === SET_CONFIRM_SHOW_VIDEO).length;
 const isVideoShown = (url: string) => getParticipantById(store.getState(), url)?.fakeParticipant === 'SharedVideo';
 
 /**
@@ -240,7 +244,7 @@ describe('shared video confirmation', () => {
             expect(conference.sendCommandOnce).not.toHaveBeenCalled();
         });
 
-        it('lets a video shared afterwards play, also after the dialog was cancelled (scenario 1)', () => {
+        it('lets a video shared afterwards play, also after the dialog was cancelled', () => {
             receive('B', URL, 'start');
             cancel();
             leave('B');
@@ -268,7 +272,7 @@ describe('shared video confirmation', () => {
             expect(isVideoShown(YOUTUBE_ID)).toBe(true);
         });
 
-        it('plays nothing when the dialog is confirmed afterwards (scenario 2)', () => {
+        it('plays nothing when the dialog is confirmed afterwards', () => {
             receive('B', URL, 'start');
             const ok = okButton();
 
@@ -307,7 +311,7 @@ describe('shared video confirmation', () => {
     });
 
     describe('while the participant is asked', () => {
-        it('plays the video as the sharer has it now when confirmed (scenario 3)', () => {
+        it('plays the video as the sharer has it now when confirmed', () => {
             receive('B', URL, 'start');
             receive('B', URL, 'playing', 60);
             receive('B', URL, 'pause', 120);
@@ -326,6 +330,45 @@ describe('shared video confirmation', () => {
             okButton()();
 
             expect(sharedVideo()).toMatchObject({ ownerId: 'B', status: 'start', time: 5 });
+        });
+
+        it('does not update the request when the sharer sends the same playback state again', () => {
+            receive('B', URL, 'playing', 60);
+            const { pendingConfirm } = sharedVideo();
+
+            receive('B', URL, 'playing', 60);
+
+            expect(confirmUpdates()).toBe(1);
+            expect(sharedVideo().pendingConfirm).toBe(pendingConfirm);
+
+            okButton()();
+
+            expect(sharedVideo()).toMatchObject({ muted: false, ownerId: 'B', status: 'playing', time: 60 });
+        });
+
+        it.each([
+            { changed: 'from', other: { from: 'other', volume: '50' } },
+            { changed: 'volume', other: { from: 'B', volume: '80' } }
+        ])('does not update the request when only $changed changes', ({ other }) => {
+            receive('B', URL, 'playing', 60, false, { from: 'B', volume: '50' });
+            receive('B', URL, 'playing', 60, false, other);
+
+            expect(confirmUpdates()).toBe(1);
+        });
+
+        it.each([
+            { changed: 'state', muted: false, status: 'pause', time: 60 },
+            { changed: 'time', muted: false, status: 'playing', time: 65 },
+            { changed: 'muted', muted: true, status: 'playing', time: 60 }
+        ])('updates the request when only $changed changes', ({ muted, status, time }) => {
+            receive('B', URL, 'playing', 60);
+            receive('B', URL, status, time, muted);
+
+            expect(confirmUpdates()).toBe(2);
+
+            okButton()();
+
+            expect(sharedVideo()).toMatchObject({ muted, ownerId: 'B', status, time });
         });
 
         it('does not take updates from another participant or for another URL', () => {
