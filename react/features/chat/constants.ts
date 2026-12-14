@@ -98,3 +98,9 @@ export const MODERATE_CHAT_MESSAGE = 'MODERATE_CHAT_MESSAGE';
  * Maximum number of pending edits, or pending moderations, kept for messages that have not arrived yet.
  */
 export const MAX_PENDING_ENTRIES = 200;
+
+/**
+ * The prefix of the id of a group chat message from a visitor. Such a message has no participant id, so its id
+ * is built from the display name of the visitor.
+ */
+export const VISITOR_ID_PREFIX = 'visitor:';
