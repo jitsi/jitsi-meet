@@ -1,16 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { getConferenceTimestamp } from '../base/conference/functions';
 import { PARTICIPANT_ROLE } from '../base/participants/constants';
 import { getParticipantById } from '../base/participants/functions';
 import { IParticipant } from '../base/participants/types';
 
+import { THRESHOLD_FIXED_AXIS } from './constants';
 import {
     getPendingReorder,
     getSearchCriteria,
     getSortedSpeakerStatsIds,
     getSpeakerStats,
     getSpeakerStatsOrder,
+    getTimelineBoundaries,
     isSpeakerStatsDisabled,
     isSpeakerStatsSearchDisabled
 } from './functions';
@@ -44,7 +47,8 @@ const createState = (overrides: {
     }
 }) as unknown as IReduxState;
 
-const createSpeaker = (id: string, name: string, left = false, isModerator = false): ISpeaker => ({
+const createSpeaker = (id: string, name: string, left = false) => ({
+    _hasLeft: left,
     addFaceLandmarks: vi.fn(),
     displayName: name,
     getDisplayName: () => name,
@@ -54,17 +58,20 @@ const createSpeaker = (id: string, name: string, left = false, isModerator = fal
     hasLeft: () => left,
     isDominantSpeaker: () => false,
     isLocalStats: () => false,
-    isModerator,
-    markAsHasLeft: () => left,
+    markAsHasLeft: vi.fn(),
     setDisplayName: vi.fn(),
     setDominantSpeaker: vi.fn(),
     setFaceLandmarks: vi.fn()
-});
+}) as ISpeaker;
 
 describe('Speaker Stats Functions Unit Tests', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         vi.mocked(getParticipantById).mockReturnValue(undefined);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
     });
 
     describe('config and state selectors', () => {
@@ -110,7 +117,7 @@ describe('Speaker Stats Functions Unit Tests', () => {
 
             const stats: ISpeakerStats = {
                 leftUser: createSpeaker('leftUser', 'Aaron', true),
-                mod: createSpeaker('mod', 'Zara', false, true),
+                mod: createSpeaker('mod', 'Zara', false),
                 partA: createSpeaker('partA', 'Alice', false),
                 partB: createSpeaker('partB', 'Bob', false)
             };
@@ -121,6 +128,60 @@ describe('Speaker Stats Functions Unit Tests', () => {
                 'partB',
                 'leftUser'
             ]);
+            expect(getParticipantById).toHaveBeenCalledWith(expect.anything(), 'mod');
+            expect(getParticipantById).not.toHaveBeenCalledWith(expect.anything(), 'leftUser');
+        });
+
+        it('respects custom order without moving participants who left to the end', () => {
+            const stats: ISpeakerStats = {
+                leftUser: createSpeaker('leftUser', 'Aaron', true),
+                mod: createSpeaker('mod', 'Zara', false),
+                partA: createSpeaker('partA', 'Alice', false)
+            };
+
+            expect(getSortedSpeakerStatsIds(createState({
+                'features/base/config': { speakerStats: { order: [ 'name' ] } }
+            }), stats)).toEqual([
+                'leftUser',
+                'partA',
+                'mod'
+            ]);
+        });
+    });
+
+    describe('getTimelineBoundaries', () => {
+        it('computes left and right boundaries using timelineBoundary and THRESHOLD_FIXED_AXIS', () => {
+            const boundary = THRESHOLD_FIXED_AXIS + 5000;
+            const state = createState({
+                'features/speaker-stats': {
+                    offsetLeft: 100,
+                    offsetRight: 200,
+                    timelineBoundary: boundary
+                }
+            });
+
+            expect(getTimelineBoundaries(state)).toEqual({
+                left: 5100,
+                right: boundary + 200
+            });
+        });
+
+        it('falls back to getCurrentDuration when timelineBoundary is null', () => {
+            vi.mocked(getConferenceTimestamp).mockReturnValue(1000);
+            vi.spyOn(Date, 'now').mockReturnValue(6000);
+
+            const state = createState({
+                'features/speaker-stats': {
+                    offsetLeft: 10,
+                    offsetRight: 20,
+                    timelineBoundary: null
+                }
+            });
+
+            expect(getTimelineBoundaries(state)).toEqual({
+                left: 10,
+                right: 5020
+            });
         });
     });
 });

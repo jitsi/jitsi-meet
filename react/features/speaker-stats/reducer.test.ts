@@ -35,10 +35,6 @@ describe('Speaker Stats Reducer Unit Tests', () => {
         timelinePanning: Object.freeze({ ...(changes.timelinePanning ?? baseState.timelinePanning) })
     });
 
-    it('is registered in ReducerRegistry', () => {
-        expect(reducer).toBeDefined();
-    });
-
     it('returns default state for unknown action', () => {
         const state = reducer(undefined, { type: 'UNKNOWN_ACTION' });
 
@@ -101,6 +97,10 @@ describe('Speaker Stats Reducer Unit Tests', () => {
             const enabled = reducer(createState({ showFaceExpressions: false }), { type: TOGGLE_FACE_EXPRESSIONS });
 
             expect(enabled.showFaceExpressions).toBe(true);
+
+            const disabled = reducer(createState(enabled), { type: TOGGLE_FACE_EXPRESSIONS });
+
+            expect(disabled.showFaceExpressions).toBe(false);
         });
     });
 
