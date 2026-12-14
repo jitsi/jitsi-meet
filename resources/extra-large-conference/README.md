@@ -1,8 +1,3 @@
-TODO:
-* Polls
-* Speaker stats
-* call duration
-
 # Low-latency conference streaming to very large audiences
 
 To have a low-latency conference with a very large audience, the media and
