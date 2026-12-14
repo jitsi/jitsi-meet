@@ -5,7 +5,7 @@ import {
 } from './actionTypes';
 import { STATUSES } from './constants';
 
-const DEFAULT_STATE = {
+export const DEFAULT_STATE = {
     disabledFeatures: [],
     status: STATUSES.ACTIVE
 };
