@@ -21,7 +21,7 @@ import {
     _FILE_LIST_RECEIVED,
     _FILE_REMOVED
 } from './actionTypes';
-import { addFile, removeFile, updateFileProgress } from './actions';
+import { addFile, updateFileProgress } from './actions';
 import { getFileExtension } from './functions.any';
 import logger from './logger';
 import { IFileMetadata } from './types';
@@ -122,6 +122,10 @@ MiddlewareRegistry.register(store => next => action => {
             for (const file of action.files) {
                 uploadFile(file, store, token);
             }
+        }, (error: unknown) => {
+            // No upload started, so there is no file entry to remove.
+            logger.warn('Could not get a token to upload files:', error);
+            store.dispatch(uploadFailedNotification());
         });
 
         return next(action);
@@ -262,6 +266,19 @@ MiddlewareRegistry.register(store => next => action => {
 });
 
 /**
+ * Creates the notification shown when a file could not be uploaded.
+ *
+ * @returns {Function}
+ */
+function uploadFailedNotification() {
+    return showErrorNotification({
+        titleKey: 'fileSharing.uploadFailedTitle',
+        descriptionKey: 'fileSharing.uploadFailedDescription',
+        appearance: NOTIFICATION_TYPE.ERROR
+    }, NOTIFICATION_TIMEOUT_TYPE.STICKY);
+}
+
+/**
  * Uploads a file to the server.
  *
  * @param {File} file - The file to upload.
@@ -307,14 +324,18 @@ function uploadFile(file: File, store: IStore, token: string): void {
     const xhr = new XMLHttpRequest();
 
     const handleError = () => {
-        logger.warn('Could not upload file:', xhr.statusText);
+        // A network error leaves status at 0 and statusText empty.
+        const reason = xhr.status ? `HTTP ${xhr.status} ${xhr.statusText}`.trim() : 'network error';
 
-        store.dispatch(removeFile(fileId));
-        store.dispatch(showErrorNotification({
-            titleKey: 'fileSharing.uploadFailedTitle',
-            descriptionKey: 'fileSharing.uploadFailedDescription',
-            appearance: NOTIFICATION_TYPE.ERROR
-        }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
+        logger.warn(`Could not upload file ${fileId}: ${reason}`);
+
+        // The upload never finished, so nobody else knows about this file. REMOVE_FILE ignores files that are still
+        // uploading, so drop the local entry directly.
+        store.dispatch({
+            type: _FILE_REMOVED,
+            fileId
+        });
+        store.dispatch(uploadFailedNotification());
     };
 
     xhr.open('POST', `${fileSharing!.apiUrl!}/sessions/${sessionId}/files`);
