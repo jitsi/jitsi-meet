@@ -13,10 +13,6 @@ export function parseMaxStageParticipants(value: unknown): number | undefined {
         return undefined;
     }
 
-    if (typeof value === 'string' && value.trim() === '') {
-        return undefined;
-    }
-
     const parsed = Number(value);
 
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_ACTIVE_PARTICIPANTS) {

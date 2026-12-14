@@ -4,11 +4,6 @@ import { batch } from 'react-redux';
 import VideoLayout from '../../../modules/UI/videolayout/VideoLayout';
 import { IReduxState, IStore } from '../app/types';
 import {
-    CONFERENCE_FAILED,
-    CONFERENCE_LEFT,
-    CONFERENCE_WILL_LEAVE
-} from '../base/conference/actionTypes';
-import {
     DOMINANT_SPEAKER_CHANGED,
     PARTICIPANT_JOINED,
     PARTICIPANT_LEFT
@@ -191,13 +186,6 @@ MiddlewareRegistry.register(store => next => action => {
             result = next(action);
             _trimStageParticipants(store);
         }
-        break;
-    }
-    case CONFERENCE_FAILED:
-    case CONFERENCE_LEFT:
-    case CONFERENCE_WILL_LEAVE: {
-        result = next(action);
-        _trimStageParticipants(store);
         break;
     }
     case SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS: {

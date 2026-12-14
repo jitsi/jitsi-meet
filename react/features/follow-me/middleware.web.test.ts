@@ -25,6 +25,9 @@ import './middleware';
 import '../filmstrip/middleware.web';
 
 vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({ default: {} }));
+vi.mock('../base/conference/functions', () => ({
+    getCurrentConference: (state: any) => state['features/base/conference']?.conference
+}));
 vi.mock('../base/participants/actions', () => ({ pinParticipant: vi.fn() }));
 vi.mock('../base/participants/functions', () => {
     return {
@@ -60,6 +63,7 @@ vi.mock('../filmstrip/subscriber.web', () => ({}));
 
 describe('follow-me maxStageParticipants persistence and stage capacity', () => {
     let store: Store<any, AnyAction>;
+    let currentConference: Record<string, unknown>;
     let onFollowMeCommand: (command: { attributes: Record<string, any>; }, id: string) => void;
 
     const addStageParticipant = (participantId: string, pinned = true) =>
@@ -77,12 +81,14 @@ describe('follow-me maxStageParticipants persistence and stage capacity', () => 
     };
 
     const joinConference = () => {
+        currentConference = {
+            addCommandListener: (_command: string, listener: typeof onFollowMeCommand) => {
+                onFollowMeCommand = listener;
+            }
+        };
+
         store.dispatch({
-            conference: {
-                addCommandListener: (_command: string, listener: typeof onFollowMeCommand) => {
-                    onFollowMeCommand = listener;
-                }
-            },
+            conference: currentConference,
             type: CONFERENCE_JOIN_IN_PROGRESS
         });
     };
@@ -93,6 +99,13 @@ describe('follow-me maxStageParticipants persistence and stage capacity', () => 
         PersistenceRegistry.getPersistedState();
 
         const rootReducer = ReducerRegistry.combineReducers({
+            'features/base/conference': (state = {}, action: AnyAction) => {
+                if (action.type === CONFERENCE_JOIN_IN_PROGRESS) {
+                    return { ...state, conference: action.conference };
+                }
+
+                return state;
+            },
             'features/base/config': (state = {}) => state,
             'features/etherpad': (state = { editing: false }) => state
         });
@@ -233,10 +246,27 @@ describe('follow-me maxStageParticipants persistence and stage capacity', () => 
             addStageParticipant('p2');
             expect(onStage()).toEqual([ 'p1', 'p2' ]);
 
-            store.dispatch({ type: actionType });
+            store.dispatch({ conference: currentConference, type: actionType });
             expect(onStage()).toEqual([ 'p2' ]);
             store.dispatch({ type: CLEAR_STAGE_PARTICIPANTS });
         }
+    });
+
+    it('ignores late leave/failure actions from a previous conference', () => {
+        const previousConference = { id: 'old-conference' };
+
+        onFollowMeCommand({
+            attributes: {
+                maxStageParticipants: '4'
+            }
+        }, 'moderator');
+
+        addStageParticipant('p1');
+        addStageParticipant('p2');
+        expect(onStage()).toEqual([ 'p1', 'p2' ]);
+
+        store.dispatch({ conference: previousConference, type: CONFERENCE_LEFT });
+        expect(onStage()).toEqual([ 'p1', 'p2' ]);
     });
 
     it('rejects malformed or out-of-range incoming values without corrupting preference or capacity', () => {

@@ -1,8 +1,3 @@
-import {
-    CONFERENCE_FAILED,
-    CONFERENCE_LEFT,
-    CONFERENCE_WILL_LEAVE
-} from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 import { set } from '../base/redux/functions';
 
@@ -32,16 +27,6 @@ ReducerRegistry.register<IFollowMeState>(
     'features/follow-me',
     (state = {}, action): IFollowMeState => {
         switch (action.type) {
-        case CONFERENCE_FAILED:
-        case CONFERENCE_LEFT:
-        case CONFERENCE_WILL_LEAVE:
-            return {
-                ...state,
-                maxStageParticipants: undefined,
-                moderator: undefined,
-                recorder: undefined,
-                state: undefined
-            };
         case SET_FOLLOW_ME:
             return set(state, 'followMeEnabled', action.enabled);
         case SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS:

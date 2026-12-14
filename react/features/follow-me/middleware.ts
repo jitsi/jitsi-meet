@@ -1,7 +1,13 @@
 import { differenceWith, isEqual } from 'lodash-es';
 
 import { IStore } from '../app/types';
-import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import {
+    CONFERENCE_FAILED,
+    CONFERENCE_JOIN_IN_PROGRESS,
+    CONFERENCE_LEFT,
+    CONFERENCE_WILL_LEAVE
+} from '../base/conference/actionTypes';
+import { getCurrentConference } from '../base/conference/functions';
 import { PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import { pinParticipant } from '../base/participants/actions';
 import { getParticipantById, getPinnedParticipant } from '../base/participants/functions';
@@ -62,6 +68,18 @@ MiddlewareRegistry.register(store => next => action => {
             FOLLOW_ME_COMMAND, ({ attributes }: any, id: string) => {
                 _onFollowMeCommand(attributes, id, store);
             });
+        break;
+    }
+    case CONFERENCE_FAILED:
+    case CONFERENCE_LEFT:
+    case CONFERENCE_WILL_LEAVE: {
+        const state = store.getState();
+        const currentConference = getCurrentConference(state);
+
+        if ((isFollowMeActive(state) || state['features/follow-me'].maxStageParticipants !== undefined)
+            && (!action.conference || !currentConference || action.conference === currentConference)) {
+            store.dispatch(setFollowMeModerator());
+        }
         break;
     }
     case PARTICIPANT_LEFT:
