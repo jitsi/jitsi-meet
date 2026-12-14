@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-import React, { ReactElement, act } from 'react';
+import React, { ReactElement } from 'react';
 import { Root, createRoot } from 'react-dom/client';
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => {
@@ -41,6 +40,11 @@ vi.mock('../../../icons/svg', () => {
 });
 
 import Input from './Input';
+
+// @types/react is still on 17, which does not declare act.
+const { act } = React as unknown as { act: (callback: () => void) => void; };
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function IconGlyph(props: React.SVGProps<SVGSVGElement>) {
     return (
