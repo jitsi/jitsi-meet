@@ -206,14 +206,16 @@ describe('Speaker Stats Functions Unit Tests', () => {
             expect(p2.hidden).toBe(false);
         });
 
-        it('leaves hidden speakers untouched when criteria is null', () => {
+        it('leaves the hidden flag of every speaker untouched when criteria is null', () => {
             const stats: ISpeakerStats = {
-                p1: createSpeaker({ id: 'p1', displayName: 'Alice', hidden: true })
+                p1: createSpeaker({ id: 'p1', displayName: 'Alice', hidden: true }),
+                p2: createSpeaker({ id: 'p2', displayName: 'Bob', hidden: false })
             };
 
             const filtered = filterBySearchCriteria(makeState({ criteria: null, stats }));
 
             expect(filtered.p1.hidden).toBe(true);
+            expect(filtered.p2.hidden).toBe(false);
         });
 
         it('resets hidden flag on all speakers without mutating original stats', () => {
