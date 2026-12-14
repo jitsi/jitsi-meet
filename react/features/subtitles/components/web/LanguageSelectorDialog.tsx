@@ -43,6 +43,8 @@ const LanguageSelectorDialog = (props: IAbstractLanguageSelectorDialogProps) => 
     const { classes: styles } = useStyles();
 
     const onSelected = useCallback((e: string) => {
+        dispatch(toggleLanguageSelectorDialog());
+
         if (startWithRecordingDialog) {
             dispatch(openDialog('RecordingTranscriptionDialog', RecordingTranscriptionDialog, {
                 recordAudioAndVideo: false
@@ -50,7 +52,6 @@ const LanguageSelectorDialog = (props: IAbstractLanguageSelectorDialogProps) => 
         } else {
             onLanguageSelected(e);
         }
-        dispatch(toggleLanguageSelectorDialog());
     }, [ startWithRecordingDialog, language ]);
 
     const onSourceLanguageClick = useCallback(() => {
