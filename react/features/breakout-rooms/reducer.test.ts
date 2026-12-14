@@ -68,21 +68,48 @@ describe('Breakout Rooms Reducer Unit Tests', () => {
             expect(state.userContextCache).toBe(userContextCache);
         });
 
-        it('preserves joinRestricted and userContextCache when updatedNames is true and userContextCache is omitted', () => {
-            const existingCache = { p1: { id: 'p1', name: 'Alice' } };
-            const state = createState({ joinRestricted: true, userContextCache: existingCache });
+        it('sets joinRestricted to false when omitted and updatedNames is falsy', () => {
+            const state = createState({ joinRestricted: true });
+
+            const nextState = reducer(state, {
+                roomCounter: 1,
+                rooms: {},
+                type: UPDATE_BREAKOUT_ROOMS
+            });
+
+            expect(nextState.joinRestricted).toBe(false);
+        });
+
+        it('preserves joinRestricted when updatedNames is true', () => {
+            const newRooms = {
+                r2: { id: 'r2', isMainRoom: false, jid: 'r2@muc', name: 'Room 2', participants: {} }
+            };
+            const state = createState({ joinRestricted: true });
 
             const nextState = reducer(state, {
                 joinRestricted: false,
                 roomCounter: 2,
-                rooms: {},
+                rooms: newRooms,
                 type: UPDATE_BREAKOUT_ROOMS,
                 updatedNames: true
             });
 
             expect(nextState.joinRestricted).toBe(true);
-            expect(nextState.userContextCache).toEqual(existingCache);
+            expect(nextState.rooms).toBe(newRooms);
             expect(nextState.roomCounter).toBe(2);
+        });
+
+        it('preserves existing userContextCache when userContextCache is omitted', () => {
+            const existingCache = { p1: { id: 'p1', name: 'Alice' } };
+            const state = createState({ userContextCache: existingCache });
+
+            const nextState = reducer(state, {
+                roomCounter: 2,
+                rooms: {},
+                type: UPDATE_BREAKOUT_ROOMS
+            });
+
+            expect(nextState.userContextCache).toBe(state.userContextCache);
         });
     });
 
@@ -91,6 +118,9 @@ describe('Breakout Rooms Reducer Unit Tests', () => {
             const state = createState({
                 joinRestricted: true,
                 roomCounter: 5,
+                rooms: {
+                    r1: { id: 'r1', isMainRoom: false, jid: 'r1@muc', name: 'Room 1', participants: {} }
+                },
                 userContextCache: { p1: { name: 'Alice' } }
             });
 
