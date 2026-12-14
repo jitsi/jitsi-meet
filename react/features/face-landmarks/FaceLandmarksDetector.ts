@@ -117,7 +117,11 @@ class FaceLandmarksDetector {
             // A frame sent before the detection stopped can still come back, also after the detection started
             // again. It belongs to the run that ended, and would otherwise date the next run's first expression (or
             // its run without a face) from before the camera was off.
-            if (!this.isCurrentRun(runId)) {
+            //
+            // The worker is loaded without the build version, so the browser can still use a cached worker from an
+            // older build, which does not echo the run id. Its replies are taken as the current run's while the
+            // detection is active: they cannot be told apart, so they lose only the protection against a quick restart.
+            if (runId === undefined ? !this.recognitionActive : !this.isCurrentRun(runId)) {
                 return;
             }
 

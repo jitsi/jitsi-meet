@@ -83,9 +83,10 @@ class FakeWorker {
      * Answers the oldest frame not answered yet as the worker would, with the run id the frame was sent with.
      *
      * @param {Object} data - The detection result.
+     * @param {boolean} echoRunId - False to answer as a worker from an older build, which sends no run id.
      * @returns {void}
      */
-    reply(data: { faceCount: number; faceExpression?: { expression: string; }; }) {
+    reply(data: { faceCount: number; faceExpression?: { expression: string; }; }, echoRunId = true) {
         const sentFrame = this.pendingFrames.shift();
 
         if (!sentFrame) {
@@ -93,10 +94,10 @@ class FakeWorker {
         }
 
         this.onmessage?.({
-            data: {
+            data: echoRunId ? {
                 ...data,
                 runId: sentFrame.runId
-            }
+            } : data
         });
     }
 }
@@ -179,6 +180,7 @@ const track = {
 
 let detector: typeof import('./FaceLandmarksDetector').default;
 let dispatch: ReturnType<typeof vi.fn>;
+let notifyFaceLandmarkDetected: ReturnType<typeof vi.fn>;
 let store: IStore;
 
 /**
@@ -237,7 +239,8 @@ beforeEach(async () => {
     vi.stubGlobal('OffscreenCanvas', class {});
     vi.stubGlobal('ImageCapture', FakeImageCapture);
     vi.stubGlobal('Worker', FakeWorker);
-    vi.stubGlobal('APP', { API: { notifyFaceLandmarkDetected: vi.fn() } });
+    notifyFaceLandmarkDetected = vi.fn();
+    vi.stubGlobal('APP', { API: { notifyFaceLandmarkDetected } });
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:face-landmarks-worker');
     grabFrame.mockReset();
     grabFrame.mockImplementation(() => Promise.resolve(frame()));
@@ -609,5 +612,67 @@ describe('FaceLandmarksDetector', () => {
         }
 
         expect(grabFrame).toHaveBeenCalledTimes(1 + FACE_LANDMARKS_DETECTION_ERROR_THRESHOLD + 3);
+    });
+
+    describe('with a cached worker from an older build, which sends no run id', () => {
+        it('takes its replies while the detection is active', async () => {
+            detector.startDetection(store, track);
+
+            await nextFrame();
+            worker().reply({
+                faceCount: 1,
+                faceExpression: { expression: 'happy' }
+            }, false);
+            for (let i = 0; i < 5; i++) {
+                await nextFrame();
+                worker().reply({ faceCount: 0 }, false);
+            }
+            await nextFrame();
+            worker().reply({
+                faceCount: 1,
+                faceExpression: { expression: 'sad' }
+            }, false);
+
+            expect(reportedSegments()).toEqual([
+                {
+                    duration: DETECTION_INTERVAL,
+                    faceExpression: 'happy',
+                    timestamp: DETECTION_INTERVAL
+                },
+                {
+                    duration: 5 * DETECTION_INTERVAL,
+                    faceExpression: NO_DETECTION,
+                    timestamp: 2 * DETECTION_INTERVAL
+                }
+            ]);
+            expect(notifyFaceLandmarkDetected).toHaveBeenCalledTimes(2);
+        });
+
+        it('ignores its reply after the detection stopped', async () => {
+            detector.startDetection(store, track);
+
+            await nextFrame();
+            worker().reply({
+                faceCount: 1,
+                faceExpression: { expression: 'happy' }
+            }, false);
+            await nextFrame();
+            detector.stopDetection(store);
+
+            // The worker was still busy with the last frame when the camera was turned off.
+            worker().reply({
+                faceCount: 1,
+                faceExpression: { expression: 'neutral' }
+            }, false);
+
+            expect(reportedSegments()).toEqual([
+                {
+                    duration: DETECTION_INTERVAL,
+                    faceExpression: 'happy',
+                    timestamp: DETECTION_INTERVAL
+                }
+            ]);
+            expect(notifyFaceLandmarkDetected).toHaveBeenCalledTimes(1);
+        });
     });
 });
