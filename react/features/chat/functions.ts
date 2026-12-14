@@ -21,6 +21,7 @@ import { arePollsDisabled } from '../conference/functions.any';
 import { getCustomPanelWidth } from '../custom-panel/functions';
 import { isFileSharingEnabled } from '../file-sharing/functions.any';
 import { getParticipantsPaneWidth } from '../participants-pane/functions';
+import { toReactionEmoji } from '../reactions/functions.any';
 import { isCCTabEnabled } from '../subtitles/functions.any';
 import { VIDEO_SPACE_MIN_SIZE } from '../video-layout/constants';
 import { IVisitorChatParticipant } from '../visitors/types';
@@ -31,9 +32,10 @@ import {
     MESSAGE_TYPE_ERROR,
     MESSAGE_TYPE_LOCAL,
     MESSAGE_TYPE_REMOTE,
+    QUICK_REACTIONS,
     TIMESTAMP_FORMAT
 } from './constants';
-import { IMessage, IPendingMap } from './types';
+import { IMessage, IPendingMap, IQuickReaction } from './types';
 
 /**
  * An ASCII emoticon regexp array to find and replace old-style ASCII
@@ -633,4 +635,42 @@ export const getActiveChatSearchMatch = createSelector(
     getChatSearchMatches,
     getChatSearchMatchIndex,
     (matches, index): IMessage | undefined => matches[index]
+);
+
+/**
+ * Builds the quick reactions offered on a chat message from the `reactions.chat` config, a list of
+ * emoji. Invalid and duplicate entries, and entries past the length of the default list, are
+ * dropped, so the row keeps its layout. Without a valid entry, the default list is used.
+ *
+ * @param {unknown} chat - The `reactions.chat` config.
+ * @returns {ReadonlyArray<IQuickReaction>}
+ */
+export function parseQuickReactions(chat: unknown): ReadonlyArray<IQuickReaction> {
+    const quickReactions: IQuickReaction[] = [];
+
+    for (const entry of Array.isArray(chat) ? chat : []) {
+        const emoji = toReactionEmoji(entry);
+
+        if (quickReactions.length === QUICK_REACTIONS.length) {
+            break;
+        }
+
+        if (emoji && !quickReactions.some(r => r.emoji === emoji)) {
+            // A default emoji keeps its translated label.
+            quickReactions.push(QUICK_REACTIONS.find(r => r.emoji === emoji) ?? { emoji });
+        }
+    }
+
+    return quickReactions.length ? quickReactions : QUICK_REACTIONS;
+}
+
+/**
+ * Returns the quick reactions offered on a chat message.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {ReadonlyArray<IQuickReaction>}
+ */
+export const getQuickReactions = createSelector(
+    (state: IReduxState) => state['features/base/config'].reactions?.chat,
+    parseQuickReactions
 );

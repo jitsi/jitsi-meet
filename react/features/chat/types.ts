@@ -205,3 +205,19 @@ export type IPendingEditsMap = IPendingMap<IPendingEdit>;
  * The shape of the pendingModerations map in Redux state.
  */
 export type IPendingModerationsMap = IPendingMap<IPendingModeration>;
+
+/**
+ * A quick reaction offered on a chat message.
+ */
+export interface IQuickReaction {
+
+    /**
+     * The emoji sent as the reaction.
+     */
+    emoji: string;
+
+    /**
+     * The translation key of the label. A configured emoji has none and is labelled by itself.
+     */
+    labelKey?: string;
+}

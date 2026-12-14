@@ -142,6 +142,29 @@ var config = {
     // Disables the reactions in chat feature.
     // disableReactionsInChat: false,
 
+    // Chooses the reactions offered to the participants.
+    // reactions: {
+    //     // The reactions menu, in order, at most 7 entries. An entry is one of:
+    //     // - the name of a built-in reaction: like, clap, laugh, surprised, boo, silence, love;
+    //     // - a built-in reaction with another sound: { name: 'like', sound: 'my-like.mp3' };
+    //     // - a custom reaction: a name made of letters, digits, - and _, an emoji, and an optional
+    //     //   label and sound. Custom reactions have no keyboard shortcut, and no sound unless given.
+    //     // A sound is either the name of a built-in reaction, to reuse its sound, or the name of a
+    //     // file (mp3, m4a, ogg, opus or wav) in the sounds folder of the deployment. The mobile apps
+    //     // only play the files bundled with them, so a new file plays on the web only.
+    //     // A participant shows a custom reaction, and plays a sound, only as their own config
+    //     // defines it, so every client in the meeting needs the same list.
+    //     menu: [
+    //         'like',
+    //         { name: 'clap', sound: 'my-applause.mp3' },
+    //         { name: 'party', emoji: '🎉', label: 'Party', sound: 'party-horn.mp3' },
+    //         { name: 'rocket', emoji: '🚀', sound: 'love' },
+    //     ],
+    //
+    //     // The emoji offered to react to a chat message, at most 5.
+    //     chat: [ '👍', '🎉', '🚀' ],
+    // },
+
     // Disables polls feature.
     // disablePolls: false,
 
