@@ -62,6 +62,13 @@ export const LAUGH_SOUND_ID = `${REACTION_SOUND}_LAUGH_`;
 export const CLAP_SOUND_ID = `${REACTION_SOUND}_CLAP_`;
 
 /**
+ * The audio ID prefix for the celebration reaction.
+ *
+ * @type {string}
+ */
+export const CELEBRATION_SOUND_ID = `${REACTION_SOUND}_CELEBRATION_`;
+
+/**
  * The audio ID prefix of the audio element for which the {@link playAudio} action is
  * triggered when a new like reaction is received.
  *
@@ -188,7 +195,29 @@ export const REACTIONS: IReactions = {
         shortcutChar: 'H',
         soundId: HEART_SOUND_ID,
         soundFiles: HEART_SOUND_FILES
-    }
+    },
+    celebration: {
+        message: ':tada:',
+        emoji: '🎉',
+        shortcutChar: 'P',
+        soundId: CELEBRATION_SOUND_ID,
+        soundFiles: CLAP_SOUND_FILES
+    },
+    fire: {
+        message: ':fire:',
+        emoji: '🔥',
+        shortcutChar: 'I',
+        soundId: '',
+        soundFiles: []
+    },
+    rocket: {
+        message: ':rocket:',
+        emoji: '🚀',
+        shortcutChar: 'K',
+        soundId: '',
+        soundFiles: []
+    },
+
 };
 
 export type ReactionThreshold = {
