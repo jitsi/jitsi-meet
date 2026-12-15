@@ -272,18 +272,21 @@ export function escapeSearchRegExp(value: string): string {
  * @returns {Array<Object>}
  */
 export function getHighlightSegments(text: string, query: string): Array<{ match: boolean; text: string; }> {
-    if (!query) {
+    // Messages are matched against the trimmed query (see getChatSearchMatches), so highlight with it too.
+    const trimmedQuery = query?.trim();
+
+    if (!trimmedQuery) {
         return [ { match: false,
             text } ];
     }
 
-    const regexp = new RegExp(`(${escapeSearchRegExp(query)})`, 'gi');
+    const regexp = new RegExp(`(${escapeSearchRegExp(trimmedQuery)})`, 'gi');
 
     return text
         .split(regexp)
         .filter(part => part.length > 0)
         .map(part => ({
-            match: part.toLowerCase() === query.toLowerCase(),
+            match: part.toLowerCase() === trimmedQuery.toLowerCase(),
             text: part
         }));
 }

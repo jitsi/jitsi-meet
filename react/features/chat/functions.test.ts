@@ -440,6 +440,19 @@ describe('Chat Functions Unit Tests', () => {
                 { match: false, text: ' there' }
             ]);
         });
+
+        it('ignores leading and trailing whitespace in the query', () => {
+            expect(getHighlightSegments('Say hello', 'hello ')).toEqual([
+                { match: false, text: 'Say ' },
+                { match: true, text: 'hello' }
+            ]);
+        });
+
+        it('returns a single unhighlighted segment when query is whitespace only', () => {
+            expect(getHighlightSegments('Say hello', ' ')).toEqual([
+                { match: false, text: 'Say hello' }
+            ]);
+        });
     });
 
     describe('isSendGroupChatDisabled', () => {
