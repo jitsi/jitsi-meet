@@ -468,6 +468,10 @@ export interface IConfig {
     fileSharing?: {
         apiUrl?: string;
         enabled?: boolean;
+
+        /**
+         * Maximum file size limit in bytes (-1 disables the limit).
+         */
         maxFileSize?: number;
     };
     filmstrip?: {
