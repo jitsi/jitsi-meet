@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
@@ -7,6 +7,7 @@ import { IReduxState } from '../../../app/types';
 import Icon from '../../../base/icons/components/Icon';
 import { IconMessage } from '../../../base/icons/svg';
 import { browser } from '../../../base/lib-jitsi-meet';
+import { useScrollToNewestPoll } from '../../hooks.any';
 
 import PollItem from './PollItem';
 
@@ -61,13 +62,11 @@ const PollsList = ({ setCreateMode }: IPollListProps) => {
 
             pollListEndRef.current.scrollIntoView(param);
         }
-    }, [ pollListEndRef.current ]);
-
-    useEffect(() => {
-        scrollToBottom();
-    }, [ polls ]);
+    }, []);
 
     const listPolls = Object.keys(polls);
+
+    useScrollToNewestPoll(listPolls, scrollToBottom);
 
     return (
         <>
