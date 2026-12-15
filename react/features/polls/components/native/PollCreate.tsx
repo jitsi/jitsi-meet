@@ -21,6 +21,7 @@ const PollCreate = (props: AbstractProps) => {
         answers,
         editingPoll,
         editingPollId,
+        isPollTooLong,
         isSubmitDisabled,
         onSubmit,
         question,
@@ -150,7 +151,9 @@ const PollCreate = (props: AbstractProps) => {
             <Input
                 autoFocus = { true }
                 blurOnSubmit = { false }
+                bottomLabel = { isPollTooLong ? t('polls.notification.tooLongDescription') : '' }
                 customStyles = {{ container: dialogStyles.customContainer }}
+                error = { isPollTooLong }
                 id = { t('polls.create.pollQuestion') }
                 label = { t('polls.create.pollQuestion') }
                 maxLength = { CHAR_LIMIT }
@@ -163,7 +166,7 @@ const PollCreate = (props: AbstractProps) => {
                 value = { question } />
             <Divider style = { pollsStyles.fieldSeparator as ViewStyle } />
         </>
-    ), [ question ]);
+    ), [ isPollTooLong, question, t ]);
 
     const singleAnswerLabel = t('polls.create.singleAnswer');
 

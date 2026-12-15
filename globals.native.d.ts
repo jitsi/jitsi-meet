@@ -4,6 +4,16 @@ export {};
 
 declare global {
 
+    // React Native provides TextEncoder. The native tsconfig does not include the DOM lib that declares it.
+    interface TextEncoder {
+        encode(input?: string): Uint8Array;
+    }
+
+    var TextEncoder: {
+        new(): TextEncoder;
+        prototype: TextEncoder;
+    };
+
     type Mutable<T> = { -readonly [P in keyof T]: T[P] };
 
     interface URL {

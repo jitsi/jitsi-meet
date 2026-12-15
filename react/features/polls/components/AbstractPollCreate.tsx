@@ -11,7 +11,7 @@ import { isServerFeatureSupported } from '../../base/connection/functions';
 import { getLocalParticipant } from '../../base/participants/functions';
 import { savePoll } from '../actions';
 import { ANSWERS_LIMIT, POLLS_SINGLE_ANSWER_FEATURE } from '../constants';
-import { hasIdenticalAnswers } from '../functions';
+import { hasIdenticalAnswers, isPollPayloadTooLarge } from '../functions';
 import { IAnswerData, IPollData } from '../types';
 
 /**
@@ -30,6 +30,7 @@ export type AbstractProps = InputProps & {
     answers: Array<IAnswerData>;
     editingPoll: IPollData | undefined;
     editingPollId: string | undefined;
+    isPollTooLong: boolean;
     isSubmitDisabled: boolean;
     onSubmit: (event?: FormEvent<HTMLFormElement>) => void;
     question: string;
@@ -136,15 +137,22 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
     const dispatch = useDispatch();
 
-    const pollId = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER).toString(36);
+    const [ createdPollId ] = useState(() => Math.floor(Math.random() * Number.MAX_SAFE_INTEGER).toString(36));
+
+    const pollId = editingPoll ? editingPoll[0] : createdPollId;
 
     const localParticipant = useSelector(getLocalParticipant);
+
+    const answersToSend = answers.filter(answer => answer.name.trim().length > 0);
+
+    const isPollTooLong = isPollPayloadTooLarge(pollId, question, answersToSend, singleAnswer);
 
     // Check if the poll create form can be submitted i.e. if the send button should be disabled.
     const isSubmitDisabled
         = question.trim().length <= 0 // If no question is provided
-        || answers.filter(answer => answer.name.trim().length > 0).length < 2 // If not enough options are provided
-        || hasIdenticalAnswers(answers); // If duplicate options are provided
+        || answersToSend.length < 2 // If not enough options are provided
+        || hasIdenticalAnswers(answers) // If duplicate options are provided
+        || isPollTooLong;
 
     const onSubmit = useCallback(ev => {
         if (ev) {
@@ -174,7 +182,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
         setCreateMode(false);
 
-    }, [ conference, isSubmitDisabled, question, answers, singleAnswer ]);
+    }, [ conference, isSubmitDisabled, pollId, question, answers, singleAnswer ]);
 
     const { t } = useTranslation();
 
@@ -183,6 +191,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
         answers = { answers }
         editingPoll = { editingPoll?.[1] }
         editingPollId = { editingPoll?.[0] }
+        isPollTooLong = { isPollTooLong }
         isSubmitDisabled = { isSubmitDisabled }
         onSubmit = { onSubmit }
         question = { question }
