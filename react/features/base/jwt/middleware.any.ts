@@ -10,7 +10,7 @@ import { SET_CONFIG } from '../config/actionTypes';
 import { CONNECTION_ESTABLISHED, SET_LOCATION_URL } from '../connection/actionTypes';
 import { participantUpdated } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
-import { IParticipant } from '../participants/types';
+import { IParticipant, IParticipantFeatures } from '../participants/types';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import StateListenerRegistry from '../redux/StateListenerRegistry';
 import { parseURIString } from '../util/uri';
@@ -232,9 +232,17 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
                 // On Web it should eventually be restored from storage, but there's
                 // no such use case yet.
 
-                const { user } = state['features/base/jwt'];
+                const { jwt: previousJwt, user } = state['features/base/jwt'];
+                let features;
 
-                user && _undoOverwriteLocalParticipant(store, user);
+                try {
+                    features = previousJwt && jwtDecode(previousJwt).context?.features;
+                } catch {
+                    // A malformed token set no features, and was logged when it was set.
+                }
+
+                _undoOverwriteLocalParticipant(store, { ...user,
+                    features });
             }
 
             // clears authLogin
@@ -261,10 +269,11 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
  */
 function _undoOverwriteLocalParticipant(
         { dispatch, getState }: IStore,
-        { avatarURL, name, email }: { avatarURL?: string; email?: string; name?: string; }) {
+        { avatarURL, name, email, features }:
+        { avatarURL?: string; email?: string; features?: IParticipantFeatures; name?: string; }) {
     let localParticipant;
 
-    if ((avatarURL || name || email)
+    if ((avatarURL || name || email || features)
             && (localParticipant = getLocalParticipant(getState))) {
         const newProperties: IParticipant = {
             id: localParticipant.id,

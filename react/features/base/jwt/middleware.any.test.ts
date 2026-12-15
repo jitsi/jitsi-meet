@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { createStore } from 'redux';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../../app/types';
 import { CONFERENCE_LEFT, CONFERENCE_WILL_JOIN } from '../conference/actionTypes';
@@ -73,6 +73,10 @@ const setUp = (config: IConfig = {}, knownAvatarUrl?: string) => {
 };
 
 describe('jwt middleware', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
     describe('token features', () => {
         const openRoom = (path: string, context: object, config: IConfig) => {
             const store = setUp(config);
@@ -249,6 +253,45 @@ describe('jwt middleware', () => {
             dispatch(setJWT());
 
             expect(getLocal()).toEqual(changed);
+        });
+
+        it.each([
+            [ 'no user', {} ],
+            [ 'a user with no name, email or avatar', { user: { id: 'jid' } } ]
+        ])('clears the features of a token with %s', (_, context) => {
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(createToken({
+                context: {
+                    ...context,
+                    features: FEATURES
+                }
+            })));
+
+            expect(getLocal()?.features).toEqual(FEATURES);
+
+            dispatch(setJWT());
+
+            expect(getLocal()?.features).toBeUndefined();
+            expect(getLocal()?.name).toBe('Saved name');
+        });
+
+        it.each([
+            [ 'no token was set', undefined ],
+            [ 'the token was malformed', 'malformed' ],
+            [ 'the token had no features', createToken({ context: { user: { id: 'jid' } } }) ]
+        ])('keeps the features from the server when %s', (_, previousToken) => {
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(previousToken));
+            dispatch(participantUpdated({
+                features: FEATURES,
+                id: 'local',
+                local: true
+            }));
+            dispatch(setJWT());
+
+            expect(getLocal()?.features).toEqual(FEATURES);
         });
 
         it('clears the login', () => {
