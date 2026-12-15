@@ -21,7 +21,7 @@ describe('Grant moderator', () => {
 
         const iFrameApi = expectations.iframe.enabled;
 
-        await ensureOneParticipant({}, { iFrameApi });
+        await ensureOneParticipant({}, { name: 'p1', iFrameApi });
         p1 = ctx.p1;
         expect(await p1.isModerator()).toBe(true);
 
@@ -38,7 +38,7 @@ describe('Grant moderator', () => {
             }
         }
 
-        await ensureTwoParticipants({}, { iFrameApi });
+        await ensureTwoParticipants({}, { name: 'p2', iFrameApi });
         p2 = ctx.p2;
         expect(await p2.isModerator()).toBe(false);
 
