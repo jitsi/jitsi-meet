@@ -11,6 +11,7 @@ setTestProperties(__filename, {
 
 describe('Grant moderator', () => {
     let p1: Participant, p2: Participant;
+    let iFrameApi: boolean;
 
     it('setup', async () => {
         if (expectations.moderation.allModerators) {
@@ -19,7 +20,9 @@ describe('Grant moderator', () => {
             return;
         }
 
-        const iFrameApi = expectations.iframe.enabled;
+        // The iframe API test page is uploaded to the browser, which Firefox does not support. There the role is granted
+        // from the filmstrip instead.
+        iFrameApi = expectations.iframe.enabled && !multiRemoteBrowser.getInstance('p1').isFirefox;
 
         await ensureOneParticipant({}, { name: 'p1', iFrameApi });
         p1 = ctx.p1;
@@ -53,7 +56,7 @@ describe('Grant moderator', () => {
     });
 
     it('rejects grantModerator from non-moderator via iframe API', async () => {
-        if (!expectations.iframe.enabled) {
+        if (!iFrameApi) {
             return;
         }
 
@@ -76,7 +79,6 @@ describe('Grant moderator', () => {
     });
 
     it('grant moderator', async () => {
-        const iFrameApi = expectations.iframe.enabled;
         const p2EpId = await p2.getEndpointId();
 
         if (iFrameApi) {
