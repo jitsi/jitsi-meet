@@ -72,6 +72,8 @@ export const CHAT_DRAG_HANDLE_OFFSET = 4;
  */
 export const LOBBY_CHAT_MESSAGE = 'LOBBY_CHAT_MESSAGE';
 
+export const CHAT_HEADER_ID = 'chat-header';
+
 export enum ChatTabs {
     CHAT = 'chat-tab',
     CLOSED_CAPTIONS = 'cc-tab',
