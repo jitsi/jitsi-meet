@@ -211,10 +211,6 @@ export function initKeyboardShortcuts() {
         };
 
         keyDownHandler = (e: KeyboardEvent) => {
-            if (e.repeat) {
-                return;
-            }
-
             const state = getState();
             const enabled = areKeyboardShortcutsEnabled(state);
 
@@ -227,6 +223,11 @@ export function initKeyboardShortcuts() {
 
             if (key === ' ' && !focusedElement) {
                 clearTimeout(pttTimeout);
+
+                if (e.repeat) {
+                    return;
+                }
+
                 sendAnalytics(createShortcutEvent('push.to.talk', ACTION_SHORTCUT_PRESSED));
                 logger.log('Talk shortcut pressed');
                 mutePromise = mutePromise.then(() =>
