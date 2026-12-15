@@ -75,8 +75,9 @@ local moderated_rooms = module:get_option_set("allowners_moderated_rooms", {})
 local INVALID_XML_BYTES = '[%z\1-\8\11\12\14-\31]';
 -- The UTF-8 sequences of the characters U+FFFE and U+FFFF, which XML 1.0 does not permit either.
 local INVALID_XML_SEQUENCES = '\239\191[\190\191]';
--- One of the bytes above, or the first byte of the sequences above. A string with no match needs no change.
-local INVALID_XML_HINT = '[%z\1-\8\11\12\14-\31\239]';
+-- One of the bytes above, or a byte of a character that is not ASCII. An ASCII string with no match needs no
+-- change. A string with a byte that is not ASCII has to be checked for valid UTF-8.
+local INVALID_XML_HINT = '[%z\1-\8\11\12\14-\31\128-\255]';
 local table_unpack = table.unpack or unpack;
 
 -- Checks whether a string is valid UTF-8. The stream of a client is UTF-8, and a string with bytes that are not
@@ -93,6 +94,77 @@ do
     end
 end
 
+-- Returns the number of bytes of the valid UTF-8 character that starts at the position i of a string, or 0 when
+-- the bytes there are not the start of a valid character. A valid character is as RFC 3629 says: no overlong
+-- form, no surrogate, and no value above U+10FFFF.
+local function utf8_char_length(str, i)
+    local b = str:byte(i);
+    local length, low, high;
+
+    if b < 0x80 then
+        return 1;
+    elseif b >= 0xC2 and b <= 0xDF then
+        length, low, high = 2, 0x80, 0xBF;
+    elseif b == 0xE0 then
+        length, low, high = 3, 0xA0, 0xBF;
+    elseif b == 0xED then
+        length, low, high = 3, 0x80, 0x9F;
+    elseif b >= 0xE1 and b <= 0xEF then
+        length, low, high = 3, 0x80, 0xBF;
+    elseif b == 0xF0 then
+        length, low, high = 4, 0x90, 0xBF;
+    elseif b >= 0xF1 and b <= 0xF3 then
+        length, low, high = 4, 0x80, 0xBF;
+    elseif b == 0xF4 then
+        length, low, high = 4, 0x80, 0x8F;
+    else
+        return 0;
+    end
+
+    local second = str:byte(i + 1);
+    if not second or second < low or second > high then
+        return 0;
+    end
+
+    for k = 2, length - 1 do
+        local continuation = str:byte(i + k);
+        if not continuation or continuation < 0x80 or continuation > 0xBF then
+            return 0;
+        end
+    end
+
+    return length;
+end
+
+-- Removes the bytes that are not part of a valid UTF-8 character. The cost is linear: each byte is read once
+-- and the valid parts are copied as runs.
+local function remove_invalid_utf8(str)
+    local parts, count = {}, 0;
+    local run_start, i, length = 1, 1, #str;
+
+    while i <= length do
+        local char_length = utf8_char_length(str, i);
+
+        if char_length == 0 then
+            if run_start < i then
+                count = count + 1;
+                parts[count] = str:sub(run_start, i - 1);
+            end
+            i = i + 1;
+            run_start = i;
+        else
+            i = i + char_length;
+        end
+    end
+
+    if run_start <= length then
+        count = count + 1;
+        parts[count] = str:sub(run_start);
+    end
+
+    return table.concat(parts);
+end
+
 --- Removes the characters that XML 1.0 does not permit from a string that goes into the text or into an
 --- attribute of a stanza. Prosody writes these characters to the stream as they are, and an XML 1.0 parser
 --- does not accept them. A string that Prosody read from a stanza does not have them. A string from another
@@ -100,15 +172,22 @@ end
 --- an HTTP request. For a JSON payload, call the function on the encoded string: the JSON encoders escape
 --- the control characters, and write U+FFFE and U+FFFF as they are.
 -- @param str the string to check
--- @return the string without those characters, a value that is not a string is returned unchanged
+-- @return the string without those characters and without the bytes that are not valid UTF-8, a value that
+-- is not a string is returned unchanged
 local function remove_invalid_xml_chars(str)
     if type(str) ~= 'string' or not str:find(INVALID_XML_HINT) then
         return str;
     end
 
+    -- Prosody does not accept text that is not valid UTF-8, so the bytes that are not part of a valid character
+    -- are removed first. After this step the string is a list of whole characters.
+    if not utf8_valid(str) then
+        str = remove_invalid_utf8(str);
+    end
+
     str = str:gsub(INVALID_XML_BYTES, '');
 
-    if not str:find('\239', 1, true) then
+    if not str:find(INVALID_XML_SEQUENCES) then
         return str;
     end
 
@@ -434,7 +513,7 @@ function update_presence_identity(stanza, user, group, creator_user, creator_gro
 
     -- Add the group information if it is present
     if group then
-        stanza:tag("group"):text(remove_invalid_xml_chars(group)):up();
+        stanza:tag("group"):text(remove_invalid_xml_chars(tostring(group))):up();
     end
 
     -- Add the creator user information if it is present
@@ -442,14 +521,14 @@ function update_presence_identity(stanza, user, group, creator_user, creator_gro
         stanza:tag("creator_user");
         for k, v in pairs(creator_user) do
             if k:match(IDENTITY_KEY_PATTERN) then
-                stanza:tag(k):text(remove_invalid_xml_chars(v)):up();
+                stanza:tag(k):text(remove_invalid_xml_chars(tostring(v))):up();
             end
         end
         stanza:up();
 
         -- Add the creator group information if it is present
         if creator_group then
-            stanza:tag("creator_group"):text(remove_invalid_xml_chars(creator_group)):up();
+            stanza:tag("creator_group"):text(remove_invalid_xml_chars(tostring(creator_group))):up();
         end
     end
 

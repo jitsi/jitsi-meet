@@ -177,6 +177,9 @@ function broadcastMetadata(room)
         return;
     end
 
+    -- Clean it once here: send_metadata does not clean a payload that it gets, and the text can be long.
+    client_json = remove_invalid_xml_chars(client_json);
+
     for _, occupant in room:each_occupant() do
         send_metadata(occupant, room, client_json)
     end
@@ -255,16 +258,16 @@ function send_metadata(occupant, room, json_msg, include_services)
             end
         end
 
-        json_msg = getMetadataJSON(room, metadata_to_send);
+        -- the metadata has keys and values of clients and of other modules, which can have characters that
+        -- XML 1.0 does not permit
+        json_msg = remove_invalid_xml_chars(getMetadataJSON(room, metadata_to_send));
     end
 
-    -- the metadata has keys and values of clients and of other modules, which can have characters that
-    -- XML 1.0 does not permit
     local stanza = st.message({ from = module.host; to = occupant.jid; })
          :tag('json-message', {
              xmlns = 'http://jitsi.org/jitmeet',
              room = internal_room_jid_match_rewrite(room.jid)
-         }):text(remove_invalid_xml_chars(json_msg)):up();
+         }):text(json_msg):up();
     module:send(stanza);
 end
 

@@ -78,14 +78,25 @@ local MAX_CLAIMS_ENTRIES = 10000;
 -- The walk is iterative, so the depth of the claims does not use the stack, and it counts the entries, so the
 -- time is bounded also for a table that has a reference to itself or to the same table many times.
 -- @param claims the claims that jwt.verify returned
--- @return nil when the claims are fine, or the reason why the token is refused
+-- @return nil when the claims are fine, or the reason why the token is refused. The reason names the claim
+-- of the top level that has the problem, when its name is short and has no character that XML 1.0 does not
+-- permit. It has no value of a claim.
 local function claims_problem(claims)
-    local tables, depths, top = { claims }, { 1 }, 1;
+    local tables, depths, roots, top = { claims }, { 1 }, { false }, 1;
     local entries = 0;
 
+    -- the part of a reason that names a claim of the top level
+    local function where(root)
+        if type(root) == 'string' and #root <= 64 and not has_invalid_xml_chars(root) then
+            return ' in the claim "' .. root .. '"';
+        end
+
+        return '';
+    end
+
     while top > 0 do
-        local current, depth = tables[top], depths[top];
-        tables[top], depths[top] = nil, nil;
+        local current, depth, root = tables[top], depths[top], roots[top];
+        tables[top], depths[top], roots[top] = nil, nil, nil;
         top = top - 1;
 
         for key, value in pairs(current) do
@@ -94,16 +105,19 @@ local function claims_problem(claims)
                 return 'claims have too many entries';
             end
 
+            -- a claim of the top level is its own root
+            local claim = root or key;
+
             if has_invalid_xml_chars(key) or has_invalid_xml_chars(value) then
-                return 'claims have a character that XML 1.0 does not permit';
+                return 'claims have a character that XML 1.0 does not permit' .. where(claim);
             end
 
             if type(value) == 'table' then
                 if depth >= MAX_CLAIMS_DEPTH then
-                    return 'claims are nested too deeply';
+                    return 'claims are nested too deeply' .. where(claim);
                 end
                 top = top + 1;
-                tables[top], depths[top] = value, depth + 1;
+                tables[top], depths[top], roots[top] = value, depth + 1, claim;
             end
         end
     end
