@@ -164,7 +164,16 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
             // no such use case yet.
 
             _undoOverwriteLocalParticipant(store, previousUser || {});
+            store.dispatch(setDelayedLoadOfAvatarUrl());
         }
+
+        // The reducer merges the action into the state, so these have to be reset explicitly.
+        action.callee = undefined;
+        action.group = undefined;
+        action.issuer = undefined;
+        action.server = undefined;
+        action.tenant = undefined;
+        action.user = undefined;
 
         if (jwt) {
             let jwtPayload;
@@ -236,14 +245,6 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
                 }
             }
         } else {
-            // The reducer merges the action into the state, so these have to be reset explicitly.
-            action.callee = undefined;
-            action.group = undefined;
-            action.issuer = undefined;
-            action.server = undefined;
-            action.tenant = undefined;
-            action.user = undefined;
-
             // clears authLogin
             store.dispatch(authStatusChanged(true));
         }
@@ -256,7 +257,7 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
  * Undoes/resets the values overwritten by {@link _overwriteLocalParticipant}
  * by either clearing them or setting to default values. Only the values that
  * have not changed since the overwrite happened will be restored. The features
- * are always cleared.
+ * and the {@code jwtId} are always cleared.
  *
  * NOTE Once it is possible to edit and save participant properties, this
  * function should restore values from the storage instead.
@@ -288,6 +289,7 @@ function _undoOverwriteLocalParticipant(
             newProperties.name = undefined;
         }
         newProperties.features = undefined;
+        newProperties.jwtId = undefined;
 
         dispatch(participantUpdated(newProperties));
     }

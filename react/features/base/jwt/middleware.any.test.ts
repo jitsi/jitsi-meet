@@ -203,6 +203,28 @@ describe('jwt middleware', () => {
             expect(getLocal()?.avatarURL).toBe(AVATAR_URL);
         });
 
+        const otherAvatarURL = 'https://example.com/bob.png';
+
+        it.each([
+            [ 'cleared', undefined, undefined ],
+            [ 'replaced by one with no avatar', createToken({ context: { user: { name: 'Bob' } } }), undefined ],
+            [ 'replaced by a malformed one', 'malformed', undefined ],
+            [
+                'replaced by one with another avatar',
+                createToken({ context: { user: { avatar: otherAvatarURL } } }),
+                otherAvatarURL
+            ]
+        ])('is not loaded by a later connection when the token is %s first', (_, nextToken, expected) => {
+            const { dispatch, getLocal, getState } = setUp();
+
+            dispatch(setJWT(token));
+            dispatch(setJWT(nextToken));
+            dispatch({ type: CONNECTION_ESTABLISHED });
+
+            expect(getLocal()?.avatarURL).toBe(expected);
+            expect(getState()['features/base/jwt'].knownAvatarUrl).toBe(expected);
+        });
+
         it('is not loaded by a later connection when the conference ends first', () => {
             const conference = {};
             const { dispatch, getLocal } = setUp();
@@ -424,6 +446,91 @@ describe('jwt middleware', () => {
                 ...LOCAL_PARTICIPANT,
                 features: FEATURES,
                 name: 'Alice'
+            });
+        });
+    });
+
+    describe('user id', () => {
+        const token = createToken({
+            context: {
+                user: {
+                    id: 'alice',
+                    name: 'Alice'
+                }
+            }
+        });
+
+        it.each([
+            [ 'is cleared with the token', undefined, undefined ],
+            [ 'is cleared by a token with no user id', createToken({ context: { user: { name: 'Bob' } } }), undefined ],
+            [ 'is cleared by a malformed token', 'malformed', undefined ],
+            [
+                'is replaced by the one of the next token',
+                createToken({
+                    context: {
+                        user: {
+                            id: 'bob',
+                            name: 'Bob'
+                        }
+                    }
+                }),
+                'bob'
+            ]
+        ])('%s', (_, nextToken, expected) => {
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(token));
+
+            expect(getLocal()?.jwtId).toBe('alice');
+
+            dispatch(setJWT(nextToken));
+
+            expect(getLocal()?.jwtId).toBe(expected);
+        });
+    });
+
+    describe.each([
+        [ 'mobile', undefined ],
+        [ 'web', {} ]
+    ])('replacing the token on %s', (_, app) => {
+        beforeEach(() => {
+            vi.stubGlobal('APP', app);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it.each([
+            [ 'a malformed token', 'malformed', {} ],
+            [ 'a token with no context', createToken({ iss: 'other issuer' }), { issuer: 'other issuer' } ],
+            [
+                'a token with other data',
+                createToken({
+                    context: {
+                        group: 'other group',
+                        user: { name: 'Bob' }
+                    },
+                    iss: 'other issuer'
+                }),
+                {
+                    group: 'other group',
+                    issuer: 'other issuer',
+                    user: { name: 'Bob' }
+                }
+            ]
+        ])('with %s keeps none of the decoded data of the previous one', (__, nextToken, expected) => {
+            const { dispatch, getState } = setUp();
+
+            dispatch(setJWT(METADATA_TOKEN));
+
+            expect(getState()['features/base/jwt']).toMatchObject(METADATA);
+
+            dispatch(setJWT(nextToken));
+
+            expect(getState()['features/base/jwt']).toEqual({
+                ...expected,
+                jwt: nextToken
             });
         });
     });
