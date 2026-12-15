@@ -22,13 +22,11 @@ const VisitorsCountLabel = () => {
     const visitorsCount = useSelector(getVisitorsCount);
     const { t } = useTranslation();
 
-    const tooltip = t('visitors.labelTooltip', { count: visitorsCount });
-
     return visitorsCount > 0 ? (<Tooltip
-        content = { tooltip }
+        content = { t('visitors.labelTooltip', { count: visitorsCount }) }
         position = { 'bottom' }>
         <Label
-            accessibilityText = { tooltip }
+            accessibilityText = { t('visitors.labelAccessibilityText') }
             className = { styles.label }
             icon = { IconUsers }
             iconColor = { theme.palette.visitorsCountIcon }
