@@ -57,7 +57,7 @@ export function setScreenshareAudioTrack(desktopAudioTrack: any) {
  *     nsEnabledBeforeShare: boolean
  * }}
  */
-export function setNsEnabledBeforeShare(nsEnabledBeforeShare: boolean | undefined) {
+export function setNsEnabledBeforeShare(nsEnabledBeforeShare: boolean) {
     return {
         type: SET_NS_ENABLED_BEFORE_SHARE,
         nsEnabledBeforeShare
