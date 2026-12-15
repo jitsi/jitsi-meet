@@ -170,10 +170,13 @@ function CopyButton({
      *
      * @returns {void}
      */
-    function onKeyPress(e: React.KeyboardEvent) {
+    function onKeyDown(e: React.KeyboardEvent) {
         if (onClick && (e.key === ' ' || e.key === 'Enter')) {
             e.preventDefault();
-            onClick();
+
+            if (!e.repeat) {
+                onClick();
+            }
         }
     }
 
@@ -222,7 +225,7 @@ function CopyButton({
                 onBlur = { onHoverOut }
                 onClick = { onClick }
                 onFocus = { onHoverIn }
-                onKeyPress = { onKeyPress }
+                onKeyDown = { onKeyDown }
                 onMouseOut = { onHoverOut }
                 onMouseOver = { onHoverIn }
                 role = 'button'
