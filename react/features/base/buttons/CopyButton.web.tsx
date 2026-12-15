@@ -164,7 +164,7 @@ function CopyButton({
     }
 
     /**
-     * KeyPress handler for accessibility.
+     * KeyDown handler for accessibility.
      *
      * @param {React.KeyboardEventHandler<HTMLDivElement>} e - The key event to handle.
      *
@@ -173,6 +173,7 @@ function CopyButton({
     function onKeyDown(e: React.KeyboardEvent) {
         if (onClick && (e.key === ' ' || e.key === 'Enter')) {
             e.preventDefault();
+            e.stopPropagation();
 
             if (!e.repeat) {
                 onClick();
