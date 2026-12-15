@@ -3,10 +3,11 @@ import ReactLinkify, { Props as ReactLinkifyProps } from 'react-linkify';
 
 import { formatURLText } from '../../functions';
 
-// Use the same matcher as ReactLinkify, including its support for bare domains.
+// react-linkify 1.0.0-alpha exposes this matcher through defaultProps, although it is not
+// part of the public type definition. Keep highlighting safe if a future version removes it.
 const matchLinks = (ReactLinkify as typeof ReactLinkify & {
-    defaultProps: Required<Pick<ReactLinkifyProps, 'matchDecorator'>>;
-}).defaultProps.matchDecorator;
+    defaultProps?: Pick<ReactLinkifyProps, 'matchDecorator'>;
+}).defaultProps?.matchDecorator ?? (() => null);
 
 /**
  * Wraps case-insensitive matches of query inside text in <mark>.
@@ -113,7 +114,7 @@ export default class Linkify extends Component<IProps> {
      *
      * @param {string} decoratedHref - The href src.
      * @param {string} decoratedText - The link text.
-     * @param {string} key - The component key.
+     * @param {number} key - The component key.
      * @returns {React$Node}
      */
     _componentDecorator = (decoratedHref: string, decoratedText: string, key: number) => {
