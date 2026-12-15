@@ -1,4 +1,4 @@
-import React, { ComponentType, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { ComponentType, useCallback, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { IReduxState } from '../../app/types';
@@ -28,10 +28,11 @@ const AbstractClosedCaptions = (Component: ComponentType<AbstractProps>) => () =
     const selectedLanguage = language?.replace('translation-languages:', '');
     const _isTranscribing = useSelector(isTranscribing);
     const _canStartSubtitles = useSelector(canStartSubtitles);
-    const [ isButtonPressed, setButtonPressed ] = useState(false);
+    const requestingSubtitles = useSelector((state: IReduxState) => state['features/subtitles']._requestingSubtitles);
     const subtitlesError = useSelector((state: IReduxState) => state['features/subtitles']._hasError);
     const isAsyncTranscriptionEnabled = useSelector((state: IReduxState) =>
         state['features/base/conference'].conference?.getMetadataHandler()?.getMetadata()?.asyncTranscription);
+    const isButtonPressed = !isAsyncTranscriptionEnabled && requestingSubtitles && !subtitlesError;
 
     const filteredSubtitles = useMemo(() => {
         // First, create a map of transcription messages by message ID
@@ -73,33 +74,10 @@ const AbstractClosedCaptions = (Component: ComponentType<AbstractProps>) => () =
             dispatch(openDialog('RecordingTranscriptionDialog', RecordingTranscriptionDialog, {
                 recordAudioAndVideo: false
             }));
-        } else {
-            if (isButtonPressed) {
-                return;
-            }
+        } else if (!isButtonPressed) {
             dispatch(setRequestingSubtitles(true, false, null));
-            setButtonPressed(true);
         }
-
-    }, [ isAsyncTranscriptionEnabled, dispatch, isButtonPressed, openDialog, setButtonPressed ]);
-
-    useEffect(() => {
-        if (subtitlesError && isButtonPressed && !isAsyncTranscriptionEnabled) {
-            setButtonPressed(false);
-        }
-    }, [ subtitlesError, isButtonPressed, isAsyncTranscriptionEnabled ]);
-
-    useEffect(() => {
-        if (!_isTranscribing && isButtonPressed && !isAsyncTranscriptionEnabled) {
-            setButtonPressed(false);
-        }
-    }, [ _isTranscribing, isButtonPressed, isAsyncTranscriptionEnabled ]);
-
-    useEffect(() => {
-        if (isButtonPressed && !isAsyncTranscriptionEnabled) {
-            setButtonPressed(false);
-        }
-    }, [ isButtonPressed, isAsyncTranscriptionEnabled ]);
+    }, [ isAsyncTranscriptionEnabled, dispatch, isButtonPressed ]);
 
     return (
         <Component
