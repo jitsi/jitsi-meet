@@ -10,15 +10,21 @@ import { moveToRoom } from './actions';
 import logger from './logger';
 import { IRooms } from './types';
 
+const registeredConferences = new WeakSet<object>();
+
 /**
  * Registers a change handler for state['features/base/conference'].conference to
  * set the event listeners needed for the breakout rooms feature to operate.
  */
 StateListenerRegistry.register(
     state => state['features/base/conference'].conference,
-    (conference, { dispatch }, previousConference) => {
-        if (conference && !previousConference) {
+    (conference, { dispatch, getState }) => {
+        if (conference && !registeredConferences.has(conference)) {
+            registeredConferences.add(conference);
             conference.on(JitsiConferenceEvents.BREAKOUT_ROOMS_MOVE_TO_ROOM, (roomId: string) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
                 logger.debug(`Moving to room: ${roomId}`);
                 dispatch(moveToRoom(roomId));
             });
@@ -26,6 +32,9 @@ StateListenerRegistry.register(
             conference.on(JitsiConferenceEvents.BREAKOUT_ROOMS_UPDATED, ({ joinRestricted, rooms, roomCounter }: {
                 joinRestricted?: boolean; roomCounter: number; rooms: IRooms;
             }) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
                 logger.debug('Room list updated');
                 if (typeof APP !== 'undefined') {
                     APP.API.notifyBreakoutRoomsUpdated(rooms);
