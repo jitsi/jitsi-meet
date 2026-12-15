@@ -34,6 +34,7 @@ local is_healthcheck_room = util.is_healthcheck_room;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local is_focus = util.is_focus;
 local presence_check_status = util.presence_check_status;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local get_occupant_by_real_jid = util.get_occupant_by_real_jid;
 local process_host_module = util.process_host_module;
 
@@ -339,9 +340,11 @@ function filter_stanza(stanza, session)
     room.send_default_permissions_to[bare_to] = nil;
 
     stanza:tag('permissions', { xmlns='http://jitsi.org/jitmeet' });
+    -- the features can be the claims of the token of the occupant that granted them, and a claim can have
+    -- characters that XML 1.0 does not permit
     for k, v in pairs(session.jitsi_meet_context_features) do
-        local val = tostring(v);
-        stanza:tag('p', { name = k, val = val }):up();
+        local val = remove_invalid_xml_chars(tostring(v));
+        stanza:tag('p', { name = remove_invalid_xml_chars(k), val = val }):up();
     end
     stanza:up();
 

@@ -754,6 +754,7 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
 
     -- No flow invites into a breakout room. Admitting from the lobby is an invite to the main room.
     host_module:hook('muc-pre-invite', util.refuse_mediated_invite);
+    host_module:hook('muc-pre-decline', util.refuse_mediated_decline);
 
     -- Tag the disco#info response with available features of breakout rooms.
     host_module:hook('host-disco-info-node', function (event)

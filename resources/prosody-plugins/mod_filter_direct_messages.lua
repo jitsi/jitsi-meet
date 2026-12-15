@@ -1,4 +1,5 @@
--- Blocks a message that a client addresses to the JID of an account.
+-- Blocks a message or a presence that a client addresses to the JID of an
+-- account.
 --
 -- A Jitsi client addresses a message to a MUC (the room JID for group chat, an
 -- occupant JID for a private message) or to one of the Jitsi components. It
@@ -11,6 +12,13 @@
 -- effect on it. This module rejects such a message with a <not-allowed/>
 -- error, so that client messages keep to the routes that the rooms control.
 --
+-- The same holds for a presence. A client sends its presence to the occupant
+-- JID of a MUC, or with no destination at all. A presence that goes to the
+-- bare JID of an account is delivered by Prosody to every connection of that
+-- account that is available, and a presence that goes to a full JID is
+-- delivered to that connection. Neither goes through a room. This module
+-- rejects both in the same way as a message.
+--
 -- Permitted destinations:
 --   * a JID with no node part (a host or a component)
 --   * a local component, which includes each MUC component and the Jitsi
@@ -22,11 +30,13 @@
 --
 -- Everything else is rejected.
 --
--- The check applies to client (c2s) sessions only. It uses pre-message/bare and
--- pre-message/full, which Prosody fires on the host of the sender, and only for
--- a client connection. Messages from a component or from a server-to-server
--- connection do not go through it, thus error replies and the routing that the
--- visitors module does are not affected.
+-- The check applies to client (c2s) sessions only. It uses pre-message/bare,
+-- pre-message/full, pre-presence/bare and pre-presence/full, which Prosody
+-- fires on the host of the sender, and only for a client connection. Stanzas
+-- from a component or from a server-to-server connection do not go through it,
+-- thus error replies and the routing that the visitors module does are not
+-- affected. A presence with no destination (the presence of the client for its
+-- own account) has no node in its destination and is permitted.
 --
 -- Load on each VirtualHost that clients connect to, the visitor node included.
 local jid_split = require 'util.jid'.split;
@@ -73,7 +83,7 @@ local function is_allowed_destination(to)
     return false;
 end
 
-local function on_message(event)
+local function on_stanza(event)
     local stanza, session = event.stanza, event.origin;
 
     if is_allowed_destination(stanza.attr.to) then
@@ -86,14 +96,22 @@ local function on_message(event)
         return;
     end
 
-    module:log('debug', 'Blocked message from %s to %s', stanza.attr.from or session.full_jid, stanza.attr.to);
+    module:log('debug', 'Blocked %s from %s to %s', stanza.name, stanza.attr.from or session.full_jid, stanza.attr.to);
 
     if stanza.attr.type ~= 'error' then
-        session.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Messages to this address are not allowed'));
+        session.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Stanzas to this address are not allowed'));
     end
 
     return true;
 end
 
-module:hook('pre-message/bare', on_message);
-module:hook('pre-message/full', on_message);
+module:hook('pre-message/bare', on_stanza);
+module:hook('pre-message/full', on_stanza);
+
+-- Priority 1 runs this before the handler of mod_presence (priority 0) on the
+-- same events. For a session that has a roster, that handler records the
+-- destination of a directed presence, and Prosody sends an unavailable presence
+-- to each recorded destination when the client goes offline. A rejected
+-- presence must not leave such a record, whatever the order of loading.
+module:hook('pre-presence/bare', on_stanza, 1);
+module:hook('pre-presence/full', on_stanza, 1);

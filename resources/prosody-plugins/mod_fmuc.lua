@@ -30,6 +30,7 @@ local get_room_action_child = util.get_room_action_child;
 local is_focus_jid = util.is_focus_jid;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local presence_check_status = util.presence_check_status;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local respond_iq_result = util.respond_iq_result;
 local table_compare = util.table_compare;
 
@@ -121,7 +122,8 @@ local function send_recording_metadata_update(room)
         id = iq_id })
       :tag('visitors', { xmlns = 'jitsi:visitors',
                          room = jid.join(jid.node(room.jid), muc_domain_prefix..'.'..main_domain) })
-      :tag('recording-metadata', { xmlns = 'jitsi:visitors' }):text(json_data):up());
+      -- the metadata has values of a client, which can have characters that XML 1.0 does not permit
+      :tag('recording-metadata', { xmlns = 'jitsi:visitors' }):text(remove_invalid_xml_chars(json_data)):up());
 end
 
 local function remove_transcription(room, occupant)
@@ -152,8 +154,9 @@ local function add_transcription(room, occupant, lang)
     end
 end
 
--- No flow invites into a room on a visitor node.
+-- No flow invites into a room on a visitor node, or sends a decline to it.
 module:hook('muc-pre-invite', util.refuse_mediated_invite);
+module:hook('muc-pre-decline', util.refuse_mediated_decline);
 
 -- mark all occupants as visitors
 module:hook('muc-occupant-pre-join', function (event)
@@ -401,8 +404,9 @@ module:hook('muc-broadcast-presence', function (event)
             xmlns = 'jitsi:visitors',
             jid = occupant.jid,
             time = raiseHand,
-            userId = user_id,
-            groupId = group_id,
+            -- claims of the token, they can have characters that XML 1.0 does not permit
+            userId = remove_invalid_xml_chars(user_id),
+            groupId = remove_invalid_xml_chars(group_id),
             forcePromote = is_moderator and 'true' or 'false';
           }):up();
 
@@ -1020,7 +1024,8 @@ module:hook('answer-poll', function(answerData)
         to = 'polls.'..main_domain
     })
     :tag("json-message", { xmlns = "http://jitsi.org/jitmeet" })
-    :text(data_str)
+    -- the poll id and the name of the voter can have characters that XML 1.0 does not permit
+    :text(remove_invalid_xml_chars(data_str))
     :up();
     room:route_stanza(stanza);
 end);

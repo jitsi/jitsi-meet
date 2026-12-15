@@ -15,6 +15,8 @@ local get_room_from_jid = util.get_room_from_jid;
 local get_occupant_by_real_jid = util.get_occupant_by_real_jid;
 local is_healthcheck_room = util.is_healthcheck_room;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
+local has_invalid_xml_chars = util.has_invalid_xml_chars;
 local table_compare = util.table_compare;
 
 -- Advertised on the main virtual host (with mod_features_identity), so clients show these options only where this
@@ -43,6 +45,11 @@ local function validate_polls(data)
         return false;
     end
     if data.type ~= 'polls' or type(data.pollId) ~= 'string' then
+        return false;
+    end
+    -- The characters that XML 1.0 does not permit are removed from the text that goes into a stanza. Refuse such an
+    -- id, so that two ids cannot become one id in that text.
+    if has_invalid_xml_chars(data.pollId) then
         return false;
     end
     if data.command == 'close-poll' then
@@ -129,7 +136,8 @@ local function send_polls_message(room, data_str, to)
         to = to
     })
     :tag("json-message", { xmlns = "http://jitsi.org/jitmeet" })
-    :text(data_str)
+    -- the data has strings of a client, which can have characters that XML 1.0 does not permit
+    :text(remove_invalid_xml_chars(data_str))
     :up();
     room:route_stanza(stanza);
 end

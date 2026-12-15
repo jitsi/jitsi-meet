@@ -471,6 +471,7 @@ function process_lobby_muc_loaded(lobby_muc, host_module)
 
     -- No flow invites into a lobby room. Admitting from the lobby is an invite to the main room.
     host_module:hook('muc-pre-invite', util.refuse_mediated_invite);
+    host_module:hook('muc-pre-decline', util.refuse_mediated_decline);
 
     -- Advertise lobbyrooms support on main domain so client can pick up the address and use it
     module:add_identity('component', LOBBY_IDENTITY_TYPE, lobby_muc_component_config);
@@ -553,6 +554,9 @@ end);
 -- process or waits to process the main muc component
 process_host_module(main_muc_component_config, function(host_module, host)
     main_muc_service = prosody.hosts[host].modules.muc;
+
+    -- No flow sends a decline to the main room. Invites are handled in prosody_overrides below.
+    host_module:hook('muc-pre-decline', util.refuse_mediated_decline);
 
     -- hooks when lobby is enabled to create its room, only done here or by admin
     host_module:hook('muc-config-submitted', function(event)
@@ -671,8 +675,12 @@ process_host_module(main_muc_component_config, function(host_module, host)
         if not affiliation or affiliation == 'none' then
             local reply = st.error_reply(stanza, 'auth', 'registration-required');
             reply.tags[1].attr.code = '407';
-            if room._data.lobby_extra_reason then
-                reply:tag(room._data.lobby_extra_reason, { xmlns = 'http://jitsi.org/jitmeet' }):up();
+            -- the reason is the name of an element, so it must be one that a stanza can have
+            local extra_reason = room._data.lobby_extra_reason;
+            if type(extra_reason) == 'string' and extra_reason:match('^[%a_][%w%-%._]*$') then
+                reply:tag(extra_reason, { xmlns = 'http://jitsi.org/jitmeet' }):up();
+            elseif extra_reason then
+                module:log('warn', 'The lobby reason is not usable as an element name, not adding it to the error');
             end
             reply:tag('lobbyroom', { xmlns = 'http://jitsi.org/jitmeet' }):text(room._data.lobbyroom):up():up();
 

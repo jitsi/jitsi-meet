@@ -70,6 +70,8 @@ local get_room_from_jid = util.get_room_from_jid;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
+local has_invalid_xml_chars = util.has_invalid_xml_chars;
 local table_shallow_copy = util.table_shallow_copy;
 local table_add = util.table_add;
 local table_equals = util.table_equals;
@@ -175,6 +177,9 @@ function broadcastMetadata(room)
         return;
     end
 
+    -- Clean it once here: send_metadata does not clean a payload that it gets, and the text can be long.
+    client_json = remove_invalid_xml_chars(client_json);
+
     for _, occupant in room:each_occupant() do
         send_metadata(occupant, room, client_json)
     end
@@ -253,7 +258,9 @@ function send_metadata(occupant, room, json_msg, include_services)
             end
         end
 
-        json_msg = getMetadataJSON(room, metadata_to_send);
+        -- the metadata has keys and values of clients and of other modules, which can have characters that
+        -- XML 1.0 does not permit
+        json_msg = remove_invalid_xml_chars(getMetadataJSON(room, metadata_to_send));
     end
 
     local stanza = st.message({ from = module.host; to = occupant.jid; })
@@ -333,6 +340,14 @@ function on_message(event)
     if type(jsonData.key) ~= 'string' then
         module:log('error', 'Invalid JSON payload, key is not a string: %s', messageText);
         return true;
+    end
+
+    -- The characters that XML 1.0 does not permit are removed from the text of the broadcast. Refuse such a key,
+    -- so that the key that is left after the removal is not a name that this check did not see.
+    if has_invalid_xml_chars(jsonData.key) then
+        module:log('warn', 'Invalid JSON payload, the key has characters that XML 1.0 does not permit: %s',
+            messageText);
+        return false;
     end
 
     if jsonData.key == nil or jsonData.data == nil or jsonData.data == json.null then
