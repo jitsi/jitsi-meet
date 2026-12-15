@@ -59,7 +59,7 @@ vi.mock('../base/conference/functions', () => ({
 vi.mock('./actions', () => ({
     clearPolls: () => ({ type: 'CLEAR_POLLS' }),
     receivePoll: vi.fn(),
-    receivePollAnswer: vi.fn(),
+    receiveAnswer: vi.fn(),
     receivePollClosed: vi.fn()
 }));
 
@@ -91,5 +91,33 @@ describe('polls middleware', () => {
             getState
         }, confB);
         expect(confA.on).toHaveBeenCalledTimes(3);
+    });
+
+    it('ignores stale events from a previous conference', () => {
+        const { listener } = registeredListeners[registeredListeners.length - 1];
+        const dispatch = vi.fn();
+        const confA = { on: vi.fn() };
+        const confB = { on: vi.fn() };
+        let currentConference: any = confA;
+        const getState = () => ({
+            'features/base/conference': {
+                conference: currentConference
+            }
+        });
+
+        listener(confA, {
+            dispatch,
+            getState
+        }, undefined);
+
+        const pollClosedHandler = confA.on.mock.calls.find(([ evt ]) => evt === 'conference.pollClosed')?.[1];
+
+        dispatch.mockClear();
+        pollClosedHandler({ pollId: 'poll-1' });
+        expect(dispatch).toHaveBeenCalledTimes(1);
+
+        currentConference = confB;
+        pollClosedHandler({ pollId: 'poll-1' });
+        expect(dispatch).toHaveBeenCalledTimes(1);
     });
 });

@@ -70,4 +70,34 @@ describe('breakout-rooms middleware', () => {
         listener(confA, { dispatch }, confB);
         expect(confA.on).toHaveBeenCalledTimes(2);
     });
+
+    it('ignores stale events from a previous conference', () => {
+        const { listener } = registeredListeners[registeredListeners.length - 1];
+        const dispatch = vi.fn();
+        const confA = { on: vi.fn() };
+        const confB = { on: vi.fn() };
+        let currentConference: any = confA;
+        const getState = () => ({
+            'features/base/conference': {
+                conference: currentConference
+            }
+        });
+
+        listener(confA, {
+            dispatch,
+            getState
+        }, undefined);
+
+        const moveToRoomHandler = confA.on.mock.calls.find(
+            ([ evt ]) => evt === 'conference.breakout-rooms.move-to-room'
+        )?.[1];
+
+        dispatch.mockClear();
+        moveToRoomHandler('room-1');
+        expect(dispatch).toHaveBeenCalledTimes(1);
+
+        currentConference = confB;
+        moveToRoomHandler('room-1');
+        expect(dispatch).toHaveBeenCalledTimes(1);
+    });
 });
