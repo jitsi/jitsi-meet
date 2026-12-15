@@ -1,3 +1,4 @@
+import { CONFERENCE_WILL_JOIN } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -34,6 +35,10 @@ export interface IAVModerationState {
 ReducerRegistry.register<IAVModerationState>('features/av-moderation',
 (state = initialState, action): IAVModerationState => {
     switch (action.type) {
+    // The moderation state belongs to the room, the next one (e.g. a breakout room) sends its own after the join.
+    case CONFERENCE_WILL_JOIN:
+        return initialState;
+
     case DISABLE_MODERATION: {
         switch (action.mediaType) {
         case MEDIA_TYPE.AUDIO:

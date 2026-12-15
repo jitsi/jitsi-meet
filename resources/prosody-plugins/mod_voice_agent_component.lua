@@ -48,11 +48,14 @@
 --   POST /voice-agent/dismiss  { conference, agentId } → 200 { agentId }
 --   GET  /voice-agent/list?conference=<room> → 200 { agents = { <agentId>: <client fields> } }
 --   GET  /voice-agent/get?conference=<room>&agentId=<id> → 200 <agent> | 404
---   POST /voice-agent/status   { conference, agentId, state, reason? }
+--   POST /voice-agent/status   { conference, agentId, state, reason?, code? }
 --     internal: jicofo and the media relay advance the lifecycle (connecting|active|failed|ended);
 --     active → agent.connected, failed → agent.failed, ended → teardown (agent.ended unless the agent had
 --     already failed: one terminal webhook per agent); forward-only, so a stale or duplicate report is
 --     acknowledged and ignored; 404 once the agent is gone
+--     code: with failed, the kind of failure as the reporter names it (a lower-case token), passed on in
+--       agent.failed; anything else is dropped. The media relay sends endpoint_unavailable, invalid_config or
+--       protocol_violation; jicofo sends none yet, so its failures (no bridge available) carry a reason only
 --     auth: ASAP, or the voice_agent_status_secret (jicofo) / voice_agent_dial_secret (relay) shared secrets
 --   GET  /voice-agent/dial?conference=<jid>&agentId=<id>
 --     internal: the media relay fetches { agentId, conference, endpoint, customParameters, mediaFormat, fanIn,
@@ -83,7 +86,7 @@
 -- An endpoint.url or callbackUrl that carries userinfo (user@ or user:pass@) is refused with a 400.
 --
 -- Webhooks: when an agent has a callbackUrl, lifecycle events are POSTed to it as
--- { event, agentId, conference, sourceName, state, timestamp, reason? }, signed
+-- { event, agentId, conference, sourceName, state, timestamp, reason?, code? }, signed
 -- X-Agent-Signature: sha256=<hmac> with voice_agent_webhook_secret, retried with
 -- backoff up to voice_agent_webhook_retries times (at-least-once).
 -- Every lifecycle event is also written to the open event streams (GET /voice-agent/events) and fires the module
@@ -686,6 +689,16 @@ local MAX_REASON_LENGTH = 200;
 -- bridge JID inside a jicofo allocation error, masked.
 local function public_reason(reason)
     return (reason:sub(1, MAX_REASON_LENGTH):gsub('[%c]', ' '):gsub('%S*@%S*', '<internal>'));
+end
+
+local MAX_CODE_LENGTH = 64;
+
+-- The kind of failure as its reporter names it, for a consumer to branch on: a short lower-case token, or nothing.
+local function failure_code(code)
+    if type(code) == 'string' and #code <= MAX_CODE_LENGTH and code:match('^[a-z][a-z0-9_]*$') then
+        return code;
+    end
+    return nil;
 end
 
 -- The name customers know a room by: '<tenant>/<room>', or '<room>' outside a tenant. Never the MUC JID.
@@ -1403,7 +1416,8 @@ local function handle_status(event)
     if payload.state == STATE_ACTIVE then
         notify_lifecycle(room, agent_id, entry, jicofo_entry.callbackUrl, 'agent.connected');
     elseif payload.state == STATE_FAILED then
-        notify_lifecycle(room, agent_id, entry, jicofo_entry.callbackUrl, 'agent.failed', { reason = reason });
+        notify_lifecycle(room, agent_id, entry, jicofo_entry.callbackUrl, 'agent.failed',
+            { reason = reason; code = failure_code(payload.code); });
     end
     notify_metadata_changed(room);
     return { status_code = 200, body = json.encode(agent_response(agent_id, entry)) };

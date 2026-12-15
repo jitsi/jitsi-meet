@@ -1,0 +1,97 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+import { Message } from './Message';
+
+vi.mock('../../../../chat/components/web/GifMessage', () => {
+    return {
+        default: ({ url }: { url: string; }) => (
+            <img
+                alt = 'gif'
+                src = { url } />
+        )
+    };
+});
+
+/**
+ * Renders the Message component to static HTML markup.
+ *
+ * @param {string} text - The message text.
+ * @param {string} [highlightQuery] - Optional search query to highlight.
+ * @returns {string}
+ */
+function renderMessage(text: string, highlightQuery?: string): string {
+    return renderToStaticMarkup(
+        <Message
+            gifEnabled = { false }
+            highlightQuery = { highlightQuery }
+            text = { text } />
+    );
+}
+
+describe('Message', () => {
+    it('renders plain text without marks when highlightQuery is omitted or whitespace-only', () => {
+        expect(renderMessage('hello world from jitsi')).not.toContain('<mark>');
+        expect(renderMessage('hello world from jitsi', '')).not.toContain('<mark>');
+        expect(renderMessage('hello world from jitsi', '   ')).not.toContain('<mark>');
+    });
+
+    it('highlights single-word queries case-insensitively while preserving original casing', () => {
+        const html = renderMessage('Hello world, HELLO again', 'hello');
+
+        expect(html).toContain('<mark>Hello</mark> world, <mark>HELLO</mark> again');
+    });
+
+    it('highlights multi-word queries across spaces', () => {
+        const html = renderMessage('hello world from jitsi', 'hello world');
+
+        expect(html).toContain('<mark>hello world</mark> from jitsi');
+    });
+
+    it('highlights multiple occurrences of a multi-word query case-insensitively', () => {
+        const html = renderMessage('Foo Bar and foo bar', 'FOO BAR');
+
+        expect(html).toContain('<mark>Foo Bar</mark> and <mark>foo bar</mark>');
+    });
+
+    it('trims leading and trailing whitespace in highlightQuery', () => {
+        expect(renderMessage('hello world from jitsi', 'hello ')).toContain('<mark>hello</mark> world from jitsi');
+        expect(renderMessage('hello world from jitsi', '  hello world  '))
+            .toContain('<mark>hello world</mark> from jitsi');
+    });
+
+    it('preserves URLs without highlighting inside them while still highlighting surrounding multi-word text', () => {
+        const html = renderMessage('check https://meet.jit.si hello world', 'hello world');
+
+        expect(html).toContain(
+            '<a href="https://meet.jit.si" rel="noopener noreferrer" target="_blank">https://meet.jit.si/</a>'
+        );
+        expect(html).toContain('<mark>hello world</mark>');
+
+        const urlQueryHtml = renderMessage('check https://meet.jit.si hello', 'meet.jit.si');
+
+        expect(urlQueryHtml).toContain(
+            '<a href="https://meet.jit.si" rel="noopener noreferrer" target="_blank">https://meet.jit.si/</a>'
+        );
+        expect(urlQueryHtml).not.toContain('<mark>');
+    });
+
+    it('preserves @mentions without highlighting them while still highlighting surrounding multi-word text', () => {
+        const html = renderMessage('ping @alice hello world', 'hello world');
+
+        expect(html).toContain('@alice');
+        expect(html).toContain('<mark>hello world</mark>');
+
+        const mentionQueryHtml = renderMessage('ping @alice hello world', 'alice');
+
+        expect(mentionQueryHtml).not.toContain('<mark>');
+    });
+
+    it('preserves emojis while highlighting surrounding text', () => {
+        const html = renderMessage('hello :) good morning', 'good morning');
+
+        expect(html).toContain('<mark>good morning</mark>');
+        expect(html).not.toContain(':)');
+    });
+});

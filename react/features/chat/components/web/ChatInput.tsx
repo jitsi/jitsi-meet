@@ -212,6 +212,8 @@ class ChatInput extends Component<IProps, IState> {
             );
         }
 
+        const emojiPickerLabel: string = this.props.t('chat.openEmojiPicker');
+
         return (
             <div className = { `chat-input-container${this.state.message.trim().length ? ' populated' : ''}` }>
                 <div id = 'chat-input' >
@@ -228,6 +230,8 @@ class ChatInput extends Component<IProps, IState> {
                     <Input
                         className = 'chat-input'
                         icon = { this.props._areSmileysDisabled ? undefined : IconFaceSmile }
+                        iconAccessibilityLabel = { emojiPickerLabel }
+                        iconAriaExpanded = { this.state.showSmileysPanel }
                         iconClick = { this._toggleSmileysPanel }
                         id = 'chat-input-messagebox'
                         maxRows = { 5 }

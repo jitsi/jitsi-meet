@@ -54,9 +54,9 @@ end
 
 local MUC_HOST = 'conference.example.com'
 local ROOM_JID = 'room@' .. MUC_HOST
--- The jid of a voter in the room on visitor node v1.
-local function vnode_voter(occupant_id)
-    return 'room@conference.v1.meet.jitsi/' .. occupant_id
+-- The jid of a voter in the room on a visitor node, v1 unless given.
+local function vnode_voter(occupant_id, vnode)
+    return 'room@conference.' .. (vnode or 'v1') .. '.meet.jitsi/' .. occupant_id
 end
 
 -- The room the room lookups return.
@@ -272,6 +272,54 @@ describe('mod_polls_component s2s messages', function()
 
         assert.same({ 'visitor1' }, voters(current_room, 1))
         assert.same({ 'voter1' }, voters(current_room, 2))
+    end)
+
+    it('does not let a visitor node change the vote of a voter in the main room with the same id', function()
+        current_room = make_room({ ['v1.meet.jitsi'] = true })
+        local poll = current_room.polls.by_id.poll1
+        poll.answers[2].voters = { { id = 'voter1', name = 'Voter' } }
+        poll.voter_jids = { voter1 = 'voter1@example.com' }
+
+        send_s2s(vnode_voter('voter1'), answer('voter1'))
+
+        assert.same({}, voters(current_room, 1))
+        assert.same({ 'voter1' }, voters(current_room, 2))
+        assert.equal(0, #current_room.routed)
+    end)
+
+    it('lets a visitor change their own vote', function()
+        current_room = make_room({ ['v1.meet.jitsi'] = true })
+
+        send_s2s(vnode_voter('visitor1'), answer('visitor1'))
+        local changed = answer('visitor1')
+        changed.answers = { false, true }
+        send_s2s(vnode_voter('visitor1'), changed)
+
+        assert.same({}, voters(current_room, 1))
+        assert.same({ 'visitor1' }, voters(current_room, 2))
+        assert.equal(2, #current_room.routed)
+    end)
+
+    it('frees the voter id once the voter took back their vote', function()
+        current_room = make_room({ ['v1.meet.jitsi'] = true, ['v2.meet.jitsi'] = true })
+
+        send_s2s(vnode_voter('visitor1'), answer('visitor1'))
+        local other = answer('visitor1')
+        other.answers = { false, true }
+        send_s2s(vnode_voter('visitor1', 'v2'), other)
+
+        assert.same({ 'visitor1' }, voters(current_room, 1))
+        assert.same({}, voters(current_room, 2))
+        assert.equal(1, #current_room.routed)
+
+        local removed = answer('visitor1')
+        removed.answers = { false, false }
+        send_s2s(vnode_voter('visitor1'), removed)
+        send_s2s(vnode_voter('visitor1', 'v2'), other)
+
+        assert.same({}, voters(current_room, 1))
+        assert.same({ 'visitor1' }, voters(current_room, 2))
+        assert.equal(3, #current_room.routed)
     end)
 
     it('rejects a new poll from a connected visitor node without replying over s2s', function()

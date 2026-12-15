@@ -1,0 +1,97 @@
+// @vitest-environment happy-dom
+import React from 'react';
+import { flushSync } from 'react-dom';
+import { Root, createRoot } from 'react-dom/client';
+import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import BaseDialog from './BaseDialog';
+
+vi.mock('react-focus-on', () => {
+    return {
+        FocusOn: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div>
+    };
+});
+vi.mock('../../../../popover/functions.web', () => {
+    return {
+        getPopoverTrigger: () => undefined
+    };
+});
+vi.mock('../../functions.web', () => {
+    return {
+        isElementInTheViewport: () => true
+    };
+});
+
+describe('BaseDialog', () => {
+    let container: HTMLDivElement;
+    let root: Root;
+    let onClose: Mock<() => void>;
+    let submit: Mock<() => void>;
+
+    /**
+     * Renders the dialog.
+     *
+     * @param {Object} props - The props which may change between renders.
+     * @returns {void}
+     */
+    function render(props: { disableEnter?: boolean; disableEscape?: boolean; }) {
+        flushSync(() => {
+            root.render(
+                <BaseDialog
+                    onClose = { onClose }
+                    submit = { submit }
+                    title = 'Test dialog'
+                    { ...props }>
+                    <p>Content</p>
+                </BaseDialog>
+            );
+        });
+    }
+
+    /**
+     * Presses a key in the window.
+     *
+     * @param {string} key - The key.
+     * @returns {void}
+     */
+    function press(key: string) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    }
+
+    beforeEach(() => {
+        onClose = vi.fn();
+        submit = vi.fn();
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        root.unmount();
+        container.remove();
+    });
+
+    it('stops closing on Escape when disableEscape is turned on', () => {
+        render({ disableEscape: false });
+        render({ disableEscape: true });
+        press('Escape');
+
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('starts closing on Escape when disableEscape is turned off', () => {
+        render({ disableEscape: true });
+        render({ disableEscape: false });
+        press('Escape');
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops submitting on Enter when disableEnter is turned on', () => {
+        render({ disableEnter: false });
+        render({ disableEnter: true });
+        press('Enter');
+
+        expect(submit).not.toHaveBeenCalled();
+    });
+});

@@ -184,14 +184,16 @@ export function submitFeedback(
                 return Promise.resolve();
             }
 
-            const error = rejected.reason;
+            const error = rejected.reason instanceof Error
+                ? rejected.reason.message
+                : String(rejected.reason);
 
             dispatch({
                 type: SUBMIT_FEEDBACK_ERROR,
                 error
             });
 
-            return Promise.reject(error);
+            return Promise.resolve();
         });
     };
 }
