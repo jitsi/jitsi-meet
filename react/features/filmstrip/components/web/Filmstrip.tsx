@@ -150,27 +150,27 @@ function styles(theme: Theme, props: IProps) {
             right: 0,
             bottom: 0,
 
-            // On touch devices, handle is always visible via base styles, so no hover needed.
-            // On desktop, show handle on hover/focus.
-            ...(!_isTouchDevice && {
-                '&:hover, &:focus-within': {
-                    '& .resizable-filmstrip': {
-                        backgroundColor: BACKGROUND_COLOR
-                    },
+            '&:hover, &:focus-within': {
+                '& .resizable-filmstrip': {
+                    backgroundColor: BACKGROUND_COLOR
+                },
 
-                    '& .filmstrip-hover': {
-                        backgroundColor: BACKGROUND_COLOR
-                    },
+                '& .filmstrip-hover': {
+                    backgroundColor: BACKGROUND_COLOR
+                },
 
-                    '& .toggleFilmstripContainer': {
-                        opacity: 1
-                    },
+                '& .toggleFilmstripContainer': {
+                    opacity: 1
+                },
 
+                // On touch devices, the base styles show the handle when resizing is enabled, so no hover is needed.
+                // On desktop, show the handle on hover/focus.
+                ...(!_isTouchDevice && {
                     '& .dragHandleContainer': {
                         visibility: 'visible' as const
                     }
-                }
-            }),
+                })
+            },
 
             '.horizontal-filmstrip &.hidden': {
                 bottom: '-50px',

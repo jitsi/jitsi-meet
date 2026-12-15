@@ -93,6 +93,7 @@ local function limit_bytes_in(bytes, session)
 		if not sess_throttle.start or gettime() - sess_throttle.start > config.timeout then
 			module:log("info", "Stop throttling session=%s, ip=%s.", session.id, session.ip);
 			session.jitsi_throttle = nil;
+			session.jitsi_throttle_violations = 0;
 			return bytes;
 		end
 		local ok, _, outstanding = sess_throttle:poll(#bytes, true);
@@ -117,6 +118,24 @@ local function limit_bytes_in(bytes, session)
 	return bytes;
 end
 
+-- Lifts the setlimit throttle of the session after timeout seconds. A timer that was
+-- already scheduled is replaced, so the timeout counts from now.
+local function schedule_setlimit_end(session, timeout)
+    if session.jitsi_throttle_timer then
+        session.jitsi_throttle_timer:stop();
+        session.jitsi_throttle_timer = nil;
+    end
+    session.jitsi_throttle_timer = module:add_timer(timeout, function()
+        if session.conn then
+            module:log("info", "Stop throttling session=%s, ip=%s.", session.id, session.ip);
+            session.conn:setlimit(0);
+        end
+        session.jitsi_throttle_setlimit = nil;
+        session.jitsi_throttle_timer = nil;
+        session.jitsi_throttle_violations = 0;
+    end);
+end
+
 -- Throttles reading from the connection of a specific session.
 local function throttle_session(session, rate, timeout)
     if not session.jitsi_throttle and not session.jitsi_throttle_setlimit then
@@ -127,20 +146,7 @@ local function throttle_session(session, rate, timeout)
             session.conn:setlimit(rate);
             session.jitsi_throttle_setlimit = true;
             if timeout then
-                if session.jitsi_throttle_timer then
-                    -- if there was a timer stop it as we will schedule a new one
-                    session.jitsi_throttle_timer:stop();
-                    session.jitsi_throttle_timer = nil;
-                end
-                session.jitsi_throttle_timer = module:add_timer(timeout, function()
-                    if session.conn then
-                        module:log("info", "Stop throttling session=%s, ip=%s.", session.id, session.ip);
-                        session.conn:setlimit(0);
-                    end
-                    session.jitsi_throttle_setlimit = nil;
-                    session.jitsi_throttle_timer = nil;
-                    session.jitsi_throttle_violations = 0;
-                end);
+                schedule_setlimit_end(session, timeout);
             end
         else
 		    module:log("info", "Enabling throttle (%s bytes/s) via filter, session=%s, ip=%s.", rate, session.id, session.ip);
@@ -153,6 +159,9 @@ local function throttle_session(session, rate, timeout)
 		-- update the throttling start
         if session.jitsi_throttle then
             session.jitsi_throttle.start = gettime();
+        elseif session.jitsi_throttle_setlimit and timeout then
+            -- still going over a rate, so the limit ends a full timeout from now
+            schedule_setlimit_end(session, timeout);
         end
 	end
 end
@@ -232,7 +241,7 @@ local function filter_hook(session)
                 module:log("info", "IP address %s was limited %s seconds ago, refreshing.", ip, elapsed);
                 limited_ips:set(ip, newt);
             end
-            throttle_session(session, config.ip_rate);
+            throttle_session(session, config.ip_rate, config.timeout);
         else
             module:log("info", "Removing the limit for %s", ip);
             limited_ips:set(ip, nil);

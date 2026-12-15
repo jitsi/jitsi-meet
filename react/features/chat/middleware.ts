@@ -73,7 +73,8 @@ import {
     MESSAGE_TYPE_LOCAL,
     MESSAGE_TYPE_REMOTE,
     MESSAGE_TYPE_SYSTEM,
-    MODERATE_CHAT_MESSAGE
+    MODERATE_CHAT_MESSAGE,
+    VISITOR_ID_PREFIX
 } from './constants';
 import {
     canModerateMessage,
@@ -606,8 +607,9 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
                 displayName: string, isFromVisitor: boolean, messageId: string, source: string, replyToId?: string) => {
         /* eslint-enable max-params */
             _onConferenceMessageReceived(store, {
-                // in case of messages coming from visitors we can have unknown id
-                participantId: participantId || displayName,
+                // A message from a visitor comes from the room and has no participant id. The id is built from
+                // the visitor's display name, which must not match the id of a participant, so it has a prefix.
+                participantId: participantId || (isFromVisitor ? `${VISITOR_ID_PREFIX}${displayName}` : displayName),
                 message,
                 timestamp,
                 displayName,
@@ -923,7 +925,9 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         dispatch(playSound(INCOMING_MSG_SOUND_ID));
     }
 
-    const participant = getParticipantById(state, participantId);
+    // A visitor is not a participant of the main room. Only a message that came through the visitors relay
+    // has isFromVisitor set, so its id must not be resolved to a participant.
+    const participant = isFromVisitor ? undefined : getParticipantById(state, participantId);
 
     const localParticipant = getLocalParticipant(getState);
     let _displayName;
@@ -931,10 +935,6 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
     if (lobbyChat) {
         _displayName = getLobbyChatDisplayName(state, participantId);
     } else if (participant) {
-        // A resolvable, tracked participant always takes priority over the per-message isFromVisitor flag: a real
-        // visitor is never tracked as a participant (no MUC presence), so this doesn't affect genuine visitor
-        // messages, but it makes sure the sender's own known display name is always used once they're a tracked
-        // participant, regardless of what the message itself claims.
         _displayName = getParticipantDisplayName(state, participantId);
     } else {
         _displayName = getDisplayName(state, displayName);

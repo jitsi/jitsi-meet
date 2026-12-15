@@ -1,5 +1,10 @@
 const generateDownloadUrl = async (url: string) => {
     const resp = await fetch(url);
+
+    if (!resp.ok) {
+        throw new Error(`Failed to download file: ${resp.status}`);
+    }
+
     const respBlob = await resp.blob();
 
     const blob = new Blob([ respBlob ]);

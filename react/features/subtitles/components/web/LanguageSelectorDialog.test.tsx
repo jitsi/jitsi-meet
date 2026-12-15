@@ -2,29 +2,36 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
-import { AnyAction, Store, applyMiddleware, createStore } from 'redux';
-import Thunk from 'redux-thunk';
+import { Provider } from 'react-redux';
+import { AnyAction, createStore } from 'redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { openDialog } from '../../../base/dialog/actions';
-import ReducerRegistry from '../../../base/redux/ReducerRegistry';
-import { RecordingTranscriptionDialog } from '../../../recording/components/Recording';
-import '../../../base/dialog/reducer';
 
 import LanguageSelectorDialog from './LanguageSelectorDialog';
 
-const { props } = vi.hoisted(() => {
+const { dispatch, props } = vi.hoisted(() => {
     return {
+        dispatch: vi.fn(),
         props: {
-            dispatch: (() => undefined) as Function,
+            onLanguageSelected: vi.fn(),
             startWithRecordingDialog: false
         }
     };
 });
 
-vi.mock('../../../base/color-scheme/ColorSchemeRegistry', () => {
+vi.mock('react-focus-on', () => {
     return {
-        default: {}
+        FocusOn: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div>
+    };
+});
+vi.mock('../../../popover/functions.web', () => {
+    return {
+        getPopoverTrigger: () => undefined
+    };
+});
+vi.mock('../../../base/dialog/actions', () => {
+    return {
+        hideDialog: () => ({ type: 'HIDE_DIALOG_TEST' }),
+        openDialog: () => ({ type: 'OPEN_DIALOG_TEST' })
     };
 });
 vi.mock('../../../base/i18n/components/web/TranslationWithMarkup', () => {
@@ -38,9 +45,10 @@ vi.mock('../../../base/i18n/functions', () => {
         translate: (Component: React.ComponentType<any>) => Component
     };
 });
-vi.mock('../../../base/ui/components/web/Dialog', () => {
+vi.mock('../../../base/icons/svg', async (importOriginal: () => Promise<object>) => {
     return {
-        default: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div>
+        ...await importOriginal(),
+        IconCloseLarge: () => null
     };
 });
 vi.mock('../../../recording/components/Recording', () => {
@@ -50,7 +58,10 @@ vi.mock('../../../recording/components/Recording', () => {
 });
 vi.mock('../../../settings/actions.web', () => {
     return {
-        openSettingsDialog: () => ({ type: 'OPEN_SETTINGS_DIALOG_TEST' })
+        openSettingsDialog: (tab: string) => ({
+            tab,
+            type: 'OPEN_SETTINGS_DIALOG_TEST'
+        })
     };
 });
 vi.mock('../../../settings/constants', () => {
@@ -58,17 +69,21 @@ vi.mock('../../../settings/constants', () => {
         SETTINGS_TABS: { MORE: 'more_tab' }
     };
 });
-vi.mock('../../actions.any', () => ({}));
+vi.mock('../../actions.web', () => {
+    return {
+        toggleLanguageSelectorDialog: () => ({ type: 'TOGGLE_LANGUAGE_SELECTOR_DIALOG_TEST' })
+    };
+});
 vi.mock('../AbstractLanguageSelectorDialog', () => {
     const t = (key: string) => key;
 
     return {
         default: (Component: React.ComponentType<any>) => () =>
             React.createElement(Component, {
-                dispatch: (action: object) => props.dispatch(action),
+                dispatch,
                 language: 'en',
                 listItems: [],
-                onLanguageSelected: () => undefined,
+                onLanguageSelected: props.onLanguageSelected,
                 startWithRecordingDialog: props.startWithRecordingDialog,
                 subtitles: 'transcribing.subtitlesOff',
                 t
@@ -85,45 +100,52 @@ vi.mock('./LanguageList', () => {
     };
 });
 
-const dialogReducer = ReducerRegistry._elements['features/base/dialog'];
-
-interface IState {
-    'features/base/dialog': {
-        component?: React.ComponentType<any>;
-    };
-}
-
 describe('LanguageSelectorDialog', () => {
+    let actions: AnyAction[];
     let container: HTMLDivElement;
     let root: Root;
-    let store: Store<IState>;
 
     /**
-     * Opens the language dialog and picks a language in it.
+     * Returns the link which opens the settings for the source language.
+     *
+     * @returns {HTMLElement}
+     */
+    function sourceLanguageLink() {
+        return Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'))
+            .find(element => element.textContent?.includes('transcribing.sourceLanguageHere')) as HTMLElement;
+    }
+
+    /**
+     * Picks a language in the list.
      *
      * @returns {void}
      */
     function pickLanguage() {
-        store.dispatch(openDialog('LanguageSelectorDialog', LanguageSelectorDialog));
-
-        flushSync(() => {
-            root.render(<LanguageSelectorDialog />);
-        });
         flushSync(() => (container.querySelector('#pick-language') as HTMLElement).click());
     }
 
     beforeEach(() => {
-        store = createStore(
-            (state: IState | undefined, action: AnyAction) => {
-                return {
-                    'features/base/dialog': dialogReducer(state?.['features/base/dialog'], action)
-                };
-            },
-            applyMiddleware(Thunk));
-        props.dispatch = store.dispatch;
+        actions = [];
+        dispatch.mockClear();
+        props.onLanguageSelected.mockClear();
+        props.startWithRecordingDialog = false;
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
+
+        const store = createStore((state = {}, action: AnyAction) => {
+            actions.push(action);
+
+            return state;
+        });
+
+        flushSync(() => {
+            root.render(
+                <Provider store = { store }>
+                    <LanguageSelectorDialog />
+                </Provider>
+            );
+        });
     });
 
     afterEach(() => {
@@ -131,17 +153,68 @@ describe('LanguageSelectorDialog', () => {
         container.remove();
     });
 
-    it('shows the recording dialog when picking a language needs it', () => {
-        props.startWithRecordingDialog = true;
-        pickLanguage();
-
-        expect(store.getState()['features/base/dialog'].component).toBe(RecordingTranscriptionDialog);
+    it('makes the source language link a focusable button', () => {
+        expect(sourceLanguageLink().tabIndex).toBe(0);
     });
 
-    it('closes the language dialog after picking a language', () => {
-        props.startWithRecordingDialog = false;
+    it('opens the settings with Enter and Space', () => {
+        for (const key of [ 'Enter', ' ' ]) {
+            flushSync(() => {
+                sourceLanguageLink().dispatchEvent(new KeyboardEvent('keydown', {
+                    bubbles: true,
+                    key
+                }));
+            });
+        }
+
+        expect(dispatch.mock.calls).toEqual([
+            [ {
+                tab: 'more_tab',
+                type: 'OPEN_SETTINGS_DIALOG_TEST'
+            } ],
+            [ {
+                tab: 'more_tab',
+                type: 'OPEN_SETTINGS_DIALOG_TEST'
+            } ]
+        ]);
+    });
+
+    it('does not let the dialog hide itself on Enter', () => {
+        flushSync(() => {
+            sourceLanguageLink().dispatchEvent(new KeyboardEvent('keydown', {
+                bubbles: true,
+                key: 'Enter'
+            }));
+        });
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+        expect(actions.map(action => action.type)).not.toContain('HIDE_DIALOG_TEST');
+    });
+
+    it('closes the language dialog before opening the recording dialog', () => {
+        props.startWithRecordingDialog = true;
+        flushSync(() => {
+            root.render(
+                <Provider store = { createStore(() => ({})) }>
+                    <LanguageSelectorDialog />
+                </Provider>
+            );
+        });
         pickLanguage();
 
-        expect(store.getState()['features/base/dialog'].component).toBeUndefined();
+        expect(dispatch.mock.calls.map(([ action ]) => action.type)).toEqual([
+            'TOGGLE_LANGUAGE_SELECTOR_DIALOG_TEST',
+            'OPEN_DIALOG_TEST'
+        ]);
+        expect(props.onLanguageSelected).not.toHaveBeenCalled();
+    });
+
+    it('selects the language and closes the dialog when no recording dialog is needed', () => {
+        pickLanguage();
+
+        expect(props.onLanguageSelected).toHaveBeenCalledWith('translation-languages:de');
+        expect(dispatch.mock.calls.map(([ action ]) => action.type)).toEqual([
+            'TOGGLE_LANGUAGE_SELECTOR_DIALOG_TEST'
+        ]);
     });
 });
