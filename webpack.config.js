@@ -345,7 +345,13 @@ function getDevServerConfig() {
         static: {
             directory: process.cwd(),
             watch: {
-                ignored: file => file.endsWith('.log') || file.includes('node_modules')
+                // SCSS files and the css/all.css built from them are handled by webpack (see
+                // resources/webpack/scss-hot-reload-loader.js), which swaps the stylesheet in place. Watching them
+                // here as well would reload the whole page.
+                ignored: file => file.endsWith('.log')
+                    || file.endsWith('.scss')
+                    || file.replace(/\\/g, '/').endsWith('/css/all.css')
+                    || file.includes('node_modules')
             }
         }
     };
@@ -371,6 +377,17 @@ module.exports = (_env, argv) => {
                 'app.bundle': './app.js'
             },
             devServer: isProduction ? {} : getDevServerConfig(),
+            module: isProduction ? config.module : {
+                ...config.module,
+                rules: [
+                    ...config.module.rules,
+                    {
+                        // Rebuild css/all.css when an SCSS file changes and hot swap it in the page (see app.js).
+                        test: /css[\\/]main\.scss$/,
+                        use: [ resolve(__dirname, 'resources/webpack/scss-hot-reload-loader.js') ]
+                    }
+                ]
+            },
             plugins: [
                 ...config.plugins,
                 ...getBundleAnalyzerPlugin(analyzeBundle, 'app'),
