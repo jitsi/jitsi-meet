@@ -56,11 +56,12 @@ describe('CountryDropdown', () => {
         document.body.appendChild(container);
     });
 
-    const render = (selectedCode?: string, onEntryClick: Function = noop) => {
+    const render = (selectedCode?: string, focusActive = false) => {
         act(() => {
             createRoot(container).render(
                 <CountryDropdown
-                    onEntryClick = { onEntryClick }
+                    focusActive = { focusActive }
+                    onEntryClick = { noop }
                     selectedCode = { selectedCode } />
             );
         });
@@ -98,6 +99,17 @@ describe('CountryDropdown', () => {
 
         expect(rows[1].tabIndex).toBe(0);
         expect(rows[1].getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('leaves the focus alone until the popover focus lock has settled', () => {
+        const { rows } = render('de');
+
+        expect(document.activeElement).not.toBe(rows[1]);
+    });
+
+    it('takes the focus to the active row once the lock has settled', () => {
+        const { rows } = render('de', true);
+
         expect(document.activeElement).toBe(rows[1]);
     });
 

@@ -9,6 +9,11 @@ import CountryRow from './CountryRow';
 interface IProps {
 
     /**
+     * Whether the focus has settled inside the popover and the active row may take it.
+     */
+    focusActive?: boolean;
+
+    /**
      * Click handler for a single entry.
      */
     onEntryClick: Function;
@@ -35,19 +40,25 @@ const useStyles = makeStyles()(theme => {
  *
  * @returns {ReactElement}
  */
-function CountryDropdown({ onEntryClick, selectedCode }: IProps) {
+function CountryDropdown({ focusActive, onEntryClick, selectedCode }: IProps) {
     const { classes } = useStyles();
     const { t } = useTranslation();
     const containerRef = useRef<HTMLDivElement>(null);
     const selectedIndex = countries.findIndex(({ code }) => code === selectedCode);
     const [ activeIndex, setActiveIndex ] = useState(selectedIndex === -1 ? 0 : selectedIndex);
 
-    useEffect(() => {
-        const row = containerRef.current?.children[activeIndex] as HTMLElement | undefined;
+    const focusRow = useCallback((index: number) => {
+        const row = containerRef.current?.children[index] as HTMLElement | undefined;
 
         row?.focus({ preventScroll: true });
         row?.scrollIntoView({ block: 'nearest' });
-    }, [ activeIndex ]);
+    }, []);
+
+    useEffect(() => {
+        if (focusActive) {
+            focusRow(activeIndex);
+        }
+    }, [ focusActive ]);
 
     const onKeyDown = useCallback((e: React.KeyboardEvent) => {
         const last = countries.length - 1;
@@ -72,7 +83,8 @@ function CountryDropdown({ onEntryClick, selectedCode }: IProps) {
 
         e.preventDefault();
         setActiveIndex(next);
-    }, [ activeIndex ]);
+        focusRow(next);
+    }, [ activeIndex, focusRow ]);
 
     return (
         <div
