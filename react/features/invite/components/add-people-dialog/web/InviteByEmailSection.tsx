@@ -118,6 +118,7 @@ function InviteByEmailSection({ inviteSubject, inviteText, inviteTextiOS, t }: I
     function _onCopyTextKeyDown(e: React.KeyboardEvent) {
         if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
+            e.stopPropagation();
 
             if (!e.repeat) {
                 _onCopyText();
