@@ -8,7 +8,9 @@ import {
     PARTICIPANT_UPDATED
 } from '../base/participants/actionTypes';
 import { PARTICIPANT_JOINED_SOUND_ID } from '../base/participants/constants';
+import '../base/participants/reducer';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
+import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import { OUTGOING_CALL_RINGING_SOUND_ID } from './constants';
 
@@ -57,71 +59,25 @@ vi.mock('../../../modules/UI/videolayout/VideoContainer', () => ({}));
 
 import './middleware.any';
 
-interface IParticipant {
-    id: string;
-    presence?: string;
-}
-
-interface ITestState {
-    'features/base/conference': Record<string, unknown>;
-    'features/base/participants': {
-        remote: Map<string, IParticipant>;
-    };
-    'features/base/settings': {
-        soundsParticipantJoined: boolean;
-    };
-    'features/invite': {
-        calleeInfoVisible?: boolean;
-    };
-}
-
 function createTestStore(soundsParticipantJoined = true) {
-    const initialState: ITestState = {
-        'features/base/conference': {},
-        'features/base/participants': {
-            remote: new Map()
-        },
-        'features/base/settings': {
-            soundsParticipantJoined
-        },
-        'features/invite': {}
-    };
-
     const dispatchedActions: Array<{ soundId?: string; type: string; }> = [];
 
+    const appReducer = ReducerRegistry.combineReducers({
+        'features/base/conference': () => ({}),
+        'features/base/settings': () => ({ soundsParticipantJoined }),
+        'features/invite': () => ({})
+    });
+
     const reducer = (
-            state: ITestState = initialState,
-            action: { participant?: IParticipant; soundId?: string; type: string; }
-    ): ITestState => {
+            state: ReturnType<typeof appReducer> | undefined,
+            action: { soundId?: string; type: string; }
+    ) => {
         dispatchedActions.push({
             type: action.type,
             ...(action.soundId ? { soundId: action.soundId } : {})
         });
 
-        if (!action.participant) {
-            return state;
-        }
-
-        const remote = new Map(state['features/base/participants'].remote);
-
-        switch (action.type) {
-        case PARTICIPANT_JOINED:
-        case PARTICIPANT_UPDATED:
-            remote.set(action.participant.id, action.participant);
-            break;
-        case PARTICIPANT_LEFT:
-            remote.delete(action.participant.id);
-            break;
-        default:
-            return state;
-        }
-
-        return {
-            ...state,
-            'features/base/participants': {
-                remote
-            }
-        };
+        return appReducer(state, action as never);
     };
 
     const store = createStore(reducer, MiddlewareRegistry.applyMiddleware());
