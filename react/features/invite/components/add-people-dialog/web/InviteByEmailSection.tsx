@@ -115,10 +115,13 @@ function InviteByEmailSection({ inviteSubject, inviteText, inviteTextiOS, t }: I
      *
      * @returns {void}
      */
-    function _onCopyTextKeyPress(e: React.KeyboardEvent) {
+    function _onCopyTextKeyDown(e: React.KeyboardEvent) {
         if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
-            _onCopyText();
+
+            if (!e.repeat) {
+                _onCopyText();
+            }
         }
     }
 
@@ -191,7 +194,7 @@ function InviteByEmailSection({ inviteSubject, inviteText, inviteTextiOS, t }: I
                             // eslint-disable-next-line react/jsx-no-bind
                             onClick = { _onCopyText }
                             // eslint-disable-next-line react/jsx-no-bind
-                            onKeyPress = { _onCopyTextKeyPress }
+                            onKeyDown = { _onCopyTextKeyDown }
                             role = 'button'
                             tabIndex = { 0 }>
                             <Icon src = { isClicked ? IconCheck : IconCopy } />
