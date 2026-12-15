@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CountrySelector from './CountrySelector';
 
@@ -13,7 +15,17 @@ vi.mock('tss-react/mui', () => {
                     flag: 'flag',
                     text: 'text'
                 },
-                cx: (...args: any[]) => args.filter(Boolean).join(' ')
+                cx: (...args: Array<string | false | undefined>) => args.filter(Boolean).join(' ')
+            };
+        }
+    };
+});
+
+vi.mock('react-i18next', () => {
+    return {
+        useTranslation: () => {
+            return {
+                t: (key: string, opts?: { dialCode: string; }) => `${key}:${opts?.dialCode ?? ''}`
             };
         }
     };
@@ -32,28 +44,60 @@ const country = {
 const noop = () => { /* no-op */ };
 
 describe('CountrySelector', () => {
-    const html = (expanded: boolean) => renderToStaticMarkup(
-        <CountrySelector
-            country = { country }
-            expanded = { expanded }
-            onClick = { noop } />
-    );
+    let container: HTMLDivElement;
 
-    it('renders a button so Tab reaches the trigger', () => {
-        expect(html(false)).toContain('<button');
-        expect(html(false)).toContain('type="button"');
+    beforeEach(() => {
+        (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+        container = document.createElement('div');
+        document.body.appendChild(container);
     });
 
-    it('tells assistive technology that it opens a popup', () => {
-        expect(html(false)).toContain('aria-haspopup="true"');
+    const render = (expanded = false, onClick: () => void = noop) => {
+        act(() => {
+            createRoot(container).render(
+                <CountrySelector
+                    country = { country }
+                    expanded = { expanded }
+                    onClick = { onClick } />
+            );
+        });
+
+        return container.querySelector('button[type="button"]') as HTMLButtonElement;
+    };
+
+    it('renders a button so Tab reaches the trigger', () => {
+        expect(render()).not.toBeNull();
+    });
+
+    it('calls onClick when the trigger is activated', () => {
+        const onClick = vi.fn();
+        const trigger = render(false, onClick);
+
+        act(() => {
+            trigger.click();
+        });
+
+        expect(onClick).toHaveBeenCalled();
+    });
+
+    it('tells assistive technology that it opens a listbox', () => {
+        expect(render().getAttribute('aria-haspopup')).toBe('listbox');
     });
 
     it('reports the open state of the dropdown', () => {
-        expect(html(false)).toContain('aria-expanded="false"');
-        expect(html(true)).toContain('aria-expanded="true"');
+        expect(render(false).getAttribute('aria-expanded')).toBe('false');
+        expect(render(true).getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('names the control, since the dial code alone does not say what it is', () => {
+        expect(render().getAttribute('aria-label')).toBe('prejoin.countryCode:91');
+    });
+
+    it('contains only phrasing content, so the button stays valid HTML', () => {
+        expect(render().querySelector('div')).toBeNull();
     });
 
     it('still shows the dial code', () => {
-        expect(html(false)).toContain('+91');
+        expect(render().textContent).toContain('+91');
     });
 });

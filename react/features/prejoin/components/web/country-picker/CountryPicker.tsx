@@ -114,7 +114,10 @@ const CountryPicker = (props: IProps) => {
     return (
         /* eslint-disable react/jsx-no-bind */
         <Popover
-            content = { <CountryDropDown onEntryClick = { onEntryClick } /> }
+            content = { <CountryDropDown
+                onEntryClick = { onEntryClick }
+                selectedCode = { props.dialOutCountry.code } /> }
+            hasFocusableTrigger = { true }
             onPopoverClose = { onDropdownClose }
             position = 'bottom'
             trigger = 'click'

@@ -1343,6 +1343,8 @@
             }
         },
         "copyAndShare": "Copy & share meeting link",
+        "countryCode": "Country code +{{dialCode}}",
+        "countryList": "Country list",
         "devicesError": "Failed to access your microphone and camera",
         "dialInMeeting": "Dial into the meeting",
         "dialInPin": "Dial into the meeting and enter PIN code:",

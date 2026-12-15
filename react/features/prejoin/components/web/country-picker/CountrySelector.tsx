@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { makeStyles } from 'tss-react/mui';
 
 import Icon from '../../../../base/icons/components/Icon';
@@ -26,6 +27,7 @@ const useStyles = makeStyles()(theme => {
     return {
         container: {
             border: 0,
+            boxSizing: 'content-box',
             font: 'inherit',
             textAlign: 'left',
             padding: '8px 10px',
@@ -39,7 +41,9 @@ const useStyles = makeStyles()(theme => {
             position: 'relative',
             width: '88px',
             borderTopLeftRadius: theme.shape.borderRadius,
-            borderBottomLeftRadius: theme.shape.borderRadius
+            borderBottomLeftRadius: theme.shape.borderRadius,
+            borderTopRightRadius: 0,
+            borderBottomRightRadius: 0
         },
 
         text: {
@@ -59,15 +63,17 @@ const useStyles = makeStyles()(theme => {
  */
 function CountrySelector({ country: { code, dialCode }, expanded, onClick }: IProps) {
     const { classes, cx } = useStyles();
+    const { t } = useTranslation();
 
     return (
         <button
             aria-expanded = { expanded }
-            aria-haspopup = { true }
+            aria-haspopup = 'listbox'
+            aria-label = { t('prejoin.countryCode', { dialCode }) }
             className = { classes.container }
             onClick = { onClick }
             type = 'button'>
-            <div className = { cx(classes.flag, 'iti-flag', code) } />
+            <span className = { cx(classes.flag, 'iti-flag', code) } />
             <span className = { classes.text }>{`+${dialCode}`}</span>
             <Icon
                 size = { 16 }
