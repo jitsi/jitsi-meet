@@ -270,6 +270,7 @@ function _processPendingRequests({ dispatch, getState }: IStore, next: Function,
         return result;
     }
 
+    dispatch(removePendingDeviceRequests());
     pendingRequests.forEach((request: any) => {
         processExternalDeviceRequest(
             dispatch,
@@ -277,7 +278,6 @@ function _processPendingRequests({ dispatch, getState }: IStore, next: Function,
             request,
             request.responseCallback);
     });
-    dispatch(removePendingDeviceRequests());
 
     return result;
 }

@@ -488,4 +488,45 @@ describe('processExternalDeviceRequest', () => {
             type: 'devices'
         });
     });
+
+    it('queues setDevice for a camera when only microphones have labels so far', () => {
+        const unlabeledCamera = {
+            deviceId: '',
+            groupId: '',
+            kind: 'videoinput',
+            label: ''
+        } as MediaDeviceInfo;
+        const currentState: any = {
+            'features/base/devices': {
+                availableDevices: {
+                    audioInput: [ builtInMic ],
+                    audioOutput: [],
+                    videoInput: [ unlabeledCamera ]
+                }
+            },
+            'features/base/settings': {}
+        };
+        const getState = vi.fn(() => currentState);
+        const dispatch = vi.fn(action => action);
+        const responseCallback = vi.fn();
+        const cameraDevice = {
+            kind: 'videoinput',
+            label: 'Webcam'
+        };
+
+        processExternalDeviceRequest(
+            dispatch as any,
+            getState as any,
+            { device: cameraDevice, name: 'setDevice', type: 'devices' },
+            responseCallback
+        );
+
+        expect(responseCallback).not.toHaveBeenCalled();
+        expect(mocks.addPendingDeviceRequest).toHaveBeenCalledWith({
+            device: cameraDevice,
+            name: 'setDevice',
+            responseCallback,
+            type: 'devices'
+        });
+    });
 });

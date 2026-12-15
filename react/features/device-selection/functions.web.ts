@@ -9,6 +9,7 @@ import {
 } from '../base/devices/actions.web';
 import {
     areDeviceLabelsInitialized,
+    flattenAvailableDevices,
     getAudioOutputDeviceId,
     getDeviceIdByLabel,
     groupDevicesByKind,
@@ -301,8 +302,10 @@ export function processExternalDeviceRequest( // eslint-disable-line max-params
         break;
     case 'setDevice': {
         const { device } = request;
+        const sameKind = flattenAvailableDevices(state['features/base/devices'].availableDevices)
+            .filter(({ kind }) => kind === device.kind.toLowerCase());
 
-        if (!areDeviceLabelsInitialized(state)) {
+        if (!areDeviceLabelsInitialized(state) || (sameKind.length > 0 && sameKind.every(({ label }) => !label))) {
             dispatch(addPendingDeviceRequest({
                 type: 'devices',
                 name: 'setDevice',

@@ -194,4 +194,105 @@ describe('base/devices middleware UPDATE_DEVICE_LIST', () => {
         expect(mocks.processExternalDeviceRequest).not.toHaveBeenCalled();
         expect(mocks.removePendingDeviceRequests).not.toHaveBeenCalled();
     });
+
+    it('clears pending requests before processing so a re-queued camera request is preserved when mic is allowed first', () => {
+        const unlabeledCam = {
+            deviceId: '',
+            groupId: '',
+            kind: 'videoinput',
+            label: ''
+        } as MediaDeviceInfo;
+        const labeledCam = {
+            deviceId: 'webcam-1',
+            groupId: 'webcam',
+            kind: 'videoinput',
+            label: 'Webcam'
+        } as MediaDeviceInfo;
+        const responseCallback = vi.fn();
+        const cameraRequest = {
+            device: { kind: 'videoinput', label: 'Webcam' },
+            name: 'setDevice',
+            responseCallback,
+            type: 'devices'
+        };
+        let state: any = {
+            'features/base/devices': {
+                availableDevices: {
+                    audioInput: [ unlabeledMic ],
+                    audioOutput: [],
+                    videoInput: [ unlabeledCam ]
+                },
+                pendingRequests: [ cameraRequest ]
+            }
+        };
+        const getState = vi.fn(() => state);
+        const dispatch = vi.fn((action: any) => {
+            if (action.type === 'REMOVE_PENDING_DEVICE_REQUESTS') {
+                state = {
+                    'features/base/devices': {
+                        ...state['features/base/devices'],
+                        pendingRequests: []
+                    }
+                };
+            } else if (action.type === 'ADD_PENDING_DEVICE_REQUEST') {
+                state = {
+                    'features/base/devices': {
+                        ...state['features/base/devices'],
+                        pendingRequests: [ ...state['features/base/devices'].pendingRequests, action.request ]
+                    }
+                };
+            }
+
+            return action;
+        });
+        const next = vi.fn((action: any) => {
+            if (action.type === UPDATE_DEVICE_LIST) {
+                state = {
+                    'features/base/devices': {
+                        ...state['features/base/devices'],
+                        availableDevices: action.devices
+                    }
+                };
+            }
+
+            return action;
+        });
+
+        // When only mic has a label, simulate setDevice re-queueing the camera request.
+        mocks.processExternalDeviceRequest.mockImplementation((d: any, gs: any, req: any, cb: any) => {
+            const cams = gs()['features/base/devices'].availableDevices.videoInput;
+
+            if (cams.every((c: MediaDeviceInfo) => !c.label)) {
+                d({ request: req, type: 'ADD_PENDING_DEVICE_REQUEST' });
+            } else {
+                cb(true);
+            }
+        });
+
+        // 1. Microphone allowed first: camera still has no label, so camera request must remain queued.
+        mocks.registeredMiddleware({ dispatch, getState })(next)({
+            devices: {
+                audioInput: [ labeledMic ],
+                audioOutput: [],
+                videoInput: [ unlabeledCam ]
+            },
+            type: UPDATE_DEVICE_LIST
+        });
+
+        expect(responseCallback).not.toHaveBeenCalled();
+        expect(state['features/base/devices'].pendingRequests).toEqual([ cameraRequest ]);
+
+        // 2. Camera allowed later: the preserved camera request is now processed and succeeds.
+        mocks.registeredMiddleware({ dispatch, getState })(next)({
+            devices: {
+                audioInput: [ labeledMic ],
+                audioOutput: [],
+                videoInput: [ labeledCam ]
+            },
+            type: UPDATE_DEVICE_LIST
+        });
+
+        expect(responseCallback).toHaveBeenCalledWith(true);
+        expect(state['features/base/devices'].pendingRequests).toEqual([]);
+    });
 });
