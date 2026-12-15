@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { createStore } from 'redux';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../../app/types';
 import { CONFERENCE_LEFT, CONFERENCE_WILL_JOIN } from '../conference/actionTypes';
@@ -47,6 +47,32 @@ const LOCAL_PARTICIPANT = Object.freeze({
 
 const createToken = (payload: object) =>
     `${encodeToBase64URL('{"alg":"none"}')}.${encodeToBase64URL(JSON.stringify(payload))}.signature`;
+
+const METADATA = {
+    callee: { name: 'Carol' },
+    group: 'group',
+    issuer: 'issuer',
+    server: 'server',
+    tenant: 'tenant',
+    user: {
+        id: 'jid',
+        name: 'Alice'
+    }
+};
+const { issuer, ...METADATA_CONTEXT } = METADATA;
+const METADATA_TOKEN = createToken({
+    context: {
+        ...METADATA_CONTEXT,
+        features: FEATURES
+    },
+    iss: issuer
+});
+
+const SERVER_FEATURES_UPDATE = {
+    features: FEATURES,
+    id: 'local',
+    local: true
+};
 
 const setUp = (config: IConfig = {}, knownAvatarUrl?: string) => {
     const store = createStore(
@@ -277,21 +303,40 @@ describe('jwt middleware', () => {
         });
 
         it.each([
-            [ 'no token was set', undefined ],
-            [ 'the token was malformed', 'malformed' ],
-            [ 'the token had no features', createToken({ context: { user: { id: 'jid' } } }) ]
-        ])('keeps the features from the server when %s', (_, previousToken) => {
+            [ 'keeps', 'no token was set', undefined, FEATURES ],
+            [ 'clears', 'the token was malformed', 'malformed', undefined ],
+            [ 'clears', 'the token had no features', createToken({ context: { user: { id: 'jid' } } }), undefined ]
+        ])('%s the features from the server when %s', (_, __, previousToken, expected) => {
             const { dispatch, getLocal } = setUp();
 
             dispatch(setJWT(previousToken));
-            dispatch(participantUpdated({
-                features: FEATURES,
-                id: 'local',
-                local: true
-            }));
+            dispatch(participantUpdated(SERVER_FEATURES_UPDATE));
+            dispatch(setJWT());
+
+            expect(getLocal()?.features).toEqual(expected);
+        });
+
+        it('keeps the features from the server when the token was already cleared', () => {
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(token));
+            dispatch(setJWT());
+            dispatch(participantUpdated(SERVER_FEATURES_UPDATE));
             dispatch(setJWT());
 
             expect(getLocal()?.features).toEqual(FEATURES);
+        });
+
+        it('clears the decoded token data', () => {
+            const { dispatch, getState } = setUp();
+
+            dispatch(setJWT(METADATA_TOKEN));
+
+            expect(getState()['features/base/jwt']).toMatchObject(METADATA);
+
+            dispatch(setJWT());
+
+            expect(getState()['features/base/jwt']).toEqual({});
         });
 
         it('clears the login', () => {
@@ -304,6 +349,113 @@ describe('jwt middleware', () => {
             dispatch(setJWT());
 
             expect(getState()['features/base/conference'].authLogin).toBeUndefined();
+        });
+    });
+
+    describe('replacing the token', () => {
+        const token = createToken({
+            context: {
+                features: FEATURES,
+                user: { name: 'Alice' }
+            }
+        });
+
+        it.each([
+            [ 'a token with no features', createToken({ context: { user: { id: 'jid' } } }) ],
+            [ 'a malformed token', 'malformed' ]
+        ])('with %s clears the features and the user info of the previous one', (_, nextToken) => {
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(token));
+            dispatch(setJWT(nextToken));
+
+            expect(getLocal()).toEqual({
+                id: 'local',
+                local: true
+            });
+
+            dispatch(setJWT());
+
+            expect(getLocal()?.features).toBeUndefined();
+        });
+
+        it('sets the features and the user info of the new one', () => {
+            const features = { transcription: true };
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(token));
+            dispatch(setJWT(createToken({
+                context: {
+                    features,
+                    user: { name: 'Bob' }
+                }
+            })));
+
+            expect(getLocal()).toEqual({
+                ...LOCAL_PARTICIPANT,
+                features,
+                name: 'Bob'
+            });
+        });
+
+        it('keeps the user info changed after the previous one was set', () => {
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(token));
+            dispatch(participantUpdated({
+                id: 'local',
+                local: true,
+                name: 'Bob'
+            }));
+            dispatch(setJWT(createToken({ context: {} })));
+
+            expect(getLocal()?.name).toBe('Bob');
+        });
+
+        it('with the same one keeps the features from the server', () => {
+            const sameToken = createToken({ context: { user: { name: 'Alice' } } });
+            const { dispatch, getLocal } = setUp();
+
+            dispatch(setJWT(sameToken));
+            dispatch(participantUpdated(SERVER_FEATURES_UPDATE));
+            dispatch(setJWT(sameToken));
+
+            expect(getLocal()).toEqual({
+                ...LOCAL_PARTICIPANT,
+                features: FEATURES,
+                name: 'Alice'
+            });
+        });
+    });
+
+    describe('on web', () => {
+        beforeEach(() => {
+            vi.stubGlobal('APP', {});
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it.each([
+            [ 'clearing', undefined ],
+            [ 'replacing', createToken({ context: {} }) ]
+        ])('%s the token clears its decoded data but does not reset the local participant', (_, nextToken) => {
+            const { dispatch, getLocal, getState } = setUp();
+
+            dispatch(setJWT(METADATA_TOKEN));
+
+            const local = getLocal();
+
+            expect(local).toMatchObject({
+                features: FEATURES,
+                name: 'Alice'
+            });
+
+            dispatch(setJWT(nextToken));
+
+            expect(getLocal()).toEqual(local);
+            expect(getState()['features/base/jwt']).toEqual({ jwt: nextToken });
         });
     });
 

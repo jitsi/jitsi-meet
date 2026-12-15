@@ -10,7 +10,7 @@ import { SET_CONFIG } from '../config/actionTypes';
 import { CONNECTION_ESTABLISHED, SET_LOCATION_URL } from '../connection/actionTypes';
 import { participantUpdated } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
-import { IParticipant, IParticipantFeatures } from '../participants/types';
+import { IParticipant } from '../participants/types';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import StateListenerRegistry from '../redux/StateListenerRegistry';
 import { parseURIString } from '../util/uri';
@@ -156,6 +156,15 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
 
     if (!Object.keys(actionPayload).length) {
         const state = store.getState();
+        const { jwt: previousJwt, user: previousUser } = state['features/base/jwt'];
+
+        if (typeof APP === 'undefined' && previousJwt && previousJwt !== jwt) {
+            // The logic of restoring JWT overrides make sense only on mobile.
+            // On Web it should eventually be restored from storage, but there's
+            // no such use case yet.
+
+            _undoOverwriteLocalParticipant(store, previousUser || {});
+        }
 
         if (jwt) {
             let jwtPayload;
@@ -227,23 +236,13 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
                 }
             }
         } else {
-            if (typeof APP === 'undefined') {
-                // The logic of restoring JWT overrides make sense only on mobile.
-                // On Web it should eventually be restored from storage, but there's
-                // no such use case yet.
-
-                const { jwt: previousJwt, user } = state['features/base/jwt'];
-                let features;
-
-                try {
-                    features = previousJwt && jwtDecode(previousJwt).context?.features;
-                } catch {
-                    // A malformed token set no features, and was logged when it was set.
-                }
-
-                _undoOverwriteLocalParticipant(store, { ...user,
-                    features });
-            }
+            // The reducer merges the action into the state, so these have to be reset explicitly.
+            action.callee = undefined;
+            action.group = undefined;
+            action.issuer = undefined;
+            action.server = undefined;
+            action.tenant = undefined;
+            action.user = undefined;
 
             // clears authLogin
             store.dispatch(authStatusChanged(true));
@@ -256,7 +255,8 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
 /**
  * Undoes/resets the values overwritten by {@link _overwriteLocalParticipant}
  * by either clearing them or setting to default values. Only the values that
- * have not changed since the overwrite happened will be restored.
+ * have not changed since the overwrite happened will be restored. The features
+ * are always cleared.
  *
  * NOTE Once it is possible to edit and save participant properties, this
  * function should restore values from the storage instead.
@@ -269,12 +269,10 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
  */
 function _undoOverwriteLocalParticipant(
         { dispatch, getState }: IStore,
-        { avatarURL, name, email, features }:
-        { avatarURL?: string; email?: string; features?: IParticipantFeatures; name?: string; }) {
-    let localParticipant;
+        { avatarURL, name, email }: { avatarURL?: string; email?: string; name?: string; }) {
+    const localParticipant = getLocalParticipant(getState);
 
-    if ((avatarURL || name || email || features)
-            && (localParticipant = getLocalParticipant(getState))) {
+    if (localParticipant) {
         const newProperties: IParticipant = {
             id: localParticipant.id,
             local: true
