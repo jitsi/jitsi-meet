@@ -183,11 +183,18 @@ describe('Invite Functions Unit Tests', () => {
                 (_state, feature) => feature === MEET_FEATURES.OUTBOUND_CALL
             );
 
-            expect(isDialOutEnabled(makeState({
+            const enabledState = makeState({
                 'features/base/conference': {
                     conference: { isSIPCallingSupported: () => true }
                 }
-            }))).toBe(true);
+            });
+
+            expect(isDialOutEnabled(enabledState)).toBe(true);
+            expect(mocks.isJwtFeatureEnabled).toHaveBeenCalledWith(
+                enabledState,
+                MEET_FEATURES.OUTBOUND_CALL,
+                false
+            );
 
             expect(isDialOutEnabled(makeState({
                 'features/base/conference': {
@@ -216,10 +223,21 @@ describe('Invite Functions Unit Tests', () => {
                 'features/base/config': validConfig,
                 'features/base/conference': { metadata: { dialinEnabled: false } }
             }))).toBe(false);
+        });
 
-            expect(isDialInEnabled(makeState({
-                'features/base/config': { ...validConfig, dialInNumbersUrl: undefined }
-            }))).toBe(false);
+        it.each([
+            [ 'dialInConfCodeUrl', { dialInConfCodeUrl: undefined } ],
+            [ 'dialInNumbersUrl', { dialInNumbersUrl: undefined } ],
+            [ 'hosts.muc', { hosts: {} } ]
+        ])('isDialInEnabled returns false when %s is missing', (_label, override) => {
+            const validConfig = {
+                dialInConfCodeUrl: 'https://dialin.example.com/conf',
+                dialInNumbersUrl: 'https://dialin.example.com/numbers',
+                hosts: { muc: 'conference.example.com' },
+                ...override
+            };
+
+            expect(isDialInEnabled(makeState({ 'features/base/config': validConfig }))).toBe(false);
         });
 
         it('isSipInviteEnabled requires SIP_OUTBOUND_CALL JWT feature and sipInviteUrl', () => {
@@ -227,11 +245,21 @@ describe('Invite Functions Unit Tests', () => {
                 (_state, feature) => feature === MEET_FEATURES.SIP_OUTBOUND_CALL
             );
 
-            expect(isSipInviteEnabled(makeState({
+            const enabledState = makeState({
                 'features/base/config': { sipInviteUrl: 'https://sip.example.com' }
-            }))).toBe(true);
+            });
+
+            expect(isSipInviteEnabled(enabledState)).toBe(true);
+            expect(mocks.isJwtFeatureEnabled).toHaveBeenCalledWith(
+                enabledState,
+                MEET_FEATURES.SIP_OUTBOUND_CALL,
+                false
+            );
 
             expect(isSipInviteEnabled(makeState())).toBe(false);
+
+            mocks.isJwtFeatureEnabled.mockReturnValue(false);
+            expect(isSipInviteEnabled(enabledState)).toBe(false);
         });
     });
 
@@ -287,6 +315,7 @@ describe('Invite Functions Unit Tests', () => {
             expect(hasMultipleNumbers(undefined)).toBe(false);
             expect(hasMultipleNumbers([ '+1' ])).toBe(false);
             expect(hasMultipleNumbers([ '+1', '+44' ])).toBe(true);
+            expect(hasMultipleNumbers({ numbers: {} })).toBe(false);
             expect(hasMultipleNumbers({ numbers: { US: [ '+1' ] } })).toBe(false);
             expect(hasMultipleNumbers({ numbers: { US: [ '+1' ], UK: [ '+44' ] } })).toBe(true);
         });
@@ -303,11 +332,18 @@ describe('Invite Functions Unit Tests', () => {
                 numbers: [],
                 numbersEnabled: true
             })).toBe(false);
+        });
 
+        it.each([
+            [ 'conferenceID', { conferenceID: undefined } ],
+            [ 'numbers', { numbers: undefined } ],
+            [ 'numbersEnabled', { numbersEnabled: false } ]
+        ])('shouldDisplayDialIn returns false when %s is missing or disabled', (_label, override) => {
             expect(shouldDisplayDialIn({
                 conferenceID: '12345',
                 numbers: [ { default: 'true', formattedNumber: '+1 555 0100' } ],
-                numbersEnabled: false
+                numbersEnabled: true,
+                ...override
             })).toBe(false);
         });
 
@@ -329,6 +365,7 @@ describe('Invite Functions Unit Tests', () => {
             expect(_decodeRoomURI('https://meet.example.com/caf%C3%A9')).toBe('https://meet.example.com/café');
             expect(_decodeRoomURI('https://meet.example.com/my%20room')).toBe('https://meet.example.com/my%20room');
             expect(_decodeRoomURI('https://meet.example.com/100%25abc')).toBe('https://meet.example.com/100%25abc');
+            expect(_decodeRoomURI('https://meet.example.com/100%zz')).toBe('https://meet.example.com/100%zz');
         });
     });
 
@@ -365,6 +402,7 @@ describe('Invite Functions Unit Tests', () => {
             mocks.getDialInNumbers.mockResolvedValue([ { default: 'true', formattedNumber: '+1 555 0100' } ]);
             mocks.getDialInConferenceID.mockResolvedValue({ conference: 'room1@conference.example.com', id: '4242' });
 
+            const locationURL = { href: 'https://meet.example.com/Room1' };
             const state = makeState({
                 'features/base/config': {
                     dialInConfCodeUrl: 'https://dialin.example.com/conf',
@@ -372,12 +410,26 @@ describe('Invite Functions Unit Tests', () => {
                     hosts: { muc: 'conference.example.com' }
                 },
                 'features/base/connection': {
-                    locationURL: { href: 'https://meet.example.com/Room1' }
+                    locationURL
                 }
             });
 
             const text = await getShareInfoText(state, 'https://meet.example.com/Room1');
 
+            expect(mocks.getDialInNumbers).toHaveBeenCalledWith(
+                'https://dialin.example.com/numbers',
+                'Room1',
+                'conference.example.com'
+            );
+            expect(mocks.getDialInConferenceID).toHaveBeenCalledWith(
+                'https://dialin.example.com/conf',
+                'Room1',
+                'conference.example.com',
+                locationURL
+            );
+            expect(mocks.t).toHaveBeenCalledWith('share.dialInfoText', expect.objectContaining({
+                dialInfoPageUrl: 'https://meet.example.com/static/dialInInfo.html?room=room1'
+            }));
             expect(text).toContain('share.dialInfoText');
             expect(text).toContain('+1 555 0100');
             expect(text).toContain('4242#');
@@ -400,6 +452,39 @@ describe('Invite Functions Unit Tests', () => {
             expect(text).toContain('info.reachedLimit');
             expect(text).toContain(UPGRADE_OPTIONS_TEXT);
         });
+
+        it('returns dial-in page link without upgrade text on non-402 failure or missing conference/id', async () => {
+            const state = makeState({
+                'features/base/config': {
+                    dialInConfCodeUrl: 'https://dialin.example.com/conf',
+                    dialInNumbersUrl: 'https://dialin.example.com/numbers',
+                    hosts: { muc: 'conference.example.com' }
+                },
+                'features/base/connection': {
+                    locationURL: { href: 'https://meet.example.com/Room1' }
+                }
+            });
+
+            mocks.getDialInNumbers.mockRejectedValue({ status: 500 });
+            mocks.getDialInConferenceID.mockResolvedValue({ conference: 'room1@conference.example.com', id: '4242' });
+
+            const errorText = await getShareInfoText(state, 'https://meet.example.com/Room1');
+
+            expect(errorText).toContain('share.dialInfoText');
+            expect(errorText).toContain('https://meet.example.com/static/dialInInfo.html?room=room1');
+            expect(errorText).not.toContain('info.reachedLimit');
+            expect(errorText).not.toContain(UPGRADE_OPTIONS_TEXT);
+
+            mocks.getDialInNumbers.mockResolvedValue([ { default: 'true', formattedNumber: '+1 555 0100' } ]);
+            mocks.getDialInConferenceID.mockResolvedValue({ conference: 'room1@conference.example.com' });
+
+            const missingIdText = await getShareInfoText(state, 'https://meet.example.com/Room1');
+
+            expect(missingIdText).toContain('share.dialInfoText');
+            expect(missingIdText).toContain('https://meet.example.com/static/dialInInfo.html?room=room1');
+            expect(missingIdText).not.toContain('info.reachedLimit');
+            expect(missingIdText).not.toContain(UPGRADE_OPTIONS_TEXT);
+        });
     });
 
     describe('invitePeopleAndChatRooms', () => {
@@ -413,7 +498,7 @@ describe('Invite Functions Unit Tests', () => {
             expect(fetchSpy).not.toHaveBeenCalled();
         });
 
-        it('posts invitees with JWT or peopleSearchTokenLocation fallback', async () => {
+        it('posts invitees preferring JWT over peopleSearchTokenLocation fallback, or omits Authorization without token', async () => {
             const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
 
             vi.stubGlobal('fetch', fetchSpy);
@@ -426,14 +511,55 @@ describe('Invite Functions Unit Tests', () => {
                 'https://meet.example.com/r',
                 invitees,
                 makeState({
+                    'features/base/config': { peopleSearchTokenLocation: 'token-key' },
+                    'features/base/jwt': { jwt: 'jwt-token' }
+                })
+            );
+
+            expect(mocks.jitsiLocalStorageGetItem).not.toHaveBeenCalled();
+            expect(fetchSpy).toHaveBeenCalledWith('https://invite.example.com', {
+                body: JSON.stringify({ invited: invitees, url: 'https://meet.example.com/r' }),
+                headers: {
+                    Authorization: 'Bearer jwt-token',
+                    'Content-Type': 'application/json'
+                },
+                method: 'POST'
+            });
+
+            fetchSpy.mockClear();
+
+            await invitePeopleAndChatRooms(
+                'https://invite.example.com',
+                'https://meet.example.com/r',
+                invitees,
+                makeState({
                     'features/base/config': { peopleSearchTokenLocation: 'token-key' }
                 })
+            );
+
+            expect(mocks.jitsiLocalStorageGetItem).toHaveBeenCalledWith('token-key');
+            expect(fetchSpy).toHaveBeenCalledWith('https://invite.example.com', {
+                body: JSON.stringify({ invited: invitees, url: 'https://meet.example.com/r' }),
+                headers: {
+                    Authorization: 'Bearer stored-token',
+                    'Content-Type': 'application/json'
+                },
+                method: 'POST'
+            });
+
+            fetchSpy.mockClear();
+            mocks.jitsiLocalStorageGetItem.mockClear();
+
+            await invitePeopleAndChatRooms(
+                'https://invite.example.com',
+                'https://meet.example.com/r',
+                invitees,
+                makeState()
             );
 
             expect(fetchSpy).toHaveBeenCalledWith('https://invite.example.com', {
                 body: JSON.stringify({ invited: invitees, url: 'https://meet.example.com/r' }),
                 headers: {
-                    Authorization: 'Bearer stored-token',
                     'Content-Type': 'application/json'
                 },
                 method: 'POST'

@@ -97,10 +97,21 @@ describe('Invite Reducer Unit Tests', () => {
     });
 
     it('handles UPDATE_DIAL_IN_NUMBERS_SUCCESS with array format and clears prior error', () => {
-        const errorState = reducer(undefined, {
+        const disabledState = reducer(undefined, {
+            type: UPDATE_DIAL_IN_NUMBERS_SUCCESS,
+            conferenceID: '987654',
+            dialInNumbers: {
+                numbers: { US: [ '+1-555-0100' ] },
+                numbersEnabled: false
+            }
+        });
+        const errorState = reducer(Object.freeze(disabledState) as IInviteState, {
             type: UPDATE_DIAL_IN_NUMBERS_FAILED,
             error: { status: 402 }
         });
+
+        expect(errorState.numbersEnabled).toBe(false);
+
         const dialInNumbers = [ '+1-555-0100', '+44-20-7946-0958' ];
         const state = reducer(Object.freeze(errorState) as IInviteState, {
             type: UPDATE_DIAL_IN_NUMBERS_SUCCESS,
