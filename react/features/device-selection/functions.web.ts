@@ -217,7 +217,6 @@ export function processExternalDeviceRequest( // eslint-disable-line max-params
         return false;
     }
     const state = getState();
-    const settings = state['features/base/settings'];
     let result = true;
 
     switch (request.name) {
@@ -235,7 +234,10 @@ export function processExternalDeviceRequest( // eslint-disable-line max-params
         break;
     case 'getCurrentDevices': // @ts-ignore
         dispatch(getAvailableDevices()).then((devices: MediaDeviceInfo[]) => {
-            if (areDeviceLabelsInitialized(state)) {
+            const currentState = getState();
+
+            if (areDeviceLabelsInitialized(currentState)) {
+                const settings = currentState['features/base/settings'];
                 const deviceDescriptions: any = {
                     audioInput: undefined,
                     audioOutput: undefined,
@@ -243,8 +245,8 @@ export function processExternalDeviceRequest( // eslint-disable-line max-params
                 };
 
                 const audioOutputDeviceId = getAudioOutputDeviceId();
-                const audioInputDeviceId = settings.micDeviceId ?? getUserSelectedMicDeviceId(state);
-                const videoInputDeviceId = settings.cameraDeviceId ?? getUserSelectedCameraDeviceId(state);
+                const audioInputDeviceId = settings.micDeviceId ?? getUserSelectedMicDeviceId(currentState);
+                const videoInputDeviceId = settings.cameraDeviceId ?? getUserSelectedCameraDeviceId(currentState);
 
                 devices.forEach(device => {
                     const { deviceId, kind } = device;
@@ -283,7 +285,7 @@ export function processExternalDeviceRequest( // eslint-disable-line max-params
         break;
     case 'getAvailableDevices': // @ts-ignore
         dispatch(getAvailableDevices()).then((devices: MediaDeviceInfo[]) => {
-            if (areDeviceLabelsInitialized(state)) {
+            if (areDeviceLabelsInitialized(getState())) {
                 responseCallback(groupDevicesByKind(devices));
             } else {
                 // The labels are not available if the A/V permissions are

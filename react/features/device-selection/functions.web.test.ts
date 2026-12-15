@@ -2,18 +2,44 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getAudioTestDevices, shouldShowAudioTestOnPrejoin } from './functions.web';
+import {
+    getAudioTestDevices,
+    processExternalDeviceRequest,
+    shouldShowAudioTestOnPrejoin
+} from './functions.web';
 
 const mocks = vi.hoisted(() => {
     return {
+        addPendingDeviceRequest: vi.fn((request: any) => ({ request, type: 'ADD_PENDING_DEVICE_REQUEST' })),
+        areDeviceLabelsInitialized: vi.fn((state: any) => Boolean(state['features/base/devices']?.labelsInitialized)),
+        getAudioOutputDeviceId: vi.fn(() => 'default'),
+        getAvailableDevices: vi.fn(() => ({ type: 'GET_AVAILABLE_DEVICES' })),
+        getUserSelectedCameraDeviceId: vi.fn(() => undefined),
+        getUserSelectedMicDeviceId: vi.fn(() => undefined),
+        groupDevicesByKind: vi.fn((devices: MediaDeviceInfo[]) => ({
+            audioInput: devices.filter(d => d.kind === 'audioinput'),
+            audioOutput: devices.filter(d => d.kind === 'audiooutput'),
+            videoInput: devices.filter(d => d.kind === 'videoinput')
+        })),
         iAmVisitor: vi.fn(),
         isMobileBrowser: vi.fn()
     };
 });
 
 // Keep the import graph away from i18n, which needs a browser.
-vi.mock('../base/devices/actions.web', () => ({}));
-vi.mock('../base/devices/functions.web', () => ({ getAudioOutputDeviceId: () => 'default' }));
+vi.mock('../base/devices/actions.web', () => {
+    return {
+        addPendingDeviceRequest: mocks.addPendingDeviceRequest,
+        getAvailableDevices: mocks.getAvailableDevices
+    };
+});
+vi.mock('../base/devices/functions.web', () => {
+    return {
+        areDeviceLabelsInitialized: mocks.areDeviceLabelsInitialized,
+        getAudioOutputDeviceId: mocks.getAudioOutputDeviceId,
+        groupDevicesByKind: mocks.groupDevicesByKind
+    };
+});
 vi.mock('../base/environment/utils', () => {
     return {
         isIosMobileBrowser: () => false,
@@ -31,7 +57,12 @@ vi.mock('../base/lib-jitsi-meet', () => {
         }
     };
 });
-vi.mock('../base/settings/functions.web', () => ({ getUserSelectedMicDeviceId: () => undefined }));
+vi.mock('../base/settings/functions.web', () => {
+    return {
+        getUserSelectedCameraDeviceId: mocks.getUserSelectedCameraDeviceId,
+        getUserSelectedMicDeviceId: mocks.getUserSelectedMicDeviceId
+    };
+});
 vi.mock('../base/tracks/functions.any', () => ({}));
 vi.mock('../noise-suppression/functions', () => ({ isNoiseSuppressionEnabled: () => false }));
 vi.mock('../prejoin/functions', () => ({ isPrejoinPageVisible: () => true }));
@@ -204,5 +235,155 @@ describe('shouldShowAudioTestOnPrejoin', () => {
         setUp();
 
         expect(shouldShowAudioTestOnPrejoin(state)).toBe(false);
+    });
+});
+
+describe('processExternalDeviceRequest', () => {
+    const devices: MediaDeviceInfo[] = [ builtInMic, builtInSpeakers, webcamMic ];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.getAudioOutputDeviceId.mockReturnValue('built-in-speakers');
+        mocks.getUserSelectedCameraDeviceId.mockReturnValue(undefined);
+        mocks.getUserSelectedMicDeviceId.mockReturnValue(undefined);
+    });
+
+    it('uses fresh state for getAvailableDevices after getAvailableDevices resolves', async () => {
+        let currentState: any = {
+            'features/base/devices': { labelsInitialized: false },
+            'features/base/settings': {}
+        };
+        const getState = vi.fn(() => currentState);
+        const dispatch = vi.fn((action: any) => {
+            if (action.type === 'GET_AVAILABLE_DEVICES') {
+                currentState = {
+                    ...currentState,
+                    'features/base/devices': { labelsInitialized: true }
+                };
+
+                return Promise.resolve(devices);
+            }
+
+            return action;
+        });
+        const responseCallback = vi.fn();
+
+        processExternalDeviceRequest(
+            dispatch as any,
+            getState as any,
+            { type: 'devices', name: 'getAvailableDevices' },
+            responseCallback
+        );
+        await Promise.resolve();
+
+        expect(responseCallback).toHaveBeenCalledWith({
+            audioInput: [ builtInMic, webcamMic ],
+            audioOutput: [ builtInSpeakers ],
+            videoInput: []
+        });
+        expect(mocks.addPendingDeviceRequest).not.toHaveBeenCalled();
+    });
+
+    it('queues getAvailableDevices when device labels remain uninitialized', async () => {
+        const currentState: any = {
+            'features/base/devices': { labelsInitialized: false },
+            'features/base/settings': {}
+        };
+        const getState = vi.fn(() => currentState);
+        const dispatch = vi.fn((action: any) => {
+            if (action.type === 'GET_AVAILABLE_DEVICES') {
+                return Promise.resolve(devices);
+            }
+
+            return action;
+        });
+        const responseCallback = vi.fn();
+
+        processExternalDeviceRequest(
+            dispatch as any,
+            getState as any,
+            { type: 'devices', name: 'getAvailableDevices' },
+            responseCallback
+        );
+        await Promise.resolve();
+
+        expect(responseCallback).not.toHaveBeenCalled();
+        expect(mocks.addPendingDeviceRequest).toHaveBeenCalledWith({
+            name: 'getAvailableDevices',
+            responseCallback,
+            type: 'devices'
+        });
+    });
+
+    it('uses fresh state and settings for getCurrentDevices after getAvailableDevices resolves', async () => {
+        const webcam = device('videoinput', 'webcam-cam', 'webcam');
+        const allDevices: MediaDeviceInfo[] = [ builtInMic, builtInSpeakers, webcam ];
+        let currentState: any = {
+            'features/base/devices': { labelsInitialized: false },
+            'features/base/settings': {}
+        };
+        const getState = vi.fn(() => currentState);
+        const dispatch = vi.fn((action: any) => {
+            if (action.type === 'GET_AVAILABLE_DEVICES') {
+                currentState = {
+                    'features/base/devices': { labelsInitialized: true },
+                    'features/base/settings': {
+                        cameraDeviceId: 'webcam-cam',
+                        micDeviceId: 'built-in-mic'
+                    }
+                };
+
+                return Promise.resolve(allDevices);
+            }
+
+            return action;
+        });
+        const responseCallback = vi.fn();
+
+        processExternalDeviceRequest(
+            dispatch as any,
+            getState as any,
+            { type: 'devices', name: 'getCurrentDevices' },
+            responseCallback
+        );
+        await Promise.resolve();
+
+        expect(responseCallback).toHaveBeenCalledWith({
+            audioInput: builtInMic,
+            audioOutput: builtInSpeakers,
+            videoInput: webcam
+        });
+        expect(mocks.addPendingDeviceRequest).not.toHaveBeenCalled();
+    });
+
+    it('queues getCurrentDevices when device labels remain uninitialized', async () => {
+        const currentState: any = {
+            'features/base/devices': { labelsInitialized: false },
+            'features/base/settings': {}
+        };
+        const getState = vi.fn(() => currentState);
+        const dispatch = vi.fn((action: any) => {
+            if (action.type === 'GET_AVAILABLE_DEVICES') {
+                return Promise.resolve(devices);
+            }
+
+            return action;
+        });
+        const responseCallback = vi.fn();
+
+        processExternalDeviceRequest(
+            dispatch as any,
+            getState as any,
+            { type: 'devices', name: 'getCurrentDevices' },
+            responseCallback
+        );
+        await Promise.resolve();
+
+        expect(responseCallback).not.toHaveBeenCalled();
+        expect(mocks.addPendingDeviceRequest).toHaveBeenCalledWith({
+            name: 'getCurrentDevices',
+            responseCallback,
+            type: 'devices'
+        });
     });
 });
