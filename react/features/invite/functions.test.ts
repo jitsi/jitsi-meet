@@ -482,8 +482,20 @@ describe('Invite Functions Unit Tests', () => {
 
             expect(missingIdText).toContain('share.dialInfoText');
             expect(missingIdText).toContain('https://meet.example.com/static/dialInInfo.html?room=room1');
+            expect(missingIdText).not.toContain('+1 555 0100');
             expect(missingIdText).not.toContain('info.reachedLimit');
             expect(missingIdText).not.toContain(UPGRADE_OPTIONS_TEXT);
+
+            mocks.getDialInConferenceID.mockResolvedValue({ id: '4242' });
+
+            const missingConferenceText = await getShareInfoText(state, 'https://meet.example.com/Room1');
+
+            expect(missingConferenceText).toContain('share.dialInfoText');
+            expect(missingConferenceText).toContain('https://meet.example.com/static/dialInInfo.html?room=room1');
+            expect(missingConferenceText).not.toContain('+1 555 0100');
+            expect(missingConferenceText).not.toContain('4242#');
+            expect(missingConferenceText).not.toContain('info.reachedLimit');
+            expect(missingConferenceText).not.toContain(UPGRADE_OPTIONS_TEXT);
         });
     });
 
