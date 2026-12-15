@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, TextStyle, View, ViewStyle } from 'react-native';
 import { Text } from 'react-native-paper';
@@ -8,6 +8,7 @@ import { IReduxState } from '../../../app/types';
 import Icon from '../../../base/icons/components/Icon';
 import { IconMessage } from '../../../base/icons/svg';
 import BaseTheme from '../../../base/ui/components/BaseTheme.native';
+import { useScrollToNewestPoll } from '../../hooks.any';
 
 import PollItem from './PollItem';
 import { pollsStyles } from './styles';
@@ -34,23 +35,7 @@ const PollsList = ({ setCreateMode }: IPollListProps) => {
         flatlistRef.current?.scrollToEnd({ animated: true });
     }, []);
 
-    const pollIdsKey = listPolls.join(',');
-
-    // Votes and other updates replace the polls object without adding an id.
-    const previousPollIdsKeyRef = useRef('');
-
-    useEffect(() => {
-        const previousIds = previousPollIdsKeyRef.current
-            ? previousPollIdsKeyRef.current.split(',')
-            : [];
-        const nextIds = pollIdsKey ? pollIdsKey.split(',') : [];
-
-        previousPollIdsKeyRef.current = pollIdsKey;
-
-        if (nextIds.some(id => !previousIds.includes(id))) {
-            scrollToBottom();
-        }
-    }, [ pollIdsKey, scrollToBottom ]);
+    useScrollToNewestPoll(listPolls, scrollToBottom);
 
     const renderEmptyComponent = useCallback(() => (
         <View style = { pollsStyles.noPollContent as ViewStyle }>
