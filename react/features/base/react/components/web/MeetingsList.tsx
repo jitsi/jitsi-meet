@@ -220,7 +220,7 @@ class MeetingsList extends Component<IProps> {
             title,
             url
         } = meeting;
-        const { disabled, hideURL = false, onItemDelete, t } = this.props;
+        const { hideURL = false, onItemDelete, t } = this.props;
         const onPress = this._onPress(url);
         const onKeyDown = this._onKeyDown(url);
         const rootClassName
@@ -231,13 +231,13 @@ class MeetingsList extends Component<IProps> {
             <Container
                 className = { rootClassName }
                 key = { index }
-                onClick = { onPress }
-                onKeyDown = { onKeyDown }
-                tabIndex = { disabled ? undefined : 0 }>
+                onClick = { onPress }>
                 <Container className = 'right-column'>
                     <Text
                         className = 'title'
-                        onClick = { onPress }>
+                        onKeyDown = { onKeyDown }
+                        role = 'button'
+                        tabIndex = { onPress ? 0 : undefined }>
                         { title }
                     </Text>
                     {

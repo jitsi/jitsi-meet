@@ -63,7 +63,7 @@ describe('MeetingsList', () => {
         container = null;
     });
 
-    it('renders one tab stop on the row and none when disabled', () => {
+    it('renders one tab stop on the title and none when disabled', () => {
         const onPress = vi.fn();
         const el = renderList(
             <MeetingsList
@@ -73,11 +73,12 @@ describe('MeetingsList', () => {
                 onPress = { onPress } />
         );
 
-        const rows = el.querySelectorAll('.item');
+        const titles = el.querySelectorAll('.item .right-column .title');
 
-        expect(rows).toHaveLength(1);
-        expect(rows[0].getAttribute('tabindex')).toBe('0');
-        expect(rows[0].querySelectorAll('[tabindex="0"]')).toHaveLength(0);
+        expect(titles).toHaveLength(1);
+        expect(titles[0].getAttribute('role')).toBe('button');
+        expect(titles[0].getAttribute('tabindex')).toBe('0');
+        expect(el.querySelector('.item')?.getAttribute('tabindex')).toBeNull();
 
         renderList(
             <MeetingsList
@@ -87,10 +88,10 @@ describe('MeetingsList', () => {
                 onPress = { onPress } />
         );
 
-        expect(el.querySelector('.item')?.getAttribute('tabindex')).toBeNull();
+        expect(el.querySelector('.item .title')?.getAttribute('tabindex')).toBeNull();
     });
 
-    it('opens the meeting once on click, Enter, and Space, prevents default, and ignores repeats', () => {
+    it('opens the meeting once on title click, Enter, and Space, prevents default, and ignores repeats', () => {
         const onPress = vi.fn();
         const el = renderList(
             <MeetingsList
@@ -100,10 +101,10 @@ describe('MeetingsList', () => {
                 onPress = { onPress } />
         );
 
-        const row = el.querySelector('.item') as HTMLElement;
+        const title = el.querySelector('.item .title') as HTMLElement;
 
         act(() => {
-            row.click();
+            title.click();
         });
         expect(onPress).toHaveBeenCalledTimes(1);
         expect(onPress).toHaveBeenLastCalledWith(meeting.url);
@@ -115,7 +116,7 @@ describe('MeetingsList', () => {
         });
 
         act(() => {
-            row.dispatchEvent(enterEvent);
+            title.dispatchEvent(enterEvent);
         });
         expect(enterEvent.defaultPrevented).toBe(true);
         expect(onPress).toHaveBeenCalledTimes(2);
@@ -127,7 +128,7 @@ describe('MeetingsList', () => {
         });
 
         act(() => {
-            row.dispatchEvent(spaceEvent);
+            title.dispatchEvent(spaceEvent);
         });
         expect(spaceEvent.defaultPrevented).toBe(true);
         expect(onPress).toHaveBeenCalledTimes(3);
@@ -140,7 +141,7 @@ describe('MeetingsList', () => {
         });
 
         act(() => {
-            row.dispatchEvent(repeatEvent);
+            title.dispatchEvent(repeatEvent);
         });
         expect(onPress).toHaveBeenCalledTimes(3);
     });
