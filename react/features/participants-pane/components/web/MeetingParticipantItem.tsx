@@ -213,9 +213,9 @@ function MeetingParticipantItem({
         setHasAudioLevel(audioLevel > 0.009);
     }, []);
 
-    useEffect(() => {
-        const jitsiTrack = _audioTrack?.jitsiTrack;
+    const jitsiTrack = _audioTrack?.jitsiTrack;
 
+    useEffect(() => {
         if (!jitsiTrack) {
             return;
         }
@@ -224,8 +224,9 @@ function MeetingParticipantItem({
 
         return () => {
             jitsiTrack.off(JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED, _updateAudioLevel);
+            setHasAudioLevel(false);
         };
-    }, [ _audioTrack, _updateAudioLevel ]);
+    }, [ jitsiTrack, _updateAudioLevel ]);
 
     const audioMediaState = _audioMediaState === MEDIA_STATE.UNMUTED && hasAudioLevels
         ? MEDIA_STATE.DOMINANT_SPEAKER : _audioMediaState;

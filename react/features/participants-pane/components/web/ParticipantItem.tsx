@@ -163,7 +163,7 @@ function ParticipantItem({
         () => openDrawerForParticipant?.({
             participantID,
             displayName
-        }), []);
+        }), [ displayName, openDrawerForParticipant, participantID ]);
 
     const { classes } = useStyles();
 
