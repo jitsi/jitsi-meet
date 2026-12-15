@@ -137,7 +137,8 @@ MiddlewareRegistry.register(store => next => action => {
             dispatch(stopSound(oldSoundId));
         }
 
-        if (newSoundId) {
+        if (newSoundId && (newSoundId !== PARTICIPANT_JOINED_SOUND_ID
+                || getState()['features/base/settings']?.soundsParticipantJoined !== false)) {
             dispatch(playSound(newSoundId));
         }
 

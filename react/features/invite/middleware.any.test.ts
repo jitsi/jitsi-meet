@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
+import { createStore } from 'redux';
 import { describe, expect, it, vi } from 'vitest';
 
-const { middlewares } = vi.hoisted(() => ({
-    middlewares: [] as Function[]
+import {
+    PARTICIPANT_JOINED,
+    PARTICIPANT_LEFT,
+    PARTICIPANT_UPDATED
+} from '../base/participants/actionTypes';
+import { PARTICIPANT_JOINED_SOUND_ID } from '../base/participants/constants';
+import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
+
+import { OUTGOING_CALL_RINGING_SOUND_ID } from './constants';
+
+vi.mock('./actions', () => ({
+    setCalleeInfoVisible: vi.fn()
 }));
 
-vi.mock('../base/redux/MiddlewareRegistry', () => ({
-    default: {
-        register: (mw: Function) => {
-            middlewares.push(mw);
-        }
-    }
+vi.mock('../base/participants/actions', () => ({
+    pinParticipant: vi.fn()
 }));
 
 vi.mock('../base/sounds/actions', () => ({
@@ -26,22 +33,11 @@ vi.mock('../base/sounds/actions', () => ({
     unregisterSound: vi.fn()
 }));
 
-vi.mock('../base/participants/actions', () => ({
-    pinParticipant: vi.fn()
-}));
-
-vi.mock('../base/participants/functions', () => ({
-    getLocalParticipant: vi.fn(),
-    getParticipantPresenceStatus: (state: any, id: string) => state['features/base/participants'][id]?.presence
-}));
-
+vi.mock('../chat/middleware', () => ({}));
 vi.mock('../base/i18n/i18next', () => ({
     default: { t: (k: string) => k }
 }));
 vi.mock('../base/i18n/languageDetector.web', () => ({ default: {} }));
-vi.mock('../base/environment/environment', () => ({}));
-vi.mock('../base/lib-jitsi-meet/functions.any', () => ({}));
-vi.mock('../base/lib-jitsi-meet/_.web', () => ({ default: { events: { track: {} } } }));
 vi.mock('../base/lib-jitsi-meet', () => ({
     JitsiRecordingConstants: {
         status: {
@@ -52,43 +48,213 @@ vi.mock('../base/lib-jitsi-meet', () => ({
     },
     JitsiTrackErrors: {}
 }));
+vi.mock('../base/lib-jitsi-meet/functions.any', () => ({}));
+vi.mock('../base/lib-jitsi-meet/_.web', () => ({ default: { events: { track: {} } } }));
+vi.mock('../base/environment/environment', () => ({}));
+vi.mock('../base/tracks/functions', () => ({}));
 vi.mock('../../../modules/UI/videolayout/LargeVideoManager', () => ({}));
 vi.mock('../../../modules/UI/videolayout/VideoContainer', () => ({}));
 
 import './middleware.any';
 
-describe('invite middleware', () => {
-    it('plays ringtone when participant joins with ringing presence', () => {
-        const mw = middlewares[middlewares.length - 1];
-        let currentState: any = {
-            'features/base/participants': {},
-            'features/invite': {}
-        };
-        const dispatch = vi.fn();
-        const getState = () => currentState;
-        const next = vi.fn((action: any) => {
-            if (action.type === 'PARTICIPANT_JOINED') {
-                currentState = {
-                    ...currentState,
-                    'features/base/participants': {
-                        [action.participant.id]: action.participant
-                    }
-                };
-            }
+interface IParticipant {
+    id: string;
+    presence?: string;
+}
+
+interface ITestState {
+    'features/base/conference': Record<string, unknown>;
+    'features/base/participants': {
+        remote: Map<string, IParticipant>;
+    };
+    'features/base/settings': {
+        soundsParticipantJoined: boolean;
+    };
+    'features/invite': {
+        calleeInfoVisible?: boolean;
+    };
+}
+
+function createTestStore(soundsParticipantJoined = true) {
+    const initialState: ITestState = {
+        'features/base/conference': {},
+        'features/base/participants': {
+            remote: new Map()
+        },
+        'features/base/settings': {
+            soundsParticipantJoined
+        },
+        'features/invite': {}
+    };
+
+    const dispatchedActions: Array<{ soundId?: string; type: string; }> = [];
+
+    const reducer = (
+            state: ITestState = initialState,
+            action: { participant?: IParticipant; soundId?: string; type: string; }
+    ): ITestState => {
+        dispatchedActions.push({
+            type: action.type,
+            ...(action.soundId ? { soundId: action.soundId } : {})
         });
 
-        mw({
-            dispatch,
-            getState
-        })(next)({
-            type: 'PARTICIPANT_JOINED',
+        if (!action.participant) {
+            return state;
+        }
+
+        const remote = new Map(state['features/base/participants'].remote);
+
+        switch (action.type) {
+        case PARTICIPANT_JOINED:
+        case PARTICIPANT_UPDATED:
+            remote.set(action.participant.id, action.participant);
+            break;
+        case PARTICIPANT_LEFT:
+            remote.delete(action.participant.id);
+            break;
+        default:
+            return state;
+        }
+
+        return {
+            ...state,
+            'features/base/participants': {
+                remote
+            }
+        };
+    };
+
+    const store = createStore(reducer, MiddlewareRegistry.applyMiddleware());
+
+    return {
+        dispatchedActions,
+        store
+    };
+}
+
+describe('invite middleware', () => {
+    it('plays ringing sound on PARTICIPANT_JOINED with ringing presence', () => {
+        const { dispatchedActions, store } = createTestStore();
+
+        store.dispatch({
+            type: PARTICIPANT_JOINED,
             participant: {
                 id: 'callee-1',
                 presence: 'ringing'
             }
         });
 
-        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'PLAY_SOUND' }));
+        expect(dispatchedActions).toContainEqual({
+            type: 'PLAY_SOUND',
+            soundId: OUTGOING_CALL_RINGING_SOUND_ID
+        });
+    });
+
+    it('stops ringing and plays joined sound on PARTICIPANT_UPDATED from ringing to connected', () => {
+        const { dispatchedActions, store } = createTestStore();
+
+        store.dispatch({
+            type: PARTICIPANT_JOINED,
+            participant: {
+                id: 'callee-1',
+                presence: 'ringing'
+            }
+        });
+        dispatchedActions.length = 0;
+
+        store.dispatch({
+            type: PARTICIPANT_UPDATED,
+            participant: {
+                id: 'callee-1',
+                presence: 'connected'
+            }
+        });
+
+        expect(dispatchedActions).toContainEqual({
+            type: 'STOP_SOUND',
+            soundId: OUTGOING_CALL_RINGING_SOUND_ID
+        });
+        expect(dispatchedActions).toContainEqual({
+            type: 'PLAY_SOUND',
+            soundId: PARTICIPANT_JOINED_SOUND_ID
+        });
+    });
+
+    it('does not play joined sound when soundsParticipantJoined is false', () => {
+        const { dispatchedActions, store } = createTestStore(false);
+
+        store.dispatch({
+            type: PARTICIPANT_JOINED,
+            participant: {
+                id: 'callee-1',
+                presence: 'ringing'
+            }
+        });
+        dispatchedActions.length = 0;
+
+        store.dispatch({
+            type: PARTICIPANT_UPDATED,
+            participant: {
+                id: 'callee-1',
+                presence: 'connected'
+            }
+        });
+
+        expect(dispatchedActions).toContainEqual({
+            type: 'STOP_SOUND',
+            soundId: OUTGOING_CALL_RINGING_SOUND_ID
+        });
+        expect(dispatchedActions).not.toContainEqual({
+            type: 'PLAY_SOUND',
+            soundId: PARTICIPANT_JOINED_SOUND_ID
+        });
+    });
+
+    it('stops ringing sound on PARTICIPANT_LEFT while ringing', () => {
+        const { dispatchedActions, store } = createTestStore();
+
+        store.dispatch({
+            type: PARTICIPANT_JOINED,
+            participant: {
+                id: 'callee-1',
+                presence: 'ringing'
+            }
+        });
+        dispatchedActions.length = 0;
+
+        store.dispatch({
+            type: PARTICIPANT_LEFT,
+            participant: {
+                id: 'callee-1'
+            }
+        });
+
+        expect(dispatchedActions).toContainEqual({
+            type: 'STOP_SOUND',
+            soundId: OUTGOING_CALL_RINGING_SOUND_ID
+        });
+    });
+
+    it('dispatches nothing on PARTICIPANT_UPDATED with unchanged presence', () => {
+        const { dispatchedActions, store } = createTestStore();
+
+        store.dispatch({
+            type: PARTICIPANT_JOINED,
+            participant: {
+                id: 'callee-1',
+                presence: 'ringing'
+            }
+        });
+        dispatchedActions.length = 0;
+
+        store.dispatch({
+            type: PARTICIPANT_UPDATED,
+            participant: {
+                id: 'callee-1',
+                presence: 'ringing'
+            }
+        });
+
+        expect(dispatchedActions).toHaveLength(1);
     });
 });
-
