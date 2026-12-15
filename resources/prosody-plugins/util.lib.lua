@@ -70,6 +70,80 @@ end
 local moderated_subdomains = module:get_option_set("allowners_moderated_subdomains", {})
 local moderated_rooms = module:get_option_set("allowners_moderated_rooms", {})
 
+-- The bytes that XML 1.0 does not permit in character data: the control characters other than tab, line feed
+-- and carriage return.
+local INVALID_XML_BYTES = '[%z\1-\8\11\12\14-\31]';
+-- The UTF-8 sequences of the characters U+FFFE and U+FFFF, which XML 1.0 does not permit either.
+local INVALID_XML_SEQUENCES = '\239\191[\190\191]';
+-- One of the bytes above, or the first byte of the sequences above. A string with no match needs no change.
+local INVALID_XML_HINT = '[%z\1-\8\11\12\14-\31\239]';
+local table_unpack = table.unpack or unpack;
+
+-- Checks whether a string is valid UTF-8. The stream of a client is UTF-8, and a string with bytes that are not
+-- UTF-8 makes the stanza that has it not well-formed. Prosody has the check, and Lua 5.3 and later has utf8.len.
+local utf8_valid;
+do
+    local have_encodings, encodings = pcall(require, 'util.encodings');
+    if have_encodings and encodings.utf8 and encodings.utf8.valid then
+        utf8_valid = encodings.utf8.valid;
+    elseif utf8 and utf8.len then
+        utf8_valid = function(str) return utf8.len(str) ~= nil; end;
+    else
+        utf8_valid = function() return true; end;
+    end
+end
+
+--- Removes the characters that XML 1.0 does not permit from a string that goes into the text or into an
+--- attribute of a stanza. Prosody writes these characters to the stream as they are, and an XML 1.0 parser
+--- does not accept them. A string that Prosody read from a stanza does not have them. A string from another
+--- source can have them: a decoded JSON value, a claim of a token, or a field of
+--- an HTTP request. For a JSON payload, call the function on the encoded string: the JSON encoders escape
+--- the control characters, and write U+FFFE and U+FFFF as they are.
+-- @param str the string to check
+-- @return the string without those characters, a value that is not a string is returned unchanged
+local function remove_invalid_xml_chars(str)
+    if type(str) ~= 'string' or not str:find(INVALID_XML_HINT) then
+        return str;
+    end
+
+    str = str:gsub(INVALID_XML_BYTES, '');
+
+    if not str:find('\239', 1, true) then
+        return str;
+    end
+
+    -- The removal of a sequence can put the bytes around it together into a new sequence. Keep the bytes in a
+    -- stack, and drop the top three when they are the sequence of U+FFFE or U+FFFF. This reads each byte once,
+    -- where a scan of the whole string after each removal takes a time that grows with the square of the length.
+    local stack, top = {}, 0;
+    for i = 1, #str do
+        local b = str:byte(i);
+        top = top + 1;
+        stack[top] = b;
+        if (b == 190 or b == 191) and top >= 3 and stack[top - 1] == 191 and stack[top - 2] == 239 then
+            stack[top], stack[top - 1], stack[top - 2] = nil, nil, nil;
+            top = top - 3;
+        end
+    end
+
+    local parts = {};
+    for i = 1, top, 4096 do
+        parts[#parts + 1] = string.char(table_unpack(stack, i, math.min(i + 4095, top)));
+    end
+
+    return table.concat(parts);
+end
+
+--- Checks whether a string has a character that XML 1.0 does not permit, or bytes that are not valid UTF-8. Use
+--- it for a value that the code must not change, for example a password: reject the value, do not clean it.
+-- @param str the string to check
+-- @return true if the string has such a character or is not valid UTF-8, false for a string without one or for a
+-- value that is not a string
+local function has_invalid_xml_chars(str)
+    return type(str) == 'string'
+        and (str:find(INVALID_XML_BYTES) ~= nil or str:find(INVALID_XML_SEQUENCES) ~= nil or not utf8_valid(str));
+end
+
 -- Utility function to split room JID to include room name and subdomain
 -- (e.g. from room1@conference.foo.example.com/res returns (room1, example.com, res, foo))
 local function room_jid_split_subdomain(room_jid)
@@ -232,6 +306,15 @@ function refuse_mediated_invite(event)
     return true;
 end
 
+-- A muc-pre-decline handler that refuses every mediated decline (XEP-0045 §7.8.2.2) to a room. No Jitsi flow sends
+-- one, so the room does not relay a decline from a client to another JID.
+-- @param event the muc-pre-decline event
+-- @return true, so that the decline is not sent
+function refuse_mediated_decline(event)
+    event.origin.send(st.error_reply(event.stanza, 'auth', 'forbidden', nil, event.room.jid));
+    return true;
+end
+
 function async_handler_wrapper(event, handler)
     if not have_async then
         module:log("error", "requires a version of Prosody with util.async");
@@ -273,6 +356,40 @@ function async_handler_wrapper(event, handler)
     return true;
 end
 
+--- Finds the elements with the given name and namespace among the descendants of a stanza, at any depth.
+--- stanza:get_child() looks only at the direct children. The search keeps the elements to visit in a list
+--- and does not use recursion, so the depth of the stanza does not limit it.
+-- @param stanza the stanza to search, it is not a result itself
+-- @param name the name of the elements
+-- @param xmlns the namespace of the elements
+-- @return a list of the elements, empty when there is none. An element nearer to the top of the stanza
+-- comes first, so a direct child comes before any other element.
+local function find_descendants(stanza, name, xmlns)
+    local found = {};
+    local queue = { stanza };
+    local first, last = 1, 1;
+
+    while first <= last do
+        local tags = queue[first].tags;
+        queue[first] = nil;
+        first = first + 1;
+
+        for i = 1, #tags do
+            local tag = tags[i];
+            if tag.name == name and tag.attr.xmlns == xmlns then
+                found[#found + 1] = tag;
+            end
+            last = last + 1;
+            queue[last] = tag;
+        end
+    end
+
+    return found;
+end
+
+-- A key of the user that update_presence_identity uses as an element name: a name with no namespace prefix.
+local IDENTITY_KEY_PATTERN = "^[%a_][%w%-%._]*$";
+
 --- Updates presence stanza, by adding identity node
 -- @param stanza the presence stanza
 -- @param user the user to which presence we are updating identity
@@ -306,8 +423,10 @@ function update_presence_identity(stanza, user, group, creator_user, creator_gro
     for k, v in pairs(user) do
         -- Skip keys that are not valid XML element names (e.g. contain '<', '>').
         -- Using such keys as tag names crashes LuaXML.
-        if k:match("^[%a_][%w%-%.%:_]*$") then
-            v = tostring(v)
+        -- A key with a colon is skipped too: the part before the colon is a namespace prefix,
+        -- and the element does not declare it.
+        if k:match(IDENTITY_KEY_PATTERN) then
+            v = remove_invalid_xml_chars(tostring(v))
             stanza:tag(k):text(v):up();
         end
     end
@@ -315,22 +434,22 @@ function update_presence_identity(stanza, user, group, creator_user, creator_gro
 
     -- Add the group information if it is present
     if group then
-        stanza:tag("group"):text(group):up();
+        stanza:tag("group"):text(remove_invalid_xml_chars(group)):up();
     end
 
     -- Add the creator user information if it is present
     if creator_user then
         stanza:tag("creator_user");
         for k, v in pairs(creator_user) do
-            if k:match("^[%a_][%w%-%.%:_]*$") then
-                stanza:tag(k):text(v):up();
+            if k:match(IDENTITY_KEY_PATTERN) then
+                stanza:tag(k):text(remove_invalid_xml_chars(v)):up();
             end
         end
         stanza:up();
 
         -- Add the creator group information if it is present
         if creator_group then
-            stanza:tag("creator_group"):text(creator_group):up();
+            stanza:tag("creator_group"):text(remove_invalid_xml_chars(creator_group)):up();
         end
     end
 
@@ -882,6 +1001,7 @@ return {
     RECORDER_PREFIXES = RECORDER_PREFIXES;
     extract_subdomain = extract_subdomain;
     filter_identity_from_presence = filter_identity_from_presence;
+    find_descendants = find_descendants;
     is_admin = is_admin;
     is_feature_allowed = is_feature_allowed;
     is_jibri = is_jibri;
@@ -898,6 +1018,7 @@ return {
     get_occupant_by_real_jid = get_occupant_by_real_jid;
     get_room_action_child = get_room_action_child;
     refuse_mediated_invite = refuse_mediated_invite;
+    refuse_mediated_decline = refuse_mediated_decline;
     get_sip_jibri_email_prefix = get_sip_jibri_email_prefix;
     async_handler_wrapper = async_handler_wrapper;
     build_room_address = build_room_address;
@@ -906,6 +1027,8 @@ return {
     is_focus_jid = is_focus_jid;
     presence_check_status = presence_check_status;
     process_host_module = process_host_module;
+    has_invalid_xml_chars = has_invalid_xml_chars;
+    remove_invalid_xml_chars = remove_invalid_xml_chars;
     respond_iq_result = respond_iq_result;
     room_jid_match_rewrite = room_jid_match_rewrite;
     room_jid_split_subdomain = room_jid_split_subdomain;

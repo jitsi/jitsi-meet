@@ -109,6 +109,7 @@ VirtualHost 'vX.meet.jitsi'
       'jiconop';
       'conference_duration';
       'features_identity';
+      'filter_iq_jibri';
     }
     main_muc = 'conference.vX.meet.jitsi';
 

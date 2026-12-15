@@ -54,6 +54,7 @@ local async_handler_wrapper = util.async_handler_wrapper;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local starts_with = util.starts_with;
 local get_room_from_jid = util.get_room_from_jid;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 
 local st = require "util.stanza";
 local json = require "cjson.safe";
@@ -149,7 +150,8 @@ function handle_send_system_message (event)
             to = to
         })
         :tag('json-message', { xmlns = 'http://jitsi.org/jitmeet' })
-        :text(json.encode(data))
+        -- the data has fields of the HTTP request, which can have characters that XML 1.0 does not permit
+        :text(remove_invalid_xml_chars(json.encode(data)))
         :up();
 
         room:route_stanza(stanza);

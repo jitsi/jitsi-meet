@@ -2,7 +2,9 @@
 --
 -- Adds recording metadata to the jibri iq that a client sends to the focus
 -- occupant of its room (room@muc/focus) to start a session, before the iq
--- reaches the MUC.  The module skips an iq with no action, or with the `stop`
+-- reaches the MUC.  The jibri element can be at any depth of the iq, as for
+-- mod_filter_iq_jibri: the module takes the one nearest to the top.  The
+-- module skips an iq with no action, or with the `stop`
 -- action in any ASCII case.  jicofo reads the action with its own rules, so
 -- the module handles every other value as a start.  The metadata:
 --
@@ -35,7 +37,9 @@ local jid_bare = require 'util.jid'.bare;
 
 local util = module:require 'util';
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
+local find_descendants = util.find_descendants;
 local get_room_from_jid = util.get_room_from_jid;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 
 local function attachJibriSessionId(event)
     local stanza = event.stanza;
@@ -43,7 +47,8 @@ local function attachJibriSessionId(event)
         return;
     end
 
-    local jibri = stanza:get_child('jibri', 'http://jitsi.org/protocol/jibri');
+    -- the same element that mod_filter_iq_jibri checks, it refuses an iq with more than one
+    local jibri = find_descendants(stanza, 'jibri', 'http://jitsi.org/protocol/jibri')[1];
     if not jibri or not jibri.attr.action or jibri.attr.action:lower() == 'stop' then
         return;
     end
@@ -123,7 +128,9 @@ local function attachJibriSessionId(event)
             initiator = metadata.initiator;
         } });
     end
-    jibri.attr.app_data = encoded;
+    -- A direct assignment to an attribute has no check. The app_data of the client and the claims of the
+    -- token can have characters that XML 1.0 does not permit.
+    jibri.attr.app_data = remove_invalid_xml_chars(encoded);
 end
 
 module:hook('pre-iq/full', attachJibriSessionId);

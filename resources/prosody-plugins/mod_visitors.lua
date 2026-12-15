@@ -17,6 +17,7 @@ local get_room_action_child = util.get_room_action_child;
 local is_admin = util.is_admin;
 local presence_check_status = util.presence_check_status;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local is_jibri = util.is_jibri;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local json = require 'cjson.safe';
@@ -89,12 +90,14 @@ local function send_visitors_iq(conference_service, room, type)
         visitors_iq:up();
 
         -- files that are shared in the room
+        -- the files, the polls and the metadata below have strings of clients, which can have characters
+        -- that XML 1.0 does not permit
         if room.jitsi_shared_files then
             visitors_iq:tag('files', { xmlns = 'jitsi:visitors' });
             for k, v in pairs(room.jitsi_shared_files) do
                 visitors_iq:tag('file', {
-                    id = k
-                }):text(json.encode(v)):up();
+                    id = remove_invalid_xml_chars(k)
+                }):text(remove_invalid_xml_chars(json.encode(v))):up();
             end
             visitors_iq:up();
         end
@@ -123,7 +126,7 @@ local function send_visitors_iq(conference_service, room, type)
                 module:log('error', 'Error encoding data room:%s error:%s', room.jid, error);
             end
 
-            visitors_iq:tag('polls'):text(json_msg_str):up();
+            visitors_iq:tag('polls'):text(remove_invalid_xml_chars(json_msg_str)):up();
         end
     end
 
@@ -132,7 +135,7 @@ local function send_visitors_iq(conference_service, room, type)
     if room.jitsiMetadata then
         local json_metadata, metadata_error = json.encode(room.jitsiMetadata);
         if json_metadata then
-            visitors_iq:tag('metadata', { xmlns = 'jitsi:visitors' }):text(json_metadata):up();
+            visitors_iq:tag('metadata', { xmlns = 'jitsi:visitors' }):text(remove_invalid_xml_chars(json_metadata)):up();
         else
             module:log('error', 'Error encoding metadata for room:%s error:%s', room.jid, metadata_error);
         end
