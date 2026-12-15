@@ -105,8 +105,7 @@ describe('keyboard-shortcuts push-to-talk', () => {
             key: ' ',
             repeat: true
         }));
-        vi.advanceTimersByTime(50);
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(50);
 
         expect(muteAudioMock).not.toHaveBeenCalledWith(true);
     });
