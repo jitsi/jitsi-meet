@@ -25,8 +25,8 @@ export function openHighlightDialog() {
  * lets it close itself by navigating back.
  *
  * @param {Object} params - The parameters of the screen.
- * @param {boolean} params.recordAudioAndVideo - Whether to show the audio and video recording section; pass
- * {@code false} to only offer transcription.
+ * @param {boolean} params.recordAudioAndVideo - Pass {@code false} to open with the transcription options
+ * expanded, putting the focus on transcription.
  * @returns {Function}
  */
 export function openRecordingTranscriptionDialog(params?: { recordAudioAndVideo?: boolean; }) {
@@ -42,7 +42,7 @@ export function openRecordingTranscriptionDialog(params?: { recordAudioAndVideo?
  */
 export function showStartRecordingNotification() {
     return (dispatch: IStore['dispatch']) => {
-        const openDialogCallback = () => navigate(screen.conference.recording);
+        const openDialogCallback = () => dispatch(openRecordingTranscriptionDialog());
 
         dispatch(showStartRecordingNotificationWithCallback(openDialogCallback));
     };
