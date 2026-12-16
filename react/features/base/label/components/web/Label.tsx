@@ -100,14 +100,17 @@ const Label = ({
 }: IProps) => {
     const { classes, cx } = useStyles();
 
-    const onKeyPress = useCallback(event => {
+    const onKeyDown = useCallback(event => {
         if (!onClick) {
             return;
         }
 
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            onClick();
+
+            if (!event.repeat) {
+                onClick();
+            }
         }
     }, [ onClick ]);
 
@@ -118,7 +121,7 @@ const Label = ({
             ) }
             id = { id }
             onClick = { onClick }
-            onKeyPress = { onKeyPress }
+            onKeyDown = { onKeyDown }
             role = { onClick ? 'button' : undefined }
             tabIndex = { onClick ? 0 : undefined }>
             {icon && <Icon
