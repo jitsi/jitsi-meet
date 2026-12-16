@@ -265,25 +265,29 @@ export function escapeSearchRegExp(value: string): string {
 /**
  * Splits message text into segments, flagging which ones match the search
  * query (case-insensitive), so callers can render matches with a highlight
- * style. Shared between web and native so both wrap matches identically.
+ * style. The query is trimmed first. Only used on native, as web does its own
+ * highlighting in the Message component.
  *
  * @param {string} text - The message text.
  * @param {string} query - The search query.
  * @returns {Array<Object>}
  */
 export function getHighlightSegments(text: string, query: string): Array<{ match: boolean; text: string; }> {
-    if (!query) {
+    // Messages are matched against the trimmed query (see getChatSearchMatches), so highlight with it too.
+    const trimmedQuery = query?.trim();
+
+    if (!trimmedQuery) {
         return [ { match: false,
             text } ];
     }
 
-    const regexp = new RegExp(`(${escapeSearchRegExp(query)})`, 'gi');
+    const regexp = new RegExp(`(${escapeSearchRegExp(trimmedQuery)})`, 'gi');
 
     return text
         .split(regexp)
         .filter(part => part.length > 0)
         .map(part => ({
-            match: part.toLowerCase() === query.toLowerCase(),
+            match: part.toLowerCase() === trimmedQuery.toLowerCase(),
             text: part
         }));
 }
