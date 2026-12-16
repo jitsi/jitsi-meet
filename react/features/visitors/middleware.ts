@@ -236,10 +236,23 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         break;
     }
     case PARTICIPANT_UPDATED: {
+        const wasModerator = isLocalParticipantModerator(getState);
         const result = next(action);
-        const { metadata } = getState()['features/base/conference'];
+        const isModerator = isLocalParticipantModerator(getState);
 
-        _handleQueueAndNotification(dispatch, getState, metadata);
+        if (wasModerator !== isModerator) {
+            if (isModerator) {
+                const { metadata } = getState()['features/base/conference'];
+
+                _handleQueueAndNotification(dispatch, getState, metadata);
+            } else {
+                dispatch(hideNotification(VISITORS_NOT_LIVE_NOTIFICATION_ID));
+
+                if (!getState()['features/visitors'].inQueue) {
+                    WebsocketClient.getInstance().disconnect();
+                }
+            }
+        }
 
         return result;
     }
