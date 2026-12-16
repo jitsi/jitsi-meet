@@ -221,7 +221,7 @@ export function initKeyboardShortcuts() {
             const focusedElement = getPriorityFocusedElement();
             const key = getKeyboardKey(e).toUpperCase();
 
-            if (key === ' ' && !focusedElement) {
+            if (key === ' ' && !focusedElement && !e.defaultPrevented) {
                 clearTimeout(pttTimeout);
 
                 if (e.repeat) {

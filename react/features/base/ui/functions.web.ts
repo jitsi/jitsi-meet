@@ -122,7 +122,10 @@ export function onActivationKey(callback: (e: KeyboardEvent) => void) {
     return (e: KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            callback(e);
+
+            if (!e.repeat) {
+                callback(e);
+            }
         }
     };
 }
