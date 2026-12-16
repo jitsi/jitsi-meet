@@ -191,7 +191,7 @@
     "ts-loader": "9.4.2",
     "typescript": "5.7.2",
     "unorm": "1.6.0",
-    "vite": "8.3.5",
+    "vite": "8.4.4",
     "vitest": "5.0.5",
     "webpack": "5.105.0",
     "webpack-bundle-analyzer": "4.4.2",
