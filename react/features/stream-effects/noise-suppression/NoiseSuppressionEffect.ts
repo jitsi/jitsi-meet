@@ -165,7 +165,9 @@ export class NoiseSuppressionEffect {
         this._run = undefined;
 
         // Sync original track muted state with effect state before removing the effect.
-        this._originalMediaTrack.enabled = this._outputMediaTrack.enabled;
+        if (this._originalMediaTrack && this._outputMediaTrack) {
+            this._originalMediaTrack.enabled = this._outputMediaTrack.enabled;
+        }
 
         if (this._options?.krisp?.enabled) {
             // When using Krisp we'll just disable the filter which we'll keep reusing.
@@ -183,7 +185,7 @@ export class NoiseSuppressionEffect {
         this._noiseSuppressorNode?.disconnect();
         this._audioSource?.disconnect();
 
-        audioContext.suspend();
+        audioContext?.suspend();
     }
 }
 
