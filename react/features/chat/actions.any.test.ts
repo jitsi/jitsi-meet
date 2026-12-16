@@ -4,22 +4,19 @@ import { IReduxState, IStore } from '../app/types';
 import { IParticipant } from '../base/participants/types';
 import { LOBBY_CHAT_INITIALIZED } from '../lobby/constants';
 
+const mocks = vi.hoisted(() => {
+    return {
+        getCurrentConference: vi.fn(),
+        getLocalParticipant: vi.fn(),
+        getParticipantById: vi.fn()
+    };
+});
+
 // Keep imports isolated from browser globals (`window`, `interfaceConfig`, localStorage).
-vi.mock('../base/conference/functions', () => ({
-    getCurrentConference: (state: IReduxState) => state['features/base/conference']?.conference
-}));
-
+vi.mock('../base/conference/functions', () => ({ getCurrentConference: mocks.getCurrentConference }));
 vi.mock('../base/participants/functions', () => ({
-    getLocalParticipant: (state: IReduxState) => state['features/base/participants']?.local,
-    getParticipantById: (state: IReduxState, id: string) => {
-        const participants = state['features/base/participants'];
-
-        if (participants?.local?.id === id) {
-            return participants.local;
-        }
-
-        return participants?.remote?.get(id);
-    }
+    getLocalParticipant: mocks.getLocalParticipant,
+    getParticipantById: mocks.getParticipantById
 }));
 
 import {
@@ -138,148 +135,124 @@ function createThunkContext(stateOverrides: Partial<IReduxState> = {}) {
 describe('chat/actions.any', () => {
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.resetAllMocks();
     });
 
     describe('synchronous action creators', () => {
-        it('builds message, reaction, edit, retraction, and moderation actions', () => {
-            const message = createMessage({ messageType: MESSAGE_TYPE_LOCAL });
+        const message = createMessage({ messageType: MESSAGE_TYPE_LOCAL });
+        const messageDetails = {
+            displayName: 'Bob',
+            hasRead: true,
+            message: 'Hi',
+            messageType: MESSAGE_TYPE_LOCAL,
+            timestamp: 1234
+        };
+        const participant = createParticipant();
+        const reactionDetails = {
+            messageId: 'msg-1',
+            participantId: 'p-2',
+            reactionList: [ '👍' ]
+        };
 
-            expect(addMessage({
-                displayName: 'Bob',
-                hasRead: true,
-                message: 'Hi',
-                messageType: MESSAGE_TYPE_LOCAL,
-                timestamp: 1234
-            })).toEqual({
-                displayName: 'Bob',
-                hasRead: true,
-                message: 'Hi',
-                messageType: MESSAGE_TYPE_LOCAL,
-                timestamp: 1234,
-                type: ADD_MESSAGE
-            });
-
-            expect(addMessageReaction({
-                messageId: 'msg-1',
-                participantId: 'p-2',
-                reactionList: [ '👍' ]
-            })).toEqual({
-                messageId: 'msg-1',
-                participantId: 'p-2',
-                reactionList: [ '👍' ],
-                type: ADD_MESSAGE_REACTION
-            });
-
-            expect(editMessage(message)).toEqual({
-                message,
-                type: EDIT_MESSAGE
-            });
-
-            expect(setMessageDisplayName('msg-1', 'Updated Name')).toEqual({
-                displayName: 'Updated Name',
-                messageId: 'msg-1',
-                type: SET_MESSAGE_DISPLAY_NAME
-            });
-
-            expect(retractMessage('msg-1', 'mod-1')).toEqual({
-                messageId: 'msg-1',
-                retractedBy: 'mod-1',
-                type: RETRACT_MESSAGE
-            });
-
-            expect(sendMessageModeration(message, 'spam')).toEqual({
-                message,
-                reason: 'spam',
-                type: SEND_MESSAGE_MODERATION
-            });
-
-            expect(moderateMessage('msg-1', 'off-topic')).toEqual({
-                messageId: 'msg-1',
-                reason: 'off-topic',
-                type: MODERATE_MESSAGE
-            });
-
-            expect(setMessageModerationSupported(true)).toEqual({
-                supported: true,
-                type: SET_MESSAGE_MODERATION_SUPPORTED
-            });
-        });
-
-        it('builds send, search, tab, recipient, and lobby actions with defaults', () => {
-            const message = createMessage();
-            const participant = createParticipant();
-
-            expect(clearChatSearch()).toEqual({ type: CLEAR_CHAT_SEARCH });
-            expect(clearChatState()).toEqual({ type: CLEAR_CHAT_STATE });
-            expect(closeChat()).toEqual({ type: CLOSE_CHAT });
-
-            expect(sendMessage('Hello world')).toEqual({
-                ignorePrivacy: false,
-                message: 'Hello world',
-                type: SEND_MESSAGE
-            });
-            expect(sendMessage('Secret', true)).toEqual({
-                ignorePrivacy: true,
-                message: 'Secret',
-                type: SEND_MESSAGE
-            });
-
-            expect(sendMessageRetraction(message)).toEqual({
-                message,
-                type: SEND_MESSAGE_RETRACTION
-            });
-            expect(sendReaction('🔥', 'msg-1', 'p-2')).toEqual({
-                messageId: 'msg-1',
-                reaction: '🔥',
-                receiverId: 'p-2',
-                type: SEND_REACTION
-            });
-            expect(sendMessageEdit('msg-1', 'Edited')).toEqual({
-                message: 'Edited',
-                messageId: 'msg-1',
-                type: SEND_MESSAGE_EDIT
-            });
-
-            expect(setChatSearchQuery('jitsi')).toEqual({
-                query: 'jitsi',
-                type: SET_CHAT_SEARCH_QUERY
-            });
-            expect(setChatSearchMatchIndex(2)).toEqual({
-                index: 2,
-                type: SET_CHAT_SEARCH_MATCH_INDEX
-            });
-
-            expect(setPrivateMessageRecipient(participant)).toEqual({
-                participant,
-                type: SET_PRIVATE_MESSAGE_RECIPIENT
-            });
-            expect(setFocusedTab(ChatTabs.POLLS)).toEqual({
-                tabId: ChatTabs.POLLS,
-                type: SET_FOCUSED_TAB
-            });
-            expect(setLobbyChatActiveState(true)).toEqual({
-                payload: true,
-                type: SET_LOBBY_CHAT_ACTIVE_STATE
-            });
-            expect(removeLobbyChatParticipant(false)).toEqual({
-                removeLobbyChatMessages: false,
-                type: REMOVE_LOBBY_CHAT_PARTICIPANT
-            });
+        it.each([
+            [ 'addMessage', addMessage(messageDetails), { ...messageDetails, type: ADD_MESSAGE } ],
+            [
+                'addMessageReaction',
+                addMessageReaction(reactionDetails),
+                { ...reactionDetails, type: ADD_MESSAGE_REACTION }
+            ],
+            [ 'clearChatSearch', clearChatSearch(), { type: CLEAR_CHAT_SEARCH } ],
+            [ 'clearChatState', clearChatState(), { type: CLEAR_CHAT_STATE } ],
+            [ 'closeChat', closeChat(), { type: CLOSE_CHAT } ],
+            [ 'editMessage', editMessage(message), { message, type: EDIT_MESSAGE } ],
+            [
+                'moderateMessage',
+                moderateMessage('msg-1', 'off-topic'),
+                { messageId: 'msg-1', reason: 'off-topic', type: MODERATE_MESSAGE }
+            ],
+            [
+                'removeLobbyChatParticipant without an argument',
+                removeLobbyChatParticipant(),
+                { removeLobbyChatMessages: undefined, type: REMOVE_LOBBY_CHAT_PARTICIPANT }
+            ],
+            [
+                'removeLobbyChatParticipant with an argument',
+                removeLobbyChatParticipant(true),
+                { removeLobbyChatMessages: true, type: REMOVE_LOBBY_CHAT_PARTICIPANT }
+            ],
+            [
+                'retractMessage',
+                retractMessage('msg-1', 'mod-1'),
+                { messageId: 'msg-1', retractedBy: 'mod-1', type: RETRACT_MESSAGE }
+            ],
+            [
+                'sendMessage with the default ignorePrivacy',
+                sendMessage('Hello world'),
+                { ignorePrivacy: false, message: 'Hello world', type: SEND_MESSAGE }
+            ],
+            [
+                'sendMessage with ignorePrivacy',
+                sendMessage('Secret', true),
+                { ignorePrivacy: true, message: 'Secret', type: SEND_MESSAGE }
+            ],
+            [
+                'sendMessageEdit',
+                sendMessageEdit('msg-1', 'Edited'),
+                { message: 'Edited', messageId: 'msg-1', type: SEND_MESSAGE_EDIT }
+            ],
+            [
+                'sendMessageModeration',
+                sendMessageModeration(message, 'spam'),
+                { message, reason: 'spam', type: SEND_MESSAGE_MODERATION }
+            ],
+            [
+                'sendMessageRetraction',
+                sendMessageRetraction(message),
+                { message, type: SEND_MESSAGE_RETRACTION }
+            ],
+            [
+                'sendReaction',
+                sendReaction('🔥', 'msg-1', 'p-2'),
+                { messageId: 'msg-1', reaction: '🔥', receiverId: 'p-2', type: SEND_REACTION }
+            ],
+            [ 'setChatSearchMatchIndex', setChatSearchMatchIndex(2), { index: 2, type: SET_CHAT_SEARCH_MATCH_INDEX } ],
+            [ 'setChatSearchQuery', setChatSearchQuery('jitsi'), { query: 'jitsi', type: SET_CHAT_SEARCH_QUERY } ],
+            [ 'setFocusedTab', setFocusedTab(ChatTabs.POLLS), { tabId: ChatTabs.POLLS, type: SET_FOCUSED_TAB } ],
+            [
+                'setLobbyChatActiveState',
+                setLobbyChatActiveState(true),
+                { payload: true, type: SET_LOBBY_CHAT_ACTIVE_STATE }
+            ],
+            [
+                'setMessageDisplayName',
+                setMessageDisplayName('msg-1', 'Updated Name'),
+                { displayName: 'Updated Name', messageId: 'msg-1', type: SET_MESSAGE_DISPLAY_NAME }
+            ],
+            [
+                'setMessageModerationSupported',
+                setMessageModerationSupported(true),
+                { supported: true, type: SET_MESSAGE_MODERATION_SUPPORTED }
+            ],
+            [
+                'setPrivateMessageRecipient',
+                setPrivateMessageRecipient(participant),
+                { participant, type: SET_PRIVATE_MESSAGE_RECIPIENT }
+            ]
+        ])('%s', (_name, action, expected) => {
+            expect(action).toStrictEqual(expected);
         });
     });
 
     describe('setPrivateMessageRecipientById', () => {
         it('dispatches SET_PRIVATE_MESSAGE_RECIPIENT when the participant exists', () => {
             const target = createParticipant({ id: 'remote-1', name: 'Bob' });
-            const { dispatch, getState } = createThunkContext({
-                'features/base/participants': {
-                    local: createParticipant({ id: 'local-1', local: true }),
-                    remote: new Map([ [ 'remote-1', target ] ])
-                } as unknown as IReduxState['features/base/participants']
-            });
+            const { dispatch, getState } = createThunkContext();
+
+            mocks.getParticipantById.mockReturnValue(target);
 
             setPrivateMessageRecipientById('remote-1')(dispatch as unknown as IStore['dispatch'], getState);
 
+            expect(mocks.getParticipantById).toHaveBeenCalledWith(getState(), 'remote-1');
             expect(dispatch).toHaveBeenCalledTimes(1);
             expect(dispatch).toHaveBeenCalledWith({
                 participant: target,
@@ -288,11 +261,9 @@ describe('chat/actions.any', () => {
         });
 
         it('does not dispatch when no participant matches the ID', () => {
-            const { dispatch, getState } = createThunkContext({
-                'features/base/participants': {
-                    remote: new Map()
-                } as unknown as IReduxState['features/base/participants']
-            });
+            const { dispatch, getState } = createThunkContext();
+
+            mocks.getParticipantById.mockReturnValue(undefined);
 
             setPrivateMessageRecipientById('missing-id')(dispatch as unknown as IStore['dispatch'], getState);
 
@@ -367,11 +338,9 @@ describe('chat/actions.any', () => {
         const moderator = createParticipant({ id: 'lobby-mod', name: 'Moderator' });
 
         it('does nothing when myLobbyUserId is unavailable', async () => {
-            const { dispatch, getState } = createThunkContext({
-                'features/base/conference': {
-                    conference: undefined
-                } as unknown as IReduxState['features/base/conference']
-            });
+            const { dispatch, getState } = createThunkContext();
+
+            mocks.getCurrentConference.mockReturnValue(undefined);
 
             await onLobbyChatInitialized({ attendee, moderator })(
                 dispatch as unknown as IStore['dispatch'],
@@ -382,13 +351,9 @@ describe('chat/actions.any', () => {
         });
 
         it('opens lobby chat with attendee when local user is the moderator', async () => {
-            const { dispatch, getState } = createThunkContext({
-                'features/base/conference': {
-                    conference: {
-                        myLobbyUserId: () => 'lobby-mod'
-                    }
-                } as unknown as IReduxState['features/base/conference']
-            });
+            const { dispatch, getState } = createThunkContext();
+
+            mocks.getCurrentConference.mockReturnValue({ myLobbyUserId: () => 'lobby-mod' });
 
             await onLobbyChatInitialized({ attendee, moderator })(
                 dispatch as unknown as IStore['dispatch'],
@@ -404,13 +369,9 @@ describe('chat/actions.any', () => {
         });
 
         it('sets lobby chat recipient to moderator (closed) when local user is the attendee', async () => {
-            const { dispatch, getState } = createThunkContext({
-                'features/base/conference': {
-                    conference: {
-                        myLobbyUserId: () => 'lobby-attendee'
-                    }
-                } as unknown as IReduxState['features/base/conference']
-            });
+            const { dispatch, getState } = createThunkContext();
+
+            mocks.getCurrentConference.mockReturnValue({ myLobbyUserId: () => 'lobby-attendee' });
 
             await onLobbyChatInitialized({ attendee, moderator })(
                 dispatch as unknown as IStore['dispatch'],
@@ -423,6 +384,19 @@ describe('chat/actions.any', () => {
                 participant: moderator,
                 type: SET_LOBBY_CHAT_RECIPIENT
             });
+        });
+
+        it('does nothing when the local user is neither the moderator nor the attendee', async () => {
+            const { dispatch, getState } = createThunkContext();
+
+            mocks.getCurrentConference.mockReturnValue({ myLobbyUserId: () => 'another-mod' });
+
+            await onLobbyChatInitialized({ attendee, moderator })(
+                dispatch as unknown as IStore['dispatch'],
+                getState
+            );
+
+            expect(dispatch).not.toHaveBeenCalled();
         });
     });
 
@@ -445,9 +419,6 @@ describe('chat/actions.any', () => {
                 'features/base/conference': {
                     conference: { myLobbyUserId: () => 'mod-lobby-id' }
                 } as unknown as IReduxState['features/base/conference'],
-                'features/base/participants': {
-                    local: localParticipant
-                } as unknown as IReduxState['features/base/participants'],
                 'features/chat': {
                     lobbyMessageRecipient: { id: 'knocker-1', name: 'Knocker' }
                 } as unknown as IReduxState['features/chat'],
@@ -474,9 +445,6 @@ describe('chat/actions.any', () => {
                 'features/base/conference': {
                     conference: { myLobbyUserId: () => 'mod-lobby-id' }
                 } as unknown as IReduxState['features/base/conference'],
-                'features/base/participants': {
-                    local: localParticipant
-                } as unknown as IReduxState['features/base/participants'],
                 'features/chat': {
                     lobbyMessageRecipient: undefined
                 } as unknown as IReduxState['features/chat'],
@@ -498,15 +466,42 @@ describe('chat/actions.any', () => {
             });
         });
 
+        // Both IDs are undefined here, so they compare as equal.
+        it('opens the chat when neither the lobby user ID nor chattingWithModerator is set', async () => {
+            const sendLobbyMessage = vi.fn();
+            const attendee = { id: 'knocker-1', name: 'Knocker' };
+            const { dispatch, getState } = createThunkContext({
+                'features/base/conference': {
+                    conference: { myLobbyUserId: () => undefined, sendLobbyMessage }
+                } as unknown as IReduxState['features/base/conference'],
+                'features/chat': {
+                    lobbyMessageRecipient: undefined
+                } as unknown as IReduxState['features/chat'],
+                'features/lobby': {
+                    knockingParticipants: [ attendee ]
+                } as unknown as IReduxState['features/lobby']
+            });
+
+            await handleLobbyChatInitialized('knocker-1')(
+                dispatch as unknown as IStore['dispatch'],
+                getState
+            );
+
+            expect(dispatch).toHaveBeenCalledTimes(1);
+            expect(dispatch).toHaveBeenCalledWith({
+                open: true,
+                participant: attendee,
+                type: SET_LOBBY_CHAT_RECIPIENT
+            });
+            expect(sendLobbyMessage).not.toHaveBeenCalled();
+        });
+
         it('returns without sending lobby messages when attendee is not in knockingParticipants', async () => {
             const sendLobbyMessage = vi.fn();
             const { dispatch, getState } = createThunkContext({
                 'features/base/conference': {
                     conference: { myLobbyUserId: () => 'mod-lobby-id', sendLobbyMessage }
                 } as unknown as IReduxState['features/base/conference'],
-                'features/base/participants': {
-                    local: localParticipant
-                } as unknown as IReduxState['features/base/participants'],
                 'features/chat': {
                     lobbyMessageRecipient: undefined
                 } as unknown as IReduxState['features/chat'],
@@ -527,13 +522,13 @@ describe('chat/actions.any', () => {
         it('sends private and broadcast LOBBY_CHAT_INITIALIZED messages for a new knocking attendee', async () => {
             const sendLobbyMessage = vi.fn();
             const attendee = { id: 'knocker-2', name: 'Guest 2' };
+
+            mocks.getLocalParticipant.mockReturnValue(localParticipant);
+
             const { dispatch, getState } = createThunkContext({
                 'features/base/conference': {
                     conference: { myLobbyUserId: () => 'mod-lobby-id', sendLobbyMessage }
                 } as unknown as IReduxState['features/base/conference'],
-                'features/base/participants': {
-                    local: localParticipant
-                } as unknown as IReduxState['features/base/participants'],
                 'features/chat': {
                     lobbyMessageRecipient: undefined
                 } as unknown as IReduxState['features/chat'],
