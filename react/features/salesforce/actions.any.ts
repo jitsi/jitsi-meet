@@ -1,5 +1,4 @@
 import { IStore } from '../app/types';
-import { openDialog } from '../base/dialog/actions';
 import { hideNotification, showNotification } from '../notifications/actions';
 import {
     NOTIFICATION_TIMEOUT_TYPE,
@@ -7,15 +6,15 @@ import {
     SALESFORCE_LINK_NOTIFICATION_ID
 } from '../notifications/constants';
 
-import { SalesforceLinkDialog } from './components';
 import { isSalesforceEnabled } from './functions';
 
 /**
  * Displays the notification for linking the meeting to Salesforce.
  *
- * @returns {void}
+ * @param {Function} openSalesforceLinkDialog - The callback which opens the Salesforce link dialog.
+ * @returns {Function}
  */
-export function showSalesforceNotification() {
+export function showSalesforceNotificationWithCallback(openSalesforceLinkDialog: Function) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         if (!isSalesforceEnabled(getState())) {
             return;
@@ -28,7 +27,7 @@ export function showSalesforceNotification() {
             customActionNameKey: [ 'notify.linkToSalesforceKey' ],
             customActionHandler: [ () => {
                 dispatch(hideNotification(SALESFORCE_LINK_NOTIFICATION_ID));
-                dispatch(openDialog('SalesforceLinkDialog', SalesforceLinkDialog));
+                openSalesforceLinkDialog();
             } ],
             appearance: NOTIFICATION_TYPE.NORMAL
         }, NOTIFICATION_TIMEOUT_TYPE.LONG));
