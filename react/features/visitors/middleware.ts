@@ -236,11 +236,12 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         break;
     }
     case PARTICIPANT_UPDATED: {
+        const result = next(action);
         const { metadata } = getState()['features/base/conference'];
 
         _handleQueueAndNotification(dispatch, getState, metadata);
 
-        break;
+        return result;
     }
     case UPDATE_CONFERENCE_METADATA: {
         const { metadata } = action;
