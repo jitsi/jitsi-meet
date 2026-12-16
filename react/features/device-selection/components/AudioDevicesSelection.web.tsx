@@ -157,6 +157,8 @@ interface IState {
 const styles = (theme: Theme) => {
     return {
         checkbox: {
+            justifySelf: 'start',
+            maxWidth: '100%',
             width: 'max-content'
         },
 
@@ -166,7 +168,7 @@ const styles = (theme: Theme) => {
 
         checkboxGrid: {
             display: 'grid',
-            gridTemplateColumns: 'auto auto',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
             gap: theme.spacing(3),
             margin: `${theme.spacing(3)} 0`
         },
