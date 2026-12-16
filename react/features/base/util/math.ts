@@ -1,23 +1,22 @@
 /**
- * Compute the greatest common divisor using Euclid's algorithm.
+ * Compute the greatest common divisor of two integers using Euclid's algorithm.
  *
  * @param {number} num1 - First number.
  * @param {number} num2 - Second number.
  * @returns {number}
  */
 export function greatestCommonDivisor(num1: number, num2: number) {
-    let number1: number = num1;
-    let number2: number = num2;
+    let a = Math.abs(num1);
+    let b = Math.abs(num2);
 
-    while (number1 !== number2) {
-        if (number1 > number2) {
-            number1 = number1 - number2;
-        } else {
-            number2 = number2 - number1;
-        }
+    while (b) {
+        const remainder = a % b;
+
+        a = b;
+        b = remainder;
     }
 
-    return number2;
+    return a;
 }
 
 /**
@@ -28,10 +27,9 @@ export function greatestCommonDivisor(num1: number, num2: number) {
  * @returns {number}
  */
 export function leastCommonMultiple(num1: number, num2: number) {
-    const number1: number = num1;
-    const number2: number = num2;
+    if (num1 === 0 || num2 === 0) {
+        return 0;
+    }
 
-    const gcd: number = greatestCommonDivisor(number1, number2);
-
-    return (number1 * number2) / gcd;
+    return Math.abs(num1 / greatestCommonDivisor(num1, num2) * num2);
 }
