@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BUTTON_TYPES } from '../base/ui/constants.any';
 import { screen } from '../mobile/navigation/routes';
 import { SALESFORCE_LINK_NOTIFICATION_ID } from '../notifications/constants';
 
@@ -58,6 +59,13 @@ describe('showSalesforceNotification', () => {
 
     it('does nothing when Salesforce is not configured', () => {
         expect(dispatchNotification()).toEqual([]);
+    });
+
+    it('sets a button type, without which the native notification does not render the action', () => {
+        const [ { props } ] = dispatchNotification('https://example.com');
+
+        expect(props.customActionType).toEqual([ BUTTON_TYPES.PRIMARY ]);
+        expect(props.customActionNameKey).toHaveLength(1);
     });
 
     it('navigates to the Salesforce screen instead of opening a dialog', () => {
