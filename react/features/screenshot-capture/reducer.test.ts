@@ -1,17 +1,11 @@
 import { Reducer } from 'redux';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import { SET_SCREENSHOT_CAPTURE } from './actionTypes';
 import './reducer';
-
-vi.mock('../base/redux/PersistenceRegistry', () => ({
-    default: {
-        register: vi.fn()
-    }
-}));
 
 type IScreenshotCaptureState = IReduxState['features/screenshot-capture'];
 
@@ -39,5 +33,11 @@ describe('Screenshot Capture Reducer Unit Tests', () => {
         });
 
         expect(disabled).toStrictEqual({ capturesEnabled: false });
+    });
+
+    it.each([ true, false ])('keeps capturesEnabled when it is already %s', value => {
+        const state = Object.freeze({ capturesEnabled: value });
+
+        expect(reducer(state, { type: SET_SCREENSHOT_CAPTURE, payload: value })).toStrictEqual(state);
     });
 });
