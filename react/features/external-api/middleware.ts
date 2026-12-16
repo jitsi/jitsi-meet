@@ -54,6 +54,22 @@ MiddlewareRegistry.register(store => next => action => {
 
         break;
     }
+    case PARTICIPANT_LEFT: {
+        const { id } = action.participant;
+        const participant = getParticipantById(store.getState(), id);
+
+        const result = next(action);
+
+        // Leaving a conference dispatches this action twice for every remote participant: when the conference starts to
+        // leave and when lib-jitsi-meet reports the user as left. Notify only when the participant is really removed,
+        // otherwise the participants count of the external API gets too low. The fake participants are checked in the
+        // state, because the action does not always have the flag.
+        if (participant && !participant.fakeParticipant && !getParticipantById(store.getState(), id)) {
+            APP.API.notifyUserLeft(id);
+        }
+
+        return result;
+    }
     case SET_LOADABLE_AVATAR_URL: {
         const { id, loadableAvatarUrl } = action.participant;
         const participant = getParticipantById(
@@ -196,18 +212,6 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
 
-    case PARTICIPANT_LEFT: {
-        const { participant } = action;
-        const { fakeParticipant } = participant;
-
-        // Skip sending participant left event for fake participants.
-        if (fakeParticipant) {
-            break;
-        }
-
-        APP.API.notifyUserLeft(action.participant.id);
-        break;
-    }
     case PARTICIPANT_JOINED: {
         const state = store.getState();
         const { defaultRemoteDisplayName } = state['features/base/config'];
