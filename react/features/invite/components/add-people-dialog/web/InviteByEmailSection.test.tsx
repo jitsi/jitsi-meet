@@ -10,61 +10,7 @@ import InviteByEmailSection from './InviteByEmailSection';
 const mockT = (key: string) => key;
 
 vi.mock('react-redux', () => ({
-    connect: () => (c: any) => c,
-    useDispatch: () => vi.fn(),
-    useSelector: () => undefined
-}));
-
-vi.mock('../../../../../../modules/UI/videolayout/LargeVideoManager', () => ({
-    default: vi.fn()
-}));
-
-vi.mock('../../../../../../modules/UI/videolayout/VideoContainer', () => ({
-    default: vi.fn()
-}));
-
-vi.mock('../../../../base/environment/environment', () => ({
-    isMobileBrowser: () => false
-}));
-
-vi.mock('../../../../base/lib-jitsi-meet/_.web', () => ({
-    default: {
-        events: {
-            track: {}
-        }
-    }
-}));
-
-vi.mock('../../../../base/lib-jitsi-meet/functions.any', () => ({}));
-
-vi.mock('../../../../base/lib-jitsi-meet', () => ({
-    JitsiRecordingConstants: {
-        status: {
-            OFF: 'off',
-            ON: 'on',
-            PENDING: 'pending'
-        }
-    },
-    JitsiTrackErrors: {
-        CONSTRAINT_FAILED: 'constraintFailed',
-        NOT_FOUND: 'notFound',
-        PERMISSION_DENIED: 'permissionDenied'
-    },
-    default: {
-        analytics: {},
-        errors: {
-            audioTranslation: {}
-        },
-        util: {
-            browser: {}
-        }
-    }
-}));
-
-vi.mock('../../../../base/i18n/i18next', () => ({
-    default: {
-        t: (k: string) => k
-    }
+    useDispatch: () => vi.fn()
 }));
 
 vi.mock('../../../../base/i18n/functions', () => ({
@@ -75,12 +21,16 @@ vi.mock('../../../../base/i18n/functions', () => ({
     )
 }));
 
-vi.mock('../../../../base/icons/components/withBranding', () => ({
-    default: ({ DefaultIcon }: any) => DefaultIcon
+vi.mock('../../../../base/icons/components/Icon', () => ({
+    default: () => null
 }));
 
 vi.mock('../../../../base/tooltip/components/Tooltip', () => ({
     default: ({ children }: any) => children
+}));
+
+vi.mock('../../../../notifications/actions', () => ({
+    showSuccessNotification: vi.fn()
 }));
 
 describe('InviteByEmailSection', () => {
@@ -159,6 +109,7 @@ describe('InviteByEmailSection', () => {
                 button.dispatchEvent(repeatEvent);
             });
             expect(writeText).toHaveBeenCalledTimes(1);
+            expect(parentKeyDown).not.toHaveBeenCalled();
         }
     );
 });
