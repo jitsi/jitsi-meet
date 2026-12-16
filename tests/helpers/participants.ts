@@ -14,17 +14,13 @@ const SUBJECT_XPATH = '//div[starts-with(@class, "subject-text")]';
  */
 export async function ensureOneParticipant(
         options?: IJoinOptions, participantOptions?: IParticipantOptions): Promise<void> {
-    if (!participantOptions) {
-        participantOptions = { name: P1 };
-    }
-    participantOptions.name = P1;
-
-    if (!participantOptions.token) {
-        participantOptions.token = config.jwt.preconfiguredToken;
-    }
-
-    // make sure the first participant is moderator, if supported by deployment
-    await joinParticipant(participantOptions, options);
+    // Make sure the first participant is moderator, if supported by deployment. This works on a copy, the caller may
+    // reuse its options for another participant, which must not join with the token of the first one.
+    await joinParticipant({
+        ...participantOptions,
+        name: P1,
+        token: participantOptions?.token ?? config.jwt.preconfiguredToken
+    }, options);
 }
 
 /**
@@ -176,12 +172,10 @@ export async function ensureTwoParticipants(
         options?: IJoinOptions, participantOptions?: IParticipantOptions): Promise<void> {
     await ensureOneParticipant(options, participantOptions);
 
-    if (!participantOptions) {
-        participantOptions = { name: P2 };
-    }
-    participantOptions.name = P2;
-
-    await joinParticipant(participantOptions, options);
+    await joinParticipant({
+        ...participantOptions,
+        name: P2
+    }, options);
 
     if (options?.skipInMeetingChecks) {
         return Promise.resolve();
