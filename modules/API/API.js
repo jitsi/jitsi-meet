@@ -5,12 +5,16 @@ import { createApiEvent } from '../../react/features/analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../react/features/analytics/functions';
 import {
     approveParticipantAudio,
+    approveParticipantDesktop,
     approveParticipantVideo,
     rejectParticipantAudio,
+    rejectParticipantDesktop,
     rejectParticipantVideo,
     requestDisableAudioModeration,
+    requestDisableDesktopModeration,
     requestDisableVideoModeration,
     requestEnableAudioModeration,
+    requestEnableDesktopModeration,
     requestEnableVideoModeration
 } from '../../react/features/av-moderation/actions';
 import { isEnabledFromState, isForceMuted } from '../../react/features/av-moderation/functions';
@@ -265,6 +269,13 @@ function initCommands() {
         'answer-knocking-participant': (id, approved) => {
             APP.store.dispatch(answerKnockingParticipant(id, approved));
         },
+        'approve-desktop': participantId => {
+            if (!isLocalParticipantModerator(APP.store.getState())) {
+                return;
+            }
+
+            APP.store.dispatch(approveParticipantDesktop(participantId));
+        },
         'approve-video': participantId => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
                 return;
@@ -469,12 +480,22 @@ function initCommands() {
             // conference.onExternalShareSignal.
             APP.conference.onExternalShareSignal(signal);
         },
-        'reject-participant': (participantId, mediaType) => {
+        'reject-participant': (participantId, mediaType = MEDIA_TYPE.AUDIO) => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
                 return;
             }
 
-            const reject = mediaType === MEDIA_TYPE.VIDEO ? rejectParticipantVideo : rejectParticipantAudio;
+            const reject = {
+                [MEDIA_TYPE.AUDIO]: rejectParticipantAudio,
+                [MEDIA_TYPE.DESKTOP]: rejectParticipantDesktop,
+                [MEDIA_TYPE.VIDEO]: rejectParticipantVideo
+            }[mediaType];
+
+            if (!reject) {
+                logger.error(`reject-participant: unsupported media type ${mediaType}`);
+
+                return;
+            }
 
             APP.store.dispatch(reject(participantId));
         },
@@ -607,23 +628,28 @@ function initCommands() {
             sendAnalytics(createApiEvent('chat.toggled'));
             APP.store.dispatch(toggleChat());
         },
-        'toggle-moderation': (enabled, mediaType) => {
+        'toggle-moderation': (enabled, mediaType = MEDIA_TYPE.AUDIO) => {
             const state = APP.store.getState();
 
             if (!isLocalParticipantModerator(state)) {
                 return;
             }
 
-            const enable = mediaType === MEDIA_TYPE.VIDEO
-                ? requestEnableVideoModeration : requestEnableAudioModeration;
-            const disable = mediaType === MEDIA_TYPE.VIDEO
-                ? requestDisableVideoModeration : requestDisableAudioModeration;
+            const actions = {
+                [MEDIA_TYPE.AUDIO]: [ requestEnableAudioModeration, requestDisableAudioModeration ],
+                [MEDIA_TYPE.DESKTOP]: [ requestEnableDesktopModeration, requestDisableDesktopModeration ],
+                [MEDIA_TYPE.VIDEO]: [ requestEnableVideoModeration, requestDisableVideoModeration ]
+            }[mediaType];
 
-            if (enabled) {
-                APP.store.dispatch(enable());
-            } else {
-                APP.store.dispatch(disable());
+            if (!actions) {
+                logger.error(`toggle-moderation: unsupported media type ${mediaType}`);
+
+                return;
             }
+
+            const [ enable, disable ] = actions;
+
+            APP.store.dispatch(enabled ? enable() : disable());
         },
         'toggle-participants-pane': enabled => {
             const toggleParticipantsPane = enabled
