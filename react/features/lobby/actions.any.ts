@@ -253,7 +253,7 @@ export function toggleLobbyMode(enabled?: boolean) {
         if (shouldEnable) {
             if (isInBreakoutRoom(state)) {
                 // The lobby belongs to the main room. Enabling it here would lock the guests out of the breakout room.
-                logger.warn('Ignoring enable lobby request because the local participant is in a breakout room.');
+                logger.info('Ignoring enable lobby request because the local participant is in a breakout room.');
             } else if (isEnablingLobbyAllowed(state)) {
                 conference?.enableLobby();
             } else {

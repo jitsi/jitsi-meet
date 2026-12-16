@@ -534,7 +534,9 @@ describe('mod_muc_breakout_rooms', () => {
 
             assert.notEqual(presence.attrs.type, 'error', 'the participant must join the breakout room');
 
-            await moderator.setMembersOnly(breakoutJid, true);
+            const result = await moderator.setMembersOnly(breakoutJid, true);
+
+            assert.strictEqual(result.attrs.type, 'result', 'the configuration form must be acknowledged');
 
             const removed = await participant.waitForPresence(
                 s => s.attrs.type === 'unavailable' && s.attrs.from === presence.attrs.from, 500)
@@ -546,8 +548,6 @@ describe('mod_muc_breakout_rooms', () => {
         it('a moderator can still make the main room members-only', async () => {
             const { mainJid, moderator } = await setup();
 
-            // The lobby is enabled by a moderator who is in the main room.
-            await moderator.joinRoom(mainJid);
             await moderator.setMembersOnly(mainJid, true);
 
             const guest = await createXmppClient({ params: { room: mainJid.split('@')[0] } });
@@ -559,6 +559,219 @@ describe('mod_muc_breakout_rooms', () => {
             assert.strictEqual(presence.attrs.type, 'error', 'the guest must not join directly');
             assert.ok(presence.getChild('error')?.getChild('registration-required'),
                 'expected <registration-required/>');
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // the lobby of the main room and the breakout rooms
+    // -------------------------------------------------------------------------
+    describe('lobby of the main room', () => {
+        const MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
+
+        /**
+         * Creates a room with two moderators and a breakout room that nobody joined yet, so its MUC room does not
+         * exist.
+         */
+        async function setup() {
+            const name = nextRoomName();
+            const mainJid = roomJid(name);
+            const { focus, moderator } = await createRoom(name);
+            const token = mintAsapToken({
+                room: name,
+                context: { user: { moderator: true } }
+            });
+            const moderator2 = await createXmppClient({ params: { room: name,
+                token } });
+
+            clients.push(focus, moderator, moderator2);
+            await moderator2.joinRoom(mainJid);
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_ADD, { subject: 'Group 1' });
+
+            const created = await waitForBreakoutUpdate(moderator);
+            const breakoutJid = Object.values(created.rooms).find(r => !r.isMainRoom)?.jid;
+
+            return {
+                breakoutJid,
+                focus,
+                mainJid,
+                moderator,
+                moderator2,
+
+                /** Connects a guest, who has no affiliation. */
+                async connectGuest() {
+                    const guest = await createXmppClient({ params: { room: name } });
+
+                    clients.push(guest);
+
+                    return guest;
+                }
+            };
+        }
+
+        /** Moves a client to another room. Returns the presence it receives, which can be an error. */
+        async function move(client, fromJid, toJid) {
+            await client.leaveRoom(fromJid);
+
+            return client.joinRoom(toJid, undefined, { displayName: 'Test' });
+        }
+
+        /** Creates the MUC room of the breakout room by moving the second moderator there. */
+        async function openBreakoutRoom({ breakoutJid, focus, mainJid, moderator2 }) {
+            await focus.joinRoom(breakoutJid, 'focus');
+
+            const presence = await move(moderator2, mainJid, breakoutJid);
+
+            assert.notEqual(presence.attrs.type, 'error', 'the moderator must join the breakout room');
+        }
+
+        /** Waits for the message that makes the clients read the settings of the room again. */
+        function waitForSettingsChanged(client, jid, timeout = 2000) {
+            return client.waitForMessage(
+                s => s.attrs.from === jid
+                    && s.getChild('x', MUC_USER_NS)?.getChildren('status')
+                        .some(status => status.attrs.code === '104'),
+                timeout);
+        }
+
+        /** Reads what lib-jitsi-meet uses to decide whether a moderator joins the lobby, and which one. */
+        async function getLobbySettings(client, jid) {
+            const query = (await client.sendDiscoInfo(jid)).getChild('query');
+            const features = query.getChildren('feature').map(f => f.attrs.var);
+            const lobbyField = query.getChild('x', 'jabber:x:data')?.getChildren('field')
+                .find(f => f.attrs.var === 'muc#roominfo_lobbyroom');
+
+            return {
+                lobbyJid: lobbyField?.getChildText('value') || undefined,
+                membersOnly: features.includes('muc_membersonly'),
+                open: features.includes('muc_open')
+            };
+        }
+
+        /** Checks that the second moderator, who is in the breakout room, sees a knocking guest and can admit them. */
+        async function assertCanAdmitFromBreakoutRoom({ breakoutJid, connectGuest, mainJid, moderator2 }) {
+            const { lobbyJid, membersOnly } = await getLobbySettings(moderator2, breakoutJid);
+
+            assert.strictEqual(membersOnly, true, 'the breakout room must report members-only');
+            assert.ok(lobbyJid, 'the breakout room must report the address of the lobby');
+            assert.notEqual((await moderator2.joinRoom(lobbyJid)).attrs.type, 'error',
+                'the moderator must join the lobby');
+
+            const guest = await connectGuest();
+            const refused = await guest.joinRoom(mainJid, undefined, { displayName: 'Guest' });
+
+            assert.strictEqual(refused.attrs.type, 'error', 'the guest must not join directly');
+
+            const knocking = await guest.joinRoom(lobbyJid, undefined, { displayName: 'Guest' });
+
+            await moderator2.waitForPresenceFrom(knocking.attrs.from);
+            await moderator2.sendRaw(
+                xml('message', { to: mainJid },
+                    xml('x', { xmlns: MUC_USER_NS },
+                        xml('invite', { to: guest.jid }))));
+            await guest.waitForMessage(s => s.getChild('x', MUC_USER_NS)?.getChild('invite'));
+
+            const presence = await guest.joinRoom(mainJid, undefined, { displayName: 'Guest' });
+
+            assert.notEqual(presence.attrs.type, 'error', 'the admitted guest must join');
+        }
+
+        it('a moderator who is in a breakout room when the lobby is enabled can admit from there', async () => {
+            const ctx = await setup();
+
+            await openBreakoutRoom(ctx);
+            await ctx.moderator.setMembersOnly(ctx.mainJid, true);
+            await waitForSettingsChanged(ctx.moderator2, ctx.breakoutJid);
+
+            await assertCanAdmitFromBreakoutRoom(ctx);
+        });
+
+        it('a moderator who opens a breakout room after the lobby is enabled can admit from there', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setMembersOnly(ctx.mainJid, true);
+            await openBreakoutRoom(ctx);
+
+            await assertCanAdmitFromBreakoutRoom(ctx);
+        });
+
+        it('a breakout room reports that the lobby was disabled', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setMembersOnly(ctx.mainJid, true);
+            await openBreakoutRoom(ctx);
+            await ctx.moderator.setMembersOnly(ctx.mainJid, false);
+            await waitForSettingsChanged(ctx.moderator2, ctx.breakoutJid);
+
+            assert.deepStrictEqual(await getLobbySettings(ctx.moderator2, ctx.breakoutJid), {
+                lobbyJid: undefined,
+                membersOnly: false,
+                open: true
+            });
+        });
+
+        it('a change of another setting of the main room is not sent to the breakout rooms', async () => {
+            const ctx = await setup();
+
+            await openBreakoutRoom(ctx);
+            await ctx.moderator.setRoomPassword(ctx.mainJid, 'secret');
+
+            const received = await waitForSettingsChanged(ctx.moderator2, ctx.breakoutJid, 500)
+                .then(() => true, () => false);
+
+            assert.strictEqual(received, false, 'the breakout room must not send status 104');
+        });
+
+        it('a guest can join a breakout room that was created while the lobby was enabled', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setMembersOnly(ctx.mainJid, true);
+            await openBreakoutRoom(ctx);
+            await ctx.moderator.setMembersOnly(ctx.mainJid, false);
+
+            const guest = await ctx.connectGuest();
+
+            assert.notEqual((await guest.joinRoom(ctx.mainJid)).attrs.type, 'error',
+                'the guest must join the main room');
+
+            const presence = await move(guest, ctx.mainJid, ctx.breakoutJid);
+
+            assert.notEqual(presence.attrs.type, 'error', 'the guest must join the breakout room');
+        });
+
+        it('a guest who is in a breakout room when the lobby is enabled can return to the main room', async () => {
+            const ctx = await setup();
+
+            await openBreakoutRoom(ctx);
+
+            const guest = await ctx.connectGuest();
+
+            assert.notEqual((await guest.joinRoom(ctx.mainJid)).attrs.type, 'error',
+                'the guest must join the main room');
+            assert.notEqual((await move(guest, ctx.mainJid, ctx.breakoutJid)).attrs.type, 'error',
+                'the guest must join the breakout room');
+
+            await ctx.moderator.setMembersOnly(ctx.mainJid, true);
+
+            const presence = await move(guest, ctx.breakoutJid, ctx.mainJid);
+
+            assert.notEqual(presence.attrs.type, 'error', 'the guest must return without waiting in the lobby');
+        });
+
+        it('a guest who waits in the lobby cannot join a breakout room', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setMembersOnly(ctx.mainJid, true);
+            await openBreakoutRoom(ctx);
+
+            const guest = await ctx.connectGuest();
+
+            const refused = await guest.joinRoom(ctx.mainJid, undefined, { displayName: 'Guest' });
+
+            assert.strictEqual(refused.attrs.type, 'error', 'the guest must not join the main room');
+
+            const presence = await guest.joinRoom(ctx.breakoutJid, undefined, { displayName: 'Guest' });
+
+            assert.strictEqual(presence.attrs.type, 'error', 'the guest must not join the breakout room');
         });
     });
 

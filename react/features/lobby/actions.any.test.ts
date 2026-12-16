@@ -51,6 +51,15 @@ describe('toggleLobbyMode', () => {
         expect(mocks.conference.disableLobby).not.toHaveBeenCalled();
     });
 
+    it('disables the lobby in a breakout room', async () => {
+        mocks.isInBreakoutRoom.mockReturnValue(true);
+
+        await toggle(false);
+
+        expect(mocks.conference.disableLobby).toHaveBeenCalledTimes(1);
+        expect(mocks.conference.enableLobby).not.toHaveBeenCalled();
+    });
+
     it('does not enable the lobby when there are visitors', async () => {
         mocks.visitorsCount.mockReturnValue(1);
 

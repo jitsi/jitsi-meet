@@ -325,8 +325,7 @@ export async function createXmppClient({ host = 'localhost', port = 5280, domain
         },
 
         /**
-         * Turns the members-only setting of a MUC room on or off, as lib-jitsi-meet does when a moderator enables or
-         * disables the lobby. Resolves when the server acknowledges the configuration form.
+         * Submits the members-only field of the room configuration form. Resolves when the server acknowledges it.
          *
          * @param {string} roomJid  e.g. 'room@conference.localhost'
          * @param {boolean} enabled
