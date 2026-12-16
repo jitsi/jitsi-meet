@@ -822,6 +822,16 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
         });
     end);
 
+    -- A breakout room cannot be members-only. The lobby belongs to the main room and affiliations come from there, so
+    -- prosody would remove the guests that are in the breakout room and refuse the ones that are moved to it later.
+    -- Turning the setting off is still allowed.
+    host_module:hook('muc-config-submitted/muc#roomconfig_membersonly', function(event)
+        if event.value then
+            module:log('warn', 'Ignoring members only for breakout room %s', event.room.jid);
+            return true;
+        end
+    end, 1); -- prosody handles it at 0
+
     local room_mt = breakout_rooms_muc_service.room_mt;
 
     room_mt.get_members_only = function(room)

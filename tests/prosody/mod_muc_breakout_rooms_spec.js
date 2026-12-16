@@ -483,6 +483,86 @@ describe('mod_muc_breakout_rooms', () => {
     });
 
     // -------------------------------------------------------------------------
+    // enabling the lobby from a breakout room
+    // -------------------------------------------------------------------------
+    describe('members-only', () => {
+
+        /**
+         * Creates a room with a breakout room. The moderator is in the breakout room, an anonymous participant is in
+         * the main room.
+         */
+        async function setup() {
+            const name = nextRoomName();
+            const { focus, moderator } = await createRoom(name);
+            const participant = await createXmppClient({ params: { room: name } });
+
+            clients.push(focus, moderator, participant);
+            await participant.joinRoom(roomJid(name));
+
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_ADD, { subject: 'Group 1' });
+
+            const created = await waitForBreakoutUpdate(moderator);
+            const breakoutJid = Object.values(created.rooms).find(r => !r.isMainRoom)?.jid;
+
+            await focus.joinRoom(breakoutJid, 'focus');
+
+            const presence = await moderator.joinRoom(breakoutJid);
+
+            assert.notEqual(presence.attrs.type, 'error', 'the moderator must join the breakout room');
+
+            return { breakoutJid,
+                mainJid: roomJid(name),
+                moderator,
+                participant };
+        }
+
+        it('a participant can join a breakout room after a moderator tried to make it members-only', async () => {
+            const { breakoutJid, moderator, participant } = await setup();
+
+            const result = await moderator.setMembersOnly(breakoutJid, true);
+
+            assert.strictEqual(result.attrs.type, 'result', 'the configuration form must be acknowledged');
+
+            const presence = await participant.joinRoom(breakoutJid);
+
+            assert.notEqual(presence.attrs.type, 'error', 'the participant must join the breakout room');
+        });
+
+        it('a participant stays in a breakout room when a moderator tries to make it members-only', async () => {
+            const { breakoutJid, moderator, participant } = await setup();
+            const presence = await participant.joinRoom(breakoutJid);
+
+            assert.notEqual(presence.attrs.type, 'error', 'the participant must join the breakout room');
+
+            await moderator.setMembersOnly(breakoutJid, true);
+
+            const removed = await participant.waitForPresence(
+                s => s.attrs.type === 'unavailable' && s.attrs.from === presence.attrs.from, 500)
+                .then(() => true, () => false);
+
+            assert.strictEqual(removed, false, 'the participant must not be removed from the breakout room');
+        });
+
+        it('a moderator can still make the main room members-only', async () => {
+            const { mainJid, moderator } = await setup();
+
+            // The lobby is enabled by a moderator who is in the main room.
+            await moderator.joinRoom(mainJid);
+            await moderator.setMembersOnly(mainJid, true);
+
+            const guest = await createXmppClient({ params: { room: mainJid.split('@')[0] } });
+
+            clients.push(guest);
+
+            const presence = await guest.joinRoom(mainJid, undefined, { displayName: 'Guest' });
+
+            assert.strictEqual(presence.attrs.type, 'error', 'the guest must not join directly');
+            assert.ok(presence.getChild('error')?.getChild('registration-required'),
+                'expected <registration-required/>');
+        });
+    });
+
+    // -------------------------------------------------------------------------
     // joining breakout rooms restricted to moderators and the moves they request
     // -------------------------------------------------------------------------
     describe('breakoutRoomJoinRestricted', () => {
