@@ -636,7 +636,10 @@ class Popover extends Component<IProps, IState> {
      * @returns {void}
      */
     _enableFocusLock() {
-        this.setState({ enableFocusLock: true });
+        // The portal reports that it is visible with a delay, by which time the popover may have been closed.
+        if (this.props.visible) {
+            this.setState({ enableFocusLock: true });
+        }
     }
 
     /**
