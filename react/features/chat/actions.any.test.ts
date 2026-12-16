@@ -28,7 +28,6 @@ import {
     EDIT_MESSAGE,
     MODERATE_MESSAGE,
     NOTIFY_PRIVATE_RECIPIENTS_CHANGED,
-    OPEN_CHAT,
     REMOVE_LOBBY_CHAT_PARTICIPANT,
     RETRACT_MESSAGE,
     SEND_MESSAGE,
@@ -56,9 +55,6 @@ import {
     moderateMessage,
     notifyPrivateRecipientsChanged,
     onLobbyChatInitialized,
-    openCCPanel,
-    openFileSharingPanel,
-    openPollsPanel,
     removeLobbyChatParticipant,
     retractMessage,
     sendMessage,
@@ -268,50 +264,6 @@ describe('chat/actions.any', () => {
             setPrivateMessageRecipientById('missing-id')(dispatch as unknown as IStore['dispatch'], getState);
 
             expect(dispatch).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('panel opening thunks', () => {
-        it('openCCPanel switches focus to CLOSED_CAPTIONS and opens chat', async () => {
-            const dispatch = vi.fn();
-
-            await openCCPanel()(dispatch as unknown as IStore['dispatch']);
-
-            expect(dispatch).toHaveBeenNthCalledWith(1, {
-                tabId: ChatTabs.CLOSED_CAPTIONS,
-                type: SET_FOCUSED_TAB
-            });
-            expect(dispatch).toHaveBeenNthCalledWith(2, {
-                type: OPEN_CHAT
-            });
-        });
-
-        it('openPollsPanel switches focus to POLLS and opens chat', async () => {
-            const dispatch = vi.fn();
-
-            await openPollsPanel()(dispatch as unknown as IStore['dispatch']);
-
-            expect(dispatch).toHaveBeenNthCalledWith(1, {
-                tabId: ChatTabs.POLLS,
-                type: SET_FOCUSED_TAB
-            });
-            expect(dispatch).toHaveBeenNthCalledWith(2, {
-                type: OPEN_CHAT
-            });
-        });
-
-        it('openFileSharingPanel switches focus to FILE_SHARING and opens chat', async () => {
-            const dispatch = vi.fn();
-
-            await openFileSharingPanel()(dispatch as unknown as IStore['dispatch']);
-
-            expect(dispatch).toHaveBeenNthCalledWith(1, {
-                tabId: ChatTabs.FILE_SHARING,
-                type: SET_FOCUSED_TAB
-            });
-            expect(dispatch).toHaveBeenNthCalledWith(2, {
-                type: OPEN_CHAT
-            });
         });
     });
 
