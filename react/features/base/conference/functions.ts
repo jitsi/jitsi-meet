@@ -557,6 +557,7 @@ export function sendLocalParticipant(
         avatarURL,
         email,
         features,
+        localRecording,
         name
     } = getLocalParticipant(stateful) ?? {};
 
@@ -579,6 +580,12 @@ export function sendLocalParticipant(
     // set after join would be ignored, so do not move this to a lazy/runtime toggle.
     if (toState(stateful)['features/base/config'].transcription?.diarize === true) {
         conference?.setLocalParticipantProperty(P_NAME_DIARIZE, true);
+    }
+
+    // A local recording keeps running when the participant moves to or from a breakout room,
+    // so let the people in the new room know about it, the same way they would on start.
+    if (localRecording && toState(stateful)['features/base/config'].localRecording?.notifyAllParticipants) {
+        conference?.setLocalParticipantProperty('localRecording', true);
     }
 
     conference?.setDisplayName(name);
