@@ -18,6 +18,7 @@ const makePoll = (pollId: string, question = 'Question?'): IPollData => ({
         { name: 'No', voters: [] }
     ],
     changingVote: false,
+    editing: false,
     lastVote: null,
     pollId,
     question,
@@ -41,17 +42,21 @@ describe('Polls History Reducer Unit Tests', () => {
     });
 
     it('registers persistence for polls history', () => {
+        const polls = {
+            'meeting-1': {
+                'poll-1': makePoll('poll-1')
+            }
+        };
         const state = {
             'features/polls-history': {
-                polls: {
-                    'meeting-1': {
-                        'poll-1': makePoll('poll-1')
-                    }
-                }
+                polls,
+                extra: 'ignored'
             }
         };
 
-        expect(PersistenceRegistry._getFilteredState(state)).toStrictEqual(state);
+        expect(PersistenceRegistry._getFilteredState(state)).toStrictEqual({
+            'features/polls-history': { polls }
+        });
     });
 
     it('returns default state', () => {
@@ -119,6 +124,33 @@ describe('Polls History Reducer Unit Tests', () => {
                 'meeting-1': {
                     'poll-1': poll1,
                     'poll-2': poll2
+                }
+            }
+        });
+    });
+
+    it('replaces an existing poll when saving with the same pollId', () => {
+        const poll1 = makePoll('poll-1', 'Q1?');
+        const updatedPoll1 = makePoll('poll-1', 'Updated Q1?');
+        const initial = freezeState({
+            polls: {
+                'meeting-1': {
+                    'poll-1': poll1
+                }
+            }
+        });
+
+        const state = reducer(initial, {
+            type: SAVE_POLL_IN_HISTORY,
+            meetingId: 'meeting-1',
+            pollId: 'poll-1',
+            poll: updatedPoll1
+        });
+
+        expect(state).toStrictEqual({
+            polls: {
+                'meeting-1': {
+                    'poll-1': updatedPoll1
                 }
             }
         });
