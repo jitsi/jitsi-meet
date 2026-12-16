@@ -1,5 +1,3 @@
-// @vitest-environment happy-dom
-
 import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
@@ -112,7 +110,7 @@ describe('Time Timer Reducer Unit Tests', () => {
                 type: START_TIME_TIMER,
                 durationSeconds,
                 nowUnix,
-                elapsedSeconds: -600 // joined 10 min early
+                elapsedSeconds: -600
             });
 
             expect(state.running).toBe(true);
@@ -127,7 +125,7 @@ describe('Time Timer Reducer Unit Tests', () => {
                 type: START_TIME_TIMER,
                 durationSeconds,
                 nowUnix,
-                elapsedSeconds: 7200 // joined 2 hours late
+                elapsedSeconds: 7200
             });
 
             expect(state.running).toBe(true);
@@ -137,6 +135,19 @@ describe('Time Timer Reducer Unit Tests', () => {
             expect(state.expired).toBe(true);
         });
 
+        it('sets warningTriggered true when remaining time equals threshold', () => {
+            const nowUnix = 1700000000000;
+            const durationSeconds = 3600;
+            const state = reducer(undefined, {
+                type: START_TIME_TIMER,
+                durationSeconds,
+                nowUnix,
+                elapsedSeconds: 3600 - WARNING_THRESHOLD_SECONDS
+            });
+
+            expect(state.warningTriggered).toBe(true);
+        });
+
         it('sets warningTriggered true when joining inside warning window', () => {
             const nowUnix = 1700000000000;
             const durationSeconds = 3600;
@@ -144,7 +155,7 @@ describe('Time Timer Reducer Unit Tests', () => {
                 type: START_TIME_TIMER,
                 durationSeconds,
                 nowUnix,
-                elapsedSeconds: 3600 - WARNING_THRESHOLD_SECONDS + 10 // inside warning window
+                elapsedSeconds: 3600 - WARNING_THRESHOLD_SECONDS + 10
             });
 
             expect(state.warningTriggered).toBe(true);
@@ -157,10 +168,42 @@ describe('Time Timer Reducer Unit Tests', () => {
                 type: START_TIME_TIMER,
                 durationSeconds,
                 nowUnix,
-                elapsedSeconds: 3600 + 10 // past scheduled end
+                elapsedSeconds: 3600 + 10
             });
 
             expect(state.warningTriggered).toBe(true);
+        });
+
+        it('restarts timer: resets acknowledged and expired, preserves calendar fields', () => {
+            const initial: ITimeTimerState = Object.freeze({
+                acknowledged: true,
+                expired: true,
+                calendarDurationSeconds: 3600,
+                calendarStartTimeUnix: 1700000000000,
+                calendarUrl: 'https://example.com',
+                durationSeconds: 1800,
+                overSeconds: 60,
+                remainingSeconds: 0,
+                running: true,
+                scheduledEndUnix: 1700000000000,
+                warningTriggered: true
+            });
+
+            const state = reducer(initial, {
+                type: START_TIME_TIMER,
+                durationSeconds: 3600,
+                nowUnix: 1700000000000,
+                elapsedSeconds: 0
+            });
+
+            expect(state.running).toBe(true);
+            expect(state.durationSeconds).toBe(3600);
+            expect(state.acknowledged).toBe(false);
+            expect(state.expired).toBe(false);
+            expect(state.warningTriggered).toBe(false);
+            expect(state.calendarDurationSeconds).toBe(3600);
+            expect(state.calendarStartTimeUnix).toBe(1700000000000);
+            expect(state.calendarUrl).toBe('https://example.com');
         });
     });
 
@@ -191,7 +234,6 @@ describe('Time Timer Reducer Unit Tests', () => {
             expect(state.warningTriggered).toBe(false);
             expect(state.acknowledged).toBe(false);
 
-            // Calendar fields preserved
             expect(state.calendarDurationSeconds).toBe(3600);
             expect(state.calendarStartTimeUnix).toBe(1700000000000);
             expect(state.calendarUrl).toBe('https://example.com');
@@ -304,7 +346,7 @@ describe('Time Timer Reducer Unit Tests', () => {
         it('updates remaining and expired when time passes', () => {
             const nowUnix = 1700000000000;
             const durationSeconds = 3600;
-            const scheduledEndUnix = nowUnix + 1800000; // 30 min remaining
+            const scheduledEndUnix = nowUnix + 1800000;
 
             const initial: ITimeTimerState = Object.freeze({
                 acknowledged: false,
@@ -320,9 +362,9 @@ describe('Time Timer Reducer Unit Tests', () => {
                 warningTriggered: false
             });
 
-            const state = reducer(initial, { type: TICK_TIME_TIMER, nowUnix: nowUnix + 600000 }); // 10 min later
+            const state = reducer(initial, { type: TICK_TIME_TIMER, nowUnix: nowUnix + 600000 });
 
-            expect(state.remainingSeconds).toBe(1200); // 20 min
+            expect(state.remainingSeconds).toBe(1200);
             expect(state.overSeconds).toBe(0);
             expect(state.expired).toBe(false);
             expect(state.scheduledEndUnix).toBe(scheduledEndUnix);
@@ -331,7 +373,7 @@ describe('Time Timer Reducer Unit Tests', () => {
         it('transitions to expired and sets overSeconds when time passes end', () => {
             const nowUnix = 1700000000000;
             const durationSeconds = 3600;
-            const scheduledEndUnix = nowUnix - 1000; // just passed end
+            const scheduledEndUnix = nowUnix - 1000;
 
             const initial: ITimeTimerState = Object.freeze({
                 acknowledged: false,
@@ -351,13 +393,13 @@ describe('Time Timer Reducer Unit Tests', () => {
 
             expect(state.expired).toBe(true);
             expect(state.remainingSeconds).toBe(0);
-            expect(state.overSeconds).toBe(6); // 5 sec + 1 sec original
+            expect(state.overSeconds).toBe(6);
         });
 
-        it('does not modify warningTriggered on tick (only START sets it)', () => {
+        it('does not modify warningTriggered on tick; middleware dispatches SET_TIME_TIMER_WARNING_TRIGGERED', () => {
             const nowUnix = 1700000000000;
             const durationSeconds = 3600;
-            const scheduledEndUnix = nowUnix + WARNING_THRESHOLD_SECONDS * 1000 + 1000; // just outside warning
+            const scheduledEndUnix = nowUnix + WARNING_THRESHOLD_SECONDS * 1000 + 1000;
 
             const initial: ITimeTimerState = Object.freeze({
                 acknowledged: false,
@@ -373,11 +415,36 @@ describe('Time Timer Reducer Unit Tests', () => {
                 warningTriggered: false
             });
 
-            const state = reducer(initial, { type: TICK_TIME_TIMER, nowUnix: nowUnix + 2000 }); // crosses into warning
+            const state = reducer(initial, { type: TICK_TIME_TIMER, nowUnix: nowUnix + 2000 });
 
-            // TICK does not modify warningTriggered; only START sets it
             expect(state.warningTriggered).toBe(false);
             expect(state.remainingSeconds).toBe(WARNING_THRESHOLD_SECONDS - 1);
+        });
+
+        it('sets expired but overSeconds is 0 when tick exactly at scheduledEndUnix', () => {
+            const nowUnix = 1700000000000;
+            const durationSeconds = 3600;
+            const scheduledEndUnix = nowUnix;
+
+            const initial: ITimeTimerState = Object.freeze({
+                acknowledged: false,
+                calendarDurationSeconds: undefined,
+                calendarStartTimeUnix: undefined,
+                calendarUrl: undefined,
+                durationSeconds,
+                expired: false,
+                overSeconds: 0,
+                remainingSeconds: 10,
+                running: true,
+                scheduledEndUnix,
+                warningTriggered: false
+            });
+
+            const state = reducer(initial, { type: TICK_TIME_TIMER, nowUnix });
+
+            expect(state.expired).toBe(true);
+            expect(state.remainingSeconds).toBe(0);
+            expect(state.overSeconds).toBe(0);
         });
     });
 });
