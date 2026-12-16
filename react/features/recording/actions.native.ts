@@ -20,6 +20,22 @@ export function openHighlightDialog() {
 }
 
 /**
+ * Opens the recording and transcription screen. On native it is a screen of the conference navigator, so it is
+ * opened by navigating to it rather than as a dialog: that gives it the navigator's header and back button, and
+ * lets it close itself by navigating back.
+ *
+ * @param {Object} params - The parameters of the screen.
+ * @param {boolean} params.recordAudioAndVideo - Whether to show the audio and video recording section; pass
+ * {@code false} to only offer transcription.
+ * @returns {Function}
+ */
+export function openRecordingTranscriptionDialog(params?: { recordAudioAndVideo?: boolean; }) {
+    return () => {
+        navigate(screen.conference.recording, params);
+    };
+}
+
+/**
  * Displays the notification suggesting to start the recording.
  *
  * @returns {void}

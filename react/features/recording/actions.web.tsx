@@ -57,6 +57,20 @@ export function grantRecordingConsentAndUnmute() {
 }
 
 /**
+ * Opens the recording and transcription dialog.
+ *
+ * @param {Object} params - The props of the dialog.
+ * @param {boolean} params.recordAudioAndVideo - Whether to show the audio and video recording section; pass
+ * {@code false} to only offer transcription.
+ * @returns {Function}
+ */
+export function openRecordingTranscriptionDialog(params?: { recordAudioAndVideo?: boolean; }) {
+    return (dispatch: IStore['dispatch']) => {
+        dispatch(openDialog('RecordingTranscriptionDialog', RecordingTranscriptionDialog, params));
+    };
+}
+
+/**
  * Displays the notification suggesting to start the recording.
  *
  * @returns {void}
