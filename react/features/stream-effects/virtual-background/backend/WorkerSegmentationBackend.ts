@@ -2,6 +2,9 @@ import { getBaseUrl } from '../../../base/util/helpers';
 import logger from '../../../virtual-background/logger';
 import { BackendType, IDeviceCapabilities } from '../DeviceTierDetector';
 
+/** Inference deadline, with room for the first frame on a cold GPU backend. */
+const INFERENCE_TIMEOUT_MS = 10_000;
+
 /**
  * Worker-based segmentation backend.
  *
@@ -18,8 +21,7 @@ import { BackendType, IDeviceCapabilities } from '../DeviceTierDetector';
  */
 export default class WorkerSegmentationBackend {
     _capabilities: IDeviceCapabilities;
-    _pendingInferHandler: ((e: MessageEvent) => void) | null = null;
-    _pendingInferResolve: ((value: ImageData | null) => void) | null = null;
+    _settlePendingInference: ((value: ImageData | null) => void) | null = null;
     _worker: Worker | null = null;
     _workerReady = false;
 
@@ -159,14 +161,16 @@ export default class WorkerSegmentationBackend {
      * mask Uint8ClampedArray (also transferred). The mask is wrapped in an ImageData and returned
      * directly — no EMA smoothing is applied here.
      *
-     * Only one inference call can be in flight at a time. The caller (processor) is responsible
-     * for enforcing sequential call discipline.
+     * Only one inference call can be in flight at a time. An overlapping call closes its
+     * bitmap and returns null.
      *
      * @param {ImageBitmap} bitmap - Pre-scaled camera frame at seg resolution.
      * @returns {Promise<ImageData | null>} Raw mask, or null if inference failed.
      */
     infer(bitmap: ImageBitmap): Promise<ImageData | null> {
-        if (!this._worker || !this._workerReady) {
+        const worker = this._worker;
+
+        if (!worker || !this._workerReady || this._settlePendingInference) {
             bitmap.close();
 
             return Promise.resolve(null);
@@ -174,42 +178,52 @@ export default class WorkerSegmentationBackend {
 
         const { promise, resolve } = Promise.withResolvers<ImageData | null>();
 
-        this._pendingInferResolve = resolve;
+        const onMessage = (e: MessageEvent) => {
+            const settle = this._settlePendingInference;
 
-        const handler = (e: MessageEvent) => {
             if (e.data.type === 'mask') {
-                this._worker?.removeEventListener('message', handler);
-                if (this._pendingInferHandler === handler) {
-                    this._pendingInferHandler = null;
+                try {
+                    settle?.(new ImageData(e.data.data, e.data.width, e.data.height));
+                } catch (error) {
+                    logger.warn('[WorkerBackend] Invalid inference mask:', error);
+                    settle?.(null);
                 }
-                if (this._pendingInferResolve === resolve) {
-                    this._pendingInferResolve = null;
-                }
-
-                resolve(new ImageData(
-                    e.data.data as Uint8ClampedArray,
-                    e.data.width as number,
-                    e.data.height as number
-                ));
             } else if (e.data.type === 'infer_error') {
-                this._worker?.removeEventListener('message', handler);
-                if (this._pendingInferHandler === handler) {
-                    this._pendingInferHandler = null;
-                }
-                if (this._pendingInferResolve === resolve) {
-                    this._pendingInferResolve = null;
-                }
                 logger.warn('[WorkerBackend] Worker inference error:', e.data.error);
-                resolve(null);
+                settle?.(null);
             }
         };
 
-        this._pendingInferHandler = handler;
-        this._worker.addEventListener('message', handler);
-        this._worker.postMessage(
-            { bitmap, type: 'infer' },
-            [ bitmap as unknown as Transferable ]
-        );
+        const failWorker = (reason: string) => {
+            logger.warn('[WorkerBackend] Inference worker failed:', reason);
+
+            // Replies have no request IDs. Discard this worker so a late mask cannot match a later frame.
+            void this.stop();
+        };
+        const onWorkerError = (e: Event) => failWorker(e.type);
+        const timeout = setTimeout(() => failWorker('inference timed out'), INFERENCE_TIMEOUT_MS);
+
+        const settle = (value: ImageData | null) => {
+            clearTimeout(timeout);
+            worker.removeEventListener('message', onMessage);
+            worker.removeEventListener('error', onWorkerError);
+            worker.removeEventListener('messageerror', onWorkerError);
+            this._settlePendingInference = null;
+            resolve(value);
+        };
+
+        this._settlePendingInference = settle;
+        worker.addEventListener('message', onMessage);
+        worker.addEventListener('error', onWorkerError);
+        worker.addEventListener('messageerror', onWorkerError);
+
+        try {
+            worker.postMessage({ bitmap, type: 'infer' }, [ bitmap as unknown as Transferable ]);
+        } catch (error) {
+            bitmap.close();
+            logger.warn('[WorkerBackend] Could not transfer frame to inference worker:', error);
+            settle(null);
+        }
 
         return promise;
     }
@@ -217,18 +231,12 @@ export default class WorkerSegmentationBackend {
     /**
      * Stops the inference worker and releases all resources.
      *
-     * Aborts any pending inference call (removes the message handler and resolves with null),
-     * sends a stop message to the worker, and terminates it.
+     * Resolves any pending inference with null and terminates the worker.
      *
      * @returns {Promise<void>}
      */
     async stop(): Promise<void> {
-        if (this._pendingInferHandler && this._worker) {
-            this._worker.removeEventListener('message', this._pendingInferHandler);
-        }
-        this._pendingInferHandler = null;
-        this._pendingInferResolve?.(null);
-        this._pendingInferResolve = null;
+        this._settlePendingInference?.(null);
 
         if (this._worker) {
             this._worker.terminate();
