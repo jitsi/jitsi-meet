@@ -516,6 +516,7 @@ describe('Lobby Middleware Unit Tests', () => {
             store.dispatch({ id: 'k1', type: KNOCKING_PARTICIPANT_LEFT });
             expect(mocks.showNotification).toHaveBeenCalledTimes(2);
 
+            mocks.hideNotification.mockClear();
             store.dispatch({ id: 'k2', type: KNOCKING_PARTICIPANT_LEFT });
             expect(passedToNext).toContainEqual({ id: 'k2', type: KNOCKING_PARTICIPANT_LEFT });
             expect(mocks.hideNotification).toHaveBeenLastCalledWith(LOBBY_NOTIFICATION_ID);
