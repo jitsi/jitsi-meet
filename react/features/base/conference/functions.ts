@@ -652,12 +652,13 @@ export function updateTrackMuteState(stateful: IStateful, dispatch: IStore['disp
  *
  * @param {Object|Function} stateful - Either the whole Redux state object or the Redux store's {@code getState} method.
  * @param {Function} dispatch - Redux dispatch function.
- * @param {Array} params - The parameters for the destroy event.
+ * @param {Array} params - The parameters for the destroy event: the reason and the jid of the alternate venue.
  *
  * @returns {boolean} - True if the destroyed conference was the current one, and we are reconnecting, false otherwise.
  */
 export function processDestroyConferenceEvent(stateful: IStateful, dispatch: IStore['dispatch'], params: Array<any>) {
-    const [ jid ] = params;
+    // The params of CONFERENCE_DESTROYED are the reason and then the alternate venue (the jid to move to).
+    const [ , jid ] = params;
     const conference = getCurrentConference(stateful);
 
     // if the jid of the room is the same as the current conference, we are being
