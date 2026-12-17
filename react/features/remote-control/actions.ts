@@ -30,6 +30,7 @@ import RemoteControlAuthorizationDialog from './components/RemoteControlAuthoriz
 import {
     DISCO_REMOTE_CONTROL_FEATURE,
     EVENTS,
+    MAX_BUFFERED_AMOUNT_FOR_MOUSE_EVENTS,
     MAX_MOUSE_EVENTS_PER_SECOND,
     PERMISSIONS_ACTIONS,
     REMOTE_CONTROL_MESSAGE_NAME,
@@ -61,7 +62,8 @@ let eventThrottle: RemoteControlEventThrottle | undefined;
  * Returns the throttle for the events that the controller sends. Creates it
  * on the first call. Only the getState of the first call is used. The send
  * function reads the conference and the controlled participant when it sends
- * an event.
+ * an event. Mouse moves and scrolls wait while the send buffer of the bridge
+ * channel is full.
  *
  * @param {Function} getState - The redux getState function.
  * @returns {RemoteControlEventThrottle}
@@ -74,7 +76,12 @@ function getEventThrottle(getState: IStore['getState']) {
             const { controlled } = state['features/remote-control'].controller;
 
             sendRemoteControlEndpointMessage(conference, controlled, event);
-        }, MAX_MOUSE_EVENTS_PER_SECOND);
+        }, MAX_MOUSE_EVENTS_PER_SECOND, () => {
+            const { conference } = getState()['features/base/conference'];
+            const bufferedAmount = conference?.getBridgeChannelBufferedAmount?.() ?? 0;
+
+            return bufferedAmount > MAX_BUFFERED_AMOUNT_FOR_MOUSE_EVENTS;
+        });
     }
 
     return eventThrottle;

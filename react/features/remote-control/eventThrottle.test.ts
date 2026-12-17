@@ -207,7 +207,8 @@ describe('RemoteControlEventThrottle', () => {
     it('waits at most one interval when the clock goes back', () => {
         let now = 10000;
         const steppedSent: IRemoteControlEvent[] = [];
-        const stepped = new RemoteControlEventThrottle(event => steppedSent.push(event), 50, () => now);
+        const stepped = new RemoteControlEventThrottle(
+            event => steppedSent.push(event), 50, undefined, () => now);
 
         stepped.mouseMove(0.1, 0.1);
 
@@ -220,5 +221,123 @@ describe('RemoteControlEventThrottle', () => {
             { type: 'mousemove', x: 0.1, y: 0.1 },
             { type: 'mousemove', x: 0.2, y: 0.2 }
         ]);
+    });
+
+    describe('while the channel is blocked', () => {
+        let blocked: boolean;
+        let gated: RemoteControlEventThrottle;
+
+        beforeEach(() => {
+            blocked = false;
+            gated = new RemoteControlEventThrottle(event => {
+                sent.push(event);
+                sendTimes.push(performance.now());
+            }, 50, () => blocked);
+        });
+
+        it('keeps only the latest position and sends it when the channel drains', () => {
+            blocked = true;
+            for (let i = 1; i <= 10; i++) {
+                gated.mouseMove(i / 10, 0.5);
+                vi.advanceTimersByTime(7);
+            }
+            expect(sent).toEqual([]);
+
+            blocked = false;
+            vi.advanceTimersByTime(20);
+            expect(sent).toEqual([ { type: 'mousemove', x: 1, y: 0.5 } ]);
+        });
+
+        it('adds the scroll deltas while blocked', () => {
+            blocked = true;
+            gated.mouseScroll(0, 3);
+            vi.advanceTimersByTime(50);
+            gated.mouseScroll(0, 4);
+            vi.advanceTimersByTime(50);
+            expect(sent).toEqual([]);
+
+            blocked = false;
+            vi.advanceTimersByTime(20);
+            expect(sent).toEqual([ { type: 'mousescroll', x: 0, y: 7 } ]);
+        });
+
+        it('still sends a click, after the pending move', () => {
+            blocked = true;
+            gated.mouseMove(0.4, 0.6);
+            gated.sendNow({ type: 'mousedown', button: 1 });
+
+            expect(sent).toEqual([
+                { type: 'mousemove', x: 0.4, y: 0.6 },
+                { type: 'mousedown', button: 1 }
+            ]);
+        });
+
+        it('stops checking after a click sends the pending move', () => {
+            let checks = 0;
+            const counted = new RemoteControlEventThrottle(() => undefined, 50, () => {
+                checks++;
+
+                return true;
+            });
+
+            counted.mouseMove(0.1, 0.1);
+            vi.advanceTimersByTime(100);
+            counted.sendNow({ type: 'mousedown', button: 1 });
+
+            const checksAtClick = checks;
+
+            vi.advanceTimersByTime(1000);
+            expect(checks).toBe(checksAtClick);
+        });
+
+        it('keeps the rate limit after the channel drains', () => {
+            blocked = true;
+            gated.mouseMove(0.1, 0.1);
+            vi.advanceTimersByTime(100);
+            blocked = false;
+
+            for (let i = 0; i < 143; i++) {
+                gated.mouseMove(i / 143, 0.5);
+                vi.advanceTimersByTime(7);
+            }
+            vi.runAllTimers();
+
+            expect(minGap(sendTimes)).toBeGreaterThanOrEqual(20);
+        });
+
+        it('checks the channel at most once per interval', () => {
+            let checks = 0;
+            const counted = new RemoteControlEventThrottle(() => undefined, 50, () => {
+                checks++;
+
+                return true;
+            });
+
+            // A move every 7 ms for one second.
+            for (let i = 0; i < 143; i++) {
+                counted.mouseMove(i / 143, 0.5);
+                vi.advanceTimersByTime(7);
+            }
+
+            expect(checks).toBeLessThanOrEqual(51);
+        });
+
+        it('stops checking after a reset', () => {
+            let checks = 0;
+            const counted = new RemoteControlEventThrottle(() => undefined, 50, () => {
+                checks++;
+
+                return true;
+            });
+
+            counted.mouseMove(0.1, 0.1);
+            vi.advanceTimersByTime(100);
+            counted.reset();
+
+            const checksAtReset = checks;
+
+            vi.advanceTimersByTime(1000);
+            expect(checks).toBe(checksAtReset);
+        });
     });
 });

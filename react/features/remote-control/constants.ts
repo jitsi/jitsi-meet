@@ -75,6 +75,15 @@ export const EVENTS = {
 export const MAX_MOUSE_EVENTS_PER_SECOND = 60;
 
 /**
+ * The controller does not send a mousemove or a mousescroll message while the
+ * bridge channel has more than this number of bytes that it did not transmit
+ * yet. It keeps the latest values and sends them when the channel drains. One
+ * message is about 130 bytes, so this is about 30 messages, or half a second
+ * of mouse moves.
+ */
+export const MAX_BUFFERED_AMOUNT_FOR_MOUSE_EVENTS = 4096;
+
+/**
  * Types of remote-control requests.
  *
   * @readonly

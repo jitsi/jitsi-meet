@@ -29,15 +29,20 @@ interface IPoint {
  * interval, and the controlled side applies the scroll at the latest position
  * of the cursor.
  *
+ * While {@code isBlocked} returns true (for example, while the send buffer of
+ * the channel is full), the throttle keeps the pending events and checks again
+ * after one interval. So it does not queue positions that are already old.
+ *
  * Events given to {@code sendNow} (clicks and keys) are sent at once, after
- * the pending events. The controlled side then applies a click or a key at the
- * latest position of the cursor.
+ * the pending events, also while the throttle is blocked. The controlled side
+ * then applies a click or a key at the latest position of the cursor.
  *
  * On the controlled side, a drag gets fewer intermediate positions than the
  * browser delivers. For a drag at 1500 pixels per second and 60 events per
  * second, the positions are 25 pixels apart.
  */
 export default class RemoteControlEventThrottle {
+    private readonly _isBlocked: () => boolean;
     private readonly _minInterval: number;
     private readonly _now: () => number;
     private readonly _send: (event: IRemoteControlEvent) => void;
@@ -53,6 +58,8 @@ export default class RemoteControlEventThrottle {
      * @param {number} maxEventsPerSecond - The number of intervals per second.
      * In each interval, the throttle sends at most one mousemove and one
      * mousescroll.
+     * @param {Function} [isBlocked] - Returns true when the throttle must not
+     * send a mousemove or a mousescroll now. The default always returns false.
      * @param {Function} [now] - Returns the current time in milliseconds. The
      * default is {@code performance.now}, which does not go back when the
      * system clock changes.
@@ -60,9 +67,11 @@ export default class RemoteControlEventThrottle {
     constructor(
             send: (event: IRemoteControlEvent) => void,
             maxEventsPerSecond: number,
+            isBlocked: () => boolean = () => false,
             now: () => number = () => performance.now()) {
         this._send = send;
         this._minInterval = 1000 / maxEventsPerSecond;
+        this._isBlocked = isBlocked;
         this._now = now;
     }
 
@@ -180,13 +189,13 @@ export default class RemoteControlEventThrottle {
     }
 
     /**
-     * Sends the pending events now, or starts a timer to send them when the
-     * interval is over.
+     * Sends the pending events now, or starts a timer to try again when the
+     * interval is over or, if the throttle is blocked, after one interval.
      *
      * @returns {void}
      */
     private _schedule() {
-        if (this._timeout !== undefined) {
+        if (this._timeout !== undefined || (!this._pendingMove && !this._pendingScroll)) {
             return;
         }
 
@@ -194,15 +203,34 @@ export default class RemoteControlEventThrottle {
         // goes back.
         const wait = Math.min(this._lastSent + this._minInterval - this._now(), this._minInterval);
 
-        if (wait <= 0) {
+        if (wait <= 0 && !this._isBlocked()) {
             this._flushPending();
-        } else {
-            // A timer can round a fractional delay down. Round it up, so that
-            // the timer does not fire before the interval is over.
-            this._timeout = setTimeout(() => {
-                this._timeout = undefined;
-                this._flushPending();
-            }, Math.ceil(wait));
+
+            return;
         }
+
+        this._startTimer(wait > 0 ? wait : this._minInterval);
+    }
+
+    /**
+     * Starts a timer. When it fires, the interval is over, so it does not
+     * compute the wait again (the clock can have gone back). It sends the
+     * pending events, or starts a new timer of one interval if the throttle is
+     * blocked.
+     *
+     * @param {number} delay - The delay in milliseconds.
+     * @returns {void}
+     */
+    private _startTimer(delay: number) {
+        // A timer can round a fractional delay down. Round it up, so that the
+        // timer does not fire before the interval is over.
+        this._timeout = setTimeout(() => {
+            this._timeout = undefined;
+            if (this._isBlocked()) {
+                this._startTimer(this._minInterval);
+            } else {
+                this._flushPending();
+            }
+        }, Math.ceil(delay));
     }
 }
