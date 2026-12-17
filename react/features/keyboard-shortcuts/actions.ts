@@ -19,7 +19,7 @@ import {
 import { areKeyboardShortcutsEnabled, getKeyboardShortcuts } from './functions';
 import logger from './logger';
 import { IKeyboardShortcut } from './types';
-import { getKeyboardKey, getPriorityFocusedElement } from './utils';
+import { getKeyboardKey, getPriorityFocusedElement, isPriorityElement } from './utils';
 
 /**
  * Action to register a new shortcut.
@@ -221,7 +221,7 @@ export function initKeyboardShortcuts() {
             const focusedElement = getPriorityFocusedElement();
             const key = getKeyboardKey(e).toUpperCase();
 
-            if (key === ' ' && !focusedElement && !e.defaultPrevented) {
+            if (key === ' ' && !focusedElement && !isPriorityElement(e.target)) {
                 clearTimeout(pttTimeout);
 
                 if (e.repeat) {
