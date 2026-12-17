@@ -120,7 +120,7 @@ import './middleware';
  * Creates a minimal typed store harness for testing {@code PARTICIPANT_UPDATED} in the visitors middleware.
  *
  * @param {Object} [options] - Initial state overrides.
- * @returns {Object} The store harness with a {@code dispatchParticipantUpdated} helper.
+ * @returns {Object} The store harness with an {@code invoke} helper.
  */
 function createTestStore(options: {
     count?: number;
@@ -223,7 +223,9 @@ describe('visitors middleware PARTICIPANT_UPDATED', () => {
         expect(mocks.wsDisconnect).toHaveBeenCalledTimes(1);
     });
 
-    it('does not repeat queue or notification handling when moderator role does not change', () => {
+    it('does not repeat queue or notification handling when moderator role does not change and socket is open', () => {
+        mocks.wsIsActive.mockReturnValue(true);
+
         const { invoke, next } = createTestStore({ count: 2, live: false, role: 'moderator' });
 
         invoke({ id: 'remote-2', name: 'Bob' });
@@ -234,6 +236,24 @@ describe('visitors middleware PARTICIPANT_UPDATED', () => {
         expect(mocks.showNotification).not.toHaveBeenCalled();
         expect(mocks.hideNotification).not.toHaveBeenCalled();
         expect(mocks.wsDisconnect).not.toHaveBeenCalled();
+    });
+
+    it('re-subscribes to visitor queue when a moderator\'s queue websocket is closed', () => {
+        mocks.wsIsActive.mockReturnValue(false);
+
+        const { invoke, next } = createTestStore({ count: 4, live: false, role: 'moderator' });
+
+        invoke({ id: 'remote-2', name: 'Bob' });
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(mocks.wsConnect).toHaveBeenCalledTimes(1);
+        expect(mocks.showNotification).toHaveBeenCalledWith(
+            expect.objectContaining({
+                descriptionArguments: { waitingVisitors: 4 },
+                uid: VISITORS_NOT_LIVE_NOTIFICATION_ID
+            }),
+            NOTIFICATION_TIMEOUT_TYPE.STICKY
+        );
     });
 
     it('cleans up go-live notification and queue websocket when a moderator loses the role', () => {
