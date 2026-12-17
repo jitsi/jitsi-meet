@@ -162,6 +162,10 @@ export class NoiseSuppressionEffect {
      * @returns {void}
      */
     stopEffect(): void {
+        if (!this._run) {
+            return;
+        }
+
         this._run = undefined;
 
         // Sync original track muted state with effect state before removing the effect.
