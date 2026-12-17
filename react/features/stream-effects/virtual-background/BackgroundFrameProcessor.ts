@@ -102,6 +102,7 @@ export default class BackgroundFrameProcessor {
     _inferenceSkipCounter = 0;
     _isReady = false;
     _maskAccumF32: Float32Array | null = null;
+    _initPromise: Promise<void> | null = null;
     _options: IVirtualBackground;
     _temporalBlendRatio: number;
     _vbConfig?: IVirtualBackgroundAdvancedConfig;
@@ -157,9 +158,21 @@ export default class BackgroundFrameProcessor {
         if (this._isReady) {
             return;
         }
-        await this._backend.init();
-        this._isReady = true;
-        logger.debug('[BackgroundFrameProcessor] Backend init complete');
+        if (this._initPromise) {
+            return this._initPromise;
+        }
+
+        this._initPromise = (async () => {
+            try {
+                await this._backend.init();
+                this._isReady = true;
+                logger.debug('[BackgroundFrameProcessor] Backend init complete');
+            } finally {
+                this._initPromise = null;
+            }
+        })();
+
+        return this._initPromise;
     }
 
     /**
