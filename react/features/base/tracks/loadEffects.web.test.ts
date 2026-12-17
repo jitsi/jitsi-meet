@@ -81,22 +81,12 @@ describe('loadEffects', () => {
     it.each([
         [ 'fails', () => mocks.createVirtualBackgroundEffect.mockRejectedValue(new Error('unsupported')) ],
         [ 'returns no effect', () => mocks.createVirtualBackgroundEffect.mockResolvedValue(undefined) ]
-    ])('turns the background off when the effect factory %s', async (_name, setup) => {
+    ])('leaves the state to the track check when the effect factory %s', async (_name, setup) => {
         setup();
         const store = makeStore();
         const effects = await loadEffects(store, [ 'video' ]);
 
         expect(effects.filter(Boolean)).toEqual([]);
-        expect(store.dispatch).toHaveBeenCalledWith({ type: 'BACKGROUND_EFFECT_FAILED', track: undefined });
-    });
-
-    it('keeps the background on when the camera track still runs an effect', async () => {
-        mocks.createVirtualBackgroundEffect.mockRejectedValue(new Error('preview failed'));
-        mocks.getLocalJitsiVideoTrack.mockReturnValue({ _streamEffect: backgroundEffect });
-        const store = makeStore();
-
-        await loadEffects(store, [ 'video' ]);
-
         expect(store.dispatch).not.toHaveBeenCalled();
     });
 

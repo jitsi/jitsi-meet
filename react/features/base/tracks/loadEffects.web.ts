@@ -44,12 +44,8 @@ export default function loadEffects(store: IStore, devices?: string[]): Promise<
                 return effect;
             })
             .catch((error: Error) => {
+                // The virtual-background middleware handles a camera track that is added without it.
                 logger.error('Failed to obtain the background effect instance with error: ', error);
-
-                // Leave the state alone while the camera track still runs an effect (e.g. a settings preview failed).
-                if (!getLocalJitsiVideoTrack(store.getState())?._streamEffect) {
-                    store.dispatch(backgroundEffectFailed(undefined, 'effect creation failed'));
-                }
 
                 return undefined;
             })

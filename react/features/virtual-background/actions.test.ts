@@ -9,11 +9,13 @@ import { VIRTUAL_BACKGROUND_TYPE } from './constants';
 const mocks = vi.hoisted(() => {
     return {
         createVirtualBackgroundEffect: vi.fn(),
+        getLocalJitsiVideoTrack: vi.fn(),
         isBackgroundTypeSupported: vi.fn(),
         showWarningNotification: vi.fn(props => ({ type: 'SHOW_WARNING', props }))
     };
 });
 
+vi.mock('../base/tracks/functions.any', () => ({ getLocalJitsiVideoTrack: mocks.getLocalJitsiVideoTrack }));
 vi.mock('../notifications/actions', () => ({ showWarningNotification: mocks.showWarningNotification }));
 vi.mock('../stream-effects/virtual-background', () => {
     return { createVirtualBackgroundEffect: mocks.createVirtualBackgroundEffect };
@@ -21,12 +23,11 @@ vi.mock('../stream-effects/virtual-background', () => {
 vi.mock('./functions', () => ({ isBackgroundTypeSupported: mocks.isBackgroundTypeSupported }));
 vi.mock('./logger', () => ({ default: { error: vi.fn(), warn: vi.fn() } }));
 
-const prevBackground = { backgroundEffectEnabled: false, selectedThumbnail: 'none' };
 const getState = () => ({ 'features/virtual-background': {} }) as any;
 const enable = (track: object) =>
     toggleBackgroundEffect({ backgroundEffectEnabled: true } as any, track)(vi.fn() as any, getState);
 
-function makeStore() {
+function makeStore(prevBackground: Object = { backgroundEffectEnabled: false, selectedThumbnail: 'none' }) {
     const getStoreState = () => {
         return { 'features/virtual-background': prevBackground };
     };
@@ -34,6 +35,11 @@ function makeStore() {
 
     return { dispatch, getState: getStoreState } as unknown as IStore;
 }
+
+const actionsOf = (store: IStore): any[] => vi.mocked(store.dispatch).mock.calls.map(([ action ]) => action);
+const lastBackground = (store: IStore) => actionsOf(store).filter(a => a.type === SET_VIRTUAL_BACKGROUND).pop();
+const lastEnabled = (store: IStore) =>
+    actionsOf(store).filter(a => a.type === BACKGROUND_ENABLED).pop()?.backgroundEffectEnabled;
 
 describe('toggleBackgroundEffect', () => {
     const effect = { dispose: vi.fn(), initPromise: Promise.resolve(), onInferenceFailure: null };
@@ -109,25 +115,42 @@ describe('toggleBackgroundEffect', () => {
     it.each([
         [ 'fails', () => mocks.createVirtualBackgroundEffect.mockRejectedValue(new Error('unsupported')) ],
         [ 'returns no effect', () => mocks.createVirtualBackgroundEffect.mockResolvedValue(undefined) ]
-    ])('reverts the state and warns when the effect factory %s', async (_name, setup) => {
+    ])('restores the previous background and leaves the track alone when the effect factory %s', async (_name, setup) => {
         setup();
-        const store = makeStore();
-        const track = { setEffect: vi.fn().mockResolvedValue(undefined) };
+        const store = makeStore({ backgroundEffectEnabled: true, backgroundType: 'image', selectedThumbnail: 'a' });
+        const track = { setEffect: vi.fn() };
 
         await store.dispatch(toggleBackgroundEffect({
             backgroundEffectEnabled: true,
             backgroundType: VIRTUAL_BACKGROUND_TYPE.IMAGE,
+            selectedThumbnail: 'b',
             virtualSource: 'data:image/jpeg;base64,'
         }, track));
 
-        const dispatched = vi.mocked(store.dispatch).mock.calls.map(([ action ]) => action);
-
-        expect(dispatched).toContainEqual({ type: BACKGROUND_ENABLED, backgroundEffectEnabled: false });
-        expect(dispatched).toContainEqual(expect.objectContaining({
-            type: SET_VIRTUAL_BACKGROUND,
-            selectedThumbnail: 'none'
-        }));
+        expect(lastBackground(store)).toEqual(expect.objectContaining({ selectedThumbnail: 'a' }));
+        expect(lastEnabled(store)).toBe(true);
         expect(mocks.showWarningNotification).toHaveBeenCalledTimes(1);
+        expect(track.setEffect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [ 'the camera track', true, { backgroundEffectEnabled: false, selectedThumbnail: 'none' } ],
+        [ 'a preview track', false, { backgroundEffectEnabled: true, selectedThumbnail: 'a' } ]
+    ])('clears a rejected effect on %s and matches the state to it', async (_name, isCamera, expected) => {
+        const store = makeStore({ backgroundEffectEnabled: true, backgroundType: 'image', selectedThumbnail: 'a' });
+        const track = { setEffect: vi.fn((e?: Object) => (e ? Promise.reject(new Error('rejected')) : Promise.resolve())) };
+
+        mocks.getLocalJitsiVideoTrack.mockReturnValue(isCamera ? track : {});
+
+        await store.dispatch(toggleBackgroundEffect({
+            backgroundEffectEnabled: true,
+            backgroundType: VIRTUAL_BACKGROUND_TYPE.IMAGE,
+            selectedThumbnail: 'b'
+        }, track));
+
+        expect(lastEnabled(store)).toBe(expected.backgroundEffectEnabled);
+        expect(lastBackground(store)).toEqual(expect.objectContaining({ selectedThumbnail: expected.selectedThumbnail }));
         expect(track.setEffect).toHaveBeenLastCalledWith(undefined);
+        expect(mocks.showWarningNotification).toHaveBeenCalledTimes(1);
     });
 });
