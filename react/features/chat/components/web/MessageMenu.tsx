@@ -266,7 +266,7 @@ const MessageMenu = ({ canEdit, message, isFromVisitor, isLobbyMessage, enablePr
     }, [ handleMenuTab ]);
 
     // If no menu items will be shown, don't render the menu button.
-    if (!enablePrivateChat && isFileMessage && !canEdit) {
+    if (!enablePrivateChat && isFileMessage && !canEdit && !canModerate) {
         return null;
     }
 
