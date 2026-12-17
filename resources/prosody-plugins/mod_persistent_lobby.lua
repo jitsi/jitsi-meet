@@ -154,7 +154,10 @@ run_when_component_loaded(lobby_muc_component_host, function(host_module, host_n
 
             local main_room = get_room_from_jid(lobby_room.main_room_jid);
 
-            if not main_room or is_healthcheck_room(main_room.jid) or not has_persistent_lobby(main_room) then
+            -- A main room that is being destroyed destroys its lobby room, and the lobby occupants leave. Do not
+            -- destroy the main room again from inside its own destroy.
+            if not main_room or main_room.destroying or is_healthcheck_room(main_room.jid)
+                or not has_persistent_lobby(main_room) then
                 return;
             end
 
