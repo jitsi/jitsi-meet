@@ -104,7 +104,7 @@ const SpeakerEntry = (props: IProps) => {
     }
 
     /**
-     * Key pressed handler for the entry.
+     * KeyDown handler for the entry.
      *
      * @param {Object} e - The event.
      * @private
@@ -112,6 +112,11 @@ const SpeakerEntry = (props: IProps) => {
      * @returns {void}
      */
     function _onKeyDown(e: React.KeyboardEvent) {
+        // Let the Test button handle its own keys.
+        if (e.target !== e.currentTarget) {
+            return;
+        }
+
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
 
@@ -137,17 +142,6 @@ const SpeakerEntry = (props: IProps) => {
         } catch (err) {
             logger.log('Could not set sink id', err);
         }
-    }
-
-    /**
-     * Key press handler for Test button. The native button already turns Enter and Space into a click,
-     * which plays the sound, so only keep the key press from reaching the entry, which would select the device.
-     *
-     * @param {Object} e - The synthetic event.
-     * @returns {void}
-     */
-    function _onTestButtonKeyDown(e: React.KeyboardEvent) {
-        e.stopPropagation();
     }
 
     const { children, isSelected, index, length } = props;
@@ -180,7 +174,6 @@ const SpeakerEntry = (props: IProps) => {
                 className = { cx(classes.testButton, 'testButton') }
                 label = { testLabel }
                 onClick = { _onTestButtonClick }
-                onKeyDown = { _onTestButtonKeyDown }
                 type = { BUTTON_TYPES.SECONDARY } />
         </li>
     );
