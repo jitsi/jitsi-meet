@@ -321,11 +321,11 @@ function uploadFile(file: File, store: IStore, token: string): void {
             fileId
         });
         store.dispatch(showErrorNotification({
-            titleKey: 'fileSharing.uploadFailedTitle',
-            descriptionKey: 'fileSharing.uploadFileFailedDescription',
-            descriptionArguments: {
+            titleKey: 'fileSharing.uploadFileFailedTitle',
+            titleArguments: {
                 fileName: file.name
             },
+            descriptionKey: 'fileSharing.uploadFailedDescription',
             appearance: NOTIFICATION_TYPE.ERROR
         }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
     };
