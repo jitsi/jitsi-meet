@@ -322,7 +322,10 @@ function uploadFile(file: File, store: IStore, token: string): void {
         });
         store.dispatch(showErrorNotification({
             titleKey: 'fileSharing.uploadFailedTitle',
-            descriptionKey: 'fileSharing.uploadFailedDescription',
+            descriptionKey: 'fileSharing.uploadFileFailedDescription',
+            descriptionArguments: {
+                fileName: file.name
+            },
             appearance: NOTIFICATION_TYPE.ERROR
         }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
     };

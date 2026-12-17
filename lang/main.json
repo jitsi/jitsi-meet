@@ -740,6 +740,7 @@
         "uploadDisabled": "Not allowed to upload files. Ask a moderator for permission rights for that operation.",
         "uploadFailedDescription": "Please try again.",
         "uploadFailedTitle": "Upload failed",
+        "uploadFileFailedDescription": "Could not upload {{fileName}}. Please try again.",
         "uploadFile": "Share file"
     },
     "filmstrip": {
