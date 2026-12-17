@@ -30,10 +30,12 @@ import RemoteControlAuthorizationDialog from './components/RemoteControlAuthoriz
 import {
     DISCO_REMOTE_CONTROL_FEATURE,
     EVENTS,
+    MAX_MOUSE_EVENTS_PER_SECOND,
     PERMISSIONS_ACTIONS,
     REMOTE_CONTROL_MESSAGE_NAME,
     REQUESTS
 } from './constants';
+import RemoteControlEventThrottle from './eventThrottle';
 import {
     getKey,
     getModifiers,
@@ -48,6 +50,35 @@ import logger from './logger';
  */
 let permissionsReplyListener: Function | undefined,
     receiverEndpointMessageListener: Function, stopListener: Function | undefined;
+
+/**
+ * Limits the rate of the mouse events that the controller sends, and keeps the
+ * clicks and keys in order after them.
+ */
+let eventThrottle: RemoteControlEventThrottle | undefined;
+
+/**
+ * Returns the throttle for the events that the controller sends. Creates it
+ * on the first call. Only the getState of the first call is used. The send
+ * function reads the conference and the controlled participant when it sends
+ * an event.
+ *
+ * @param {Function} getState - The redux getState function.
+ * @returns {RemoteControlEventThrottle}
+ */
+function getEventThrottle(getState: IStore['getState']) {
+    if (!eventThrottle) {
+        eventThrottle = new RemoteControlEventThrottle(event => {
+            const state = getState();
+            const { conference } = state['features/base/conference'];
+            const { controlled } = state['features/remote-control'].controller;
+
+            sendRemoteControlEndpointMessage(conference, controlled, event);
+        }, MAX_MOUSE_EVENTS_PER_SECOND);
+    }
+
+    return eventThrottle;
+}
 
 /**
  * Signals that the remote control authorization dialog should be displayed.
@@ -271,6 +302,7 @@ export function stopController(notifyRemoteParty = false) {
         stopListener = undefined;
 
         dispatch(pause());
+        eventThrottle?.reset();
 
         dispatch({
             type: SET_CONTROLLED_PARTICIPANT,
@@ -601,11 +633,7 @@ export function grant(participantId: string) {
  */
 export function mouseClicked(type: string, event: React.MouseEvent) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const state = getState();
-        const { conference } = state['features/base/conference'];
-        const { controller } = state['features/remote-control'];
-
-        sendRemoteControlEndpointMessage(conference, controller.controlled, {
+        getEventThrottle(getState).sendNow({
             type,
 
             // @ts-ignore
@@ -629,15 +657,10 @@ export function mouseMoved(event: React.MouseEvent) {
         }
 
         const position = area.position();
-        const state = getState();
-        const { conference } = state['features/base/conference'];
-        const { controller } = state['features/remote-control'];
 
-        sendRemoteControlEndpointMessage(conference, controller.controlled, {
-            type: EVENTS.mousemove,
-            x: (event.pageX - position.left) / area.width(),
-            y: (event.pageY - position.top) / area.height()
-        });
+        getEventThrottle(getState).mouseMove(
+            (event.pageX - position.left) / area.width(),
+            (event.pageY - position.top) / area.height());
     };
 }
 
@@ -649,15 +672,7 @@ export function mouseMoved(event: React.MouseEvent) {
  */
 export function mouseScrolled(event: { deltaX: number; deltaY: number; }) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const state = getState();
-        const { conference } = state['features/base/conference'];
-        const { controller } = state['features/remote-control'];
-
-        sendRemoteControlEndpointMessage(conference, controller.controlled, {
-            type: EVENTS.mousescroll,
-            x: event.deltaX,
-            y: event.deltaY
-        });
+        getEventThrottle(getState).mouseScroll(event.deltaX, event.deltaY);
     };
 }
 
@@ -670,11 +685,7 @@ export function mouseScrolled(event: { deltaX: number; deltaY: number; }) {
  */
 export function keyPressed(type: string, event: React.KeyboardEvent) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const state = getState();
-        const { conference } = state['features/base/conference'];
-        const { controller } = state['features/remote-control'];
-
-        sendRemoteControlEndpointMessage(conference, controller.controlled, {
+        getEventThrottle(getState).sendNow({
             type,
             key: getKey(event),
             modifiers: getModifiers(event)
@@ -761,6 +772,8 @@ export function pause() {
 
         $(window).off('keydown');
         $(window).off('keyup');
+
+        eventThrottle?.reset();
 
         dispatch({
             type: CAPTURE_EVENTS,
