@@ -99,4 +99,22 @@ describe('DialogPortal', () => {
 
         expect(onVisible).not.toHaveBeenCalled();
     });
+
+    it('does not report visible when it is unmounted while the resize is still debounced', () => {
+        const root = mount();
+
+        act(() => {
+            resize?.([ { contentRect: { width: 10,
+                height: 10 } } ]);
+            vi.advanceTimersByTime(10);
+        });
+        act(() => {
+            root.unmount();
+        });
+        act(() => {
+            vi.advanceTimersByTime(500);
+        });
+
+        expect(onVisible).not.toHaveBeenCalled();
+    });
 });

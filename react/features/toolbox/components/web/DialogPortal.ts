@@ -86,7 +86,12 @@ function DialogPortal({ children, className, style, getRef, setSize, targetSelec
             width: 1,
             height: 1
         };
+        let active = true;
         const debouncedResizeCallback = debounce((entries: ResizeObserverEntry[]) => {
+            if (!active) {
+                return;
+            }
+
             const { contentRect } = entries[0];
 
             if (contentRect.width !== size.width || contentRect.height !== size.height) {
@@ -112,6 +117,7 @@ function DialogPortal({ children, className, style, getRef, setSize, targetSelec
         }
 
         return () => {
+            active = false;
             clearTimeout(timerRef.current);
             observer.unobserve(target ?? portalTarget);
             if (document.body) {
