@@ -10,6 +10,7 @@ import { IVirtualBackground } from './reducer';
 
 /** Minimal shape of a JitsiLocalTrack needed for effect management. */
 interface IJitsiTrack {
+    disposed?: boolean;
     setEffect: (effect?: Object) => Promise<void>;
 }
 
@@ -83,10 +84,18 @@ export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: 
 
         if (jitsiTrack) {
             const track = jitsiTrack as IJitsiTrack;
+            let effect: Awaited<ReturnType<typeof createVirtualBackgroundEffect>>;
 
             try {
                 if (options.backgroundEffectEnabled) {
-                    const effect = await createVirtualBackgroundEffect(virtualBackground);
+                    effect = await createVirtualBackgroundEffect(virtualBackground);
+
+                    // E.g. the settings dialog was closed while the effect for its preview was loading.
+                    if (track.disposed) {
+                        effect?.dispose();
+
+                        return;
+                    }
 
                     if (effect) {
                         // Turn VB off rather than reverting to prevBackground, which the settings preview
@@ -107,6 +116,9 @@ export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: 
             } catch (error) {
                 await handleEffectFailure(dispatch, prevBackground, jitsiTrack,
                     String(error));
+
+                // The track releases only an effect it has accepted.
+                effect?.dispose();
             }
         }
     };
