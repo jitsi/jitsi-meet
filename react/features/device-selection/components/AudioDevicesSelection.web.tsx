@@ -168,7 +168,7 @@ const styles = (theme: Theme) => {
 
         checkboxGrid: {
             display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gridTemplateColumns: 'repeat(2, minmax(0, auto))',
             gap: theme.spacing(3),
             margin: `${theme.spacing(3)} 0`
         },
