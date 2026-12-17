@@ -42,9 +42,9 @@ const ToolbarButton = ({
     disabled = false,
     onClick,
     icon,
-    toggled = false
+    toggled
 }: IProps) => {
-    const onKeyDown = useCallback(event => {
+    const onKeyDown = useCallback((event: React.KeyboardEvent) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
 
