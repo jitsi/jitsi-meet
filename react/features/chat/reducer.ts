@@ -423,6 +423,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             isOpen: true,
+            lastReadMessage: state.focusedTab === ChatTabs.CHAT ? _getLatestMessage(state.messages) : state.lastReadMessage,
             privateMessageRecipient: action.participant,
             unreadMessagesCount: state.focusedTab === ChatTabs.CHAT ? 0 : state.unreadMessagesCount
         };
@@ -431,8 +432,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             isOpen: false,
-            lastReadMessage: state.messages[
-                navigator.product === 'ReactNative' ? 0 : state.messages.length - 1],
+            lastReadMessage: _getLatestMessage(state.messages),
             privateMessageRecipient: action.participant,
             isLobbyChatActive: false,
             searchQuery: '',
@@ -496,6 +496,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             focusedTab: action.tabId,
+            lastReadMessage: action.tabId === ChatTabs.CHAT ? _getLatestMessage(state.messages) : state.lastReadMessage,
             unreadMessagesCount: action.tabId === ChatTabs.CHAT ? 0 : state.unreadMessagesCount,
             unreadFilesCount: action.tabId === ChatTabs.FILE_SHARING ? 0 : state.unreadFilesCount
         };
@@ -584,6 +585,16 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
 
     return state;
 });
+
+/**
+ * Returns the newest message in the platform's chat message order.
+ *
+ * @param {IMessage[]} messages - The list of chat messages.
+ * @returns {IMessage|undefined}
+ */
+function _getLatestMessage(messages: IMessage[]): IMessage | undefined {
+    return messages[navigator.product === 'ReactNative' ? 0 : messages.length - 1];
+}
 
 /**
  * Returns the last read message to keep in the state once some of the messages were replaced by

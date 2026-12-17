@@ -1,4 +1,4 @@
-import { AnyAction, Middleware, applyMiddleware, createStore } from 'redux';
+import { AnyAction, Middleware, Reducer, applyMiddleware, createStore } from 'redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
@@ -15,6 +15,7 @@ import {
 } from '../base/participants/actionTypes';
 import { IParticipant } from '../base/participants/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
+import ReducerRegistry from '../base/redux/ReducerRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { ADD_REACTION_MESSAGE } from '../reactions/actionTypes';
 
@@ -48,7 +49,9 @@ import {
     MESSAGE_TYPE_SYSTEM,
     MODERATE_CHAT_MESSAGE
 } from './constants';
+import { getUnreadCount } from './functions';
 import { handleLobbyMessageReceived, handleLobbyMessageRetracted } from './middleware';
+import './reducer';
 import { IMessage } from './types';
 
 interface IStoreProvider {
@@ -1255,6 +1258,42 @@ describe('chat/middleware', () => {
             });
             expect(mocks.showMessageNotification).toHaveBeenCalled();
             expect(mocks.playSound).toHaveBeenCalledWith(INCOMING_MSG_SOUND_ID);
+        });
+
+        it.each([ ChatTabs.POLLS, ChatTabs.FILE_SHARING, ChatTabs.CLOSED_CAPTIONS ])(
+            'counts an incoming message as unread while the %s tab is open',
+            focusedTab => {
+                const { listeners, passedToNext } = setupConferenceListeners({
+                    focusedTab,
+                    isOpen: true,
+                    messages: []
+                });
+
+                listeners.get('conference.messageReceived')?.(
+                    'p-2', 'New message', undefined, 'Bob', false, 'msg-live', 'token');
+
+                const action = passedToNext.find(a => a.type === ADD_MESSAGE)!;
+                const reducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
+                const initialState = reducer(undefined, { type: '@@INIT' });
+                const chatState = reducer({ ...initialState, focusedTab, isOpen: true }, action);
+
+                expect(action.hasRead).toBe(false);
+                expect(chatState.unreadMessagesCount).toBe(1);
+                expect(getUnreadCount({ 'features/chat': chatState } as IReduxState)).toBe(1);
+                expect(notifyChatUpdated).toHaveBeenLastCalledWith(1, true);
+            });
+
+        it('marks an incoming message as read when the chat tab is visible', () => {
+            const { listeners, passedToNext } = setupConferenceListeners({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: true,
+                messages: []
+            });
+
+            listeners.get('conference.messageReceived')?.('p-2', 'New message', undefined, 'Bob', false, 'msg-live', 'token');
+
+            expect(passedToNext.find(a => a.type === ADD_MESSAGE)?.hasRead).toBe(true);
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, true);
         });
 
         it('sets privateMessageRecipient on MESSAGE_RECEIVED when group chat is restricted and private chat is enabled', () => {

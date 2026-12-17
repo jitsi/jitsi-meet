@@ -324,6 +324,37 @@ describe('Chat Reducer Unit Tests', () => {
             state = reducer(createState(state), { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
 
             expect(state.unreadMessagesCount).toBe(0);
+            expect(state.lastReadMessage).toBe(state.messages[0]);
+        });
+
+        it('marks existing unread messages as read when reopening the chat tab', () => {
+            let state = createState({ focusedTab: ChatTabs.CHAT });
+
+            state = addIncomingMessage(state);
+            expect(state.unreadMessagesCount).toBe(1);
+            expect(state.lastReadMessage).toBeUndefined();
+
+            state = reducer(createState(state), { type: OPEN_CHAT });
+
+            expect(state.unreadMessagesCount).toBe(0);
+            expect(state.lastReadMessage).toBe(state.messages[0]);
+        });
+
+        it('marks the newest native message as read when switching to the chat tab', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+            const newest = createMessage({ messageId: 'newest' });
+            const older = createMessage({ messageId: 'older' });
+            const state = createState({
+                focusedTab: ChatTabs.POLLS,
+                isOpen: true,
+                messages: [ newest, older ],
+                unreadMessagesCount: 2
+            });
+
+            const chatState = reducer(state, { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+
+            expect(chatState.unreadMessagesCount).toBe(0);
+            expect(chatState.lastReadMessage).toBe(newest);
         });
 
         it('clears unread count when opening lobby chat on the chat tab', () => {

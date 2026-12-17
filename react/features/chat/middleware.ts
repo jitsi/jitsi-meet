@@ -913,7 +913,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
 ) {
     // Logic for all platforms:
     const state = getState();
-    const { isOpen: isChatOpen } = state['features/chat'];
+    const isChatOpen = state['features/chat'].isOpen && getFocusedTab(state) === ChatTabs.CHAT;
     const { soundsIncomingMessage: soundEnabled, userSelectedNotifications } = state['features/base/settings'];
 
     // Don't play sound or show notifications if chat is disabled.
