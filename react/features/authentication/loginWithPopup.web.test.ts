@@ -204,4 +204,50 @@ describe('loginWithPopup', () => {
         expect(login.outcome.error?.message).toBe('Login cancelled');
         expect(pendingMessageListeners()).toBe(0);
     });
+
+    it('keeps the retry popup nonce in sessionStorage when retrying a blocked popup', async () => {
+        const retriedPopup = createPopup();
+        const openSpy = vi.spyOn(window, 'open')
+            .mockReturnValueOnce(null)
+            .mockReturnValueOnce(retriedPopup as unknown as Window);
+
+        const err: any = await loginWithPopup(AUTH_URL).catch(e => e);
+
+        expect(err.name).toBe('PopupBlockedError');
+        expect(typeof err.retry).toBe('function');
+
+        const popup = err.retry();
+        const retryUrl = new URL(openSpy.mock.calls[1][0] as string);
+        const retryNonce = retryUrl.searchParams.get('nonce');
+
+        expect(retryNonce).toBeTruthy();
+
+        const retryLogin = loginWithPopup(AUTH_URL, popup);
+
+        expect(sessionStorage.getItem('oauth_nonce')).toBe(retryNonce);
+
+        postFromSsoPage({ accessToken: 'a', idToken: 'i', type: 'oauth-success' });
+        await retryLogin;
+        expect(sessionStorage.getItem('oauth_nonce')).toBeNull();
+    });
+
+    it('keeps the pending login nonce in sessionStorage when a new popup is blocked', async () => {
+        const firstPopup = createPopup();
+
+        vi.spyOn(window, 'open')
+            .mockReturnValueOnce(firstPopup as unknown as Window)
+            .mockReturnValueOnce(null);
+
+        const firstLogin = loginWithPopup(AUTH_URL);
+        const firstNonce = sessionStorage.getItem('oauth_nonce');
+
+        expect(firstNonce).toBeTruthy();
+
+        await loginWithPopup(AUTH_URL).catch(() => undefined);
+
+        expect(sessionStorage.getItem('oauth_nonce')).toBe(firstNonce);
+
+        postFromSsoPage({ accessToken: 'a', idToken: 'i', type: 'oauth-success' });
+        await firstLogin;
+    });
 });

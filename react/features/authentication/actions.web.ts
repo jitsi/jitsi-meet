@@ -124,36 +124,55 @@ function generateNonce(): string {
  */
 export function loginWithPopup(tokenAuthServiceUrl: string, popup?: Window | null): Promise<any> {
     return new Promise<any>((resolve, reject) => {
-        let nonceParam = '';
-
-        try {
-            const nonce = generateNonce();
-
-            sessionStorage.setItem('oauth_nonce', nonce);
-
-            nonceParam = `&nonce=${nonce}`;
-        } catch (e) {
-            if (e instanceof DOMException && e.name === 'SecurityError') {
-                logger.warn(
-                    'sessionStorage access denied (cross-origin or restricted context) enable it to improve security',
-                    e);
-            } else {
-                logger.error('Unable to save nonce in session storage', e);
-            }
-        }
-
         const openPopup = () => {
+            let nonceParam = '';
+            let previousNonce: string | null = null;
+            let nonceSaved = false;
+
+            try {
+                const nonce = generateNonce();
+
+                previousNonce = sessionStorage.getItem('oauth_nonce');
+                sessionStorage.setItem('oauth_nonce', nonce);
+                nonceSaved = true;
+
+                nonceParam = `&nonce=${nonce}`;
+            } catch (e) {
+                if (e instanceof DOMException && e.name === 'SecurityError') {
+                    logger.warn(
+                        'sessionStorage access denied (cross-origin or restricted context)'
+                        + ' enable it to improve security',
+                        e);
+                } else {
+                    logger.error('Unable to save nonce in session storage', e);
+                }
+            }
+
             // Open popup
             const width = 500;
             const height = 600;
             const left = window.screen.width / 2 - width / 2;
             const top = window.screen.height / 2 - height / 2;
 
-            return window.open(
+            const openedPopup = window.open(
                 `${tokenAuthServiceUrl}${nonceParam}`,
                 `Auth-${Date.now()}`,
                 `width=${width},height=${height},left=${left},top=${top}`
             );
+
+            if (!openedPopup && nonceSaved) {
+                try {
+                    if (previousNonce === null) {
+                        sessionStorage.removeItem('oauth_nonce');
+                    } else {
+                        sessionStorage.setItem('oauth_nonce', previousNonce);
+                    }
+                } catch {
+                    // Ignore storage errors on rollback.
+                }
+            }
+
+            return openedPopup;
         };
 
         if (!popup) {
