@@ -1,5 +1,6 @@
 import { PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
+import { getOwnValue } from '../base/util/helpers';
 
 import {
     CLEAR_STAGE_PARTICIPANTS,
@@ -335,9 +336,9 @@ ReducerRegistry.register<IFilmstripState>(
             const { muted, participantId } = action;
 
             // A participant without a custom volume plays at full volume.
-            const volume = state.participantsVolume[participantId] ?? 1;
-            const { [participantId]: volumeBeforeMute, ...participantsVolumeBeforeMute }
-                = state.participantsVolumeBeforeMute;
+            const volume = getOwnValue(state.participantsVolume, participantId) ?? 1;
+            const volumeBeforeMute = getOwnValue(state.participantsVolumeBeforeMute, participantId);
+            const { [participantId]: _restored, ...participantsVolumeBeforeMute } = state.participantsVolumeBeforeMute;
 
             // Audio that is already muted, or already playing, stays as it is.
             if (muted === (volume === 0)) {

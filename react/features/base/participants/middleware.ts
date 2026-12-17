@@ -43,6 +43,7 @@ import { VIDEO_TYPE } from '../media/constants';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import StateListenerRegistry from '../redux/StateListenerRegistry';
 import { playSound, registerSound, unregisterSound } from '../sounds/actions';
+import { getOwnValue } from '../util/helpers';
 import { isImageDataURL } from '../util/uri';
 
 import {
@@ -734,8 +735,10 @@ function _participantJoinedOrUpdated(store: IStore, next: Function, action: AnyA
         }
     }
 
-    if (overwrittenNameList[id]) {
-        action.participant.name = overwrittenNameList[id];
+    const overwrittenName = getOwnValue(overwrittenNameList, id);
+
+    if (overwrittenName) {
+        action.participant.name = overwrittenName;
     }
 
     // Send an external update of the local participant's local recording state
