@@ -130,6 +130,19 @@ UI.initEtherpad = () => {
 };
 
 /**
+ * Removes the shared document frame, e.g. after a move to a breakout room, so
+ * that the next open uses the shared document of the new conference.
+ */
+UI.disposeEtherpad = () => {
+    if (!etherpadManager) {
+        return;
+    }
+
+    etherpadManager.dispose();
+    etherpadManager = undefined;
+};
+
+/**
  * Returns the shared document manager object.
  * @return {EtherpadManager} the shared document manager object
  */
