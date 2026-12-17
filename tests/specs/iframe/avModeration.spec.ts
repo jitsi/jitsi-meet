@@ -10,7 +10,7 @@ setTestProperties(__filename, {
     usesBrowsers: [ 'p1', 'p2' ]
 });
 
-type MediaType = 'audio' | 'video';
+type MediaType = 'audio' | 'desktop' | 'video';
 
 describe('A/V moderation iframe API commands and events', () => {
     let p1: Participant;
@@ -142,6 +142,7 @@ describe('A/V moderation iframe API commands and events', () => {
         await p1.getIframeAPI().addEventListener('moderationParticipantRejected');
 
         expect(await p1.getIframeAPI().isModerationOn('audio')).toBe(false);
+        expect(await p1.getIframeAPI().isModerationOn('desktop')).toBe(false);
         expect(await p1.getIframeAPI().isModerationOn('video')).toBe(false);
     });
 
@@ -199,6 +200,93 @@ describe('A/V moderation iframe API commands and events', () => {
 
     it('disables video moderation via toggleModeration command', async () => {
         await disableModerationAndExpectReset('video');
+    });
+
+    it('enables desktop moderation via toggleModeration command', async () => {
+        await toggleModerationAndExpect(true, 'desktop');
+
+        // Desktop used to fall back to audio, so check audio moderation stays off.
+        expect(await p1.getIframeAPI().isModerationOn('audio')).toBe(false);
+    });
+
+    it('ignores rejectParticipant for desktop before p2 is approved', async () => {
+        await rejectBeforeApprovalAndExpectNoop('desktop');
+    });
+
+    it('approves desktop via approveDesktop command', async () => {
+        await p1.getIframeAPI().clearEventResults('moderationParticipantApproved');
+        await p1.getIframeAPI().executeCommand('approveDesktop', p2Id);
+
+        await expectParticipantModerationResult('moderationParticipantApproved', 'desktop', true);
+    });
+
+    // Reject only has an effect on a participant that was approved first (see canRejectParticipant), so this
+    // test depends on the approve test above. Do not reorder or run it in isolation.
+    it('rejects desktop via rejectParticipant command', async () => {
+        await p1.getIframeAPI().clearEventResults('moderationParticipantRejected');
+        await p1.getIframeAPI().executeCommand('rejectParticipant', p2Id, 'desktop');
+
+        await expectParticipantModerationResult('moderationParticipantRejected', 'desktop', false);
+
+        // The microphone must not be touched.
+        expect(await getP2UnmuteApproved('audio')).toBeUndefined();
+    });
+
+    it('disables desktop moderation via toggleModeration command', async () => {
+        await disableModerationAndExpectReset('desktop');
+    });
+
+    it('defaults toggleModeration to audio when no media type is passed', async () => {
+        await p1.getIframeAPI().clearEventResults('moderationStatusChanged');
+        await p1.getIframeAPI().executeCommand('toggleModeration', true);
+
+        expect(await p1.getIframeAPI().waitForEventResult(
+            'moderationStatusChanged',
+            'moderationStatusChanged event was not received for toggleModeration(true)'))
+            .toEqual({ enabled: true,
+                mediaType: 'audio' });
+        expect(await p1.getIframeAPI().isModerationOn('audio')).toBe(true);
+        expect(await p1.getIframeAPI().isModerationOn('desktop')).toBe(false);
+        expect(await p1.getIframeAPI().isModerationOn('video')).toBe(false);
+
+        // An explicit undefined arrives as null after serialization and must also fall back to audio.
+        await p1.getIframeAPI().clearEventResults('moderationStatusChanged');
+        await p1.getIframeAPI().executeCommand('toggleModeration', false, undefined);
+
+        expect(await p1.getIframeAPI().waitForEventResult(
+            'moderationStatusChanged',
+            'moderationStatusChanged event was not received for toggleModeration(false, undefined)'))
+            .toEqual({ enabled: false,
+                mediaType: 'audio' });
+        expect(await p1.getIframeAPI().isModerationOn('audio')).toBe(false);
+    });
+
+    it('ignores rejectParticipant with an unsupported media type', async () => {
+        await toggleModerationAndExpect(true, 'audio');
+
+        await p1.getIframeAPI().clearEventResults('moderationParticipantApproved');
+        await p1.getIframeAPI().executeCommand('askToUnmute', p2Id);
+        await expectParticipantModerationResult('moderationParticipantApproved', 'audio', true);
+
+        await p1.getIframeAPI().clearEventResults('moderationParticipantRejected');
+        await p1.getIframeAPI().executeCommand('rejectParticipant', p2Id, 'unknown');
+
+        // Give a rejection that should not happen time to arrive before asserting its absence.
+        await p1.driver.pause(2000);
+        expect(await p1.getIframeAPI().getEventResult('moderationParticipantRejected')).toBeFalsy();
+        expect(await getP2UnmuteApproved('audio')).toBe(true);
+
+        await disableModerationAndExpectReset('audio');
+    });
+
+    it('ignores toggleModeration with an unsupported media type', async () => {
+        await p1.getIframeAPI().clearEventResults('moderationStatusChanged');
+        await p1.getIframeAPI().executeCommand('toggleModeration', true, 'unknown');
+
+        // Give a moderationStatusChanged event that should not happen time to arrive before asserting its absence.
+        await p1.driver.pause(2000);
+        expect(await p1.getIframeAPI().getEventResult('moderationStatusChanged')).toBeFalsy();
+        expect(await p1.getIframeAPI().isModerationOn('audio')).toBe(false);
     });
 
     it('ignores toggleModeration and approve/reject commands for audio from non-moderator', async () => {
@@ -289,5 +377,50 @@ describe('A/V moderation iframe API commands and events', () => {
 
         // Clean up video moderation
         await disableModerationAndExpectReset('video');
+    });
+
+    it('ignores toggleModeration, approveDesktop, and rejectParticipant for desktop from non-moderator', async () => {
+        // Non-moderator attempts to toggle desktop moderation
+        await p1.getIframeAPI().clearEventResults('moderationStatusChanged');
+        await p2.switchToMainFrame();
+        await p2.getIframeAPI().executeCommand('toggleModeration', true, 'desktop');
+        await p2.switchToIFrame();
+
+        // Give a moderationStatusChanged event that should not happen time to arrive before asserting its absence.
+        await p2.driver.pause(2000);
+        expect(await p1.getIframeAPI().getEventResult('moderationStatusChanged')).toBeFalsy();
+        expect(await p1.getIframeAPI().isModerationOn('desktop')).toBe(false);
+
+        // Moderator enables desktop moderation
+        await toggleModerationAndExpect(true, 'desktop');
+
+        // Non-moderator attempts to approve itself for desktop
+        await p1.getIframeAPI().clearEventResults('moderationParticipantApproved');
+        await p2.switchToMainFrame();
+        await p2.getIframeAPI().executeCommand('approveDesktop', p2Id);
+        await p2.switchToIFrame();
+
+        await p2.driver.pause(2000);
+        expect(await p1.getIframeAPI().getEventResult('moderationParticipantApproved')).toBeFalsy();
+        expect(await getP2UnmuteApproved('desktop')).toBeUndefined();
+
+        // Moderator approves p2 for desktop so it is no longer force muted and can be rejected
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().clearEventResults('moderationParticipantApproved');
+        await p1.getIframeAPI().executeCommand('approveDesktop', p2Id);
+        await expectParticipantModerationResult('moderationParticipantApproved', 'desktop', true);
+
+        // Non-moderator attempts self-rejection for desktop while approved
+        await p1.getIframeAPI().clearEventResults('moderationParticipantRejected');
+        await p2.switchToMainFrame();
+        await p2.getIframeAPI().executeCommand('rejectParticipant', p2Id, 'desktop');
+        await p2.switchToIFrame();
+
+        await p2.driver.pause(2000);
+        expect(await p1.getIframeAPI().getEventResult('moderationParticipantRejected')).toBeFalsy();
+        expect(await getP2UnmuteApproved('desktop')).toBe(true);
+
+        // Clean up desktop moderation
+        await disableModerationAndExpectReset('desktop');
     });
 });
