@@ -727,6 +727,7 @@ function _showRecordingErrorNotification(session: any, dispatch: IStore['dispatc
         }));
         break;
     case 'forbidden':
+    case 'not-allowed':
         dispatch(showRecordingError({
             descriptionKey: isStreamMode ? 'liveStreaming.forbidden' : 'recording.forbidden',
             titleKey: isStreamMode ? 'liveStreaming.failedToStart' : 'recording.failedToStart'

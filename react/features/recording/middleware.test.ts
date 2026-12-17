@@ -469,6 +469,27 @@ describe('Recording Middleware Unit Tests', () => {
             });
         });
 
+        it.each([
+            [ 'forbidden', 'file', 'recording' ],
+            [ 'forbidden', 'stream', 'liveStreaming' ],
+            [ 'not-allowed', 'file', 'recording' ],
+            [ 'not-allowed', 'stream', 'liveStreaming' ]
+        ])('shows permission error for %s error in %s mode', (error, mode, prefix) => {
+            const listener = setupConferenceListener();
+            const deniedSession = {
+                getError: () => error,
+                getID: () => 's1',
+                getMode: () => mode
+            };
+
+            listener?.(deniedSession);
+
+            expect(showRecordingError).toHaveBeenCalledWith({
+                descriptionKey: `${prefix}.forbidden`,
+                titleKey: `${prefix}.failedToStart`
+            });
+        });
+
         it('opens RecordingConsentDialog and marks consent requested for non-error sessions when required', () => {
             vi.mocked(shouldRequireRecordingConsent).mockReturnValue(true);
             const listener = setupConferenceListener();
