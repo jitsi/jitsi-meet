@@ -237,6 +237,16 @@ const ParticipantContextMenu = ({
         };
     }, [ _getCurrentParticipantId, buttonsWithNotifyClick, notifyClick ]);
 
+    // Called on every render: remoteControlState can change while the menu is open, and a hook that is only called
+    // when it is set would change the number of hooks between renders.
+    const onRemoteControlToggle = useCallback(() => {
+        if (remoteControlState === REMOTE_CONTROL_MENU_STATES.STARTED) {
+            dispatch(stopController(true));
+        } else if (remoteControlState === REMOTE_CONTROL_MENU_STATES.NOT_STARTED) {
+            dispatch(requestRemoteControl(_getCurrentParticipantId()));
+        }
+    }, [ dispatch, remoteControlState, _getCurrentParticipantId ]);
+
     if (_isModerator) {
         if (isModerationSupported) {
             if (_isAudioMuted && !participant.isSilent
@@ -317,14 +327,6 @@ const ParticipantContextMenu = ({
     }
 
     if (thumbnailMenu && remoteControlState) {
-        const onRemoteControlToggle = useCallback(() => {
-            if (remoteControlState === REMOTE_CONTROL_MENU_STATES.STARTED) {
-                dispatch(stopController(true));
-            } else if (remoteControlState === REMOTE_CONTROL_MENU_STATES.NOT_STARTED) {
-                dispatch(requestRemoteControl(_getCurrentParticipantId()));
-            }
-        }, [ dispatch, remoteControlState, stopController, requestRemoteControl ]);
-
         buttons2.push(<RemoteControlButton
             { ...getButtonProps(BUTTONS.REMOTE_CONTROL) }
             onClick = { onRemoteControlToggle }
