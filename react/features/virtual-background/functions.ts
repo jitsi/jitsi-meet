@@ -1,4 +1,5 @@
 import { IReduxState } from '../app/types';
+import { isMobileBrowser } from '../base/environment/utils';
 
 import { VIRTUAL_BACKGROUND_TYPE } from './constants';
 
@@ -24,12 +25,16 @@ export function checkBlurSupport() {
 
 /**
  * Checks whether the configured engine can draw a virtual background in this browser.
- * Only V1 needs the canvas filter for every background type.
+ * It is off on mobile browsers; only V1 needs the canvas filter for every background type.
  *
  * @param {IReduxState} state - The state of the app.
  * @returns {boolean}
  */
 export function isVirtualBackgroundSupported(state: IReduxState) {
+    if (isMobileBrowser()) {
+        return false;
+    }
+
     return state['features/base/config'].virtualBackground?.enableV2 !== false || checkBlurSupport();
 }
 
@@ -42,7 +47,7 @@ export function isVirtualBackgroundSupported(state: IReduxState) {
  * @returns {boolean}
  */
 export function isBackgroundTypeSupported(state: IReduxState, backgroundType?: string) {
-    return backgroundType === VIRTUAL_BACKGROUND_TYPE.BLUR ? checkBlurSupport() : isVirtualBackgroundSupported(state);
+    return isVirtualBackgroundSupported(state) && (backgroundType !== VIRTUAL_BACKGROUND_TYPE.BLUR || checkBlurSupport());
 }
 
 /**

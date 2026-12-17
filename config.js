@@ -1703,6 +1703,7 @@ var config = {
 
         // V2 is the default engine. Set to false to use the legacy TFLite WASM engine (V1).
         // V1 and the blur background need canvas filter support, which Safari lacks.
+        // Virtual backgrounds are not available on mobile browsers.
         // enableV2: true,
 
         // V2-only tuning knobs. These have no effect when enableV2 is false. Defaults are

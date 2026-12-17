@@ -1,8 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 
 import { checkVirtualBackgroundEnabled, toDataURL } from './functions';
+
+const mocks = vi.hoisted(() => {
+    return { isMobileBrowser: vi.fn(() => false) };
+});
+
+vi.mock('../base/environment/utils', () => ({ isMobileBrowser: mocks.isMobileBrowser }));
 
 describe('Virtual Background Functions Unit Tests', () => {
     afterEach(() => {
@@ -106,6 +112,10 @@ describe('Virtual Background Functions Unit Tests', () => {
     });
 
     describe('isBackgroundTypeSupported', () => {
+        beforeEach(() => {
+            mocks.isMobileBrowser.mockReturnValue(false);
+        });
+
         const state = (virtualBackground?: Object) =>
             ({ 'features/base/config': { virtualBackground } }) as unknown as IReduxState;
 
@@ -136,6 +146,16 @@ describe('Virtual Background Functions Unit Tests', () => {
             expect(isVirtualBackgroundSupported(v1)).toBe(false);
             expect(isBackgroundTypeSupported(v1, 'image')).toBe(false);
             expect(isBackgroundTypeSupported(v1, 'blur')).toBe(false);
+        });
+
+        it('allows nothing on a mobile browser', async () => {
+            const { isBackgroundTypeSupported, isVirtualBackgroundSupported } = await load(true);
+
+            mocks.isMobileBrowser.mockReturnValue(true);
+
+            expect(isVirtualBackgroundSupported(state())).toBe(false);
+            expect(isBackgroundTypeSupported(state(), 'image')).toBe(false);
+            expect(isBackgroundTypeSupported(state(), 'blur')).toBe(false);
         });
 
         it('allows everything with the canvas filter', async () => {
