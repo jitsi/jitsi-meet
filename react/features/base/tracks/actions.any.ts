@@ -359,13 +359,33 @@ export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJi
 }
 
 /**
+ * Replaces a preview track before joining, with the new track's mute state already set.
+ *
+ * @param {JitsiLocalTrack|undefined} oldTrack - The previous preview track.
+ * @param {JitsiLocalTrack} newTrack - The prepared replacement.
+ * @returns {Function}
+ */
+export function replaceLocalPreviewTrack(oldTrack: any, newTrack: any) {
+    return async (dispatch: IStore['dispatch']) => {
+        // Update the preview before awaiting disposal, so mute actions target the replacement.
+        const removed = oldTrack && dispatch(trackRemoved(oldTrack));
+        const added = dispatch(replaceStoredTracks(null, newTrack, true));
+        const disposed = oldTrack && _disposeTracks([ oldTrack ])
+            .catch((error: Error) => logger.warn('Error disposing previous preview track', error));
+
+        await Promise.all([ removed, added, disposed ]);
+    };
+}
+
+/**
  * Replaces a stored track with another.
  *
  * @param {JitsiLocalTrack|null} oldTrack - The track to dispose.
  * @param {JitsiLocalTrack|null} newTrack - The track to use instead.
+ * @param {boolean} [preserveMuteState] - Whether to preserve the app's mute state.
  * @returns {Function}
  */
-function replaceStoredTracks(oldTrack: any, newTrack: any) {
+function replaceStoredTracks(oldTrack: any, newTrack: any, preserveMuteState = false) {
     return async (dispatch: IStore['dispatch']) => {
         // We call dispose after doing the replace because dispose will
         // try and do a new o/a after the track removes itself. Doing it
@@ -376,22 +396,21 @@ function replaceStoredTracks(oldTrack: any, newTrack: any) {
         }
 
         if (newTrack) {
-            // The mute state of the new track should be reflected in the app's mute state. For example, if the
-            // app is currently muted and changing to a new track that is not muted, the app's mute state
-            // should be falsey. As such, emit a mute event here to set up the app to reflect the track's mute
-            // state. If this is not done, the current mute state of the app will be reflected on the track,
-            // not vice-versa.
-            const setMuted = newTrack.isVideoTrack()
-                ? newTrack.getVideoType() === VIDEO_TYPE.DESKTOP
-                    ? setScreenshareMuted
-                    : setVideoMuted
-                : setAudioMuted;
             const isMuted = newTrack.isMuted();
 
             sendAnalytics(createTrackMutedEvent(newTrack.getType(), 'track.replaced', isMuted));
             logger.log(`Replace ${newTrack.getType()} track - ${isMuted ? 'muted' : 'unmuted'}`);
 
-            dispatch(setMuted(isMuted));
+            if (!preserveMuteState) {
+                // By default, the replacement track supplies the app's new mute state.
+                const setMuted = newTrack.isVideoTrack()
+                    ? newTrack.getVideoType() === VIDEO_TYPE.DESKTOP
+                        ? setScreenshareMuted
+                        : setVideoMuted
+                    : setAudioMuted;
+
+                dispatch(setMuted(isMuted));
+            }
             await dispatch(_addTracks([ newTrack ]));
         }
     };
