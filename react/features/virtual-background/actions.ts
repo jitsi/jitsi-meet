@@ -5,6 +5,7 @@ import { createVirtualBackgroundEffect } from '../stream-effects/virtual-backgro
 
 import { BACKGROUND_ENABLED, SET_VIRTUAL_BACKGROUND } from './actionTypes';
 import { VIRTUAL_BACKGROUND_TYPE } from './constants';
+import { isBackgroundTypeSupported } from './functions';
 import logger from './logger';
 import { IVirtualBackground } from './reducer';
 
@@ -56,14 +57,15 @@ async function handleEffectFailure(
  * selecting "None", so the dialog doesn't show a background as selected while it is off.
  *
  * @param {Object} jitsiTrack - The local video track carrying the failed effect.
+ * @param {string} [reason] - Why the effect failed (logged, not shown in UI).
  * @returns {Function}
  */
-export function backgroundEffectFailed(jitsiTrack: TrackParam) {
+export function backgroundEffectFailed(jitsiTrack: TrackParam, reason = 'persistent inference failure') {
     return (dispatch: IStore['dispatch']) => handleEffectFailure(
         dispatch,
         { backgroundEffectEnabled: false, selectedThumbnail: 'none' },
         jitsiTrack,
-        'persistent inference failure');
+        reason);
 }
 
 /**
@@ -75,6 +77,16 @@ export function backgroundEffectFailed(jitsiTrack: TrackParam) {
  */
 export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: TrackParam) {
     return async function(dispatch: IStore['dispatch'], getState: IStore['getState']) {
+        if (options.backgroundEffectEnabled && !isBackgroundTypeSupported(getState(), options.backgroundType)) {
+            logger.warn(`[VirtualBackground] ${options.backgroundType} background is not supported by this browser`);
+            dispatch(showWarningNotification(
+                { titleKey: 'virtualBackground.backgroundEffectError' },
+                NOTIFICATION_TIMEOUT_TYPE.LONG
+            ));
+
+            return;
+        }
+
         const prevBackground = getState()['features/virtual-background'];
 
         dispatch(backgroundEnabled(options.backgroundEffectEnabled));
@@ -97,18 +109,18 @@ export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: 
                         return;
                     }
 
-                    if (effect) {
-                        // Turn VB off rather than reverting to prevBackground, which the settings preview
-                        // may already have switched on.
-                        effect.onInferenceFailure = () => {
-                            dispatch(backgroundEffectFailed(jitsiTrack));
-                        };
+                    if (!effect) {
+                        throw new Error('The background effect could not be created');
                     }
 
+                    // Turn VB off rather than reverting to prevBackground, which the settings preview
+                    // may already have switched on.
+                    effect.onInferenceFailure = () => {
+                        dispatch(backgroundEffectFailed(jitsiTrack));
+                    };
+
                     await track.setEffect(effect);
-                    if (effect) {
-                        await effect.initPromise;
-                    }
+                    await effect.initPromise;
                 } else {
                     await track.setEffect(undefined);
                     dispatch(backgroundEnabled(false));

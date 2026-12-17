@@ -6,7 +6,7 @@ import {
 import { sendAnalytics } from '../../analytics/functions';
 import { showWarningNotification } from '../../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../../notifications/constants';
-import { timeout } from '../../virtual-background/functions';
+import { isBackgroundTypeSupported, timeout } from '../../virtual-background/functions';
 import logger from '../../virtual-background/logger';
 import { IVirtualBackground } from '../../virtual-background/reducer';
 
@@ -57,6 +57,9 @@ export async function createVirtualBackgroundEffect(virtualBackground: IVirtualB
 ): Promise<JitsiStreamBackgroundEffect | undefined> {
     if (!MediaStreamTrack.prototype.getSettings && !MediaStreamTrack.prototype.getConstraints) {
         throw new Error('JitsiStreamBackgroundEffect not supported!');
+    }
+    if (!isBackgroundTypeSupported(APP.store.getState(), virtualBackground.backgroundType)) {
+        throw new Error(`The ${virtualBackground.backgroundType} background is not supported by this browser`);
     }
     const fullVbConfig = APP.store.getState()['features/base/config'].virtualBackground;
 

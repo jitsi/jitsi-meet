@@ -1701,9 +1701,9 @@ var config = {
         // Only the default ones will be available.
         // disableAddingImages: false,
 
-        // Enable the V2 processing engine. When false (default), the legacy
-        // TFLite WASM engine (V1) is used. Set to true to opt in to V2.
-        // enableV2: false,
+        // V2 is the default engine. Set to false to use the legacy TFLite WASM engine (V1).
+        // V1 and the blur background need canvas filter support, which Safari lacks.
+        // enableV2: true,
 
         // V2-only tuning knobs. These have no effect when enableV2 is false. Defaults are
         // tuned for typical hardware; most deployments should not need to override them.

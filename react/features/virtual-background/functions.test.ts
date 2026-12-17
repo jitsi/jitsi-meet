@@ -104,4 +104,47 @@ describe('Virtual Background Functions Unit Tests', () => {
             expect(readAsDataURLSpy).toHaveBeenCalledWith(fakeBlob);
         });
     });
+
+    describe('isBackgroundTypeSupported', () => {
+        const state = (virtualBackground?: Object) =>
+            ({ 'features/base/config': { virtualBackground } }) as unknown as IReduxState;
+
+        async function load(hasFilter: boolean) {
+            vi.resetModules();
+            vi.stubGlobal('document', {
+                createElement: vi.fn(() => ({
+                    getContext: () => (hasFilter ? { filter: 'none' } : {}),
+                    remove: vi.fn()
+                }))
+            });
+
+            return import('./functions');
+        }
+
+        it('allows images but not blur on V2 without the canvas filter', async () => {
+            const { isBackgroundTypeSupported, isVirtualBackgroundSupported } = await load(false);
+
+            expect(isVirtualBackgroundSupported(state())).toBe(true);
+            expect(isBackgroundTypeSupported(state(), 'image')).toBe(true);
+            expect(isBackgroundTypeSupported(state(), 'blur')).toBe(false);
+        });
+
+        it('allows nothing on V1 without the canvas filter', async () => {
+            const { isBackgroundTypeSupported, isVirtualBackgroundSupported } = await load(false);
+            const v1 = state({ enableV2: false });
+
+            expect(isVirtualBackgroundSupported(v1)).toBe(false);
+            expect(isBackgroundTypeSupported(v1, 'image')).toBe(false);
+            expect(isBackgroundTypeSupported(v1, 'blur')).toBe(false);
+        });
+
+        it('allows everything with the canvas filter', async () => {
+            const { isBackgroundTypeSupported } = await load(true);
+
+            for (const config of [ undefined, { enableV2: false } ]) {
+                expect(isBackgroundTypeSupported(state(config), 'image')).toBe(true);
+                expect(isBackgroundTypeSupported(state(config), 'blur')).toBe(true);
+            }
+        });
+    });
 });
