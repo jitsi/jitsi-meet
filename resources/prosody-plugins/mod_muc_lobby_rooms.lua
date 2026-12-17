@@ -510,7 +510,9 @@ function process_lobby_muc_loaded(lobby_muc, host_module)
         -- moderators in main room are moderators here
         local main_room = get_room_from_jid(room.main_room_jid);
         if not main_room then
-            module:log('error', 'Main room not found for %s!', room.main_room_jid);
+            -- Happens while the rooms are torn down: the main room is already destroyed and the lobby room
+            -- still gets a request. The result is 'none', so nothing fails.
+            module:log('debug', 'Main room not found for %s!', room.main_room_jid);
             return 'none';
         end
         local role = main_room.get_affiliation(main_room, jid);
