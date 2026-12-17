@@ -32,7 +32,7 @@ describe('toggleBackgroundEffect', () => {
     it('disposes an effect that the track rejects', async () => {
         await enable({ setEffect: vi.fn(() => Promise.reject(new Error('setEffect already in progress!'))) });
 
-        expect(effect.dispose).toHaveBeenCalled();
+        expect(effect.dispose).toHaveBeenCalledTimes(1);
     });
 
     it('disposes the effect when the track was disposed while the effect was loading', async () => {

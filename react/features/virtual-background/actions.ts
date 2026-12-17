@@ -117,7 +117,7 @@ export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: 
                 await handleEffectFailure(dispatch, prevBackground, jitsiTrack,
                     String(error));
 
-                // The track releases only an effect it has accepted.
+                // The track has not disposed the effect if it rejected it without switching to it.
                 effect?.dispose();
             }
         }

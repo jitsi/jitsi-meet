@@ -73,7 +73,7 @@ export function createLocalTracksF(options: ITrackOptions = {}, store?: IStore, 
 
 
     return (
-        loadEffects(store, options.devices).then((effectsArray: any[]) => {
+        loadEffects(store, options.devices).then((effectsArray: Array<{ dispose?: () => void; } | undefined>) => {
             if (recordTimeMetrics) {
                 getJitsiMeetGlobalNSConnectionTimes()['trackEffects.loaded'] = window.performance.now();
             }
@@ -101,7 +101,7 @@ export function createLocalTracksF(options: ITrackOptions = {}, store?: IStore, 
                 logger.error('Failed to create local tracks', options.devices, err);
 
                 // No track was created to release them.
-                effects.forEach(effect => effect.dispose?.());
+                effects.forEach(effect => effect?.dispose?.());
 
                 return Promise.reject(err);
             });

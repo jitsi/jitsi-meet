@@ -95,4 +95,13 @@ describe('JitsiStreamBackgroundEffect', () => {
         expect(MockWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
         expect(mocks.compositorDispose).toHaveBeenCalledTimes(1);
     });
+
+    it('can be disposed more than once', async () => {
+        const effect = await createEffect();
+
+        effect.dispose();
+        effect.dispose();
+
+        expect(MockWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
+    });
 });
