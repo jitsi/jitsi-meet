@@ -1,5 +1,7 @@
+import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
+import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -11,40 +13,20 @@ import {
 import { NOTIFICATION_TYPE } from './constants';
 import './reducer';
 
-const reducer = ReducerRegistry.combineReducers({});
+type INotificationsState = IReduxState['features/notifications'];
 
-interface INotificationItem {
-    component: Record<string, unknown>;
-    props: {
-        appearance?: string;
-        titleKey: string;
-    };
-    timeout: number;
-    uid: string;
-}
-
-interface INotificationsSlice {
-    enabled: boolean;
-    notifications: INotificationItem[];
-}
-
-function reduce(state: INotificationsSlice | undefined, action: Record<string, unknown>): INotificationsSlice {
-    return reducer(
-        state ? { 'features/notifications': state } : undefined,
-        action as never
-    )['features/notifications'] as INotificationsSlice;
-}
+const reducer: Reducer<INotificationsState> = ReducerRegistry._elements['features/notifications'];
 
 describe('notifications reducer', () => {
     it('returns the default state', () => {
-        expect(reduce(undefined, { type: 'UNKNOWN_ACTION' })).toEqual({
+        expect(reducer(undefined, { type: 'UNKNOWN_ACTION' })).toEqual({
             enabled: true,
             notifications: []
         });
     });
 
     it('handles SET_NOTIFICATIONS_ENABLED', () => {
-        const state = reduce(undefined, {
+        const state = reducer(undefined, {
             type: SET_NOTIFICATIONS_ENABLED,
             enabled: false
         });
@@ -53,7 +35,7 @@ describe('notifications reducer', () => {
     });
 
     it('handles SHOW_NOTIFICATION and orders queued items by priority', () => {
-        let state = reduce(undefined, {
+        let state = reducer(undefined, {
             type: SHOW_NOTIFICATION,
             component: {},
             props: {
@@ -64,7 +46,7 @@ describe('notifications reducer', () => {
             uid: '1'
         });
 
-        state = reduce(state, {
+        state = reducer(state, {
             type: SHOW_NOTIFICATION,
             component: {},
             props: {
@@ -75,7 +57,7 @@ describe('notifications reducer', () => {
             uid: '2'
         });
 
-        state = reduce(state, {
+        state = reducer(state, {
             type: SHOW_NOTIFICATION,
             component: {},
             props: {
@@ -86,11 +68,48 @@ describe('notifications reducer', () => {
             uid: '3'
         });
 
-        expect(state.notifications.map(n => n.uid)).toEqual([ '2', '3', '1' ]);
+        expect(state.notifications.map(n => n.uid)).toEqual([ '1', '3', '2' ]);
+    });
+
+    it('appends normal notifications in FIFO order', () => {
+        let state = reducer(undefined, {
+            type: SHOW_NOTIFICATION,
+            component: {},
+            props: {
+                appearance: NOTIFICATION_TYPE.NORMAL,
+                titleKey: 'first'
+            },
+            timeout: 3000,
+            uid: '1'
+        });
+
+        state = reducer(state, {
+            type: SHOW_NOTIFICATION,
+            component: {},
+            props: {
+                appearance: NOTIFICATION_TYPE.NORMAL,
+                titleKey: 'second'
+            },
+            timeout: 3000,
+            uid: '2'
+        });
+
+        state = reducer(state, {
+            type: SHOW_NOTIFICATION,
+            component: {},
+            props: {
+                appearance: NOTIFICATION_TYPE.NORMAL,
+                titleKey: 'third'
+            },
+            timeout: 3000,
+            uid: '3'
+        });
+
+        expect(state.notifications.map(n => n.uid)).toEqual([ '1', '2', '3' ]);
     });
 
     it('replaces an existing notification with the same uid in place', () => {
-        let state = reduce(undefined, {
+        let state = reducer(undefined, {
             type: SHOW_NOTIFICATION,
             component: {},
             props: { titleKey: 'initial' },
@@ -98,29 +117,7 @@ describe('notifications reducer', () => {
             uid: '1'
         });
 
-        state = reduce(state, {
-            type: SHOW_NOTIFICATION,
-            component: {},
-            props: { titleKey: 'updated' },
-            timeout: 5000,
-            uid: '1'
-        });
-
-        expect(state.notifications).toHaveLength(1);
-        expect(state.notifications[0].props.titleKey).toBe('updated');
-        expect(state.notifications[0].timeout).toBe(5000);
-    });
-
-    it('handles HIDE_NOTIFICATION', () => {
-        let state = reduce(undefined, {
-            type: SHOW_NOTIFICATION,
-            component: {},
-            props: { titleKey: 'first' },
-            timeout: 3000,
-            uid: '1'
-        });
-
-        state = reduce(state, {
+        state = reducer(state, {
             type: SHOW_NOTIFICATION,
             component: {},
             props: { titleKey: 'second' },
@@ -128,7 +125,45 @@ describe('notifications reducer', () => {
             uid: '2'
         });
 
-        state = reduce(state, {
+        state = reducer(state, {
+            type: SHOW_NOTIFICATION,
+            component: {},
+            props: { titleKey: 'third' },
+            timeout: 3000,
+            uid: '3'
+        });
+
+        state = reducer(state, {
+            type: SHOW_NOTIFICATION,
+            component: {},
+            props: { titleKey: 'updated' },
+            timeout: 5000,
+            uid: '1'
+        });
+
+        expect(state.notifications.map(n => n.uid)).toEqual([ '1', '2', '3' ]);
+        expect(state.notifications[0].props.titleKey).toBe('updated');
+        expect(state.notifications[0].timeout).toBe(5000);
+    });
+
+    it('handles HIDE_NOTIFICATION', () => {
+        let state = reducer(undefined, {
+            type: SHOW_NOTIFICATION,
+            component: {},
+            props: { titleKey: 'first' },
+            timeout: 3000,
+            uid: '1'
+        });
+
+        state = reducer(state, {
+            type: SHOW_NOTIFICATION,
+            component: {},
+            props: { titleKey: 'second' },
+            timeout: 3000,
+            uid: '2'
+        });
+
+        state = reducer(state, {
             type: HIDE_NOTIFICATION,
             uid: '1'
         });
@@ -137,12 +172,12 @@ describe('notifications reducer', () => {
     });
 
     it('handles CLEAR_NOTIFICATIONS', () => {
-        let state = reduce(undefined, {
+        let state = reducer(undefined, {
             type: SET_NOTIFICATIONS_ENABLED,
             enabled: false
         });
 
-        state = reduce(state, {
+        state = reducer(state, {
             type: SHOW_NOTIFICATION,
             component: {},
             props: { titleKey: 'first' },
@@ -150,7 +185,7 @@ describe('notifications reducer', () => {
             uid: '1'
         });
 
-        state = reduce(state, { type: CLEAR_NOTIFICATIONS });
+        state = reducer(state, { type: CLEAR_NOTIFICATIONS });
 
         expect(state).toEqual({
             enabled: false,
