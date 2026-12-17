@@ -17,6 +17,7 @@ import {
     requestEnableDesktopModeration,
     requestEnableVideoModeration
 } from '../../react/features/av-moderation/actions';
+import { MEDIA_TYPE as AV_MODERATION_MEDIA_TYPE } from '../../react/features/av-moderation/constants';
 import { isEnabledFromState, isForceMuted } from '../../react/features/av-moderation/functions';
 import {
     endConference,
@@ -480,19 +481,20 @@ function initCommands() {
             // conference.onExternalShareSignal.
             APP.conference.onExternalShareSignal(signal);
         },
-        'reject-participant': (participantId, mediaType = MEDIA_TYPE.AUDIO) => {
+        'reject-participant': (participantId, mediaType) => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
                 return;
             }
 
+            const type = mediaType || AV_MODERATION_MEDIA_TYPE.AUDIO;
             const reject = {
-                [MEDIA_TYPE.AUDIO]: rejectParticipantAudio,
-                [MEDIA_TYPE.DESKTOP]: rejectParticipantDesktop,
-                [MEDIA_TYPE.VIDEO]: rejectParticipantVideo
-            }[mediaType];
+                [AV_MODERATION_MEDIA_TYPE.AUDIO]: rejectParticipantAudio,
+                [AV_MODERATION_MEDIA_TYPE.DESKTOP]: rejectParticipantDesktop,
+                [AV_MODERATION_MEDIA_TYPE.VIDEO]: rejectParticipantVideo
+            }[type];
 
             if (!reject) {
-                logger.error(`reject-participant: unsupported media type ${mediaType}`);
+                logger.error(`reject-participant: unsupported media type ${type}`);
 
                 return;
             }
@@ -628,21 +630,22 @@ function initCommands() {
             sendAnalytics(createApiEvent('chat.toggled'));
             APP.store.dispatch(toggleChat());
         },
-        'toggle-moderation': (enabled, mediaType = MEDIA_TYPE.AUDIO) => {
+        'toggle-moderation': (enabled, mediaType) => {
             const state = APP.store.getState();
 
             if (!isLocalParticipantModerator(state)) {
                 return;
             }
 
+            const type = mediaType || AV_MODERATION_MEDIA_TYPE.AUDIO;
             const actions = {
-                [MEDIA_TYPE.AUDIO]: [ requestEnableAudioModeration, requestDisableAudioModeration ],
-                [MEDIA_TYPE.DESKTOP]: [ requestEnableDesktopModeration, requestDisableDesktopModeration ],
-                [MEDIA_TYPE.VIDEO]: [ requestEnableVideoModeration, requestDisableVideoModeration ]
-            }[mediaType];
+                [AV_MODERATION_MEDIA_TYPE.AUDIO]: [ requestEnableAudioModeration, requestDisableAudioModeration ],
+                [AV_MODERATION_MEDIA_TYPE.DESKTOP]: [ requestEnableDesktopModeration, requestDisableDesktopModeration ],
+                [AV_MODERATION_MEDIA_TYPE.VIDEO]: [ requestEnableVideoModeration, requestDisableVideoModeration ]
+            }[type];
 
             if (!actions) {
-                logger.error(`toggle-moderation: unsupported media type ${mediaType}`);
+                logger.error(`toggle-moderation: unsupported media type ${type}`);
 
                 return;
             }
