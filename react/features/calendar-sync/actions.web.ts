@@ -3,6 +3,7 @@ import { generateRoomWithoutSeparator } from '@jitsi/js-utils/random';
 import { createCalendarConnectedEvent } from '../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../analytics/functions';
 import { IStore } from '../app/types';
+import { getURLWithoutParams } from '../base/connection/utils';
 import { loadGoogleAPI } from '../google-api/actions';
 import { GOOGLE_POPUP_CLOSED } from '../google-api/constants';
 
@@ -245,7 +246,7 @@ export function updateCalendarEvent(id: string, calendarId: string) {
 
         const { locationURL } = getState()['features/base/connection'];
         const newRoomName = generateRoomWithoutSeparator();
-        let href = locationURL?.href ?? '';
+        let href = locationURL ? getURLWithoutParams(locationURL).href : '';
 
         href.endsWith('/') || (href += '/');
 

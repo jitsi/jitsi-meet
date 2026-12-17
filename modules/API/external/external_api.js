@@ -30,6 +30,7 @@ const ALWAYS_ON_TOP_FILENAMES = [
 const commands = {
     addBreakoutRoom: 'add-breakout-room',
     answerKnockingParticipant: 'answer-knocking-participant',
+    approveDesktop: 'approve-desktop',
     approveVideo: 'approve-video',
     approveVisitor: 'approve-visitor',
     askToUnmute: 'ask-to-unmute',

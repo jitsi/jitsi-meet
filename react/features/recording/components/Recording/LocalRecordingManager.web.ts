@@ -21,8 +21,6 @@ interface ILocalRecordingManager {
     addAudioTrackToLocalRecording: (track: MediaStreamTrack) => void;
     audioContext: AudioContext | undefined;
     audioDestination: MediaStreamAudioDestinationNode | undefined;
-    fileHandle: FileSystemFileHandle | undefined;
-    firstChunk: Blob | undefined;
     getFilename: () => string;
     initializeAudioMixer: () => void;
     isRecordingLocally: () => boolean;
@@ -36,7 +34,6 @@ interface ILocalRecordingManager {
     startTime: number | undefined;
     stopLocalRecording: () => void;
     stream: MediaStream | undefined;
-    writableStream: FileSystemWritableFileStream | undefined;
 }
 
 /**
@@ -63,10 +60,7 @@ const LocalRecordingManager: ILocalRecordingManager = {
         on: false,
         withVideo: false
     },
-    firstChunk: undefined,
-    fileHandle: undefined,
     startTime: undefined,
-    writableStream: undefined,
 
     get mediaType() {
         if (this.selfRecording.on && !this.selfRecording.withVideo) {
@@ -155,8 +149,8 @@ const LocalRecordingManager: ILocalRecordingManager = {
         };
 
         // @ts-expect-error
-        this.fileHandle = await window.showSaveFilePicker(options);
-        this.writableStream = await this.fileHandle?.createWritable();
+        const fileHandle: FileSystemFileHandle = await window.showSaveFilePicker(options);
+        const writableStream = await fileHandle.createWritable();
 
         const supportsCaptureHandle = !isEmbedded();
         const tabId = uuidV4();
@@ -258,6 +252,7 @@ const LocalRecordingManager: ILocalRecordingManager = {
         // stream. Without this, the stop event fires concurrently with the last dataavailable
         // callback's async fixDuration call, and close() races the write — leaving an empty
         // file for recordings shorter than the 5-second timeslice.
+        let firstChunk: Blob | undefined;
         let writeQueue: Promise<void> = Promise.resolve();
 
         this.recorder.addEventListener('dataavailable', e => {
@@ -267,11 +262,11 @@ const LocalRecordingManager: ILocalRecordingManager = {
                 writeQueue = writeQueue.then(async () => {
                     let data = chunk;
 
-                    if (!this.firstChunk) {
-                        this.firstChunk = data = await fixDuration(chunk, 864000000); // Reserve 24h.
+                    if (!firstChunk) {
+                        firstChunk = data = await fixDuration(chunk, 864000000); // Reserve 24h.
                     }
 
-                    await this.writableStream?.write(data);
+                    await writableStream.write(data);
                 });
             }
         });
@@ -298,20 +293,14 @@ const LocalRecordingManager: ILocalRecordingManager = {
             // Wait for all pending dataavailable writes before closing the stream.
             await writeQueue;
 
-            if (this.writableStream) {
-                try {
-                    if (this.firstChunk) {
-                        await this.writableStream.seek(0);
-                        await this.writableStream.write(await fixDuration(this.firstChunk!, duration));
-                    }
-                    await this.writableStream.close();
-                } catch (e) {
-                    logger.error('Error while writing to the local recording file', e);
-                } finally {
-                    this.firstChunk = undefined;
-                    this.fileHandle = undefined;
-                    this.writableStream = undefined;
+            try {
+                if (firstChunk) {
+                    await writableStream.seek(0);
+                    await writableStream.write(await fixDuration(firstChunk, duration));
                 }
+                await writableStream.close();
+            } catch (e) {
+                logger.error('Error while writing to the local recording file', e);
             }
         });
 
