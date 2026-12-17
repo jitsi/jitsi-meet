@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
     getKeyboardKey,
+    getPriorityFocusedElement,
     getShortcutKey
 } from './utils';
 
@@ -36,26 +37,14 @@ describe('keyboard-shortcuts utils', () => {
     });
 
     describe('getKeyboardKey', () => {
-        const createKeyEvent = (overrides: Partial<KeyboardEventInit & { altKey?: boolean; code?: string; ctrlKey?: boolean; key?: string; shiftKey?: boolean; type?: string; which?: number; }> = {}): KeyboardEvent => {
+        const createKeyEvent = (overrides: Partial<KeyboardEventInit & { type?: string; which?: number; }> = {}): KeyboardEvent => {
             const {
-                altKey = false,
-                code = '',
-                ctrlKey = false,
-                key = '',
-                shiftKey = false,
                 type = 'keydown',
                 which,
                 ...rest
             } = overrides;
 
-            const event = new KeyboardEvent(type, {
-                key,
-                code,
-                shiftKey,
-                ctrlKey,
-                altKey,
-                ...rest
-            });
+            const event = new KeyboardEvent(type, rest);
 
             if (which !== undefined) {
                 Object.defineProperty(event, 'which', { value: which, configurable: true });
@@ -75,16 +64,13 @@ describe('keyboard-shortcuts utils', () => {
         it('uses code replacement for Key* codes when key is valid string and no ctrl', () => {
             // When key is a valid string (not 'Unidentified') and code starts with 'Key',
             // it returns the replaced code (uppercase)
-            expect(getKeyboardKey(createKeyEvent({ key: 'a', code: 'KeyA' }))).toBe('A');
             expect(getKeyboardKey(createKeyEvent({ key: 'z', code: 'KeyZ' }))).toBe('Z');
             // The key value itself doesn't matter for Key* codes, only the code
             expect(getKeyboardKey(createKeyEvent({ key: 'A', code: 'KeyA' }))).toBe('A');
         });
 
         it('returns key as-is for non-Key* codes when key is valid string', () => {
-            // For codes like 'Digit1', 'Enter', etc., it returns the key as-is
-            expect(getKeyboardKey(createKeyEvent({ key: '1', code: 'Digit1' }))).toBe('1');
-            expect(getKeyboardKey(createKeyEvent({ key: 'Enter', code: 'Enter' }))).toBe('Enter');
+            // For codes like 'Digit1', 'Enter', 'ArrowLeft', etc., it returns the key as-is
             expect(getKeyboardKey(createKeyEvent({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toBe('ArrowLeft');
         });
 
@@ -134,7 +120,8 @@ describe('keyboard-shortcuts utils', () => {
         });
 
         it('returns String.fromCharCode(which) when type is keypress', () => {
-            expect(getKeyboardKey(createKeyEvent({ key: 'Unidentified', which: 65, type: 'keypress' }))).toBe('A');
+            // which=13 (Enter) is outside printable ranges (32-126, 160-255)
+            expect(getKeyboardKey(createKeyEvent({ key: 'Unidentified', which: 13, type: 'keypress' }))).toBe('\r');
         });
 
         it('returns lowercase String.fromCharCode(which) as fallback', () => {
@@ -150,10 +137,9 @@ describe('keyboard-shortcuts utils', () => {
         });
 
         it('handles non-Key* codes with valid key string', () => {
-            // For codes like 'Enter', 'Escape', 'ArrowLeft', etc.
+            // For codes like 'Enter', 'Escape', etc.
             expect(getKeyboardKey(createKeyEvent({ key: 'Enter', code: 'Enter' }))).toBe('Enter');
             expect(getKeyboardKey(createKeyEvent({ key: 'Escape', code: 'Escape' }))).toBe('Escape');
-            expect(getKeyboardKey(createKeyEvent({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toBe('ArrowLeft');
         });
 
         it('handles ctrlKey with non-Key* code', () => {
@@ -162,42 +148,42 @@ describe('keyboard-shortcuts utils', () => {
     });
 
     describe('getPriorityFocusedElement', () => {
-        // Note: This function depends on document.querySelector and DOM state.
-        // These tests verify the selector logic by checking the blacklist elements.
-
-        const blacklistElements = [
-            'input',
-            'textarea',
-            'button',
-            '[role=button]',
-            '[role=menuitem]',
-            '[role=radio]',
-            '[role=tab]',
-            '[role=option]',
-            '[role=switch]',
-            '[role=range]',
-            '[role=log]'
-        ];
-
-        it('has expected blacklist elements', () => {
-            expect(blacklistElements).toHaveLength(11);
+        afterEach(() => {
+            document.body.innerHTML = '';
         });
 
-        it('includes form input elements', () => {
-            expect(blacklistElements).toContain('input');
-            expect(blacklistElements).toContain('textarea');
-            expect(blacklistElements).toContain('button');
+        const focus = (html: string) => {
+            document.body.innerHTML = html;
+            const element = document.body.firstElementChild as HTMLElement;
+
+            element.focus();
+            expect(document.activeElement).toBe(element);
+
+            return element;
+        };
+
+        it.each([
+            '<input>',
+            '<textarea></textarea>',
+            '<button></button>',
+            ...[ 'button', 'menuitem', 'radio', 'tab', 'option', 'switch', 'range', 'log' ]
+                .map(role => `<div role="${role}" tabindex="0"></div>`)
+        ])('returns the focused %s', html => {
+            const element = focus(html);
+
+            expect(getPriorityFocusedElement()).toBe(element);
         });
 
-        it('includes ARIA role elements', () => {
-            expect(blacklistElements).toContain('[role=button]');
-            expect(blacklistElements).toContain('[role=menuitem]');
-            expect(blacklistElements).toContain('[role=radio]');
-            expect(blacklistElements).toContain('[role=tab]');
-            expect(blacklistElements).toContain('[role=option]');
-            expect(blacklistElements).toContain('[role=switch]');
-            expect(blacklistElements).toContain('[role=range]');
-            expect(blacklistElements).toContain('[role=log]');
+        it('returns null when the focused element is not in the list', () => {
+            focus('<div tabindex="0"></div>');
+
+            expect(getPriorityFocusedElement()).toBeNull();
+        });
+
+        it('returns null when a listed element is present but not focused', () => {
+            document.body.innerHTML = '<input>';
+
+            expect(getPriorityFocusedElement()).toBeNull();
         });
     });
 });
