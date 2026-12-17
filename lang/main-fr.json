@@ -796,6 +796,88 @@
         "lowBandwidthMode": "Bande passante faible"
     },
     "me": "moi",
+    "mediaPermissions": {
+        "allowAudio": "Autoriser le microphone",
+        "allowBoth": "Autoriser le microphone et la caméra",
+        "allowVideo": "Autoriser la caméra",
+        "blocked": {
+            "autoContinue": "Nous continuerons automatiquement dès que l'accès sera activé.",
+            "browserChromium": {
+                "pill": "Bloqué dans votre navigateur",
+                "step1": "Sélectionnez l'icône des paramètres du site dans la barre d'adresse et autorisez votre {{device}} pour {{domain}}.",
+                "title": "Votre navigateur bloque votre {{device}}"
+            },
+            "browserFirefox": {
+                "pill": "Bloqué dans Firefox",
+                "step1": "Sélectionnez l'icône barrée de votre {{device}} dans la barre d'adresse et supprimez le blocage.",
+                "step1Both": "Sélectionnez les icônes barrées du microphone et de la caméra dans la barre d'adresse et supprimez les blocages.",
+                "title": "Firefox bloque votre {{device}}"
+            },
+            "browserSafari": {
+                "allow": "Autoriser",
+                "askWarning": "« Demander » n'affichera plus la demande.",
+                "menuSafari": "Safari",
+                "menuSiteSettings": "Réglages pour {{domain}}…",
+                "pill": "Bloqué dans Safari",
+                "step1": "Dans la barre des menus, choisissez :",
+                "step2": "Réglez Caméra et Micro sur Autoriser.",
+                "title": "Safari bloque votre {{device}}"
+            },
+            "captureElement": "Sélectionnez le bouton ci-dessous pour le débloquer pour {{domain}}.",
+            "embedded": "Cette réunion est intégrée dans un autre site : autorisez donc l'accès pour {{domain}}.",
+            "osMac": {
+                "pill": "Bloqué par macOS",
+                "privacy": "Confidentialité et sécurité",
+                "step1": "Ouvrez Réglages Système, puis allez dans :",
+                "step2": "Activez {{app}}.",
+                "step2Generic": "Activez votre navigateur.",
+                "step3": "macOS vous demande de quitter puis de rouvrir {{browser}}. Rejoignez la réunion après le redémarrage.",
+                "step3Generic": "macOS vous demande de quitter puis de rouvrir votre navigateur. Rejoignez la réunion après le redémarrage.",
+                "title": "Votre Mac empêche {{browser}} d'utiliser votre {{device}}",
+                "titleGeneric": "Votre Mac empêche votre navigateur d'utiliser votre {{device}}"
+            },
+            "osOther": {
+                "pill": "Bloqué par votre système",
+                "step1": "Autorisez votre navigateur à utiliser votre {{device}} dans les paramètres de votre système.",
+                "title": "Votre ordinateur bloque votre {{device}}"
+            },
+            "osWindows": {
+                "desktopApps": "Autoriser les applications de bureau à accéder à votre {{device}}",
+                "deviceAccess": "Accès : {{pane}}",
+                "pill": "Bloqué par Windows",
+                "privacy": "Confidentialité et sécurité",
+                "step1": "Ouvrez Paramètres, puis allez dans :",
+                "step2": "Activez ces deux options :",
+                "title": "Windows bloque votre {{device}}"
+            },
+            "policy": {
+                "description": "Les paramètres de ce site ne l'autorisent pas. Demandez à l'administrateur du site d'autoriser le microphone et la caméra.",
+                "descriptionEmbedded": "Seul ce site peut l'autoriser. Demandez à son propriétaire d'autoriser le microphone et la caméra pour cette réunion.",
+                "pill": "Bloqué par le site",
+                "title": "Ce site bloque votre {{device}}",
+                "titleEmbedded": "Le site dans lequel cette réunion est intégrée bloque votre {{device}}"
+            },
+            "tryAgainStep": "Sélectionnez Réessayer."
+        },
+        "continueWithoutAudio": "Continuer sans microphone",
+        "continueWithoutBoth": "Continuer sans microphone ni caméra",
+        "continueWithoutVideo": "Continuer sans caméra",
+        "deviceAudio": "microphone",
+        "deviceBoth": "microphone et votre caméra",
+        "deviceVideo": "caméra",
+        "notNow": "Pas maintenant",
+        "openSystemSettings": "Ouvrir Réglages Système",
+        "openWindowsSettings": "Ouvrir les paramètres Windows",
+        "paneAudio": "Microphone",
+        "paneVideo": "Caméra",
+        "promptDescriptionAudio": "Votre navigateur va vous demander l'accès à votre microphone. Vous pouvez le désactiver à tout moment.",
+        "promptDescriptionBoth": "Votre navigateur va vous demander l'accès à votre microphone et à votre caméra. Vous pouvez les désactiver à tout moment.",
+        "promptDescriptionVideo": "Votre navigateur va vous demander l'accès à votre caméra. Vous pouvez la désactiver à tout moment.",
+        "promptTitleAudio": "Voulez-vous que les participants vous entendent pendant la réunion ?",
+        "promptTitleBoth": "Voulez-vous que les participants vous voient et vous entendent pendant la réunion ?",
+        "promptTitleVideo": "Voulez-vous que les participants vous voient pendant la réunion ?",
+        "tryAgain": "Réessayer"
+    },
     "notify": {
         "OldElectronAPPTitle": "Faille de sécurité !",
         "allowAll": "Tout autoriser",
