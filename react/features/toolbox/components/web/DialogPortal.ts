@@ -112,6 +112,7 @@ function DialogPortal({ children, className, style, getRef, setSize, targetSelec
         }
 
         return () => {
+            clearTimeout(timerRef.current);
             observer.unobserve(target ?? portalTarget);
             if (document.body) {
                 document.body.removeChild(portalTarget);
