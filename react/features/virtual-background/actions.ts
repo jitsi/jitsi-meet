@@ -1,4 +1,4 @@
-import { IStore } from '../app/types';
+import { IReduxState, IStore } from '../app/types';
 import { getLocalJitsiVideoTrack } from '../base/tracks/functions.any';
 import { showWarningNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
@@ -22,25 +22,60 @@ type TrackParam = IJitsiTrack | Object | null | undefined;
 /** The state of selecting "None". */
 const NO_BACKGROUND: IVirtualBackground = { backgroundEffectEnabled: false, selectedThumbnail: 'none' };
 
+/** The last effect change queued per track; the track rejects a change while another is in progress. */
+const pendingEffectChanges = new WeakMap<object, Promise<void>>();
+
 /**
- * Reverts the virtual background Redux state, clears the effect on the track, and shows an
+ * Runs an effect change on a track after the ones already queued for it.
+ *
+ * @param {Object} track - The track to change.
+ * @param {Function} change - The change.
+ * @returns {Promise<void>}
+ */
+function queueEffectChange(track: object, change: () => Promise<void>): Promise<void> {
+    const run = (pendingEffectChanges.get(track) ?? Promise.resolve()).then(change);
+
+    pendingEffectChanges.set(track, run.catch(() => undefined));
+
+    return run;
+}
+
+/**
+ * Returns the background the camera track runs, or undefined without a camera track.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {IVirtualBackground | undefined}
+ */
+function getCameraBackground(state: IReduxState): IVirtualBackground | undefined {
+    const camera = getLocalJitsiVideoTrack(state);
+
+    if (!camera) {
+        return undefined;
+    }
+
+    const running = camera._streamEffect?._options?.virtualBackground;
+
+    return running ? { ...running, backgroundEffectEnabled: true } : NO_BACKGROUND;
+}
+
+/**
+ * Clears the effect on the track, sets the state to the background the camera track runs, and shows an
  * error notification. Shared by the init-failure and runtime-failure paths.
  *
  * @param {Function} dispatch - Redux dispatch.
- * @param {IVirtualBackground} prevBackground - State snapshot taken before the failed toggle.
- * @param {IJitsiTrack} jitsiTrack - The video track to clear the effect from.
+ * @param {Function} getState - Redux getState.
+ * @param {IVirtualBackground} fallback - The state to use when there is no camera track.
+ * @param {IJitsiTrack} jitsiTrack - The video track to clear the effect from, if any.
  * @param {string} reason - Human-readable reason for the failure (logged, not shown in UI).
  * @returns {Promise<void>}
  */
 async function handleEffectFailure(
         dispatch: IStore['dispatch'],
-        prevBackground: IVirtualBackground,
+        getState: IStore['getState'],
+        fallback: IVirtualBackground,
         jitsiTrack: TrackParam,
         reason: string): Promise<void> {
     logger.error(`[VirtualBackground] Effect failure: ${reason}`);
-
-    dispatch(backgroundEnabled(prevBackground.backgroundEffectEnabled));
-    dispatch(setVirtualBackground(prevBackground));
 
     if (jitsiTrack) {
         try {
@@ -50,6 +85,10 @@ async function handleEffectFailure(
         }
     }
 
+    const background = getCameraBackground(getState()) ?? fallback;
+
+    dispatch(backgroundEnabled(background.backgroundEffectEnabled));
+    dispatch(setVirtualBackground(background));
     dispatch(showWarningNotification(
         { titleKey: 'virtualBackground.backgroundEffectError' },
         NOTIFICATION_TIMEOUT_TYPE.LONG
@@ -65,7 +104,8 @@ async function handleEffectFailure(
  * @returns {Function}
  */
 export function backgroundEffectFailed(jitsiTrack: TrackParam, reason = 'persistent inference failure') {
-    return (dispatch: IStore['dispatch']) => handleEffectFailure(dispatch, NO_BACKGROUND, jitsiTrack, reason);
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) =>
+        handleEffectFailure(dispatch, getState, NO_BACKGROUND, jitsiTrack, reason);
 }
 
 /**
@@ -94,8 +134,13 @@ export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: 
         const state = getState();
         const virtualBackground = state['features/virtual-background'];
 
-        if (jitsiTrack) {
-            const track = jitsiTrack as IJitsiTrack;
+        if (!jitsiTrack) {
+            return;
+        }
+
+        const track = jitsiTrack as IJitsiTrack;
+
+        await queueEffectChange(track, async () => {
             let effect: Awaited<ReturnType<typeof createVirtualBackgroundEffect>>;
             let trackChanged = false;
 
@@ -129,21 +174,14 @@ export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: 
                     dispatch(backgroundEnabled(false));
                 }
             } catch (error) {
-                if (!trackChanged) {
-                    // The track still runs its previous effect, which matches prevBackground.
-                    await handleEffectFailure(dispatch, prevBackground, undefined, String(error));
-                } else {
-                    // The camera is left without an effect; a preview's camera keeps the previous one.
-                    const isCamera = jitsiTrack === getLocalJitsiVideoTrack(getState());
-
-                    await handleEffectFailure(dispatch, isCamera ? NO_BACKGROUND : prevBackground, jitsiTrack,
-                        String(error));
-                }
+                // Clear the track only if this change reached it; the state then follows the camera track.
+                await handleEffectFailure(dispatch, getState, prevBackground, trackChanged ? jitsiTrack : undefined,
+                    String(error));
 
                 // The track has not disposed the effect if it rejected it without switching to it.
                 effect?.dispose();
             }
-        }
+        });
     };
 }
 
