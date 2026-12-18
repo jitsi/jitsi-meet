@@ -121,9 +121,9 @@ MiddlewareRegistry.register(store => next => action => {
 
         if (action.isReaction) {
             action.hasRead = false;
-        } else if (action.messageType === MESSAGE_TYPE_LOCAL) {
-            // Local messages are never unread. They clear the count only when the Chat
-            // tab is visible, which is also when the reducer moves the read marker.
+        } else if (action.messageType === MESSAGE_TYPE_LOCAL || action.messageType === MESSAGE_TYPE_ERROR) {
+            // Local messages and chat errors are never unread. They clear the count only
+            // when the Chat tab is visible, which is also when the reducer moves the read marker.
             if (action.hasRead && isChatTabVisible(state['features/chat'])) {
                 unreadCount = 0;
             }

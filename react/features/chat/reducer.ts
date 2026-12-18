@@ -168,12 +168,14 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             delete pendingEdits[action.messageId];
         }
 
-        // A local message moves the read marker only while the Chat tab is on screen.
-        // Otherwise a message sent from another tab, including a file upload, would mark
-        // every earlier remote message as read.
+        // Local messages and chat errors move the read marker only while the Chat tab is
+        // on screen. Otherwise a send or a failed send from another tab would mark every
+        // earlier remote message as read.
         const chatTabVisible = isChatTabVisible(state);
+        const skipsReadMarkerUntilChatVisible = action.messageType === MESSAGE_TYPE_LOCAL
+            || action.messageType === MESSAGE_TYPE_ERROR;
         const movesReadMarker = Boolean(action.hasRead)
-            && (action.messageType !== MESSAGE_TYPE_LOCAL || chatTabVisible);
+            && (!skipsReadMarkerUntilChatVisible || chatTabVisible);
         const isCountable = !action.isReaction
             && action.messageType !== MESSAGE_TYPE_LOCAL
             && action.messageType !== MESSAGE_TYPE_ERROR;

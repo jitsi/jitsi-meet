@@ -601,6 +601,60 @@ describe('Chat Reducer Unit Tests', () => {
             expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(1);
         });
 
+        it.each([ ChatTabs.FILE_SHARING, ChatTabs.POLLS ])(
+            'keeps unread messages when a chat error arrives on the %s tab and clears them when chat opens',
+            focusedTab => {
+                const first = createMessage({ messageId: 'm1', timestamp: 1 });
+                const second = createMessage({ messageId: 'm2', timestamp: 2 });
+                let state = reducer(createState({
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ first, second ],
+                    unreadMessagesCount: 2
+                }), {
+                    hasRead: true,
+                    message: 'Rate limit exceeded',
+                    messageId: 'error-1',
+                    messageType: MESSAGE_TYPE_ERROR,
+                    privateMessage: false,
+                    timestamp: 3,
+                    type: ADD_MESSAGE
+                });
+
+                expect(state.messages).toHaveLength(3);
+                expect(state.lastReadMessage).toBeUndefined();
+                expect(state.unreadMessagesCount).toBe(2);
+                expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(2);
+
+                state = reducer(createState(state), { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+
+                expect(state.unreadMessagesCount).toBe(0);
+                expect(state.lastReadMessage).toBe(state.messages[2]);
+                expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
+            });
+
+        it('moves the read marker when a chat error arrives while the chat tab is visible', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: true,
+                messages: [ unread ],
+                unreadMessagesCount: 0
+            }), {
+                hasRead: true,
+                message: 'Rate limit exceeded',
+                messageId: 'error-1',
+                messageType: MESSAGE_TYPE_ERROR,
+                privateMessage: false,
+                timestamp: 2,
+                type: ADD_MESSAGE
+            });
+
+            expect(state.lastReadMessage).toBe(state.messages[1]);
+            expect(state.unreadMessagesCount).toBe(0);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
+        });
+
         it('moves the read marker when a local message arrives while the chat tab is visible', () => {
             const unread = createMessage({ messageId: 'remote-1' });
             const state = reducer(createState({

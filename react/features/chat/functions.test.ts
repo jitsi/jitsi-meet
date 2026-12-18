@@ -332,6 +332,38 @@ describe('Chat Functions Unit Tests', () => {
 
             expect(getUnreadCount(state)).toBe(1);
         });
+
+        it('skips chat errors after lastReadMessage on web', () => {
+            const first = createMessage({ messageId: 'm1' });
+            const second = createMessage({ messageId: 'm2' });
+            const error = createMessage({ messageId: 'error', messageType: MESSAGE_TYPE_ERROR });
+
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: undefined,
+                    messages: [ first, second, error ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(2);
+        });
+
+        it('skips chat errors before lastReadMessage on ReactNative', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            const read = createMessage({ messageId: 'read' });
+            const error = createMessage({ messageId: 'error', messageType: MESSAGE_TYPE_ERROR });
+            const remote = createMessage({ messageId: 'remote' });
+
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: read,
+                    messages: [ error, remote, read ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(1);
+        });
     });
 
     describe('isChatTabVisible', () => {

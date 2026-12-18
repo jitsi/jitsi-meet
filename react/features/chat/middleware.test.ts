@@ -1457,6 +1457,65 @@ describe('chat/middleware', () => {
             expect(notifyChatUpdated).toHaveBeenLastCalledWith(2, true);
         });
 
+        it.each([ ChatTabs.FILE_SHARING, ChatTabs.POLLS ])(
+            'keeps the unread count when a chat error arrives while the %s tab is open',
+            focusedTab => {
+                const first = createMessage({ messageId: 'm1' });
+                const second = createMessage({ messageId: 'm2' });
+                const { listeners, passedToNext, store, updateState } = setupConferenceListeners({
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ first, second ]
+                });
+
+                listeners.get('conference.error')?.('conference.chatError', 'Rate limit exceeded');
+
+                const action = passedToNext.find(a => a.type === ADD_MESSAGE
+                    && a.messageType === MESSAGE_TYPE_ERROR)!;
+                const reducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
+                const initialState = reducer(undefined, { type: '@@INIT' });
+                const chatState = reducer({
+                    ...initialState,
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ first, second ],
+                    unreadMessagesCount: 2
+                }, action);
+
+                expect(action.hasRead).toBe(true);
+                expect(chatState.lastReadMessage).toBeUndefined();
+                expect(chatState.unreadMessagesCount).toBe(2);
+                expect(getUnreadCount({ 'features/chat': chatState } as IReduxState)).toBe(2);
+                expect(notifyChatUpdated).toHaveBeenLastCalledWith(2, true);
+
+                updateState({
+                    'features/chat': {
+                        focusedTab,
+                        isOpen: true,
+                        lastReadMessage: chatState.lastReadMessage,
+                        messages: chatState.messages,
+                        unreadMessagesCount: chatState.unreadMessagesCount
+                    } as unknown as IReduxState['features/chat']
+                });
+                store.dispatch({ tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+
+                expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, true);
+            });
+
+        it('reports zero unread messages when a chat error arrives while the chat tab is visible', () => {
+            const read = createMessage({ messageId: 'remote-1' });
+            const { listeners } = setupConferenceListeners({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: true,
+                lastReadMessage: read,
+                messages: [ read ]
+            });
+
+            listeners.get('conference.error')?.('conference.chatError', 'Rate limit exceeded');
+
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, true);
+        });
+
         it('reports zero unread messages when a local message is sent while the chat tab is visible', () => {
             const unread = createMessage({ messageId: 'remote-1' });
             const { store } = createTestStore({

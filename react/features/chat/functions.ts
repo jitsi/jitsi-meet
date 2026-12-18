@@ -128,13 +128,15 @@ export function isChatTabVisible(chatState: { focusedTab?: ChatTabs; isOpen: boo
 }
 
 /**
- * Reactions and messages sent by the local user are not unread.
+ * Reactions, messages sent by the local user, and chat errors are not unread.
  *
  * @param {IMessage} message - The message to test.
  * @returns {boolean}
  */
 function _isSkippedByUnreadCount(message: IMessage): boolean {
-    return Boolean(message.isReaction) || message.messageType === MESSAGE_TYPE_LOCAL;
+    return Boolean(message.isReaction)
+        || message.messageType === MESSAGE_TYPE_LOCAL
+        || message.messageType === MESSAGE_TYPE_ERROR;
 }
 
 /**
