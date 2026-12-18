@@ -1,13 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
 
-import { IStore } from '../app/types';
+import { IReduxState, IStore } from '../app/types';
+import { getCurrentConference } from '../base/conference/functions';
 import { updateConfig } from '../base/config/actions';
 import { getDialOutStatusUrl, getDialOutUrl } from '../base/config/functions';
 import { connect } from '../base/connection/actions';
-import { createLocalTrack } from '../base/lib-jitsi-meet/functions';
-import { isVideoMutedByUser } from '../base/media/functions';
+import { isAudioMuted, isVideoMuted } from '../base/media/functions';
 import { updateSettings } from '../base/settings/actions';
-import { replaceLocalTrack } from '../base/tracks/actions';
+import { replaceLocalPreviewTrack, replaceLocalTrack } from '../base/tracks/actions';
 import {
     createLocalTracksF,
     getLocalAudioTrack,
@@ -41,7 +41,8 @@ import {
     getDialOutNumber,
     getFullDialOutNumber,
     isJoinByPhoneButtonVisible,
-    isJoinByPhoneDialogVisible
+    isJoinByPhoneDialogVisible,
+    isPrejoinPageVisible
 } from './functions.any';
 import logger from './logger';
 
@@ -67,6 +68,9 @@ const STATUS_REQ_FREQUENCY = 2000;
  * The maximum number of retries while polling for dial out status.
  */
 const STATUS_REQ_CAP = 45;
+
+// Complete switches in selection order so two requests cannot replace the same track.
+const inputTrackSwitches: Partial<Record<'audio' | 'video', Promise<void>>> = {};
 
 /**
  * Polls for status change after dial out.
@@ -356,24 +360,7 @@ export function openDialInPage() {
  * @returns {Function}
  */
 export function replaceAudioTrackById(deviceId: string) {
-    return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        try {
-            const tracks = getState()['features/base/tracks'];
-            const newTrack = await createLocalTrack('audio', deviceId);
-            const oldTrack = getLocalAudioTrack(tracks)?.jitsiTrack;
-            const micDeviceId = newTrack.getDeviceId();
-
-            logger.info(`Switching audio input device to ${micDeviceId}`);
-            dispatch(replaceLocalTrack(oldTrack, newTrack)).then(() => {
-                dispatch(updateSettings({
-                    micDeviceId
-                }));
-            });
-        } catch (err) {
-            dispatch(setDeviceStatusWarning('prejoin.audioTrackError'));
-            logger.log('Error replacing audio track', err);
-        }
-    };
+    return replaceInputTrackById(deviceId, 'audio');
 }
 
 /**
@@ -383,30 +370,89 @@ export function replaceAudioTrackById(deviceId: string) {
  * @returns {Function}
  */
 export function replaceVideoTrackById(deviceId: string) {
-    return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        try {
-            const tracks = getState()['features/base/tracks'];
-            const wasVideoMuted = isVideoMutedByUser(getState());
-            const [ newTrack ] = await createLocalTracksF(
-                { cameraDeviceId: deviceId,
-                    devices: [ 'video' ] },
-                { dispatch,
-                    getState }
-            );
-            const oldTrack = getLocalVideoTrack(tracks)?.jitsiTrack;
-            const cameraDeviceId = newTrack.getDeviceId();
+    return replaceInputTrackById(deviceId, 'video');
+}
 
-            logger.info(`Switching camera to ${cameraDeviceId}`);
-            dispatch(replaceLocalTrack(oldTrack, newTrack)).then(() => {
-                dispatch(updateSettings({
-                    cameraDeviceId
-                }));
-            });
-            wasVideoMuted && newTrack.mute();
-        } catch (err) {
-            dispatch(setDeviceStatusWarning('prejoin.videoTrackError'));
-            logger.log('Error replacing video track', err);
-        }
+/**
+ * Checks whether a device switch can still update the preview.
+ *
+ * @param {IReduxState} state - The current app state.
+ * @returns {boolean}
+ */
+function canSwitchPrejoinDevice(state: IReduxState) {
+    return isPrejoinPageVisible(state)
+        && !state['features/prejoin'].joiningInProgress
+        && !getCurrentConference(state);
+}
+
+/**
+ * Changes a prejoin input device while preserving the current mute choice.
+ *
+ * @param {string} deviceId - The requested input device ID.
+ * @param {string} mediaType - The type of input track to replace.
+ * @returns {Function}
+ */
+function replaceInputTrackById(deviceId: string, mediaType: 'audio' | 'video') {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const isAudio = mediaType === 'audio';
+        const getLocalTrack = isAudio ? getLocalAudioTrack : getLocalVideoTrack;
+        const getMuted = isAudio ? isAudioMuted : isVideoMuted;
+        const deviceSetting = isAudio ? 'micDeviceId' : 'cameraDeviceId';
+        const replace = async () => {
+            if (!canSwitchPrejoinDevice(getState())) {
+                return;
+            }
+
+            let newTrack;
+            let replaced = false;
+
+            try {
+                [ newTrack ] = await createLocalTracksF({
+                    [deviceSetting]: deviceId,
+                    devices: [ mediaType ]
+                }, { dispatch,
+                    getState });
+
+                let state = getState();
+
+                while (canSwitchPrejoinDevice(state)) {
+                    const muted = getMuted(state);
+
+                    if (newTrack.isMuted() === muted) {
+                        const oldTrack = getLocalTrack(state['features/base/tracks'])?.jitsiTrack;
+                        const selectedDeviceId = newTrack.getDeviceId();
+
+                        logger.info(`Switching ${mediaType} input device to ${selectedDeviceId}`);
+                        await dispatch(replaceLocalPreviewTrack(oldTrack, newTrack));
+                        replaced = true;
+                        dispatch(updateSettings({ [deviceSetting]: selectedDeviceId }));
+
+                        return;
+                    }
+
+                    await (muted ? newTrack.mute() : newTrack.unmute());
+                    if (newTrack.isMuted() !== muted) {
+                        throw new Error('Replacement track did not reach the requested mute state');
+                    }
+                    state = getState();
+                }
+            } catch (err) {
+                if (canSwitchPrejoinDevice(getState())) {
+                    dispatch(setDeviceStatusWarning(`prejoin.${mediaType}TrackError`));
+                }
+                logger.log(`Error replacing ${mediaType} track`, err);
+            } finally {
+                if (!replaced && newTrack && getLocalTrack(getState()['features/base/tracks'])?.jitsiTrack !== newTrack) {
+                    await newTrack.dispose().catch((error: Error) => logger.warn('Error disposing unused track', error));
+                }
+            }
+        };
+
+        const change = inputTrackSwitches[mediaType]?.then(replace) ?? replace();
+
+        inputTrackSwitches[mediaType] = change;
+
+        return change;
     };
 }
 
