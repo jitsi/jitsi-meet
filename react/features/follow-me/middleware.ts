@@ -68,11 +68,14 @@ MiddlewareRegistry.register(store => next => action => {
     case CONFERENCE_WILL_LEAVE: {
         const state = store.getState();
         const currentConference = getCurrentConference(state);
+        const isThisConference = !action.conference || !currentConference || action.conference === currentConference;
 
-        if ((isFollowMeActive(state) || state['features/follow-me'].maxStageParticipants !== undefined)
-            && (!action.conference || !currentConference || action.conference === currentConference)) {
+        if (isThisConference) {
             _clearNextOnStageTimeout();
-            store.dispatch(setFollowMeModerator());
+
+            if (isFollowMeActive(state) || state['features/follow-me'].maxStageParticipants !== undefined) {
+                store.dispatch(setFollowMeModerator());
+            }
         }
         break;
     }
@@ -256,8 +259,9 @@ function _clearNextOnStageTimeout() {
  * @returns {void}
  */
 function _pinVideoThumbnailById(store: IStore, clickId: string, retries = _FOLLOW_ME_RECEIVED_TIMEOUT) {
+    _clearNextOnStageTimeout();
+
     if (getParticipantById(store.getState(), clickId)) {
-        _clearNextOnStageTimeout();
         store.dispatch(pinParticipant(clickId));
     } else if (retries > 0) {
         nextOnStageTimeout = window.setTimeout(() => {
