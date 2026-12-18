@@ -11,6 +11,7 @@ import {
     CONFERENCE_WILL_LEAVE
 } from '../base/conference/actionTypes';
 import { PARTICIPANT_LEFT } from '../base/participants/actionTypes';
+import { pinParticipant } from '../base/participants/actions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import PersistenceRegistry from '../base/redux/PersistenceRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
@@ -24,17 +25,27 @@ import './reducer';
 import './middleware';
 import '../filmstrip/middleware.web';
 
+const knownParticipants = vi.hoisted(() => new Set<string>());
+
 vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({ default: {} }));
 vi.mock('../base/conference/functions', () => ({
     getCurrentConference: (state: any) => state['features/base/conference']?.conference
 }));
-vi.mock('../base/participants/actions', () => ({ pinParticipant: vi.fn() }));
+vi.mock('../base/participants/actions', () => ({
+    pinParticipant: vi.fn((id: string | null) => ({ type: 'TEST_PIN_PARTICIPANT', id }))
+}));
 vi.mock('../base/participants/functions', () => {
     return {
         getDominantSpeakerParticipant: () => undefined,
         getLocalParticipant: () => ({ id: 'local' }),
         getLocalScreenShareParticipant: () => undefined,
-        getParticipantById: (_state: any, id: string) => id === 'moderator' ? { id, role: 'moderator' } : undefined,
+        getParticipantById: (_state: any, id: string) => {
+            if (id === 'moderator') {
+                return { id, role: 'moderator' };
+            }
+
+            return knownParticipants.has(id) ? { id, role: 'participant' } : undefined;
+        },
         getPinnedParticipant: () => undefined,
         isScreenShareParticipant: () => false
     };
@@ -95,6 +106,8 @@ describe('follow-me maxStageParticipants persistence and stage capacity', () => 
 
     beforeEach(() => {
         vi.useFakeTimers();
+        vi.mocked(pinParticipant).mockClear();
+        knownParticipants.clear();
         jitsiLocalStorage.clear();
         PersistenceRegistry.getPersistedState();
 
@@ -361,5 +374,91 @@ describe('follow-me maxStageParticipants persistence and stage capacity', () => 
         vi.advanceTimersByTime(1);
         expect(onStage()).toEqual([]);
     });
+
+    it('pins a late participant while the same Follow Me target is still requested', () => {
+        onFollowMeCommand({ attributes: { nextOnStage: 'late' } }, 'moderator');
+        expect(pinParticipant).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(1);
+
+        onFollowMeCommand({ attributes: { nextOnStage: 'late', filmstripVisible: 'true' } }, 'moderator');
+        expect(vi.getTimerCount()).toBe(1);
+
+        knownParticipants.add('late');
+        vi.advanceTimersByTime(1000);
+        expect(pinParticipant).toHaveBeenCalledExactlyOnceWith('late');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+        { off: true },
+        {}
+    ])('cancels a pending pin when the moderator sends %j', attributes => {
+        onFollowMeCommand({ attributes: { nextOnStage: 'late' } }, 'moderator');
+        onFollowMeCommand({ attributes }, 'moderator');
+        expect(vi.getTimerCount()).toBe(0);
+
+        knownParticipants.add('late');
+        vi.advanceTimersByTime(1000);
+        expect(pinParticipant).not.toHaveBeenCalled();
+    });
+
+    it('retries only the newest pin when both participants are initially unknown', () => {
+        onFollowMeCommand({ attributes: { nextOnStage: 'previous' } }, 'moderator');
+        onFollowMeCommand({ attributes: { nextOnStage: 'new' } }, 'moderator');
+        expect(vi.getTimerCount()).toBe(1);
+
+        knownParticipants.add('previous');
+        knownParticipants.add('new');
+        vi.advanceTimersByTime(1000);
+        expect(pinParticipant).toHaveBeenCalledExactlyOnceWith('new');
+    });
+
+    it('gives a replacement target its own full retry window', () => {
+        onFollowMeCommand({ attributes: { nextOnStage: 'previous' } }, 'moderator');
+        vi.advanceTimersByTime(29000);
+
+        onFollowMeCommand({ attributes: { nextOnStage: 'new' } }, 'moderator');
+        vi.advanceTimersByTime(2000);
+        knownParticipants.add('new');
+        vi.advanceTimersByTime(1000);
+
+        expect(pinParticipant).toHaveBeenCalledExactlyOnceWith('new');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops retrying a target that remains unknown for thirty seconds', () => {
+        onFollowMeCommand({ attributes: { nextOnStage: 'late' } }, 'moderator');
+        vi.advanceTimersByTime(30000);
+        expect(vi.getTimerCount()).toBe(0);
+
+        knownParticipants.add('late');
+        vi.advanceTimersByTime(1000);
+        expect(pinParticipant).not.toHaveBeenCalled();
+    });
+
+    it('cancels a pending pin when the Follow Me moderator leaves', () => {
+        onFollowMeCommand({ attributes: { nextOnStage: 'late' } }, 'moderator');
+        store.dispatch({ type: PARTICIPANT_LEFT, participant: { id: 'moderator' } });
+        expect(vi.getTimerCount()).toBe(0);
+
+        knownParticipants.add('late');
+        vi.advanceTimersByTime(1000);
+        expect(pinParticipant).not.toHaveBeenCalled();
+    });
+
+    it.each([ CONFERENCE_FAILED, CONFERENCE_WILL_LEAVE, CONFERENCE_LEFT ])(
+        'cancels a pending pin on %s and ignores commands from the old conference', actionType => {
+            const oldCommand = onFollowMeCommand;
+
+            onFollowMeCommand({ attributes: { nextOnStage: 'late' } }, 'moderator');
+            store.dispatch({ conference: currentConference, type: actionType });
+            expect(vi.getTimerCount()).toBe(0);
+
+            joinConference();
+            knownParticipants.add('late');
+            oldCommand({ attributes: { nextOnStage: 'late' } }, 'moderator');
+            vi.advanceTimersByTime(1000);
+            expect(pinParticipant).not.toHaveBeenCalled();
+        });
 });
 
