@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
-import { getCurrentConference as _getCurrentConference } from '../base/conference/functions';
-import { isAnyDialogOpen as _isAnyDialogOpen } from '../base/dialog/functions';
-import { isE2EEOnInMeeting as _isE2EEOnInMeeting } from '../e2ee/functions';
-import { iAmVisitor as _iAmVisitor } from '../visitors/functions';
 
 import {
     getAllowedAgentIds,
@@ -82,11 +78,6 @@ function makeState(overrides: IStateOverrides = {}): IReduxState {
         dialogOpen = false
     } = overrides;
 
-    isE2EEOnInMeetingMock.mockReturnValue(false);
-    iAmVisitorMock.mockReturnValue(isVisitor);
-    getCurrentConferenceMock.mockReturnValue({} as any);
-    isAnyDialogOpenMock.mockReturnValue(dialogOpen);
-
     return {
         'features/voice-agents': {
             agents,
@@ -105,6 +96,11 @@ function makeState(overrides: IStateOverrides = {}): IReduxState {
 describe('Voice Agents Functions Unit Tests', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        // Default mock values
+        isE2EEOnInMeetingMock.mockReturnValue(false);
+        iAmVisitorMock.mockReturnValue(false);
+        getCurrentConferenceMock.mockReturnValue({} as any);
+        isAnyDialogOpenMock.mockReturnValue(false);
     });
 
     describe('isSafeAgentId', () => {
@@ -146,8 +142,8 @@ describe('Voice Agents Functions Unit Tests', () => {
         it('removes unsafe keys', () => {
             const agents = {
                 'agent-1': { sourceName: 'agent-1-a0' },
-                '__proto__': { sourceName: 'evil' },
-                'constructor': { sourceName: 'evil2' }
+                ['__proto__']: { sourceName: 'invalid' },
+                'constructor': { sourceName: 'invalid2' }
             };
 
             const result = sanitizeAgents(agents);
@@ -158,7 +154,7 @@ describe('Voice Agents Functions Unit Tests', () => {
         it('removes agents without prefix', () => {
             const agents = {
                 'agent-1': { sourceName: 'agent-1-a0' },
-                'evil-agent': { sourceName: 'evil-a0' }
+                'invalid-agent': { sourceName: 'invalid-a0' }
             };
 
             const result = sanitizeAgents(agents);
@@ -292,22 +288,6 @@ describe('Voice Agents Functions Unit Tests', () => {
         });
     });
 
-    describe('isVoiceAgentBlockedByE2EE (duplicate)', () => {
-        it('returns true when E2EE is on', () => {
-            const state = makeState();
-
-            isE2EEOnInMeetingMock.mockReturnValue(true);
-            expect(isVoiceAgentBlockedByE2EE(state)).toBe(true);
-        });
-
-        it('returns false when E2EE is off', () => {
-            const state = makeState();
-
-            isE2EEOnInMeetingMock.mockReturnValue(false);
-            expect(isVoiceAgentBlockedByE2EE(state)).toBe(false);
-        });
-    });
-
     describe('getAllowedAgentIds', () => {
         it('returns empty array when no agents', () => {
             const state = makeState({ agents: {}, consent: {} });
@@ -415,63 +395,97 @@ describe('Voice Agents Functions Unit Tests', () => {
 
             expect(getVoiceAgentAwaitingConsent(state)).toBe('agent-2');
         });
+
+        it('returns agent with declined consent (false)', () => {
+            const state = makeState({
+                agents: { 'agent-1': {}, 'agent-2': {} },
+                consent: { 'agent-1': true, 'agent-2': false }
+            });
+
+            // getVoiceAgentAwaitingConsent should still return agent-2 because consent is not true
+            expect(getVoiceAgentAwaitingConsent(state)).toBe('agent-2');
+        });
     });
 
     describe('getNextVoiceAgentConsentRequest', () => {
-        beforeEach(() => {
-            getCurrentConferenceMock.mockReturnValue({} as any);
-            isAnyDialogOpenMock.mockReturnValue(false);
-            isE2EEOnInMeetingMock.mockReturnValue(false);
-        });
-
         it('returns undefined when no conference', () => {
+            const state = makeState({
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
+                config: { voiceAgents: { requireConsent: true } }
+            });
+
             getCurrentConferenceMock.mockReturnValue(undefined);
-            const state = makeState();
 
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
 
         it('returns undefined when consent not required', () => {
-            const state = makeState({ config: { voiceAgents: { requireConsent: false } } });
+            const state = makeState({
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
+                config: { voiceAgents: { requireConsent: false } }
+            });
 
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
 
         it('returns undefined when E2EE is on', () => {
+            const state = makeState({
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
+                config: { voiceAgents: { requireConsent: true } }
+            });
+
             isE2EEOnInMeetingMock.mockReturnValue(true);
-            const state = makeState({ agents: { 'agent-1': {} }, consent: {} });
 
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
 
         it('returns undefined when dialog is open', () => {
+            const state = makeState({
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
+                config: { voiceAgents: { requireConsent: true } },
+                dialogOpen: true
+            });
+
             isAnyDialogOpenMock.mockReturnValue(true);
-            const state = makeState({ dialogOpen: true, agents: { 'agent-1': {} }, consent: {} });
 
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
 
         it('returns undefined when recorder', () => {
-            const state = makeState({ config: { voiceAgents: { requireConsent: true }, iAmRecorder: true } });
+            const state = makeState({
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
+                config: { voiceAgents: { requireConsent: true }, iAmRecorder: true }
+            });
 
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
 
         it('returns undefined when visitor', () => {
-            const state = makeState({ config: { voiceAgents: { requireConsent: true } }, isVisitor: true });
+            const state = makeState({
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
+                config: { voiceAgents: { requireConsent: true } },
+                isVisitor: true
+            });
 
             iAmVisitorMock.mockReturnValue(true);
+
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
 
         it('returns agent with undefined consent', () => {
             const state = makeState({
-                agents: { 'agent-1': {}, 'agent-2': {} },
-                consent: { 'agent-1': true },
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
                 config: { voiceAgents: { requireConsent: true } }
             });
 
-            expect(getNextVoiceAgentConsentRequest(state)).toBe('agent-2');
+            expect(getNextVoiceAgentConsentRequest(state)).toBe('agent-1');
         });
 
         it('returns first agent with undefined consent', () => {
@@ -487,14 +501,30 @@ describe('Voice Agents Functions Unit Tests', () => {
         it('returns undefined when all agents have consent', () => {
             const state = makeState({
                 agents: { 'agent-1': {}, 'agent-2': {} },
-                consent: { 'agent-1': true, 'agent-2': true }
+                consent: { 'agent-1': true, 'agent-2': true },
+                config: { voiceAgents: { requireConsent: true } }
             });
 
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
 
+        it('returns undefined when agent declined consent (false)', () => {
+            const state = makeState({
+                agents: { 'agent-1': {}, 'agent-2': {} },
+                consent: { 'agent-1': false },
+                config: { voiceAgents: { requireConsent: true } }
+            });
+
+            // getNextVoiceAgentConsentRequest should skip agents with false consent
+            expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
+        });
+
         it('returns undefined when consent not required', () => {
-            const state = makeState({ config: { voiceAgents: { requireConsent: false } } });
+            const state = makeState({
+                agents: { 'agent-1': {} },
+                consent: { 'agent-1': undefined },
+                config: { voiceAgents: { requireConsent: false } }
+            });
 
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });

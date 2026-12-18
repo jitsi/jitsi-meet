@@ -61,9 +61,8 @@ vi.mock('../visitors/functions', () => ({
 import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
-import { SET_VOICE_AGENTS as _SET_VOICE_AGENTS, SET_VOICE_AGENT_CONSENT as _SET_VOICE_AGENT_CONSENT, SET_VOICE_AGENT_CONSENT_MUTE as _SET_VOICE_AGENT_CONSENT_MUTE } from './actionTypes';
-import { isSafeAgentId as _isSafeAgentId, sanitizeAgents as _sanitizeAgents } from './functions';
-import { VoiceAgentState, IVoiceAgent as _IVoiceAgent } from './types';
+import { SET_VOICE_AGENTS, SET_VOICE_AGENT_CONSENT, SET_VOICE_AGENT_CONSENT_MUTE } from './actionTypes';
+import { VoiceAgentState } from './types';
 import './reducer';
 
 type IVoiceAgentsState = IReduxState['features/voice-agents'];
@@ -85,7 +84,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
         expect(reducer(Object.freeze(initial), { type: 'UNKNOWN_ACTION' })).toBe(initial);
     });
 
-    describe('SET_VOICE_AGENTS', () => {
+    describe(SET_VOICE_AGENTS, () => {
         it('sets agents and preserves consent for known agents', () => {
             const agents = {
                 'agent-1': { sourceName: 'agent-1-a0', state: 'active' as VoiceAgentState },
@@ -98,7 +97,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: initialConsent
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENTS', agents });
+            const state = reducer(initial, { type: SET_VOICE_AGENTS, agents });
 
             expect(state.agents).toEqual(agents);
             expect(state.consent).toEqual({ 'agent-1': true, 'agent-2': false });
@@ -107,8 +106,8 @@ describe('Voice Agents Reducer Unit Tests', () => {
         it('sanitizes agents by removing unsafe keys', () => {
             const agents = {
                 'agent-1': { sourceName: 'agent-1-a0' },
-                '__proto__': { sourceName: 'evil' },
-                'constructor': { sourceName: 'evil2' }
+                ['__proto__']: { sourceName: 'invalid' },
+                'constructor': { sourceName: 'invalid2' }
             };
 
             const initial: IVoiceAgentsState = Object.freeze({
@@ -116,20 +115,20 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: {}
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENTS', agents });
+            const state = reducer(initial, { type: SET_VOICE_AGENTS, agents });
 
             expect(state.agents).toEqual({ 'agent-1': { sourceName: 'agent-1-a0' } });
         });
 
         it('handles empty agents object', () => {
-            const state = reducer(undefined, { type: 'SET_VOICE_AGENTS', agents: {} });
+            const state = reducer(undefined, { type: SET_VOICE_AGENTS, agents: {} });
 
             expect(state.agents).toEqual({});
             expect(state.consent).toEqual({});
         });
 
         it('handles undefined agents', () => {
-            const state = reducer(undefined, { type: 'SET_VOICE_AGENTS', agents: undefined });
+            const state = reducer(undefined, { type: SET_VOICE_AGENTS, agents: undefined });
 
             expect(state.agents).toEqual({});
         });
@@ -138,20 +137,20 @@ describe('Voice Agents Reducer Unit Tests', () => {
             const agents = { 'agent-1': { sourceName: 'agent-1-a0', state: 'active' as VoiceAgentState } };
             const initial: IVoiceAgentsState = Object.freeze({ agents, consent: { 'agent-1': true } });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENTS', agents });
+            const state = reducer(initial, { type: SET_VOICE_AGENTS, agents });
 
             expect(state).toStrictEqual(initial);
         });
     });
 
-    describe('SET_VOICE_AGENT_CONSENT', () => {
+    describe(SET_VOICE_AGENT_CONSENT, () => {
         it('sets consent for known agent to true', () => {
             const initial: IVoiceAgentsState = Object.freeze({
                 agents: { 'agent-1': { sourceName: 'agent-1-a0' } },
                 consent: {}
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT', agentId: 'agent-1', allowed: true });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT, agentId: 'agent-1', allowed: true });
 
             expect(state.consent['agent-1']).toBe(true);
         });
@@ -162,7 +161,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: { 'agent-1': true }
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT', agentId: 'agent-1', allowed: false });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT, agentId: 'agent-1', allowed: false });
 
             expect(state.consent['agent-1']).toBe(false);
         });
@@ -173,7 +172,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: {}
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT', agentId: 'unknown-agent', allowed: true });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT, agentId: 'agent-2', allowed: true });
 
             expect(state.consent).toEqual({});
         });
@@ -184,7 +183,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: {}
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT', agentId: '__proto__', allowed: true });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT, agentId: '__proto__', allowed: true });
 
             expect(state.consent).toEqual({});
         });
@@ -195,7 +194,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: { 'agent-1': true, 'agent-2': false }
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT', agentId: 'agent-1', allowed: false });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT, agentId: 'agent-1', allowed: false });
 
             expect(state.consent['agent-1']).toBe(false);
             expect(state.consent['agent-2']).toBe(false);
@@ -207,17 +206,17 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: { 'agent-1': true }
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT', agentId: 'agent-1', allowed: true });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT, agentId: 'agent-1', allowed: true });
 
             expect(state).toStrictEqual(initial);
         });
     });
 
-    describe('SET_VOICE_AGENT_CONSENT_MUTE', () => {
+    describe(SET_VOICE_AGENT_CONSENT_MUTE, () => {
         it('sets consentMute with agentId, audioWasMuted, and tookBlock', () => {
             const mute = { agentId: 'agent-1', audioWasMuted: true, tookBlock: true };
 
-            const state = reducer(undefined, { type: 'SET_VOICE_AGENT_CONSENT_MUTE', consentMute: mute });
+            const state = reducer(undefined, { type: SET_VOICE_AGENT_CONSENT_MUTE, consentMute: mute });
 
             expect(state.consentMute).toEqual(mute);
         });
@@ -230,7 +229,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
             });
 
             const mute = { agentId: 'agent-2', audioWasMuted: true, tookBlock: true };
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT_MUTE', consentMute: mute });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT_MUTE, consentMute: mute });
 
             expect(state.consentMute).toEqual(mute);
         });
@@ -242,7 +241,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consentMute: { agentId: 'agent-1', audioWasMuted: true, tookBlock: true }
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT_MUTE', consentMute: undefined });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT_MUTE, consentMute: undefined });
 
             expect(state.consentMute).toBeUndefined();
         });
@@ -255,7 +254,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consentMute: mute
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENT_CONSENT_MUTE', consentMute: mute });
+            const state = reducer(initial, { type: SET_VOICE_AGENT_CONSENT_MUTE, consentMute: mute });
 
             expect(state).toStrictEqual(initial);
         });
@@ -269,7 +268,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
             });
 
             const state = reducer(initial, {
-                type: 'SET_VOICE_AGENTS',
+                type: SET_VOICE_AGENTS,
                 agents: { 'agent-1': { sourceName: 'agent-1-a0' } }
             });
 
@@ -282,7 +281,7 @@ describe('Voice Agents Reducer Unit Tests', () => {
                 consent: { 'agent-1': true }
             });
 
-            const state = reducer(initial, { type: 'SET_VOICE_AGENTS', agents: {} });
+            const state = reducer(initial, { type: SET_VOICE_AGENTS, agents: {} });
 
             expect(state.consent).toEqual({});
         });
