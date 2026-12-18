@@ -348,6 +348,85 @@ describe('mod_time_restricted', () => {
         });
     });
 
+    // Breakout rooms are on their own MUC component and are destroyed together
+    // with their main room, so their occupants must get the main room's clock.
+    describe('in a breakout room', () => {
+        const BREAKOUT_MUC = 'breakout.conference.localhost';
+
+        /**
+         * Parses the json-message payload of a stanza, or returns null.
+         *
+         * @param {object} stanza - A received <message> stanza.
+         * @returns {object|null}
+         */
+        function jsonOf(stanza) {
+            try {
+                return JSON.parse(stanza.getChild('json-message', JITMEET_NS)?.getText());
+            } catch {
+                return null;
+            }
+        }
+
+        /**
+         * Creates a room with a moderator in it and one breakout room, which
+         * focus creates as jicofo does.
+         *
+         * @returns {Promise<object>} the breakout room JID, the moderator and
+         * the time the main room was created.
+         */
+        async function roomWithBreakoutRoom() {
+            const r = room();
+            const name = r.split('@')[0];
+            const focus = await ctx.connectFocus(r);
+            const createdAt = Date.now();
+            const moderator = await ctx.connect({ params: { room: name,
+                token: mintAsapToken({ room: name,
+                    context: { user: { moderator: true } } }) } });
+
+            await moderator.joinRoom(r);
+            await moderator.waitForMessage(isTimeRestrictedMessage, NOTIFY_WAIT_MS);
+
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, 'features/breakout-rooms/add',
+                { subject: 'Group 1' });
+
+            const update = await moderator.waitForMessage(s => {
+                const p = jsonOf(s);
+
+                return p?.type === 'breakout_rooms' && Object.values(p.rooms ?? {}).some(br => !br.isMainRoom);
+            }, NOTIFY_WAIT_MS);
+            const breakoutJid = Object.values(jsonOf(update).rooms).find(br => !br.isMainRoom).jid;
+
+            await focus.joinRoom(breakoutJid, 'focus');
+
+            return { breakoutJid,
+                createdAt,
+                moderator };
+        }
+
+        it('tells an occupant of a breakout room how much time the main room has left', async () => {
+            const { breakoutJid, createdAt, moderator } = await roomWithBreakoutRoom();
+
+            // Join later than the main room was created, so a fresh clock for
+            // the breakout room would show.
+            await new Promise(resolve => setTimeout(resolve, Math.max(0, createdAt + LATE_JOIN_DELAY_MS - Date.now())));
+
+            const joined = await moderator.joinRoom(breakoutJid);
+
+            assert.notEqual(joined.attrs.type, 'error', 'the moderator must join the breakout room');
+
+            const msg = await moderator.waitForMessage(
+                s => isTimeRestrictedMessage(s) && s.attrs.from === breakoutJid, NOTIFY_WAIT_MS);
+            const payload = payloadOf(msg);
+
+            assert.equal(payload.durationSeconds, DURATION_SECONDS,
+                'durationSeconds must be the main room\'s limit');
+            assert.ok(
+                payload.elapsedSeconds >= Math.floor(LATE_JOIN_DELAY_MS / 1000),
+                `elapsedSeconds must count from the main room's creation, got ${payload.elapsedSeconds}`
+            );
+        });
+    });
+
     // The client only trusts a `time_restricted` message because it arrives from
     // the bare room JID: lib-jitsi-meet derives the endpoint id from the stanza's
     // resource, and jitsi-meet's time-timer middleware ignores the message unless
