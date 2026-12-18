@@ -104,17 +104,25 @@ const SpeakerEntry = (props: IProps) => {
     }
 
     /**
-     * Key pressed handler for the entry.
+     * KeyDown handler for the entry.
      *
      * @param {Object} e - The event.
      * @private
      *
      * @returns {void}
      */
-    function _onKeyPress(e: React.KeyboardEvent) {
+    function _onKeyDown(e: React.KeyboardEvent) {
+        // Let the Test button handle its own keys.
+        if (e.target !== e.currentTarget) {
+            return;
+        }
+
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            props.onClick(props.deviceId);
+
+            if (!e.repeat) {
+                props.onClick(props.deviceId);
+            }
         }
     }
 
@@ -136,17 +144,6 @@ const SpeakerEntry = (props: IProps) => {
         }
     }
 
-    /**
-     * Key press handler for Test button. The native button already turns Enter and Space into a click,
-     * which plays the sound, so only keep the key press from reaching the entry, which would select the device.
-     *
-     * @param {Object} e - The synthetic event.
-     * @returns {void}
-     */
-    function _onTestButtonKeyPress(e: React.KeyboardEvent) {
-        e.stopPropagation();
-    }
-
     const { children, isSelected, index, length } = props;
     const testLabel = t('deviceSelection.testAudio');
 
@@ -159,7 +156,7 @@ const SpeakerEntry = (props: IProps) => {
             aria-setsize = { length }
             className = { classes.container }
             onClick = { _onClick }
-            onKeyPress = { _onKeyPress }
+            onKeyDown = { _onKeyDown }
             role = 'menuitemradio'
             tabIndex = { 0 }>
             <ContextMenuItem
@@ -177,7 +174,6 @@ const SpeakerEntry = (props: IProps) => {
                 className = { cx(classes.testButton, 'testButton') }
                 label = { testLabel }
                 onClick = { _onTestButtonClick }
-                onKeyPress = { _onTestButtonKeyPress }
                 type = { BUTTON_TYPES.SECONDARY } />
         </li>
     );
