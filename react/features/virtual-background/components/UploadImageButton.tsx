@@ -73,10 +73,13 @@ function UploadImageButton({
 }: IProps) {
     const { classes } = useStyles();
     const uploadImageButton = useRef<HTMLInputElement>(null);
-    const uploadImageKeyPress = useCallback(e => {
+    const uploadImageKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (uploadImageButton.current && (e.key === ' ' || e.key === 'Enter')) {
             e.preventDefault();
-            uploadImageButton.current.click();
+
+            if (!e.repeat) {
+                uploadImageButton.current.click();
+            }
         }
     }, [ uploadImageButton.current ]);
 
@@ -135,7 +138,7 @@ function UploadImageButton({
             {showLabel && <label
                 className = { classes.label }
                 htmlFor = 'file-upload'
-                onKeyPress = { uploadImageKeyPress }
+                onKeyDown = { uploadImageKeyDown }
                 tabIndex = { 0 } >
                 <Icon
                     className = { classes.addBackground }
