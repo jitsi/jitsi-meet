@@ -15,25 +15,13 @@ const counters = vi.hoisted(() => {
     };
 });
 
-vi.mock('../../../base/icons/svg', async (importOriginal: () => Promise<object>) => {
-    const icon = () => null;
-
-    return {
-        ...await importOriginal(),
-        IconArrowDown: icon,
-        IconArrowUp: icon
-    };
-});
-vi.mock('../../../base/icons/components/Icon', () => {
-    return { default: () => null };
-});
 vi.mock('../../../visitors/actions', () => {
     return { subscribeVisitorsList: () => ({ type: 'SUBSCRIBE_VISITORS_LIST_TEST' }) };
 });
 vi.mock('../../../visitors/functions', () => {
     return {
-        getVisitorsCount: (state: any) => state.visitors.count,
-        getVisitorsList: (state: any) => state.visitors.list,
+        getVisitorsCount: (state: any) => state.count,
+        getVisitorsList: (state: any) => state.list,
         isVisitorsListEnabled: () => true,
         isVisitorsListSubscribed: () => true,
         shouldDisplayCurrentVisitorsList: () => true
@@ -72,66 +60,34 @@ describe('CurrentVisitorsList', () => {
     let root: Root;
     let store: ReturnType<typeof createStore>;
 
-    /**
-     * Renders the list.
-     *
-     * @param {string} searchString - The participants pane search text.
-     * @returns {void}
-     */
-    function render(searchString: string) {
-        flushSync(() => {
-            root.render(
-                <Provider store = { store }>
-                    <CurrentVisitorsList searchString = { searchString } />
-                </Provider>
-            );
-        });
-    }
+    const shownNames = () => Array.from(container.querySelectorAll('.visitor'), e => e.textContent);
+    const update = (changes: object) => flushSync(() => store.dispatch({
+        changes,
+        type: 'UPDATE'
+    }));
 
-    /**
-     * Dispatches an action and renders the result.
-     *
-     * @param {Object} action - The action.
-     * @returns {void}
-     */
-    function dispatch(action: AnyAction) {
-        flushSync(() => {
-            store.dispatch(action);
-        });
-    }
-
-    const shownNames = () => Array.from(container.querySelectorAll('.visitor')).map(e => e.textContent);
+    // A search opens the list in an effect, so the count update renders the opened list.
+    const render = (searchString: string) => {
+        flushSync(() => root.render(
+            <Provider store = { store }>
+                <CurrentVisitorsList searchString = { searchString } />
+            </Provider>
+        ));
+        update({ count: 999 });
+    };
 
     beforeEach(() => {
         counters.mounts = 0;
         counters.renders = 0;
         store = createStore((state: any = {
             'features/base/config': {},
-            visitors: {
-                count: VISITORS.length,
-                list: VISITORS
-            }
-        }, action: AnyAction) => {
-            switch (action.type) {
-            case 'SET_COUNT':
-                return {
-                    ...state,
-                    visitors: {
-                        ...state.visitors,
-                        count: action.count
-                    }
-                };
-            case 'SET_LIST':
-                return {
-                    ...state,
-                    visitors: {
-                        ...state.visitors,
-                        list: action.list
-                    }
-                };
-            }
-
-            return state;
+            count: VISITORS.length,
+            list: VISITORS
+        }, { changes }: AnyAction) => {
+            return {
+                ...state,
+                ...changes
+            };
         });
         container = document.createElement('div');
         document.body.appendChild(container);
@@ -146,22 +102,12 @@ describe('CurrentVisitorsList', () => {
     it('does not remount or re-render the rows when only the visitor count changes', () => {
         render('visitor');
 
-        // The search opens the list in an effect; this update renders the opened list.
-        dispatch({
-            count: 999,
-            type: 'SET_COUNT'
-        });
-
-        const mounts = counters.mounts;
-        const renders = counters.renders;
+        const { mounts, renders } = counters;
 
         expect(mounts).toBeGreaterThan(0);
 
         for (let i = 1; i <= 10; i++) {
-            dispatch({
-                count: 1000 + i,
-                type: 'SET_COUNT'
-            });
+            update({ count: 1000 + i });
         }
 
         expect(counters.mounts).toBe(mounts);
@@ -170,46 +116,28 @@ describe('CurrentVisitorsList', () => {
 
     it('keeps the rows of the visitors already shown when a visitor joins', () => {
         render('visitor');
-        dispatch({
-            count: 999,
-            type: 'SET_COUNT'
-        });
 
-        const mounts = counters.mounts;
+        const { mounts } = counters;
 
-        dispatch({
-            list: [ {
-                id: 'new',
-                name: 'Visitor new'
-            }, ...VISITORS ],
-            type: 'SET_LIST'
-        });
+        update({ list: [ {
+            id: 'new',
+            name: 'Visitor new'
+        }, ...VISITORS ] });
 
         expect(shownNames()[0]).toBe('Visitor new');
         expect(counters.mounts).toBe(mounts + 1);
     });
 
     it('shows only the visitors that match the search', () => {
-        dispatch({
-            list: [
-                {
-                    id: 'a',
-                    name: 'José Álvarez'
-                },
-                {
-                    id: 'b',
-                    name: 'Maria'
-                },
-                { id: 'c' }
-            ],
-            type: 'SET_LIST'
-        });
+        update({ list: [ {
+            id: 'a',
+            name: 'José Álvarez'
+        }, {
+            id: 'b',
+            name: 'Maria'
+        }, { id: 'c' } ] });
 
         render('josé');
-        dispatch({
-            count: 999,
-            type: 'SET_COUNT'
-        });
         expect(shownNames()).toEqual([ 'José Álvarez' ]);
 
         render('fellow');
