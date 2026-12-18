@@ -33,6 +33,7 @@ import {
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
 import { CHAT_SIZE, ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from './constants';
+import { getUnreadCount } from './functions';
 import './reducer';
 import { IMessage } from './types';
 
@@ -373,6 +374,123 @@ describe('Chat Reducer Unit Tests', () => {
 
             expect(state.isOpen).toBe(true);
             expect(state.unreadMessagesCount).toBe(0);
+            expect(state.lastReadMessage).toBe(state.messages[0]);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
+        });
+
+        it('keeps unread messages when lobby chat opens on another tab', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.POLLS,
+                isOpen: false,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }), {
+                open: true,
+                participant: { id: 'lobby-1', name: 'Lobby' },
+                type: SET_LOBBY_CHAT_RECIPIENT
+            });
+
+            expect(state.isOpen).toBe(true);
+            expect(state.unreadMessagesCount).toBe(1);
+            expect(state.lastReadMessage).toBeUndefined();
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(1);
+        });
+
+        it('does not move the read marker when a lobby recipient is set without opening the panel', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: false,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }), {
+                open: false,
+                participant: { id: 'lobby-1', name: 'Lobby' },
+                type: SET_LOBBY_CHAT_RECIPIENT
+            });
+
+            expect(state.isOpen).toBe(false);
+            expect(state.unreadMessagesCount).toBe(1);
+            expect(state.lastReadMessage).toBeUndefined();
+        });
+
+        it('marks messages read when lobby chat becomes active on the chat tab', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: false,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }), {
+                payload: true,
+                type: SET_LOBBY_CHAT_ACTIVE_STATE
+            });
+
+            expect(state.isOpen).toBe(true);
+            expect(state.isLobbyChatActive).toBe(true);
+            expect(state.unreadMessagesCount).toBe(0);
+            expect(state.lastReadMessage).toBe(state.messages[0]);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
+        });
+
+        it('keeps unread messages when lobby chat becomes active on another tab', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.FILE_SHARING,
+                isOpen: true,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }), {
+                payload: true,
+                type: SET_LOBBY_CHAT_ACTIVE_STATE
+            });
+
+            expect(state.unreadMessagesCount).toBe(1);
+            expect(state.lastReadMessage).toBeUndefined();
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(1);
+        });
+
+        it('marks the newest native message read when lobby chat becomes active on the chat tab', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            const newest = createMessage({ messageId: 'newest', timestamp: 2 });
+            const older = createMessage({ messageId: 'older', timestamp: 1 });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: false,
+                messages: [ newest, older ],
+                unreadMessagesCount: 2
+            }), {
+                payload: true,
+                type: SET_LOBBY_CHAT_ACTIVE_STATE
+            });
+
+            expect(state.unreadMessagesCount).toBe(0);
+            expect(state.lastReadMessage).toBe(newest);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
+        });
+
+        it('keeps unread messages when the panel opens directly on file sharing', () => {
+            // Dragging a file in while the panel is closed calls openChatTab(FILE_SHARING),
+            // which focuses Files and then opens the panel. Chat is never focused.
+            const first = createMessage({ messageId: 'm1', timestamp: 1 });
+            const second = createMessage({ messageId: 'm2', timestamp: 2 });
+            let state = createState({
+                focusedTab: undefined,
+                isOpen: false,
+                messages: [ first, second ],
+                unreadMessagesCount: 2
+            });
+
+            state = reducer(createState(state), { tabId: ChatTabs.FILE_SHARING, type: SET_FOCUSED_TAB });
+            state = reducer(createState(state), { type: OPEN_CHAT });
+
+            expect(state.isOpen).toBe(true);
+            expect(state.focusedTab).toBe(ChatTabs.FILE_SHARING);
+            expect(state.unreadMessagesCount).toBe(2);
+            expect(state.lastReadMessage).toBeUndefined();
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(2);
         });
 
         it('does not count local, error, or reaction messages when chat is closed', () => {
@@ -394,6 +512,7 @@ describe('Chat Reducer Unit Tests', () => {
             });
 
             expect(state.unreadMessagesCount).toBe(0);
+            expect(state.lastReadMessage).toBeUndefined();
 
             state = reducer(createState(state), {
                 displayName: 'System',
@@ -428,6 +547,81 @@ describe('Chat Reducer Unit Tests', () => {
             });
 
             expect(state.unreadMessagesCount).toBe(0);
+        });
+
+        it('does not mark earlier messages read when a local message arrives on another tab', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.POLLS,
+                isOpen: true,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }), {
+                displayName: 'Local',
+                hasRead: true,
+                message: 'Sent while polls is open',
+                messageId: 'local-1',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1',
+                timestamp: 2,
+                type: ADD_MESSAGE
+            });
+
+            expect(state.messages).toHaveLength(2);
+            expect(state.lastReadMessage).toBeUndefined();
+            expect(state.unreadMessagesCount).toBe(1);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(1);
+        });
+
+        it('does not mark earlier messages read when a local file message arrives on the files tab', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.FILE_SHARING,
+                isOpen: true,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }), {
+                displayName: 'Local',
+                fileMetadata: {
+                    authorParticipantId: 'local-1',
+                    fileId: 'file-1',
+                    fileName: 'notes.txt'
+                } as IFileMetadata,
+                hasRead: true,
+                message: '',
+                messageId: 'file-1',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1',
+                timestamp: 2,
+                type: ADD_MESSAGE
+            });
+
+            expect(state.lastReadMessage).toBeUndefined();
+            expect(state.unreadMessagesCount).toBe(1);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(1);
+        });
+
+        it('moves the read marker when a local message arrives while the chat tab is visible', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: true,
+                messages: [ unread ],
+                unreadMessagesCount: 0
+            }), {
+                displayName: 'Local',
+                hasRead: true,
+                message: 'Sent while looking at chat',
+                messageId: 'local-1',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1',
+                timestamp: 2,
+                type: ADD_MESSAGE
+            });
+
+            expect(state.lastReadMessage).toBe(state.messages[1]);
+            expect(state.unreadMessagesCount).toBe(0);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
         });
 
         it('counts remote messages with hasRead when chat is open on another tab', () => {

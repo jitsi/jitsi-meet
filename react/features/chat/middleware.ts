@@ -83,6 +83,7 @@ import {
     getUnreadCount,
     isChatDisabled,
     isChatTabEnabled,
+    isChatTabVisible,
     isGroupChatRestricted,
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
@@ -113,19 +114,30 @@ MiddlewareRegistry.register(store => next => action => {
     let isOpen, unreadCount;
 
     switch (action.type) {
-    case ADD_MESSAGE:
-        unreadCount = getUnreadCount(getState());
+    case ADD_MESSAGE: {
+        const state = getState();
+
+        unreadCount = getUnreadCount(state);
+
         if (action.isReaction) {
             action.hasRead = false;
+        } else if (action.messageType === MESSAGE_TYPE_LOCAL) {
+            // Local messages are never unread. They clear the count only when the Chat
+            // tab is visible, which is also when the reducer moves the read marker.
+            if (action.hasRead && isChatTabVisible(state['features/chat'])) {
+                unreadCount = 0;
+            }
         } else {
             unreadCount = action.hasRead ? 0 : unreadCount + 1;
         }
-        isOpen = getState()['features/chat'].isOpen;
+
+        isOpen = state['features/chat'].isOpen;
 
         if (typeof APP !== 'undefined') {
             APP.API.notifyChatUpdated(unreadCount, isOpen);
         }
         break;
+    }
 
     case APP_WILL_MOUNT:
         dispatch(
@@ -921,13 +933,15 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         return;
     }
 
-    if (soundEnabled && shouldPlaySound && !isChatOpen) {
-        dispatch(playSound(INCOMING_MSG_SOUND_ID));
-    }
-
     // A visitor is not a participant of the main room. Only a message that came through the visitors relay
     // has isFromVisitor set, so its id must not be resolved to a participant.
     const participant = isFromVisitor ? undefined : getParticipantById(state, participantId);
+
+    // The local user's own message is not an incoming message, so it does not play the
+    // sound. Remote messages do, including while another side-panel tab is open.
+    if (soundEnabled && shouldPlaySound && !isChatOpen && !participant?.local) {
+        dispatch(playSound(INCOMING_MSG_SOUND_ID));
+    }
 
     const localParticipant = getLocalParticipant(getState);
     let _displayName;

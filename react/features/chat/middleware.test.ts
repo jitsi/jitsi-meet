@@ -1294,6 +1294,188 @@ describe('chat/middleware', () => {
 
             expect(passedToNext.find(a => a.type === ADD_MESSAGE)?.hasRead).toBe(true);
             expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, true);
+            expect(mocks.playSound).not.toHaveBeenCalled();
+            expect(mocks.showMessageNotification).not.toHaveBeenCalled();
+        });
+
+        it.each([ ChatTabs.POLLS, ChatTabs.FILE_SHARING, ChatTabs.CLOSED_CAPTIONS ])(
+            'plays the incoming message sound and shows a notification while the %s tab is open',
+            focusedTab => {
+                const { listeners } = setupConferenceListeners({
+                    focusedTab,
+                    isOpen: true,
+                    messages: []
+                });
+
+                listeners.get('conference.messageReceived')?.(
+                    'p-2', 'New message', undefined, 'Bob', false, 'msg-live', 'token');
+
+                expect(mocks.playSound).toHaveBeenCalledWith(INCOMING_MSG_SOUND_ID);
+                expect(mocks.showMessageNotification).toHaveBeenCalled();
+            });
+
+        it.each([ ChatTabs.POLLS, ChatTabs.FILE_SHARING, ChatTabs.CLOSED_CAPTIONS ])(
+            'keeps earlier unread messages when the local user sends a chat message on the %s tab',
+            focusedTab => {
+                const unread = createMessage({ messageId: 'remote-1' });
+                const { listeners, passedToNext } = setupConferenceListeners({
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ unread ]
+                });
+
+                listeners.get('conference.messageReceived')?.(
+                    'local-1', 'Sent from another tab', undefined, 'Local', false, 'msg-local', 'token');
+
+                const action = passedToNext.find(a => a.type === ADD_MESSAGE && a.message === 'Sent from another tab')!;
+                const reducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
+                const initialState = reducer(undefined, { type: '@@INIT' });
+                const chatState = reducer({
+                    ...initialState,
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ unread ],
+                    unreadMessagesCount: 1
+                }, action);
+
+                expect(action.hasRead).toBe(true);
+                expect(action.messageType).toBe(MESSAGE_TYPE_LOCAL);
+                expect(chatState.lastReadMessage).toBeUndefined();
+                expect(chatState.unreadMessagesCount).toBe(1);
+                expect(getUnreadCount({ 'features/chat': chatState } as IReduxState)).toBe(1);
+                expect(notifyChatUpdated).toHaveBeenLastCalledWith(1, true);
+                expect(mocks.playSound).not.toHaveBeenCalled();
+                expect(mocks.showMessageNotification).not.toHaveBeenCalled();
+            });
+
+        it('keeps the unread count when a private message is sent while another tab is open', () => {
+            const { conference } = createMockConference();
+            const unread = createMessage({ messageId: 'remote-1' });
+            const recipient = { id: 'p-2', name: 'Bob' } as IParticipant;
+            const { passedToNext, store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, name: 'Local User', role: 'participant' } as IParticipant,
+                    remote: new Map([ [ 'p-2', recipient ] ])
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.POLLS,
+                    isOpen: true,
+                    messages: [ unread ],
+                    privateMessageRecipient: recipient
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({ ignorePrivacy: true, message: 'Sent from polls', type: SEND_MESSAGE });
+
+            const action = passedToNext.find(a => a.type === ADD_MESSAGE)!;
+            const reducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
+            const initialState = reducer(undefined, { type: '@@INIT' });
+            const chatState = reducer({
+                ...initialState,
+                focusedTab: ChatTabs.POLLS,
+                isOpen: true,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }, action);
+
+            expect(action.hasRead).toBe(true);
+            expect(action.messageType).toBe(MESSAGE_TYPE_LOCAL);
+            expect(chatState.lastReadMessage).toBeUndefined();
+            expect(getUnreadCount({ 'features/chat': chatState } as IReduxState)).toBe(1);
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(1, true);
+        });
+
+        it('keeps the unread count when a local file message is added while the files tab is open', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const { passedToNext, store } = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.FILE_SHARING,
+                    isOpen: true,
+                    messages: [ unread ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            // Same shape as the local file message added by file-sharing/middleware.web.ts.
+            store.dispatch({
+                displayName: 'Local User',
+                fileMetadata: {
+                    authorParticipantId: 'local-1',
+                    fileId: 'file-1',
+                    fileName: 'notes.txt'
+                },
+                hasRead: true,
+                isReaction: false,
+                lobbyChat: false,
+                message: '',
+                messageId: 'file-1',
+                messageType: MESSAGE_TYPE_LOCAL,
+                participantId: 'local-1',
+                privateMessage: false,
+                timestamp: 2,
+                type: ADD_MESSAGE
+            });
+
+            const action = passedToNext.find(a => a.type === ADD_MESSAGE && a.messageId === 'file-1')!;
+            const reducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
+            const initialState = reducer(undefined, { type: '@@INIT' });
+            const chatState = reducer({
+                ...initialState,
+                focusedTab: ChatTabs.FILE_SHARING,
+                isOpen: true,
+                messages: [ unread ],
+                unreadMessagesCount: 1
+            }, action);
+
+            expect(chatState.lastReadMessage).toBeUndefined();
+            expect(chatState.unreadMessagesCount).toBe(1);
+            expect(getUnreadCount({ 'features/chat': chatState } as IReduxState)).toBe(1);
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(1, true);
+        });
+
+        it('reports the existing unread count when the panel opens directly on file sharing', () => {
+            const first = createMessage({ messageId: 'm1' });
+            const second = createMessage({ messageId: 'm2' });
+            const { store, updateState } = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isOpen: false,
+                    messages: [ first, second ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({ tabId: ChatTabs.FILE_SHARING, type: SET_FOCUSED_TAB });
+            updateState({
+                'features/chat': {
+                    focusedTab: ChatTabs.FILE_SHARING,
+                    isOpen: false,
+                    messages: [ first, second ]
+                } as unknown as IReduxState['features/chat']
+            });
+            store.dispatch({ type: OPEN_CHAT });
+
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(2, true);
+        });
+
+        it('reports zero unread messages when a local message is sent while the chat tab is visible', () => {
+            const unread = createMessage({ messageId: 'remote-1' });
+            const { store } = createTestStore({
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    isOpen: true,
+                    messages: [ unread ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({
+                hasRead: true,
+                isReaction: false,
+                message: 'Looking at chat',
+                messageType: MESSAGE_TYPE_LOCAL,
+                type: ADD_MESSAGE
+            });
+
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, true);
         });
 
         it('sets privateMessageRecipient on MESSAGE_RECEIVED when group chat is restricted and private chat is enabled', () => {

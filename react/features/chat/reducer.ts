@@ -31,7 +31,7 @@ import {
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
 import { CHAT_SIZE, ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from './constants';
-import { addPendingEntry } from './functions';
+import { addPendingEntry, isChatTabVisible } from './functions';
 import { IMessage, IPendingEditsMap, IPendingModerationsMap } from './types';
 
 const DEFAULT_STATE = {
@@ -168,18 +168,20 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             delete pendingEdits[action.messageId];
         }
 
-        const isChatHidden = navigator.product === 'ReactNative'
-            ? state.focusedTab !== ChatTabs.CHAT
-            : !state.isOpen || state.focusedTab !== ChatTabs.CHAT;
+        // A local message moves the read marker only while the Chat tab is on screen.
+        // Otherwise a message sent from another tab, including a file upload, would mark
+        // every earlier remote message as read.
+        const chatTabVisible = isChatTabVisible(state);
+        const movesReadMarker = Boolean(action.hasRead)
+            && (action.messageType !== MESSAGE_TYPE_LOCAL || chatTabVisible);
         const isCountable = !action.isReaction
             && action.messageType !== MESSAGE_TYPE_LOCAL
             && action.messageType !== MESSAGE_TYPE_ERROR;
 
         return {
             ...state,
-            lastReadMessage:
-                action.hasRead ? finalMessage : state.lastReadMessage,
-            unreadMessagesCount: isCountable && isChatHidden
+            lastReadMessage: movesReadMarker ? finalMessage : state.lastReadMessage,
+            unreadMessagesCount: isCountable && !chatTabVisible
                 ? state.unreadMessagesCount + 1
                 : state.unreadMessagesCount,
             messages,
@@ -440,28 +442,30 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             unreadMessagesCount: 0
         };
 
-    case SET_LOBBY_CHAT_RECIPIENT:
+    case SET_LOBBY_CHAT_RECIPIENT: {
+        const markMessagesRead = Boolean(action.open) && state.focusedTab === ChatTabs.CHAT;
+
         return {
             ...state,
             isLobbyChatActive: true,
             lobbyMessageRecipient: action.participant,
             privateMessageRecipient: undefined,
             isOpen: action.open,
-            unreadMessagesCount: action.open && state.focusedTab === ChatTabs.CHAT
-                ? 0
-                : state.unreadMessagesCount
+            lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
+            unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
         };
+    }
     case SET_LOBBY_CHAT_ACTIVE_STATE: {
         const isOpen = action.payload || state.isOpen;
+        const markMessagesRead = isOpen && state.focusedTab === ChatTabs.CHAT;
 
         return {
             ...state,
             isLobbyChatActive: action.payload,
             isOpen,
             privateMessageRecipient: undefined,
-            unreadMessagesCount: isOpen && state.focusedTab === ChatTabs.CHAT
-                ? 0
-                : state.unreadMessagesCount
+            lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
+            unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
         };
     }
 
