@@ -269,6 +269,35 @@ describe('Polls Reducer Unit Tests', () => {
                 { name: 'No', voters: [ { id: 'user-2', name: 'Bob' } ] }
             ]);
         });
+
+        it('adds a voter to an existing frozen voters array without mutating it', () => {
+            const frozenVoters = Object.freeze([ Object.freeze({ id: 'user-2', name: 'Bob' }) ]);
+            const state = createState({
+                polls: {
+                    'poll-1': createPoll({
+                        answers: Object.freeze([
+                            Object.freeze({ name: 'Yes', voters: frozenVoters as unknown as Array<{ id: string; name: string; }> }),
+                            Object.freeze({ name: 'No', voters: undefined })
+                        ]) as unknown as IPollData['answers']
+                    })
+                }
+            });
+
+            const nextState = reducer(state, {
+                type: RECEIVE_ANSWER,
+                answer: {
+                    answers: [ true, false ],
+                    pollId: 'poll-1',
+                    senderId: 'user-3',
+                    voterName: 'Carol'
+                }
+            });
+
+            expect(nextState.polls['poll-1'].answers[0].voters).toEqual([
+                { id: 'user-2', name: 'Bob' },
+                { id: 'user-3', name: 'Carol' }
+            ]);
+        });
     });
 
     describe('RECEIVE_POLL_CLOSED', () => {
