@@ -242,6 +242,8 @@ const DialogWithTabs = ({
         }
     }, [ isMobile, userSelected, selectedTab ]);
 
+    // Keep the cancel handlers of the tabs from when the dialog opened: some tabs apply their changes to redux
+    // right away (the virtual background preview), and only the cancel created before that knows what to restore.
     const onClose = useCallback((isCancel = true) => {
         if (isCancel) {
             tabs.forEach(({ cancel }) => {
@@ -249,7 +251,7 @@ const DialogWithTabs = ({
             });
         }
         dispatch(hideDialog());
-    }, [ dispatch, tabs ]);
+    }, []);
 
     const onClick = useCallback((tabName: string) => () => {
         onUserSelection(tabName);

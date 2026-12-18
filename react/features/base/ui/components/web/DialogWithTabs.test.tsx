@@ -190,20 +190,29 @@ describe('DialogWithTabs', () => {
         expect(container.querySelector('[aria-selected="true"]')?.id).toBe('dialogtab-button-audio');
     });
 
-    it('cancels the tabs that are shown when the dialog is cancelled', () => {
-        const audio = createTab('audio');
-        const moderator = createTab('moderator');
+    it('cancels with the tabs from when the dialog opened', () => {
+        // Like the virtual background tab: its cancel restores the options it captured when it was created. The
+        // preview writes the selected background to redux right away, so the dialog is rendered again with tabs
+        // that captured the previewed options.
+        const createBackgroundTab = (options: string) => {
+            return {
+                ...createTab('background'),
+                cancel: vi.fn(() => ({ type: 'RESTORE_BACKGROUND', options }))
+            };
+        };
+        const opened = createBackgroundTab('A');
+        const previewed = createBackgroundTab('B');
 
-        render([ audio ], 'audio');
-        render([ audio, moderator ], 'audio');
+        render([ opened ], 'background');
+        render([ previewed ], 'background');
 
         click('#modal-dialog-cancel-button');
 
-        expect(actions.map(action => action.type)).toEqual(expect.arrayContaining([
-            'CANCEL_audio',
-            'CANCEL_moderator',
-            'HIDE_DIALOG_TEST'
-        ]));
+        expect(opened.cancel).toHaveBeenCalledTimes(1);
+        expect(previewed.cancel).not.toHaveBeenCalled();
+        expect(actions).toContainEqual({ type: 'RESTORE_BACKGROUND', options: 'A' });
+        expect(actions).not.toContainEqual({ type: 'RESTORE_BACKGROUND', options: 'B' });
+        expect(actions.at(-1)?.type).toBe('HIDE_DIALOG_TEST');
     });
 
     it('gives a tab\'s props update function the states of the current tabs in order', () => {
