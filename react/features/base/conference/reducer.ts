@@ -155,6 +155,7 @@ export interface IJitsiConference {
     enableLobby: Function;
     end: Function;
     getBreakoutRooms: Function;
+    getBridgeChannelBufferedAmount?: () => number;
     getConnection: Function;
     getFileSharing: Function;
     getLocalParticipantProperty: Function;
