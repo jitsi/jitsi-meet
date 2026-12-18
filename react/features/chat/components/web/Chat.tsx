@@ -322,12 +322,26 @@ const Chat = ({
         setEditingMessage(undefined);
     }, []);
 
-    // This component stays mounted when the panel closes, so clear the edit here.
+    // This component stays mounted when the panel closes, and the reduced UI hides
+    // it while the chat is still open, so clear the edit in both cases.
     useEffect(() => {
-        if (!_isOpen) {
+        if (!_isOpen || _reducedUI) {
             setEditingMessage(undefined);
         }
-    }, [ _isOpen ]);
+    }, [ _isOpen, _reducedUI ]);
+
+    // editingMessage is a copy. Drop the edit if that message is removed meanwhile.
+    useEffect(() => {
+        if (!editingMessage) {
+            return;
+        }
+
+        const current = _messages.find(message => message.messageId === editingMessage.messageId);
+
+        if (!current || current.isDeleted || current.isModerated) {
+            setEditingMessage(undefined);
+        }
+    }, [ _messages, editingMessage ]);
 
     const { isMouseDown, onDragHandlePointerDown } = usePanelResize({
         edge: 'right',

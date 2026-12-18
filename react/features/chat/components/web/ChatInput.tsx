@@ -156,6 +156,7 @@ class ChatInput extends Component<IProps, IState> {
         this._textArea = React.createRef<HTMLTextAreaElement>();
 
         // Bind event handlers so they are only bound once for every instance.
+        this._onCancelEditKeyDown = this._onCancelEditKeyDown.bind(this);
         this._onDetectSubmit = this._onDetectSubmit.bind(this);
         this._onMessageChange = this._onMessageChange.bind(this);
         this._onSmileySelect = this._onSmileySelect.bind(this);
@@ -232,6 +233,7 @@ class ChatInput extends Component<IProps, IState> {
                         id = 'chat-input-messagebox'
                         maxRows = { 5 }
                         onChange = { this._onMessageChange }
+                        onKeyDown = { this._onCancelEditKeyDown }
                         onKeyPress = { this._onDetectSubmit }
                         placeholder = { this.props.t('chat.messagebox') }
                         ref = { this._textArea }
@@ -287,6 +289,22 @@ class ChatInput extends Component<IProps, IState> {
     }
 
     /**
+     * Cancels an in-progress edit. Escape does not fire keypress.
+     *
+     * @param {React.KeyboardEvent} event - The key event.
+     * @returns {void}
+     */
+    _onCancelEditKeyDown(event: React.KeyboardEvent) {
+        if (event.key === 'Escape' && this.props.editingMessage) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            this.props.onCancelEdit?.();
+            this.setState({ message: '' });
+        }
+    }
+
+    /**
      * Detects if enter has been pressed. If so, submit the message in the chat
      * window.
      *
@@ -304,16 +322,6 @@ class ChatInput extends Component<IProps, IState> {
             // but input method is still processing that.
             // This is a standard behavior for some input methods
             // like entering japanese or сhinese hieroglyphs.
-            return;
-        }
-
-        if (event.key === 'Escape' && this.props.editingMessage) {
-            event.preventDefault();
-            event.stopPropagation();
-
-            this.props.onCancelEdit?.();
-            this.setState({ message: '' });
-
             return;
         }
 

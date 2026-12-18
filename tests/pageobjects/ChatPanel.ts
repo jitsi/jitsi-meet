@@ -42,6 +42,35 @@ export default class ChatPanel extends BasePageObject {
     }
 
     /**
+     * Opens the message menu for a message and chooses Edit.
+     * The menu button is only clickable while the pointer is over the message.
+     *
+     * @param {string} messageId - The id of the message to edit.
+     * @returns {Promise<void>}
+     */
+    async startEditing(messageId: string) {
+        const message = this.participant.driver.$(`#${messageId}`);
+
+        await message.moveTo();
+
+        const menuButton = message.$('[aria-label="Show more options"]');
+
+        await menuButton.waitForClickable({
+            timeout: 3000,
+            timeoutMsg: 'Message menu button did not become clickable'
+        });
+        await menuButton.click();
+
+        const editButton = this.participant.driver.$('button=Edit');
+
+        await editButton.waitForClickable({
+            timeout: 3000,
+            timeoutMsg: 'Edit action did not appear'
+        });
+        await editButton.click();
+    }
+
+    /**
      * Opens the polls tab in the chat panel.
      */
     async openPollsTab() {
