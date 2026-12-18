@@ -49,14 +49,14 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
     }
 
     /**
-     * Handles 'Enter' and Space key on the button to trigger onClick for accessibility.
+     * Handles 'Enter' key on the button to trigger onClick for accessibility.
      *
      * @param {Object} event - The key event.
      * @private
      * @returns {void}
      */
     _onKeyPress(event?: React.KeyboardEvent) {
-        if (!this.props.disabled && event?.key === 'Enter') {
+        if (event?.key === 'Enter') {
             event.preventDefault();
             this.props.onClick();
         }
@@ -117,7 +117,7 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
                         icon = { icon }
                         onClick = { onClick }
                         onKeyDown = { onKeyDown }
-                        onKeyPress = { disabled ? undefined : this._onKeyPress }
+                        onKeyPress = { this._onKeyPress }
                         text = { this.label } />
                 </DisabledReasonTooltip>
             );

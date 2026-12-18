@@ -7,27 +7,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ToolboxItem from './ToolboxItem.web';
 
+vi.mock('react-redux', () => ({
+    useSelector: () => false
+}));
+
+vi.mock('../../../toolbox/functions.web', () => ({
+    showOverflowDrawer: () => false
+}));
+
 vi.mock('../../icons/components/Icon', () => ({
     default: () => <span />
 }));
 
 vi.mock('../../tooltip/components/Tooltip', () => ({
     default: ({ children }: { children: React.ReactNode; }) => <>{ children }</>
-}));
-
-vi.mock('../../tooltip/components/DisabledReasonTooltip', () => ({
-    default: ({ children }: { children: React.ReactNode; }) => <>{ children }</>
-}));
-
-vi.mock('../../ui/components/web/ContextMenuItem', () => ({
-    default: ({ disabled, onClick, onKeyPress, text }: any) => (
-        <div
-            aria-disabled = { disabled }
-            onClick = { disabled ? undefined : onClick }
-            onKeyPress = { disabled ? undefined : onKeyPress }
-            role = 'button'
-            tabIndex = { 0 }>{ text }</div>
-    )
 }));
 
 describe('ToolboxItem', () => {
@@ -44,6 +37,16 @@ describe('ToolboxItem', () => {
         container?.remove();
         container = null;
     });
+
+    const pressEnter = (element: HTMLElement, type: 'keydown' | 'keypress' = 'keypress') => {
+        element.dispatchEvent(new KeyboardEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            charCode: type === 'keypress' ? 13 : 0,
+            key: 'Enter',
+            keyCode: 13
+        }));
+    };
 
     const renderItem = (props: Partial<React.ComponentProps<typeof ToolboxItem>> = {}) => {
         const onClick = vi.fn();
@@ -90,13 +93,7 @@ describe('ToolboxItem', () => {
         expect(button.getAttribute('aria-disabled')).toBe('false');
         expect(button.getAttribute('tabindex')).toBe('0');
 
-        button.dispatchEvent(new KeyboardEvent('keypress', {
-            bubbles: true,
-            cancelable: true,
-            charCode: 13,
-            key: 'Enter',
-            keyCode: 13
-        }));
+        pressEnter(button);
 
         expect(onClick).toHaveBeenCalledTimes(1);
     });
@@ -108,18 +105,39 @@ describe('ToolboxItem', () => {
         expect(button.getAttribute('tabindex')).toBe('0');
 
         button.click();
-        button.dispatchEvent(new KeyboardEvent('keydown', {
-            bubbles: true,
-            cancelable: true,
-            key: 'Enter'
-        }));
-        button.dispatchEvent(new KeyboardEvent('keypress', {
-            bubbles: true,
-            cancelable: true,
-            charCode: 13,
-            key: 'Enter',
-            keyCode: 13
-        }));
+        pressEnter(button, 'keydown');
+        pressEnter(button, 'keypress');
+
+        expect(onClick).not.toHaveBeenCalled();
+        expect(onKeyDown).not.toHaveBeenCalled();
+    });
+
+    it('invokes onClick on Enter key press when enabled in a contextMenu', () => {
+        const { button, onClick } = renderItem({
+            contextMenu: true,
+            disabled: false,
+            showLabel: true
+        });
+
+        expect(button.getAttribute('aria-disabled')).toBe('false');
+
+        pressEnter(button);
+
+        expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not invoke onClick on Enter key press when disabled in a contextMenu', () => {
+        const { button, onClick, onKeyDown } = renderItem({
+            contextMenu: true,
+            disabled: true,
+            showLabel: true
+        });
+
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+
+        button.click();
+        pressEnter(button, 'keydown');
+        pressEnter(button, 'keypress');
 
         expect(onClick).not.toHaveBeenCalled();
         expect(onKeyDown).not.toHaveBeenCalled();
