@@ -11,13 +11,26 @@ vi.mock('../connection/actions', () => ({ connect: vi.fn(() => ({ type: 'CONNECT
 vi.mock('../connection/actions.any', () => ({ disconnect: vi.fn(() => ({ type: 'DISCONNECT' })) }));
 vi.mock('../lib-jitsi-meet', () => ({ JitsiTrackErrors: {} }));
 vi.mock('../media/actions', () => ({}));
-vi.mock('../media/constants', () => ({}));
+vi.mock('../media/constants', () => ({ MEDIA_TYPE: { AUDIO: 'audio', VIDEO: 'video' } }));
 vi.mock('../participants/actions', () => ({}));
 vi.mock('../participants/functions', () => ({
     getLocalParticipant: (state: any) => state['features/base/participants'].local
 }));
+vi.mock('../tracks/functions.any', () => ({
+    getLocalTracks: (tracks: Array<any>) => tracks.filter(t => t.local),
+    isLocalTrackMuted: (tracks: Array<any>, mediaType: string) => {
+        const track = tracks.find(t => t.mediaType === mediaType);
+
+        return !track || track.muted;
+    }
+}));
 vi.mock('../util/uri', () => ({}));
-vi.mock('./actions', () => ({ conferenceWillInit: vi.fn(() => ({ type: 'CONFERENCE_WILL_INIT' })) }));
+vi.mock('./actions', () => ({
+    conferenceWillInit: vi.fn(() => ({ type: 'CONFERENCE_WILL_INIT' })),
+    createLocalTracksForReconnect: vi.fn((audioMuted: boolean, videoMuted: boolean) => {
+        return { type: 'CREATE_LOCAL_TRACKS_FOR_RECONNECT', audioMuted, videoMuted };
+    })
+}));
 vi.mock('./logger', () => ({ default: { info: vi.fn() } }));
 
 const createState = (localRecording: boolean, notifyAllParticipants: boolean) => {
@@ -72,13 +85,18 @@ describe('sendLocalParticipant', () => {
 describe('processDestroyConferenceEvent', () => {
     const ROOM_JID = 'room1@conference.example.com';
 
-    const createDestroyState = () => {
+    const createDestroyState = (tracks: Array<any> = []) => {
         return {
             'features/base/conference': {
                 conference: { room: { roomjid: ROOM_JID } }
-            }
+            },
+            'features/base/tracks': tracks
         };
     };
+
+    const flushPromises = () => new Promise<void>(resolve => {
+        setTimeout(() => resolve(), 0);
+    });
 
     // lib-jitsi-meet passes the reason first and then the jid of the alternate venue.
     it('reconnects when the room is destroyed with its own jid as the alternate venue', async () => {
@@ -88,12 +106,40 @@ describe('processDestroyConferenceEvent', () => {
             createDestroyState() as any, dispatch as any, [ 'The meeting has been terminated silently', ROOM_JID ]);
 
         expect(handled).toBe(true);
-        await new Promise<void>(resolve => {
-            setTimeout(() => resolve(), 0);
-        });
+        await flushPromises();
         expect(dispatch).toHaveBeenCalledWith({ type: 'DISCONNECT' });
         expect(dispatch).toHaveBeenCalledWith({ type: 'CONFERENCE_WILL_INIT' });
         expect(dispatch).toHaveBeenCalledWith({ type: 'CONNECT' });
+    });
+
+    it('creates the local tracks again with the media that was on before the reconnect', async () => {
+        const dispatch = vi.fn((action: any) => (action?.type === 'DISCONNECT' ? Promise.resolve() : action));
+        const tracks = [
+            { local: true, mediaType: 'audio', muted: false },
+            { local: true, mediaType: 'video', muted: true },
+            { local: false, mediaType: 'video', muted: false }
+        ];
+
+        processDestroyConferenceEvent(
+            createDestroyState(tracks) as any, dispatch as any, [ 'The meeting has been terminated silently', ROOM_JID ]);
+        await flushPromises();
+
+        const types = dispatch.mock.calls.map(([ action ]) => action.type);
+
+        expect(dispatch).toHaveBeenCalledWith(
+            { type: 'CREATE_LOCAL_TRACKS_FOR_RECONNECT', audioMuted: false, videoMuted: true });
+        expect(types.indexOf('CREATE_LOCAL_TRACKS_FOR_RECONNECT')).toBeLessThan(types.indexOf('CONNECT'));
+    });
+
+    it('creates no local tracks again when there were none before the reconnect', async () => {
+        const dispatch = vi.fn((action: any) => (action?.type === 'DISCONNECT' ? Promise.resolve() : action));
+
+        processDestroyConferenceEvent(
+            createDestroyState() as any, dispatch as any, [ 'The meeting has been terminated silently', ROOM_JID ]);
+        await flushPromises();
+
+        expect(dispatch).toHaveBeenCalledWith(
+            { type: 'CREATE_LOCAL_TRACKS_FOR_RECONNECT', audioMuted: true, videoMuted: true });
     });
 
     it('does not reconnect when the alternate venue is another room', () => {

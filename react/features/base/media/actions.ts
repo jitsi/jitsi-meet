@@ -110,13 +110,14 @@ export function setCameraFacingMode(cameraFacingMode: string) {
 /**
  * Sets the initial GUM promise.
  *
- * @param {Promise<Array<Object>> | undefined} promise - The promise.
+ * @param {PromiseWithResolvers<Object> | null} promise - The promise and its resolvers.
  * @returns {{
  *     type: SET_INITIAL_GUM_PROMISE,
- *     promise: Promise
+ *     promise: PromiseWithResolvers
  * }}
  */
-export function setInitialGUMPromise(promise: Promise<{ errors: any; tracks: Array<any>; }> | null = null) {
+export function setInitialGUMPromise(
+        promise: PromiseWithResolvers<{ errors?: any; tracks: Array<any>; }> | null = null) {
     return {
         type: SET_INITIAL_GUM_PROMISE,
         promise

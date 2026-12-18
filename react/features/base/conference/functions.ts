@@ -12,13 +12,14 @@ import { connect } from '../connection/actions';
 import { disconnect } from '../connection/actions.any';
 import { JitsiTrackErrors } from '../lib-jitsi-meet';
 import { setAudioMuted, setVideoMuted } from '../media/actions';
-import { VIDEO_MUTISM_AUTHORITY } from '../media/constants';
+import { MEDIA_TYPE, VIDEO_MUTISM_AUTHORITY } from '../media/constants';
 import {
     participantJoined,
     participantLeft
 } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
 import { toState } from '../redux/functions';
+import { getLocalTracks, isLocalTrackMuted } from '../tracks/functions.any';
 import { getOwnValue } from '../util/helpers';
 import {
     appendURLParam,
@@ -26,7 +27,7 @@ import {
     safeDecodeURIComponent
 } from '../util/uri';
 
-import { conferenceWillInit, setObfuscatedRoom } from './actions';
+import { conferenceWillInit, createLocalTracksForReconnect, setObfuscatedRoom } from './actions';
 import {
     AVATAR_URL_COMMAND,
     EMAIL_COMMAND,
@@ -666,9 +667,16 @@ export function processDestroyConferenceEvent(stateful: IStateful, dispatch: ISt
     // if the jid of the room is the same as the current conference, we are being
     // notified that the current conference has been destroyed, and we need to reconnect
     if (jid && conference?.room?.roomjid === jid) {
+        // The local tracks are destroyed when the conference is cleared, so remember which media was on to create the
+        // tracks again for the new conference.
+        const localTracks = getLocalTracks(toState(stateful)['features/base/tracks']);
+        const audioMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.AUDIO);
+        const videoMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.VIDEO);
+
         dispatch(disconnect(true, false))
             .then(() => {
                 dispatch(conferenceWillInit());
+                dispatch(createLocalTracksForReconnect(audioMuted, videoMuted));
                 logger.info('Dispatching silent re-connect.');
 
                 return dispatch(connect());
