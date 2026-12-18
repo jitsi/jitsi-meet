@@ -157,12 +157,18 @@ interface IState {
 const styles = (theme: Theme) => {
     return {
         checkbox: {
+            justifySelf: 'start',
+            maxWidth: '100%',
             width: 'max-content'
+        },
+
+        checkboxFullRow: {
+            gridColumn: '1 / -1'
         },
 
         checkboxGrid: {
             display: 'grid',
-            gridTemplateColumns: 'auto auto',
+            gridTemplateColumns: 'repeat(2, minmax(0, auto))',
             gap: theme.spacing(3),
             margin: `${theme.spacing(3)} 0`
         },
@@ -461,7 +467,7 @@ class AudioDevicesSelection extends AbstractDialogTab<IProps, IState> {
                         onChange = { this._onToggleAudioSettings } />
                     <Checkbox
                         checked = { noiseSuppressionEnabled }
-                        className = { clsx(classes.checkbox, {
+                        className = { clsx(classes.checkbox, classes.checkboxFullRow, {
                             [classes.hidden]: !shouldDisplayNoiseSuppressionCheckbox,
                         }) }
                         disabled = { shouldDisabledNoiseSupressionCheckbox }
