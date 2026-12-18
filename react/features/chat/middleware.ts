@@ -41,6 +41,7 @@ import { getDisplayName } from '../visitors/functions';
 
 import {
     ADD_MESSAGE,
+    CLEAR_CHAT_STATE,
     CLOSE_CHAT,
     OPEN_CHAT,
     SEND_MESSAGE,
@@ -83,6 +84,7 @@ import {
     getUnreadCount,
     isChatDisabled,
     isChatTabEnabled,
+    isChatTabVisible,
     isGroupChatRestricted,
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
@@ -113,19 +115,30 @@ MiddlewareRegistry.register(store => next => action => {
     let isOpen, unreadCount;
 
     switch (action.type) {
-    case ADD_MESSAGE:
-        unreadCount = getUnreadCount(getState());
+    case ADD_MESSAGE: {
+        const state = getState();
+
+        unreadCount = getUnreadCount(state);
+
         if (action.isReaction) {
             action.hasRead = false;
+        } else if (action.messageType === MESSAGE_TYPE_LOCAL || action.messageType === MESSAGE_TYPE_ERROR) {
+            // Local messages and chat errors are never unread. They clear the count only
+            // when the Chat tab is visible, which is also when the reducer moves the read marker.
+            if (action.hasRead && isChatTabVisible(state['features/chat'])) {
+                unreadCount = 0;
+            }
         } else {
             unreadCount = action.hasRead ? 0 : unreadCount + 1;
         }
-        isOpen = getState()['features/chat'].isOpen;
+
+        isOpen = state['features/chat'].isOpen;
 
         if (typeof APP !== 'undefined') {
             APP.API.notifyChatUpdated(unreadCount, isOpen);
         }
         break;
+    }
 
     case APP_WILL_MOUNT:
         dispatch(
@@ -143,17 +156,32 @@ MiddlewareRegistry.register(store => next => action => {
     case CLOSE_CHAT: {
         const { focusedTab } = getState()['features/chat'];
 
-        // The reducer marks all the messages as read on close, whatever tab was focused.
-        unreadCount = 0;
-
         if (focusedTab === ChatTabs.POLLS) {
             dispatch(resetUnreadPollsCount());
         }
 
+        // On web the reducer marks chat read on close only when the Chat tab is visible,
+        // and always on mobile. Report the count after that update.
+        const result = next(action);
+
         if (typeof APP !== 'undefined') {
-            APP.API.notifyChatUpdated(unreadCount, false);
+            APP.API.notifyChatUpdated(getUnreadCount(getState()), false);
         }
-        break;
+
+        return result;
+    }
+
+    case CLEAR_CHAT_STATE: {
+        // Reset to the closed default: no messages, unread count 0, isOpen false.
+        // A conference change closes first, which can report a non-zero count, so
+        // the clear has to send 0 or an embedder keeps the previous room's badge.
+        const result = next(action);
+
+        if (typeof APP !== 'undefined') {
+            APP.API.notifyChatUpdated(0, false);
+        }
+
+        return result;
     }
 
     case ENDPOINT_MESSAGE_RECEIVED: {
@@ -913,7 +941,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
 ) {
     // Logic for all platforms:
     const state = getState();
-    const { isOpen: isChatOpen } = state['features/chat'];
+    const isChatOpen = state['features/chat'].isOpen && getFocusedTab(state) === ChatTabs.CHAT;
     const { soundsIncomingMessage: soundEnabled, userSelectedNotifications } = state['features/base/settings'];
 
     // Don't play sound or show notifications if chat is disabled.
@@ -921,13 +949,15 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         return;
     }
 
-    if (soundEnabled && shouldPlaySound && !isChatOpen) {
-        dispatch(playSound(INCOMING_MSG_SOUND_ID));
-    }
-
     // A visitor is not a participant of the main room. Only a message that came through the visitors relay
     // has isFromVisitor set, so its id must not be resolved to a participant.
     const participant = isFromVisitor ? undefined : getParticipantById(state, participantId);
+
+    // The local user's own message is not an incoming message, so it does not play the
+    // sound. Remote messages do, including while another side-panel tab is open.
+    if (soundEnabled && shouldPlaySound && !isChatOpen && !participant?.local) {
+        dispatch(playSound(INCOMING_MSG_SOUND_ID));
+    }
 
     const localParticipant = getLocalParticipant(getState);
     let _displayName;
