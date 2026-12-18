@@ -29,6 +29,13 @@ import VideoLayout from './videolayout/VideoLayout';
 let etherpadManager;
 
 /**
+ * Whether the shared document was already opened because of
+ * openSharedDocumentOnJoin, so that it is not opened again after a move to a
+ * breakout room.
+ */
+let sharedDocumentOpenedOnJoin = false;
+
+/**
  * Indicates if we're currently in full screen mode.
  *
  * @return {boolean} {true} to indicate that we're currently in full screen
@@ -124,7 +131,10 @@ UI.initEtherpad = () => {
 
     etherpadManager = new EtherpadManager();
 
-    if (configState.openSharedDocumentOnJoin) {
+    // Open it on the first join only, so a move to a breakout room does not
+    // reopen a document the user has closed.
+    if (configState.openSharedDocumentOnJoin && !sharedDocumentOpenedOnJoin) {
+        sharedDocumentOpenedOnJoin = true;
         etherpadManager.toggleEtherpad();
     }
 };
@@ -138,8 +148,10 @@ UI.disposeEtherpad = () => {
         return;
     }
 
-    etherpadManager.dispose();
+    const manager = etherpadManager;
+
     etherpadManager = undefined;
+    manager.dispose();
 };
 
 /**
