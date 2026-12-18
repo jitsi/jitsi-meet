@@ -726,8 +726,8 @@ function _showRecordingErrorNotification(session: any, dispatch: IStore['dispatc
             titleKey: isStreamMode ? 'liveStreaming.failedToStart' : 'recording.failedToStart'
         }));
         break;
-    case 'forbidden':
-    case 'not-allowed':
+    case JitsiMeetJS.constants.recording.error.FORBIDDEN:
+    case JitsiMeetJS.constants.recording.error.NOT_ALLOWED:
         dispatch(showRecordingError({
             descriptionKey: isStreamMode ? 'liveStreaming.forbidden' : 'recording.forbidden',
             titleKey: isStreamMode ? 'liveStreaming.failedToStart' : 'recording.failedToStart'
