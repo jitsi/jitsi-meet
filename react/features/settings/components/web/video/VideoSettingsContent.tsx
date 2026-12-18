@@ -301,10 +301,13 @@ const VideoSettingsContent = ({
         } else {
             previewProps['aria-checked'] = false;
             previewProps.onClick = _onEntryClick(deviceId);
-            previewProps.onKeyPress = (e: React.KeyboardEvent) => {
+            previewProps.onKeyDown = (e: React.KeyboardEvent) => {
                 if (e.key === ' ' || e.key === 'Enter') {
                     e.preventDefault();
-                    previewProps.onClick();
+
+                    if (!e.repeat) {
+                        previewProps.onClick();
+                    }
                 }
             };
         }
