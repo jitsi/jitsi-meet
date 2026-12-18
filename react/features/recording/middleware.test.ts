@@ -78,6 +78,8 @@ vi.mock('../base/lib-jitsi-meet', () => ({
             recording: {
                 error: {
                     BAD_REQUEST: 'bad-request',
+                    FORBIDDEN: 'forbidden',
+                    NOT_ALLOWED: 'not-allowed',
                     POLICY_VIOLATION: 'policy-violation',
                     RESOURCE_CONSTRAINT: 'resource-constraint',
                     SERVICE_UNAVAILABLE: 'service-unavailable',
