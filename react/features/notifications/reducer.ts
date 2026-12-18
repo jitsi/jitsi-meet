@@ -107,8 +107,7 @@ function _insertNotificationByPriority(notifications: INotification[], notificat
         return copyOfNotifications;
     }
 
-    // Default to putting the new notification at the end of the queue.
-    insertAtLocation = notifications.length;
+    insertAtLocation = copyOfNotifications.length;
 
     const newNotificationPriority
         = NOTIFICATION_TYPE_PRIORITIES[notification.props.appearance ?? ''] || 0;
