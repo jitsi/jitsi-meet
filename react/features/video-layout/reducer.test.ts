@@ -1,6 +1,7 @@
 import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
+import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -8,10 +9,9 @@ import {
     SET_TILE_VIEW,
     VIRTUAL_SCREENSHARE_REMOTE_PARTICIPANTS_UPDATED
 } from './actionTypes';
-/* eslint-disable import/no-duplicates, no-duplicate-imports */
-import type { IVideoLayoutState } from './reducer';
 import './reducer';
-/* eslint-enable import/no-duplicates, no-duplicate-imports */
+
+type IVideoLayoutState = IReduxState['features/video-layout'];
 
 describe('Video Layout Reducer Unit Tests', () => {
     const reducer: Reducer<IVideoLayoutState> = ReducerRegistry._elements['features/video-layout'];
