@@ -9,9 +9,10 @@ import { IconArrowUp } from '../../../base/icons/svg';
 import { IGUMPendingState } from '../../../base/media/types';
 import ToolboxButtonWithIcon from '../../../base/toolbox/components/web/ToolboxButtonWithIcon';
 import { getLocalJitsiVideoTrack } from '../../../base/tracks/functions.web';
-import { toggleVideoSettings } from '../../../settings/actions';
+import { openSettingsDialog, toggleVideoSettings } from '../../../settings/actions.web';
 import VideoSettingsPopup from '../../../settings/components/web/video/VideoSettingsPopup';
-import { getVideoSettingsVisibility } from '../../../settings/functions.web';
+import { SETTINGS_TABS } from '../../../settings/constants';
+import { getVideoSettingsVisibility, isSettingEnabled } from '../../../settings/functions.web';
 import { isVideoSettingsButtonDisabled } from '../../functions.web';
 
 import VideoMuteButton from './VideoMuteButton';
@@ -50,6 +51,11 @@ interface IProps extends WithTranslation {
     isDisabled: boolean;
 
     /**
+     * Whether the shortcut opens the Video tab in a dialog on mobile web.
+     */
+    isMobile: boolean;
+
+    /**
      * Defines is popup is open.
      */
     isOpen: boolean;
@@ -61,15 +67,19 @@ interface IProps extends WithTranslation {
     notifyMode?: string;
 
     /**
+     * Opens the Video tab in the settings dialog.
+     */
+    onOpenVideoSettings: Function;
+
+    /**
      * Click handler for the small icon. Opens video options.
      */
     onVideoOptionsClick: Function;
 
     /**
      * Flag controlling the visibility of the button.
-     * VideoSettings popup is currently disabled on mobile browsers
-     * as mobile devices do not support capture of more than one
-     * camera at a time.
+     * VideoSettings popup is disabled on mobile browsers and the shortcut
+     * opens the settings dialog instead.
      */
     visible: boolean;
 }
@@ -93,17 +103,6 @@ class VideoSettingsButton extends Component<IProps> {
     }
 
     /**
-     * Returns true if the settings icon is disabled.
-     *
-     * @returns {boolean}
-     */
-    _isIconDisabled() {
-        const { gumPending, hasPermissions, hasVideoTrack, isDisabled } = this.props;
-
-        return ((!hasPermissions || isDisabled) && !hasVideoTrack) || gumPending !== IGUMPendingState.NONE;
-    }
-
-    /**
      * Click handler for the more actions entries.
      *
      * @param {KeyboardEvent} event - Esc key click to close the popup.
@@ -124,7 +123,13 @@ class VideoSettingsButton extends Component<IProps> {
      * @returns {void}
      */
     _onClick(e?: React.MouseEvent) {
-        const { onVideoOptionsClick, isOpen } = this.props;
+        const { isMobile, isOpen, onVideoOptionsClick, onOpenVideoSettings } = this.props;
+
+        if (isMobile) {
+            onOpenVideoSettings();
+
+            return;
+        }
 
         if (isOpen) {
             e?.stopPropagation();
@@ -138,31 +143,49 @@ class VideoSettingsButton extends Component<IProps> {
      * @inheritdoc
      */
     override render() {
-        const { gumPending, t, visible, isOpen, buttonKey, notifyMode } = this.props;
+        const {
+            gumPending,
+            hasPermissions,
+            hasVideoTrack,
+            isDisabled,
+            isMobile,
+            t,
+            visible,
+            isOpen,
+            buttonKey,
+            notifyMode
+        } = this.props;
+        const videoMuteButton = (
+            <VideoMuteButton
+                buttonKey = { buttonKey }
+                notifyMode = { notifyMode } />
+        );
 
-        return visible ? (
-            <VideoSettingsPopup>
-                <ToolboxButtonWithIcon
-                    ariaControls = 'video-settings-dialog'
-                    ariaExpanded = { isOpen }
-                    ariaHasPopup = { true }
-                    ariaLabel = { this.props.t('toolbar.videoSettings') }
-                    buttonKey = { buttonKey }
-                    icon = { IconArrowUp }
-                    iconDisabled = { this._isIconDisabled() || gumPending !== IGUMPendingState.NONE }
-                    iconId = 'video-settings-button'
-                    iconTooltip = { t('toolbar.videoSettings') }
-                    notifyMode = { notifyMode }
-                    onIconClick = { this._onClick }
-                    onIconKeyDown = { this._onEscClick }>
-                    <VideoMuteButton
-                        buttonKey = { buttonKey }
-                        notifyMode = { notifyMode } />
-                </ToolboxButtonWithIcon>
-            </VideoSettingsPopup>
-        ) : <VideoMuteButton
-            buttonKey = { buttonKey }
-            notifyMode = { notifyMode } />;
+        if (!visible) {
+            return videoMuteButton;
+        }
+
+        const settingsDisabled = isDisabled || gumPending !== IGUMPendingState.NONE
+            || (!isMobile && ((!hasPermissions || isDisabled) && !hasVideoTrack));
+        const settingsButton = (
+            <ToolboxButtonWithIcon
+                ariaControls = { isMobile ? undefined : 'video-settings-dialog' }
+                ariaExpanded = { isMobile ? undefined : isOpen }
+                ariaHasPopup = { isMobile ? 'dialog' : true }
+                ariaLabel = { t('toolbar.videoSettings') }
+                buttonKey = { buttonKey }
+                icon = { IconArrowUp }
+                iconDisabled = { settingsDisabled }
+                iconId = 'video-settings-button'
+                iconTooltip = { t('toolbar.videoSettings') }
+                notifyMode = { notifyMode }
+                onIconClick = { this._onClick }
+                onIconKeyDown = { isMobile ? undefined : this._onEscClick }>
+                { videoMuteButton }
+            </ToolboxButtonWithIcon>
+        );
+
+        return isMobile ? settingsButton : <VideoSettingsPopup>{ settingsButton }</VideoSettingsPopup>;
     }
 }
 
@@ -176,19 +199,22 @@ function mapStateToProps(state: IReduxState) {
     const { permissions = { video: false } } = state['features/base/devices'];
     const { isNarrowLayout } = state['features/base/responsive-ui'];
     const { gumPending } = state['features/base/media'].video;
+    const isMobile = isMobileBrowser();
 
     return {
         gumPending,
         hasPermissions: permissions.video,
         hasVideoTrack: Boolean(getLocalJitsiVideoTrack(state)),
         isDisabled: isVideoSettingsButtonDisabled(state),
+        isMobile,
         isOpen: Boolean(getVideoSettingsVisibility(state)),
-        visible: !isMobileBrowser() && !isNarrowLayout
+        visible: isMobile ? isSettingEnabled('devices') : !isNarrowLayout
     };
 }
 
 const mapDispatchToProps = {
-    onVideoOptionsClick: toggleVideoSettings
+    onVideoOptionsClick: toggleVideoSettings,
+    onOpenVideoSettings: () => openSettingsDialog(SETTINGS_TABS.VIDEO)
 };
 
 export default translate(connect(

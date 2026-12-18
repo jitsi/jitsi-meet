@@ -40,7 +40,8 @@ vi.mock('../../../base/lib-jitsi-meet/_', () => ({
     default: { mediaDevices: { isMultipleAudioInputSupported: () => !browser.mobile } }
 }));
 vi.mock('../../../base/toolbox/components/web/ToolboxButtonWithIcon', () => ({
-    default: ({ children, iconDisabled, onIconClick }: {
+    default: ({ ariaHasPopup, children, iconDisabled, onIconClick }: {
+        ariaHasPopup?: boolean | string;
         children: React.ReactNode;
         iconDisabled: boolean;
         onIconClick: React.MouseEventHandler<HTMLButtonElement>;
@@ -49,6 +50,7 @@ vi.mock('../../../base/toolbox/components/web/ToolboxButtonWithIcon', () => ({
             {children}
             <button
                 aria-label = 'audio-settings'
+                data-aria-haspopup = { ariaHasPopup }
                 disabled = { iconDisabled }
                 onClick = { onIconClick } />
         </div>
@@ -97,6 +99,7 @@ describe('Audio settings toolbar shortcut', () => {
         const button = renderSettingsButton();
 
         expect(button?.disabled).toBe(false);
+        expect(button?.getAttribute('data-aria-haspopup')).toBe('dialog');
         button?.click();
         expect(openSettingsDialog).toHaveBeenCalledWith(SETTINGS_TABS.AUDIO);
         expect(toggleAudioSettings).not.toHaveBeenCalled();
@@ -112,7 +115,11 @@ describe('Audio settings toolbar shortcut', () => {
     it('keeps the existing audio popup on desktop', () => {
         browser.mobile = false;
         browser.narrow = false;
-        renderSettingsButton()?.click();
+
+        const button = renderSettingsButton();
+
+        expect(button?.getAttribute('data-aria-haspopup')).toBe('true');
+        button?.click();
 
         expect(container.querySelector('[data-audio-popup]')).not.toBeNull();
         expect(toggleAudioSettings).toHaveBeenCalledOnce();

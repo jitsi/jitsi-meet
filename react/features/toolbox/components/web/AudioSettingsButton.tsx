@@ -152,7 +152,7 @@ class AudioSettingsButton extends Component<IProps> {
             <ToolboxButtonWithIcon
                 ariaControls = { isMobile ? undefined : 'audio-settings-dialog' }
                 ariaExpanded = { isMobile ? undefined : isOpen }
-                ariaHasPopup = { isMobile ? undefined : true }
+                ariaHasPopup = { isMobile ? 'dialog' : true }
                 ariaLabel = { t('toolbar.audioSettings') }
                 buttonKey = { buttonKey }
                 icon = { IconArrowUp }
