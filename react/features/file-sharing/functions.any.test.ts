@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState, IStore } from '../app/types';
+import { IConfig } from '../base/config/configType';
 import {
     IconImage,
     IconShareDoc,
@@ -69,20 +70,14 @@ vi.mock('./actions', () => ({
     uploadFiles: mocks.uploadFiles
 }));
 
-interface IFileSharingConfig {
-    apiUrl?: string;
-    enabled?: boolean;
-    maxFileSize?: number;
-}
-
 /**
  * Builds a minimal Redux state for testing file-sharing functions.
  *
- * @param {IFileSharingConfig} fileSharing - Optional fileSharing config overrides.
+ * @param {Object} fileSharing - Optional fileSharing config overrides.
  * @param {boolean} omitConfig - Whether to omit features/base/config entirely.
  * @returns {IReduxState}
  */
-function makeState(fileSharing?: IFileSharingConfig, omitConfig = false): IReduxState {
+function makeState(fileSharing?: IConfig['fileSharing'], omitConfig = false): IReduxState {
     if (omitConfig) {
         return {} as unknown as IReduxState;
     }
@@ -254,6 +249,7 @@ describe('File Sharing Functions Unit Tests', () => {
 
             expect(mocks.showErrorNotification).not.toHaveBeenCalled();
             expect(mocks.uploadFiles).toHaveBeenCalledWith([ validFile ]);
+            expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'UPLOAD_FILES', files: [ validFile ] });
             expect(mocks.dispatch).toHaveBeenCalledTimes(1);
         });
 
@@ -273,6 +269,10 @@ describe('File Sharing Functions Unit Tests', () => {
                 appearance: NOTIFICATION_TYPE.ERROR
             }, NOTIFICATION_TIMEOUT_TYPE.STICKY);
             expect(mocks.uploadFiles).not.toHaveBeenCalled();
+            expect(mocks.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+                type: 'SHOW_NOTIFICATION',
+                timeout: NOTIFICATION_TIMEOUT_TYPE.STICKY
+            }));
             expect(mocks.dispatch).toHaveBeenCalledTimes(1);
         });
 
@@ -299,6 +299,8 @@ describe('File Sharing Functions Unit Tests', () => {
                 appearance: NOTIFICATION_TYPE.ERROR
             }, NOTIFICATION_TIMEOUT_TYPE.STICKY);
             expect(mocks.uploadFiles).toHaveBeenCalledWith([ validFile ]);
+            expect(mocks.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'SHOW_NOTIFICATION' }));
+            expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'UPLOAD_FILES', files: [ validFile ] });
             expect(mocks.dispatch).toHaveBeenCalledTimes(2);
         });
 
@@ -315,6 +317,7 @@ describe('File Sharing Functions Unit Tests', () => {
 
             expect(mocks.showErrorNotification).not.toHaveBeenCalled();
             expect(mocks.uploadFiles).toHaveBeenCalledWith([ hugeFile ]);
+            expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'UPLOAD_FILES', files: [ hugeFile ] });
             expect(mocks.dispatch).toHaveBeenCalledTimes(1);
         });
 
