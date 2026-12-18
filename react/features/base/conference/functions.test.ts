@@ -123,4 +123,14 @@ describe('processDestroyConferenceEvent', () => {
 
         expect(handled).toBe(false);
     });
+
+    it('does not reconnect when there is no current conference and only a reason is given', () => {
+        const dispatch = vi.fn();
+
+        const handled = processDestroyConferenceEvent(
+            { 'features/base/conference': {} } as any, dispatch as any, [ 'The lobby room was destroyed' ]);
+
+        expect(handled).toBe(false);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
 });
