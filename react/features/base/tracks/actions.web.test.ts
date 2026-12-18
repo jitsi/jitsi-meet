@@ -6,6 +6,7 @@ import { LOCAL_PARTICIPANT_MODERATION_NOTIFICATION } from '../../av-moderation/a
 import { MEDIA_TYPE as AVM_MEDIA_TYPE } from '../../av-moderation/constants';
 import { SET_SCREENSHARE_TRACKS, SET_SCREEN_AUDIO_SHARE_STATE } from '../../screen-share/actionTypes';
 import { startAudioScreenShareFlow } from '../../screen-share/actions.web';
+import { AudioMixerEffect } from '../../stream-effects/audio-mixer/AudioMixerEffect';
 import { SET_SCREENSHARE_MUTED } from '../media/actionTypes';
 import { MEDIA_TYPE } from '../media/constants';
 
@@ -139,14 +140,16 @@ describe('screen sharing moderation', () => {
         });
         expect(desktopVideoTrack.dispose).toHaveBeenCalledTimes(1);
         expect(desktopAudioTrack.dispose).not.toHaveBeenCalled();
-        expect(setEffect).toHaveBeenCalledWith(expect.objectContaining({ _mixAudio: desktopAudioTrack }));
+        expect(setEffect).toHaveBeenCalledExactlyOnceWith(expect.any(AudioMixerEffect));
 
         state['features/av-moderation'].desktopModerationEnabled = true;
         startAudioScreenShareFlow()(dispatch, getState);
 
-        expect(setEffect).toHaveBeenLastCalledWith(undefined);
-        expect(desktopAudioTrack.dispose).toHaveBeenCalledTimes(1);
-        expect(state['features/screen-share']).toEqual({ desktopAudioTrack: null, isSharingAudio: false });
+        await vi.waitFor(() => {
+            expect(setEffect).toHaveBeenLastCalledWith(undefined);
+            expect(desktopAudioTrack.dispose).toHaveBeenCalledTimes(1);
+            expect(state['features/screen-share']).toEqual({ desktopAudioTrack: null, isSharingAudio: false });
+        });
         expect(actions).not.toContainEqual({ type: LOCAL_PARTICIPANT_MODERATION_NOTIFICATION,
             mediaType: AVM_MEDIA_TYPE.DESKTOP });
     });
