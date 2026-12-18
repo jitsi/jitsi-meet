@@ -72,6 +72,7 @@ local jid_prep = require "util.jid".prep;
 local jid_resource = require "util.jid".resource;
 local resourceprep = require "util.encodings".stringprep.resourceprep;
 local json = require 'cjson.safe';
+local new_id = require 'util.id'.medium;
 local filters = require 'util.filters';
 local st = require 'util.stanza';
 local muc_util = module:require "muc/util";
@@ -310,27 +311,42 @@ function destroy_lobby_room(room, newjid, message)
     end
 end
 
--- This is a copy of the function(handle_admin_query_set_command) from prosody 12 (d7857ef7843a)
-function handle_admin_query_set_command_item(self, origin, stanza, item)
-    if not item then
-        origin.send(st.error_reply(stanza, "cancel", "bad-request"));
-        return true;
+-- The longest address or nick of an item that is copied to the text of an error.
+local MAX_ITEM_NAME_IN_ERROR = 100;
+
+-- Returns the address or the nick of an item as it was sent, to name the item in an error, or nil when it has none.
+-- A long one is shortened.
+local function get_item_name(item)
+    local name = item.attr.jid or item.attr.nick;
+
+    if not name or name == '' then
+        return nil;
     end
+    if #name > MAX_ITEM_NAME_IN_ERROR then
+        -- Remove the last character too, so that a multi-byte one is not cut in half.
+        name = name:sub(1, MAX_ITEM_NAME_IN_ERROR):gsub('[\192-\255][\128-\191]*$', '')..'...';
+    end
+
+    return name;
+end
+
+-- Applies one item of a muc#admin set query.
+-- This is based on the function(handle_admin_query_set_command) from prosody 12 (d7857ef7843a). It does not reply
+-- and does not save the room, the caller does that once for all the items of the query.
+-- @return true on success, or nil and the type, the condition and the optional text of the error
+function handle_admin_query_set_command_item(self, stanza, item)
     if item.attr.jid then -- Validate provided JID
         item.attr.jid = jid_prep(item.attr.jid);
         if not item.attr.jid then
-            origin.send(st.error_reply(stanza, "modify", "jid-malformed"));
-            return true;
+            return nil, "modify", "jid-malformed";
         elseif jid_resource(item.attr.jid) then
-            origin.send(st.error_reply(stanza, "modify", "jid-malformed", "Bare JID expected, got full JID"));
-            return true;
+            return nil, "modify", "jid-malformed", "Bare JID expected, got full JID";
         end
     end
     if item.attr.nick then -- Validate provided nick
         item.attr.nick = resourceprep(item.attr.nick);
         if not item.attr.nick then
-            origin.send(st.error_reply(stanza, "modify", "jid-malformed", "invalid nickname"));
-            return true;
+            return nil, "modify", "jid-malformed", "invalid nickname";
         end
     end
     if not item.attr.jid and item.attr.nick then
@@ -354,9 +370,9 @@ function handle_admin_query_set_command_item(self, origin, stanza, item)
                 module:log("debug", "Existing occupant for %s: %s does not match %s - need to kick", room_nick, existing_occupant.bare_jid, item.attr.jid);
                 success, errtype, err = self:set_role(actor, room_nick, nil, "This nickname is reserved");
                 if not success then
-                    origin.send(st.error_reply(stanza, errtype, err));
-                    return true;
-                end            end
+                    return nil, errtype, err;
+                end
+            end
             module:log("debug", "Reserving %s for %s (%s)", item.attr.nick, item.attr.jid, item.attr.affiliation);
             registration_data = { reserved_nickname = item.attr.nick };
         end
@@ -366,27 +382,23 @@ function handle_admin_query_set_command_item(self, origin, stanza, item)
     else
         success, errtype, err = nil, "cancel", "bad-request";
     end
-    self:save(true);
-    if not success then
-        origin.send(st.error_reply(stanza, errtype, err));
-    else
-        origin.send(st.reply(stanza));
-    end
+
+    return success, errtype, err;
 end
 
 -- this is extracted from prosody to handle multiple invites
+-- It does not reply, the caller does that once for all the invites of the message.
+-- @return true when the invite is handled, false when the address of the invitee is malformed
 function handle_mediated_invite(room, origin, stanza, payload, host_module)
     local invitee = jid_prep(payload.attr.to);
     if not invitee then
-        origin.send(st.error_reply(stanza, "cancel", "jid-malformed"));
-        return true;
-    elseif host_module:fire_event("muc-pre-invite", {room = room, origin = origin, stanza = stanza}) then
-        return true;
+        return false;
     end
     -- Build the invite from scratch instead of cloning the incoming stanza. The invite is sent from the bare
     -- room jid, and clients read messages from that address as sent by the room itself, so it carries
-    -- only the invite and nothing else from the incoming stanza.
-    local invite = st.message({ from = room.jid, to = invitee, id = stanza.attr.id });
+    -- only the invite and nothing else from the incoming stanza. One message can result in many invites, so each
+    -- of them has an id of its own.
+    local invite = st.message({ from = room.jid, to = invitee, id = new_id() });
     invite:tag('x', { xmlns = MUC_USER_NS })
             :tag('invite', {from = stanza.attr.from;})
                 :tag('reason'):text(payload:get_child_text("reason")):up()
@@ -416,13 +428,60 @@ function handle_mediated_invite(room, origin, stanza, payload, host_module)
 end
 
 local prosody_overrides = {
-    -- handle multiple items at once
+    -- Handles multiple items at once, so that a client can update all the participants of a big room with one stanza.
+    -- A malformed address or nick stops the processing. Any other item that fails, for example because the participant
+    -- has already left, does not affect the rest. There is one reply for the whole query: a result when all the items
+    -- are applied or the error of the first one that is not.
     handle_admin_query_set_command = function(self, origin, stanza)
-        for i=1,#stanza.tags[1] do
-            if handle_admin_query_set_command_item(self, origin, stanza, stanza.tags[1].tags[i]) then
+        local items = stanza.tags[1].tags;
+
+        if #items == 0 then
+            origin.send(st.error_reply(stanza, "cancel", "bad-request"));
+            return true;
+        end
+
+        -- Any change needs an owner, an admin or a moderator, so check that once for the whole query. Whether the
+        -- sender can apply a particular item is checked when setting the affiliation or the role.
+        local actor = stanza.attr.from;
+        local affiliation = self:get_affiliation(actor);
+        if affiliation ~= 'owner' and affiliation ~= 'admin' then
+            local occupant = self:get_occupant_by_real_jid(actor);
+
+            if not occupant or occupant.role ~= 'moderator' then
+                origin.send(st.error_reply(stanza, "auth", "forbidden"));
                 return true;
             end
         end
+
+        local first_error;
+        for _, item in ipairs(items) do
+            -- Applying the item changes its attributes, so take its name before that.
+            local name = get_item_name(item);
+            local success, errtype, err, text = handle_admin_query_set_command_item(self, stanza, item);
+
+            if not success then
+                if not first_error then
+                    -- Name the item, the client cannot tell which one failed from the reply alone.
+                    if name then
+                        text = text and name..': '..text or name;
+                    end
+                    first_error = { type = errtype, condition = err, text = text };
+                end
+                if err == "jid-malformed" then
+                    break;
+                end
+            end
+        end
+
+        -- Some items can be applied also when there is an error.
+        self:save(true);
+
+        if first_error then
+            origin.send(st.error_reply(stanza, first_error.type, first_error.condition, first_error.text));
+        else
+            origin.send(st.reply(stanza));
+        end
+
         return true;
     end,
     -- this is extracted from prosody to handle multiple invites
@@ -452,8 +511,17 @@ local prosody_overrides = {
                     return true;
                 end
 
+                -- The result depends on the room and on the sender, so it is the same for all the invites.
+                if host_module:fire_event("muc-pre-invite", {room = room, origin = origin, stanza = stanza}) then
+                    return true;
+                end
+
+                -- A malformed address stops the processing.
                 for _, payload in ipairs(invites) do
-                    handle_mediated_invite(room, origin, stanza, payload, host_module);
+                    if not handle_mediated_invite(room, origin, stanza, payload, host_module) then
+                        origin.send(st.error_reply(stanza, "cancel", "jid-malformed"));
+                        break;
+                    end
                 end
                 return true;
             end
