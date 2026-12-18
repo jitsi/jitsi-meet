@@ -7,6 +7,7 @@ import { MEDIA_TYPE as AVM_MEDIA_TYPE } from '../../av-moderation/constants';
 import { SET_SCREENSHARE_TRACKS, SET_SCREEN_AUDIO_SHARE_STATE } from '../../screen-share/actionTypes';
 import { startAudioScreenShareFlow } from '../../screen-share/actions.web';
 import { SET_SCREENSHARE_MUTED } from '../media/actionTypes';
+import { MEDIA_TYPE } from '../media/constants';
 
 import { toggleScreensharing } from './actions.web';
 
@@ -17,13 +18,12 @@ const mocks = vi.hoisted(() => ({
     notifyScreenSharingStatusChanged: vi.fn()
 }));
 
-vi.mock('../../../../modules/UI/UIErrors', () => ({}));
 vi.mock('../../av-moderation/actions', () => ({
     showModeratedNotification: (mediaType: string) => ({ type: LOCAL_PARTICIPANT_MODERATION_NOTIFICATION, mediaType })
 }));
-vi.mock('../../breakout-rooms/functions', () => ({}));
-vi.mock('../../noise-suppression/actions', () => ({}));
-vi.mock('../../notifications/actions', () => ({}));
+vi.mock('../../noise-suppression/actions', () => ({
+    setNoiseSuppressionEnabled: () => ({ type: 'SET_NOISE_SUPPRESSION_ENABLED' })
+}));
 vi.mock('../../remote-control/actions', () => ({ stopReceiver: () => ({ type: 'STOP_RECEIVER' }) }));
 vi.mock('../../screen-share/components/web/ShareAudioDialog', () => ({ default: {} }));
 vi.mock('../../screen-share/components/web/ShareScreenWarningDialog', () => ({ default: {} }));
@@ -32,24 +32,19 @@ vi.mock('../../screenshot-capture/actions', () => ({
     toggleScreenshotCaptureSummary: () => ({ type: 'STOP_SCREENSHOT_CAPTURE' })
 }));
 vi.mock('../../screenshot-capture/functions', () => ({ isScreenshotCaptureEnabled: () => false }));
-vi.mock('../../settings/actions.web', () => ({}));
-vi.mock('../../stream-effects/audio-mixer/AudioMixerEffect', () => ({}));
+vi.mock('../../settings/actions.web', () => ({ setAudioSettings: vi.fn() }));
 vi.mock('../conference/functions', () => ({
     getCurrentConference: (state: IReduxState) => state['features/base/conference'].conference
 }));
-vi.mock('../devices/actions.web', () => ({}));
-vi.mock('../dialog/actions', () => ({}));
-vi.mock('../environment/environment', () => ({}));
-vi.mock('../environment/utils', () => ({}));
+vi.mock('../devices/actions.web', () => ({ notifyCameraError: vi.fn(), notifyMicError: vi.fn() }));
+vi.mock('../environment/environment', () => ({ isMacOS: () => false }));
 vi.mock('../lib-jitsi-meet', () => ({ browser: { isElectron: () => false }, JitsiTrackErrors: {}, JitsiTrackEvents: {} }));
-vi.mock('../lib-jitsi-meet/functions.any', () => ({}));
+vi.mock('../lib-jitsi-meet/functions.any', () => ({ createLocalTrack: vi.fn() }));
 vi.mock('../media/actions', () => ({
     setScreenshareMuted: (muted: boolean) => ({ type: SET_SCREENSHARE_MUTED, muted })
 }));
 vi.mock('../participants/functions', () => ({ isLocalParticipantModerator: () => false }));
-vi.mock('../settings/actions', () => ({}));
 vi.mock('../settings/functions.web', () => ({ shouldHideShareAudioHelper: () => true }));
-vi.mock('../util/helpers', () => ({}));
 vi.mock('./actions.any', () => ({ addLocalTrack: () => ({ type: 'ADD_LOCAL_TRACK' }) }));
 vi.mock('./components/web/AllowToggleCameraDialog', () => ({ default: {} }));
 vi.mock('./functions.web', () => ({
@@ -67,7 +62,7 @@ vi.mock('./logger', () => ({ default: {} }));
  * @returns {Object}
  */
 function makeStore(isSharingAudio = false, desktopModerationEnabled = true) {
-    const desktopAudioTrack = { dispose: vi.fn() };
+    const desktopAudioTrack = { dispose: vi.fn(), getType: () => MEDIA_TYPE.AUDIO, on: vi.fn() };
     const setEffect = vi.fn();
     const state = {
         'features/av-moderation': { desktopModerationEnabled, desktopUnmuteApproved: false },
@@ -133,13 +128,42 @@ describe('screen sharing moderation', () => {
         expect(mocks.notifyScreenSharingStatusChanged).toHaveBeenCalledWith(false, {});
     });
 
-    it.each([ undefined, true ])('blocks a new share with enabled=%s when moderated', async enabled => {
+    it('releases an audio-only share started before desktop moderation was enabled', async () => {
+        const { actions, desktopAudioTrack, dispatch, getState, setEffect, state } = makeStore(false, false);
+        const desktopVideoTrack = { dispose: vi.fn(), getType: () => MEDIA_TYPE.VIDEO };
+
+        mocks.createLocalTracksF.mockResolvedValueOnce([ desktopVideoTrack, desktopAudioTrack ]);
+        startAudioScreenShareFlow()(dispatch, getState);
+        await vi.waitFor(() => {
+            expect(state['features/screen-share']).toEqual({ desktopAudioTrack, isSharingAudio: true });
+        });
+        expect(desktopVideoTrack.dispose).toHaveBeenCalledTimes(1);
+        expect(desktopAudioTrack.dispose).not.toHaveBeenCalled();
+        expect(setEffect).toHaveBeenCalledWith(expect.objectContaining({ _mixAudio: desktopAudioTrack }));
+
+        state['features/av-moderation'].desktopModerationEnabled = true;
+        startAudioScreenShareFlow()(dispatch, getState);
+
+        expect(setEffect).toHaveBeenLastCalledWith(undefined);
+        expect(desktopAudioTrack.dispose).toHaveBeenCalledTimes(1);
+        expect(state['features/screen-share']).toEqual({ desktopAudioTrack: null, isSharingAudio: false });
+        expect(actions).not.toContainEqual({ type: LOCAL_PARTICIPANT_MODERATION_NOTIFICATION,
+            mediaType: AVM_MEDIA_TYPE.DESKTOP });
+    });
+
+    it.each([
+        [ undefined, false ],
+        [ true, false ],
+        [ undefined, true ],
+        [ true, true ]
+    ])('blocks a new share with enabled=%s and audioOnly=%s when moderated', async (enabled, audioOnly) => {
         const { actions, dispatch, getState } = makeStore();
 
-        await toggleScreensharing(enabled, true)(dispatch, getState);
+        await toggleScreensharing(enabled, audioOnly)(dispatch, getState);
         expect(actions).toContainEqual({ type: LOCAL_PARTICIPANT_MODERATION_NOTIFICATION,
             mediaType: AVM_MEDIA_TYPE.DESKTOP });
         expect(mocks.createLocalTracksF).not.toHaveBeenCalled();
+        expect(mocks.notifyScreenSharingStatusChanged).not.toHaveBeenCalled();
     });
 
     it('starts a video share normally when moderation is disabled', async () => {
