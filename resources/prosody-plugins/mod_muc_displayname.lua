@@ -40,6 +40,7 @@ local filter_identity_from_presence = util.filter_identity_from_presence;
 local get_room_from_jid = util.get_room_from_jid;
 local is_admin = util.is_admin;
 local is_focus = util.is_focus;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local NICK_NS = 'http://jabber.org/protocol/nick';
@@ -102,10 +103,12 @@ function filter_stanza_in(stanza, session)
     end
 
     local nick_element = stanza:get_child('nick', NICK_NS);
+    -- the name is a claim of the token, it can have characters that XML 1.0 does not permit
+    local name = remove_invalid_xml_chars(session.jitsi_meet_context_user.name);
 
-    if nick_element and nick_element:get_text() ~= session.jitsi_meet_context_user.name then
+    if nick_element and nick_element:get_text() ~= name then
         stanza:remove_children('nick', NICK_NS);
-        stanza:tag('nick', { xmlns = NICK_NS }):text(session.jitsi_meet_context_user.name):up();
+        stanza:tag('nick', { xmlns = NICK_NS }):text(name):up();
     end
 
     return stanza;
@@ -177,10 +180,11 @@ module:hook('muc-add-history', function(event)
         -- clone the stanza, so only history has the display_name extension
         event.stanza = st.clone(stanza);
 
+        -- a name from the token can have characters that XML 1.0 does not permit
         event.stanza:tag('display-name', {
             xmlns = DISPLAY_NAME_NS,
             source = source
-        }):text(name):up();
+        }):text(remove_invalid_xml_chars(name)):up();
     end
 end);
 

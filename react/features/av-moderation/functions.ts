@@ -1,6 +1,7 @@
 import { IReduxState } from '../app/types';
 import { isLocalParticipantModerator, isParticipantModerator } from '../base/participants/functions';
 import { IParticipant } from '../base/participants/types';
+import { getOwnValue } from '../base/util/helpers';
 import { isInBreakoutRoom } from '../breakout-rooms/functions';
 
 import {
@@ -103,7 +104,7 @@ export const isParticipantApproved = (id: string, mediaType: MediaType) => (stat
     const avModerationState = getState(state);
     const stateForMediaType = avModerationState[storeKey as keyof typeof avModerationState];
 
-    return Boolean(stateForMediaType && stateForMediaType[id as keyof typeof stateForMediaType]);
+    return Boolean(stateForMediaType && getOwnValue(stateForMediaType as { [id: string]: boolean; }, id));
 };
 
 /**

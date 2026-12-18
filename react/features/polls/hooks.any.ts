@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { IReduxState } from '../app/types';
@@ -32,4 +32,20 @@ export function useClosePoll(pollId: string) {
         canClose,
         closePoll
     };
+}
+
+/**
+ * Scrolls the poll list to the bottom when a poll is added.
+ * Poll ids stay in insertion order, so a new poll is the last id. A vote keeps that id.
+ *
+ * @param {Array<string>} pollIds - The poll ids in display order.
+ * @param {Function} scrollToBottom - Scrolls the list to the newest poll.
+ * @returns {void}
+ */
+export function useScrollToNewestPoll(pollIds: string[], scrollToBottom: () => void) {
+    const lastPollId = pollIds[pollIds.length - 1];
+
+    useEffect(() => {
+        scrollToBottom();
+    }, [ lastPollId, scrollToBottom ]);
 }

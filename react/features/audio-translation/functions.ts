@@ -6,6 +6,7 @@ import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { isLocalParticipantModerator } from '../base/participants/functions';
 import { ITrack } from '../base/tracks/types';
+import { getOwnValue } from '../base/util/helpers';
 
 import { DEFAULT_TRANSLATION_LANGUAGES, DUCKED_ORIGINAL_VOLUME } from './constants';
 import logger from './logger';
@@ -139,10 +140,9 @@ export function getTranslatedSourceNames(state: IReduxState): Set<string> {
  */
 export function getEffectiveTranslationLanguage(state: IReduxState, participantId?: string): string | null {
     const { language, participantLanguages } = state['features/audio-translation'];
+    const participantLanguage = getOwnValue(participantLanguages, participantId);
 
-    return participantId && participantId in participantLanguages
-        ? participantLanguages[participantId]
-        : language;
+    return participantLanguage === undefined ? language : participantLanguage;
 }
 
 /**

@@ -82,6 +82,8 @@ local get_room_from_jid = util.get_room_from_jid;
 local is_healthcheck_room = util.is_healthcheck_room;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local process_host_module = util.process_host_module;
+local has_invalid_xml_chars = util.has_invalid_xml_chars;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 
 local api_prefix = module:get_option("reservations_api_prefix");
 local api_headers = module:get_option("reservations_api_headers");
@@ -362,7 +364,8 @@ function RoomReservation:reply_with_error(event, error_code, error_text)
         st.iq({ type="error", to=to, from=from, id=id })
             :tag("error", { type="cancel" })
                 :tag("service-unavailable", { xmlns="urn:ietf:params:xml:ns:xmpp-stanzas" }):up()
-                :tag("text", { xmlns="urn:ietf:params:xml:ns:xmpp-stanzas" }):text(error_text):up()
+                -- the text can be the message of the reservation server, with characters that XML 1.0 does not permit
+                :tag("text", { xmlns="urn:ietf:params:xml:ns:xmpp-stanzas" }):text(remove_invalid_xml_chars(error_text)):up()
                 :tag("reservation-error", { xmlns="http://jitsi.org/protocol/focus", ["error-code"]=tostring(error_code) })
     );
 end
@@ -450,6 +453,14 @@ function RoomReservation:parse_conference_response(response_body)
         if type(data.password) ~= "string" then
             -- N.B. invalid "password" rejected even if reservations_enable_password_support=false
             module:log("error", "Invalid type for password - string expected");
+            return;
+        end
+
+        -- A password that XML 1.0 does not permit cannot go into the room configuration form that the
+        -- clients read. Do not remove the characters: the password would change. Reject the response,
+        -- so that the room is not created without the password. Do not log the password.
+        if has_invalid_xml_chars(data.password) then
+            module:log("error", "Invalid password - it has a character that XML 1.0 does not permit");
             return;
         end
     end

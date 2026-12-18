@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { silentLogout } from '../authentication/actions.web';
 import { setJWT } from '../base/jwt/actions';
+import { updateSettings } from '../base/settings/actions';
+import { getLocalVideoTrack } from '../base/tracks/functions.web';
 import { hideNotification, showErrorNotification } from '../notifications/actions';
+import { toggleBackgroundEffect } from '../virtual-background/actions';
+import virtualBackgroundLogger from '../virtual-background/logger';
 
-import { openLogoutDialog } from './actions.web';
+import { openLogoutDialog, submitVirtualBackgroundTab } from './actions.web';
 
 // Keep the import graph away from the dialogs, the conference and i18n, which need a running app.
 vi.mock('../authentication/actions.web', () => ({ silentLogout: vi.fn() }));
@@ -18,8 +22,10 @@ vi.mock('../base/i18n/i18next', () => ({ default: {} }));
 vi.mock('../base/jwt/actions', () => ({ setJWT: vi.fn(() => ({ type: 'SET_JWT' })) }));
 vi.mock('../base/lib-jitsi-meet', () => ({ browser: { isElectron: () => false } }));
 vi.mock('../base/participants/functions', () => ({}));
-vi.mock('../base/settings/actions', () => ({}));
-vi.mock('../base/tracks/functions.web', () => ({}));
+vi.mock('../base/settings/actions', () => ({
+    updateSettings: vi.fn(settings => ({ settings, type: 'UPDATE_SETTINGS' }))
+}));
+vi.mock('../base/tracks/functions.web', () => ({ getLocalVideoTrack: vi.fn() }));
 vi.mock('../follow-me/actions', () => ({}));
 vi.mock('../keyboard-shortcuts/actions', () => ({}));
 vi.mock('../notifications/actions', () => {
@@ -28,8 +34,10 @@ vi.mock('../notifications/actions', () => {
         showErrorNotification: vi.fn(props => ({ type: 'SHOW_NOTIFICATION', props }))
     };
 });
-vi.mock('../virtual-background/actions', () => ({}));
-vi.mock('../virtual-background/logger', () => ({ default: {} }));
+vi.mock('../virtual-background/actions', () => ({
+    toggleBackgroundEffect: vi.fn((options, track) => ({ options, track, type: 'TOGGLE_BACKGROUND_EFFECT' }))
+}));
+vi.mock('../virtual-background/logger', () => ({ default: { info: vi.fn() } }));
 vi.mock('./components/web/LogoutDialog', () => ({ default: () => null }));
 vi.mock('./components/web/SettingsDialog', () => ({ default: () => null }));
 vi.mock('./functions.web', () => ({}));
@@ -130,5 +138,149 @@ describe('openLogoutDialog with inline token authentication', () => {
         expect(setJWT).toHaveBeenCalledTimes(tokenClears);
         expect(showErrorNotification).toHaveBeenCalledTimes(failureNotices);
         expect(hideNotification).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('submitVirtualBackgroundTab', () => {
+    const mockTrack = { id: 'local-video-track' };
+    const dispatch = vi.fn(action => Promise.resolve(action));
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(getLocalVideoTrack).mockReturnValue({ jitsiTrack: mockTrack } as any);
+    });
+
+    it('reverts a previewed background when cancelling on a fresh session', async () => {
+        const getState = vi.fn().mockReturnValue({
+            'features/base/settings': { localFlipX: true },
+            'features/base/tracks': [],
+            'features/virtual-background': {
+                backgroundEffectEnabled: true,
+                backgroundType: 'blur',
+                blurValue: 25,
+                selectedThumbnail: 'blur'
+            }
+        });
+
+        await submitVirtualBackgroundTab({ options: {} }, true)(dispatch as any, getState as any);
+
+        expect(toggleBackgroundEffect).toHaveBeenCalledTimes(1);
+        expect(toggleBackgroundEffect).toHaveBeenCalledWith({}, mockTrack);
+        expect(updateSettings).not.toHaveBeenCalled();
+        expect(virtualBackgroundLogger.info).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when cancelling on a fresh session without previewing any background', async () => {
+        const getState = vi.fn().mockReturnValue({
+            'features/base/settings': { localFlipX: true },
+            'features/base/tracks': [],
+            'features/virtual-background': {}
+        });
+
+        await submitVirtualBackgroundTab({ options: {} }, true)(dispatch as any, getState as any);
+
+        expect(toggleBackgroundEffect).not.toHaveBeenCalled();
+        expect(updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when cancelling without touching the tab and an API-set background is active', async () => {
+        const apiBackground = {
+            backgroundEffectEnabled: true,
+            backgroundType: 'image',
+            virtualSource: 'https://example.com/background.jpg'
+        };
+        const getState = vi.fn().mockReturnValue({
+            'features/base/settings': { localFlipX: true },
+            'features/base/tracks': [],
+            'features/virtual-background': { ...apiBackground }
+        });
+
+        await submitVirtualBackgroundTab({ options: apiBackground }, true)(dispatch as any, getState as any);
+
+        expect(toggleBackgroundEffect).not.toHaveBeenCalled();
+        expect(updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('restores an API-set background when cancelling after previewing another background', async () => {
+        const apiBackground = {
+            backgroundEffectEnabled: true,
+            backgroundType: 'image',
+            virtualSource: 'https://example.com/background.jpg'
+        };
+        const getState = vi.fn().mockReturnValue({
+            'features/base/settings': { localFlipX: true },
+            'features/base/tracks': [],
+            'features/virtual-background': {
+                backgroundEffectEnabled: true,
+                backgroundType: 'blur',
+                blurValue: 25,
+                selectedThumbnail: 'blur'
+            }
+        });
+
+        await submitVirtualBackgroundTab({ options: apiBackground }, true)(dispatch as any, getState as any);
+
+        expect(toggleBackgroundEffect).toHaveBeenCalledTimes(1);
+        expect(toggleBackgroundEffect).toHaveBeenCalledWith(apiBackground, mockTrack);
+        expect(updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('restores the previously saved background when cancelling after previewing another', async () => {
+        const previousOptions = {
+            backgroundEffectEnabled: true,
+            backgroundType: 'blur',
+            blurValue: 25,
+            selectedThumbnail: 'blur'
+        };
+        const getState = vi.fn().mockReturnValue({
+            'features/base/settings': { localFlipX: true },
+            'features/base/tracks': [],
+            'features/virtual-background': {
+                backgroundEffectEnabled: true,
+                backgroundType: 'image',
+                selectedThumbnail: '1',
+                virtualSource: 'images/virtual-background/background-1.jpg'
+            }
+        });
+
+        await submitVirtualBackgroundTab({ options: previousOptions }, true)(dispatch as any, getState as any);
+
+        expect(toggleBackgroundEffect).toHaveBeenCalledTimes(1);
+        expect(toggleBackgroundEffect).toHaveBeenCalledWith(previousOptions, mockTrack);
+        expect(updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('applies the selected background and updates localFlipX on submit', async () => {
+        const selectedOptions = {
+            backgroundEffectEnabled: true,
+            backgroundType: 'blur',
+            blurValue: 25,
+            selectedThumbnail: 'blur'
+        };
+        const getState = vi.fn().mockReturnValue({
+            'features/base/settings': { localFlipX: false },
+            'features/base/tracks': [],
+            'features/virtual-background': selectedOptions
+        });
+
+        await submitVirtualBackgroundTab({ options: selectedOptions })(dispatch as any, getState as any);
+
+        expect(toggleBackgroundEffect).toHaveBeenCalledTimes(1);
+        expect(toggleBackgroundEffect).toHaveBeenCalledWith(selectedOptions, mockTrack);
+        expect(updateSettings).toHaveBeenCalledWith({ localFlipX: false });
+        expect(virtualBackgroundLogger.info).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing on submit when no background was selected', async () => {
+        const getState = vi.fn().mockReturnValue({
+            'features/base/settings': { localFlipX: true },
+            'features/base/tracks': [],
+            'features/virtual-background': {}
+        });
+
+        await submitVirtualBackgroundTab({ options: {} })(dispatch as any, getState as any);
+
+        expect(toggleBackgroundEffect).not.toHaveBeenCalled();
+        expect(updateSettings).not.toHaveBeenCalled();
     });
 });

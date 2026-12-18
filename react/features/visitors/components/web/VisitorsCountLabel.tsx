@@ -26,6 +26,7 @@ const VisitorsCountLabel = () => {
         content = { t('visitors.labelTooltip', { count: visitorsCount }) }
         position = { 'bottom' }>
         <Label
+            accessibilityText = { t('visitors.labelAccessibilityText') }
             className = { styles.label }
             icon = { IconUsers }
             iconColor = { theme.palette.visitorsCountIcon }

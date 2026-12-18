@@ -458,7 +458,7 @@
         "copied": "Copied",
         "copy": "Copy",
         "currentLinks": "Current Links",
-        "demoteParticipantDialog": "Are you sure you want to move this participant to viewer?",
+        "demoteParticipantDialog": "Are you sure you want to move this participant to viewer? New participants may also join as viewers and can raise their hand to request to participate.",
         "demoteParticipantTitle": "Move to viewer",
         "dismiss": "Dismiss",
         "dismissAll": "Dismiss All",
@@ -584,6 +584,7 @@
         "remoteControlStopMessage": "The remote control session ended!",
         "remoteControlTitle": "Remote desktop control",
         "remoteUserControls": "Remote user controls of {{username}}",
+        "removeItem": "Remove {{name}}",
         "removePassword": "Remove $t(lockRoomPassword)",
         "removeSharedVideoMsg": "Are you sure you would like to remove your shared video?",
         "removeSharedVideoTitle": "Remove shared video",
@@ -654,6 +655,7 @@
         "streamKey": "Live stream key",
         "suggestedAccounts": "Suggested Accounts",
         "suggestedDeals": "Suggested Deals",
+        "suggestions": "Suggestions",
         "thankYou": "Thank you for using {{appName}}!",
         "token": "token",
         "tokenAuthFailed": "Sorry, you're not allowed to join this call.",
@@ -738,7 +740,8 @@
         "uploadDisabled": "Not allowed to upload files. Ask a moderator for permission rights for that operation.",
         "uploadFailedDescription": "Please try again.",
         "uploadFailedTitle": "Upload failed",
-        "uploadFile": "Share file"
+        "uploadFile": "Share file",
+        "uploadFileFailedTitle": "Upload of '{{ fileName }}' failed"
     },
     "filmstrip": {
         "accessibilityLabel": {
@@ -1341,6 +1344,8 @@
             }
         },
         "copyAndShare": "Copy & share meeting link",
+        "countryCode": "Country code +{{dialCode}}",
+        "countryList": "Country list",
         "devicesError": "Failed to access your microphone and camera",
         "dialInMeeting": "Dial into the meeting",
         "dialInPin": "Dial into the meeting and enter PIN code:",
@@ -2015,6 +2020,7 @@
             "title": "Joining meeting",
             "wishToSpeak": "If you wish to speak, please raise your hand below and wait for the moderator's approval."
         },
+        "labelAccessibilityText": "Number of viewers",
         "labelTooltip": "Number of viewers: {{count}}",
         "notification": {
             "demoteDescription": "Sent here by {{actor}}, raise your hand to participate",

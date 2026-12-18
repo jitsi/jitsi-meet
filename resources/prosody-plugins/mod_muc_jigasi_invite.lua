@@ -53,6 +53,7 @@ local util = module:require "util";
 local async_handler_wrapper = util.async_handler_wrapper;
 local is_focus = util.is_focus;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 
 local muc_domain_base = module:get_option_string("muc_mapper_domain_base");
 
@@ -125,10 +126,12 @@ local function invite_jigasi(conference, phone_no)
     module:log("debug", "Least stressed jigasi selected jid %s value %s", least_stressed_jigasi_occupant.jid, least_stressed_value)
 
     -- invite Jigasi to join the conference
+    -- the phone number and the conference are fields of the HTTP request, they can have characters that
+    -- XML 1.0 does not permit
     local stanza_id = hashes.sha256(random.bytes(8), true);
     local invite_jigasi_stanza = st.iq({ xmlns = "jabber:client", type = "set", to = least_stressed_jigasi_occupant.jid, from = focus_jid, id = stanza_id })
-                                   :tag("dial", { xmlns = "urn:xmpp:rayo:1", from = "fromnumber", to = phone_no })
-                                   :tag("header", { xmlns = "urn:xmpp:rayo:1", name = "JvbRoomName", value = conference })
+                                   :tag("dial", { xmlns = "urn:xmpp:rayo:1", from = "fromnumber", to = remove_invalid_xml_chars(phone_no) })
+                                   :tag("header", { xmlns = "urn:xmpp:rayo:1", name = "JvbRoomName", value = remove_invalid_xml_chars(conference) })
 
     module:log("debug", "Invite jigasi stanza %s", invite_jigasi_stanza)
     jigasi_brewery_room:route_stanza(invite_jigasi_stanza);

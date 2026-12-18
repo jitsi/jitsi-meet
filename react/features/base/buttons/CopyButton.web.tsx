@@ -164,16 +164,20 @@ function CopyButton({
     }
 
     /**
-     * KeyPress handler for accessibility.
+     * KeyDown handler for accessibility.
      *
      * @param {React.KeyboardEventHandler<HTMLDivElement>} e - The key event to handle.
      *
      * @returns {void}
      */
-    function onKeyPress(e: React.KeyboardEvent) {
+    function onKeyDown(e: React.KeyboardEvent) {
         if (onClick && (e.key === ' ' || e.key === 'Enter')) {
             e.preventDefault();
-            onClick();
+            e.stopPropagation();
+
+            if (!e.repeat) {
+                onClick();
+            }
         }
     }
 
@@ -222,7 +226,7 @@ function CopyButton({
                 onBlur = { onHoverOut }
                 onClick = { onClick }
                 onFocus = { onHoverIn }
-                onKeyPress = { onKeyPress }
+                onKeyDown = { onKeyDown }
                 onMouseOut = { onHoverOut }
                 onMouseOver = { onHoverIn }
                 role = 'button'

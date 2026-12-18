@@ -1,6 +1,7 @@
 import { IReduxState } from '../app/types';
 import { IJitsiConference } from '../base/conference/reducer';
 import { getLocalParticipant } from '../base/participants/functions';
+import { getOwnValue } from '../base/util/helpers';
 import { extractFqnFromPath } from '../dynamic-branding/functions.any';
 
 import { FACE_BOX_EVENT_TYPE, FACE_LANDMARKS_EVENT_TYPE, SEND_IMAGE_INTERVAL_MS } from './constants';
@@ -126,7 +127,7 @@ export async function sendFaceExpressionsWebhook(state: IReduxState) {
  * @returns {Object}
  */
 function getFaceBoxForId(id: string, state: IReduxState) {
-    return state['features/face-landmarks'].faceBoxes[id];
+    return getOwnValue(state['features/face-landmarks'].faceBoxes, id);
 }
 
 /**

@@ -61,20 +61,22 @@ describe('Message', () => {
             .toContain('<mark>hello world</mark> from jitsi');
     });
 
-    it('preserves URLs without highlighting inside them while still highlighting surrounding multi-word text', () => {
+    it.each([
+        [ 'https://example.com/docs', 'https://example.com/docs', 'https://<mark>example</mark>.com/docs' ],
+        [ 'example.com', 'http://example.com', '<mark>example</mark>.com' ]
+    ])('highlights part of %s inside the original link', (text, href, label) => {
+        expect(renderMessage(`visit ${text}`, 'example')).toContain(
+            `<a href="${href}" rel="noopener noreferrer" target="_blank">${label}</a>`
+        );
+    });
+
+    it('highlights multi-word text next to a link', () => {
         const html = renderMessage('check https://meet.jit.si hello world', 'hello world');
 
         expect(html).toContain(
             '<a href="https://meet.jit.si" rel="noopener noreferrer" target="_blank">https://meet.jit.si/</a>'
         );
         expect(html).toContain('<mark>hello world</mark>');
-
-        const urlQueryHtml = renderMessage('check https://meet.jit.si hello', 'meet.jit.si');
-
-        expect(urlQueryHtml).toContain(
-            '<a href="https://meet.jit.si" rel="noopener noreferrer" target="_blank">https://meet.jit.si/</a>'
-        );
-        expect(urlQueryHtml).not.toContain('<mark>');
     });
 
     it('preserves @mentions without highlighting them while still highlighting surrounding multi-word text', () => {

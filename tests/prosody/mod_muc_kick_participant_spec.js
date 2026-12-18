@@ -159,6 +159,40 @@ describe('mod_muc_kick_participant', () => {
 
     describe('parameter validation', () => {
 
+        it('returns 400 when query string omits room param', async () => {
+            const token = mintSystemToken();
+            const res = await fetch(
+                'http://localhost:5280/kick-participant?prefix=mytenant',
+                {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ participant: 'focus' })
+                }
+            );
+
+            assert.strictEqual(res.status, 400);
+        });
+
+        it('returns 400 when room query param is empty', async () => {
+            const token = mintSystemToken();
+            const res = await fetch(
+                'http://localhost:5280/kick-participant?room=',
+                {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ participant: 'focus' })
+                }
+            );
+
+            assert.strictEqual(res.status, 400);
+        });
+
         it('returns 400 when Content-Type is not application/json', async () => {
             const token = mintSystemToken();
             const res = await fetch(

@@ -35,6 +35,7 @@ const REACTION_LABELS: Record<string, string> = {
     surprised: 'Surprised'
 };
 const SETTINGS = 'Open settings';
+const SPEAKER_STATS = 'Toggle participants statistics';
 const STOP_DESKTOP = 'Stop sharing your screen';
 const ENTER_TILE_VIEW_BUTTON = 'Enter tile view';
 const EXIT_TILE_VIEW_BUTTON = 'Exit tile view';
@@ -488,6 +489,13 @@ export default class Toolbar extends BasePageObject {
      */
     clickSettingsButton() {
         return this.clickButtonInOverflowMenu(SETTINGS);
+    }
+
+    /**
+     * Clicks on the speaker stats toolbar button which opens the speaker stats dialog.
+     */
+    clickSpeakerStatsButton() {
+        return this.clickButtonInOverflowMenu(SPEAKER_STATS);
     }
 
     /**

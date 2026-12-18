@@ -1,7 +1,6 @@
 import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
-import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -9,9 +8,10 @@ import {
     SET_TILE_VIEW,
     VIRTUAL_SCREENSHARE_REMOTE_PARTICIPANTS_UPDATED
 } from './actionTypes';
+/* eslint-disable import/no-duplicates, no-duplicate-imports */
+import type { IVideoLayoutState } from './reducer';
 import './reducer';
-
-type IVideoLayoutState = IReduxState['features/video-layout'];
+/* eslint-enable import/no-duplicates, no-duplicate-imports */
 
 describe('Video Layout Reducer Unit Tests', () => {
     const reducer: Reducer<IVideoLayoutState> = ReducerRegistry._elements['features/video-layout'];
@@ -29,6 +29,16 @@ describe('Video Layout Reducer Unit Tests', () => {
             tileViewEnabled: undefined
         });
         expect(reducer(Object.freeze(initial), { type: 'UNKNOWN_ACTION' })).toBe(initial);
+    });
+
+    it('returns the current state for an unknown action', () => {
+        const state: IVideoLayoutState = {
+            carMode: true,
+            remoteScreenShares: [ 'p1' ],
+            tileViewEnabled: true
+        };
+
+        expect(reducer(Object.freeze(state), { type: 'UNKNOWN_ACTION' })).toBe(state);
     });
 
     it('handles VIRTUAL_SCREENSHARE_REMOTE_PARTICIPANTS_UPDATED', () => {
