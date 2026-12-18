@@ -2,6 +2,7 @@ import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { CONFERENCE_WILL_JOIN } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 import { TRANSCRIBER_LEFT } from '../transcribing/actionTypes';
 
@@ -66,6 +67,7 @@ describe('Subtitles Reducer Unit Tests', () => {
             _language: null,
             _requestingSubtitles: false,
             _transcriptMessages: new Map(),
+            _userRequested: false,
             messages: [],
             subtitlesHistory: []
         });
@@ -205,6 +207,128 @@ describe('Subtitles Reducer Unit Tests', () => {
 
             state = reducer(state, { type: STORE_SUBTITLE, subtitle: duplicateIdAfterFinal });
             expect(state.subtitlesHistory).toEqual([ final1, sub2, duplicateIdAfterFinal ]);
+        });
+    });
+
+    describe('user request tracking', () => {
+        it('marks requests made by the user and clears the mark when the subtitles are turned off', () => {
+            const initial = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+            const requested = reducer(initial, {
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: true,
+                enabled: true,
+                language: 'en'
+            });
+
+            expect(requested._userRequested).toBe(true);
+
+            const stopped = reducer(requested, {
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: false,
+                enabled: false,
+                language: null
+            });
+
+            expect(stopped._userRequested).toBe(false);
+
+            const toggledOn = reducer(stopped, { type: TOGGLE_REQUESTING_SUBTITLES });
+
+            expect(toggledOn._userRequested).toBe(true);
+            expect(reducer(toggledOn, { type: TOGGLE_REQUESTING_SUBTITLES })._userRequested).toBe(false);
+        });
+
+        it('does not mark requests made along with a recording or for a transcriber started by someone else', () => {
+            const initial = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+            const withRecording = reducer(initial, {
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: false,
+                enabled: true,
+                forceBackendRecordingOn: true,
+                language: null
+            });
+            const autoCaptions = reducer(initial, {
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: true,
+                enabled: true,
+                language: null,
+                skipMetadataUpdate: true
+            });
+
+            expect(withRecording._requestingSubtitles).toBe(true);
+            expect(withRecording._userRequested).toBe(false);
+            expect(autoCaptions._requestingSubtitles).toBe(true);
+            expect(autoCaptions._userRequested).toBe(false);
+        });
+
+        it('keeps an earlier user request when a recording or auto captions turn the subtitles on again', () => {
+            const initial = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+            const requested = reducer(initial, { type: TOGGLE_REQUESTING_SUBTITLES });
+            const withRecording = reducer(requested, {
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: true,
+                enabled: true,
+                forceBackendRecordingOn: true,
+                language: null
+            });
+
+            expect(withRecording._userRequested).toBe(true);
+        });
+    });
+
+    describe('CONFERENCE_WILL_JOIN', () => {
+        const seedTranscript = (state: ISubtitlesState): ISubtitlesState => {
+            let next = reducer(state, {
+                type: UPDATE_TRANSCRIPT_MESSAGE,
+                transcriptMessageID: 'msg-1',
+                newTranscriptMessage: createTranscriptMessage()
+            });
+
+            next = reducer(next, { type: STORE_SUBTITLE, subtitle: createSubtitle() });
+
+            return reducer(next, { type: SET_SUBTITLES_ERROR, hasError: true });
+        };
+
+        it('drops the previous room\'s transcript but keeps a request the user made', () => {
+            const initial = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+            const requested = reducer(initial, {
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: true,
+                enabled: true,
+                language: 'translation-languages:de'
+            });
+            const inRoom = seedTranscript(requested);
+
+            expect(inRoom._transcriptMessages.size).toBe(1);
+            expect(inRoom.subtitlesHistory).toHaveLength(1);
+
+            const afterMove = reducer(inRoom, { type: CONFERENCE_WILL_JOIN });
+
+            expect(afterMove).toEqual({
+                ...initial,
+                _displaySubtitles: true,
+                _language: 'translation-languages:de',
+                _requestingSubtitles: true,
+                _userRequested: true
+            });
+        });
+
+        it('clears a request that was not made by the user', () => {
+            const initial = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+            const autoCaptions = reducer(initial, {
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: true,
+                enabled: true,
+                language: null,
+                skipMetadataUpdate: true
+            });
+
+            expect(reducer(seedTranscript(autoCaptions), { type: CONFERENCE_WILL_JOIN })).toEqual(initial);
+        });
+
+        it('resets to defaults when no subtitles were requested', () => {
+            const initial = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+
+            expect(reducer(seedTranscript(initial), { type: CONFERENCE_WILL_JOIN })).toEqual(initial);
         });
     });
 });

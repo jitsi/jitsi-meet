@@ -1,3 +1,4 @@
+import { CONFERENCE_WILL_JOIN } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 import { TRANSCRIBER_LEFT } from '../transcribing/actionTypes';
 
@@ -21,6 +22,7 @@ const defaultState = {
     _transcriptMessages: new Map(),
     _requestingSubtitles: false,
     _language: null,
+    _userRequested: false,
     messages: [],
     subtitlesHistory: [],
     _hasError: false
@@ -33,6 +35,13 @@ export interface ISubtitlesState {
     _language: string | null;
     _requestingSubtitles: boolean;
     _transcriptMessages: Map<string, ITranscriptMessage>;
+
+    /**
+     * Whether the local user asked for the subtitles themselves (the CC button, the language selector, the CC tab
+     * or the external API), as opposed to them being requested along with a recording or turned on because
+     * someone else started the transcriber. Only such a request is sent again after a move to another room.
+     */
+    _userRequested: boolean;
     messages: ITranscriptMessage[];
     subtitlesHistory: Array<ISubtitle>;
 }
@@ -56,14 +65,18 @@ ReducerRegistry.register<ISubtitlesState>('features/subtitles', (
             _displaySubtitles: action.displaySubtitles,
             _language: action.language,
             _requestingSubtitles: action.enabled,
+            _userRequested: _isUserRequest(state, action),
             _hasError: false
         };
     case TOGGLE_REQUESTING_SUBTITLES:
         return {
             ...state,
             _requestingSubtitles: !state._requestingSubtitles,
+            _userRequested: !state._requestingSubtitles,
             _hasError: false
         };
+    case CONFERENCE_WILL_JOIN:
+        return _conferenceWillJoin(state);
     case TRANSCRIBER_LEFT:
         return {
             ...state,
@@ -102,6 +115,50 @@ ReducerRegistry.register<ISubtitlesState>('features/subtitles', (
 
     return state;
 });
+
+/**
+ * Reduces CONFERENCE_WILL_JOIN, which is also dispatched when moving to or from a breakout room. The transcript of
+ * the previous room is dropped. A request the user made themselves is kept, so that the middleware can send it again
+ * once the new room is joined; any other request belonged to the previous room and is cleared, so that the CC button
+ * does not show captions which are not coming.
+ *
+ * @param {Object} state - The Redux state of the feature subtitles.
+ * @returns {Object} The new state of the feature subtitles.
+ */
+function _conferenceWillJoin(state: ISubtitlesState): ISubtitlesState {
+    if (state._requestingSubtitles && state._userRequested) {
+        return {
+            ...defaultState,
+            _displaySubtitles: state._displaySubtitles,
+            _language: state._language,
+            _requestingSubtitles: true,
+            _userRequested: true
+        };
+    }
+
+    return defaultState;
+}
+
+/**
+ * Tells whether a SET_REQUESTING_SUBTITLES action leaves the subtitles requested by the local user. Turning them on
+ * along with a recording, or because someone else started the transcriber, keeps what the user asked for before.
+ *
+ * @param {Object} state - The Redux state of the feature subtitles.
+ * @param {Object} action - The Redux action SET_REQUESTING_SUBTITLES.
+ * @returns {boolean}
+ */
+function _isUserRequest(state: ISubtitlesState, { enabled, forceBackendRecordingOn, skipMetadataUpdate }: {
+    enabled: boolean; forceBackendRecordingOn?: boolean; skipMetadataUpdate?: boolean; }) {
+    if (!enabled) {
+        return false;
+    }
+
+    if (forceBackendRecordingOn || skipMetadataUpdate) {
+        return state._userRequested;
+    }
+
+    return true;
+}
 
 /**
  * Reduces a specific Redux action REMOVE_TRANSCRIPT_MESSAGE of the feature

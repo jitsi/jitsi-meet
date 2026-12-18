@@ -1,7 +1,11 @@
 import { AnyAction } from 'redux';
 
 import { IStore } from '../app/types';
-import { ENDPOINT_MESSAGE_RECEIVED, NON_PARTICIPANT_MESSAGE_RECEIVED } from '../base/conference/actionTypes';
+import {
+    CONFERENCE_JOINED,
+    ENDPOINT_MESSAGE_RECEIVED,
+    NON_PARTICIPANT_MESSAGE_RECEIVED
+} from '../base/conference/actionTypes';
 import { IJitsiConference } from '../base/conference/reducer';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
@@ -83,6 +87,8 @@ const STABLE_TRANSCRIPTION_FACTOR = 0.85;
  */
 MiddlewareRegistry.register(store => next => action => {
     switch (action.type) {
+    case CONFERENCE_JOINED:
+        return _conferenceJoined(store, next, action);
     case ENDPOINT_MESSAGE_RECEIVED:
     case NON_PARTICIPANT_MESSAGE_RECEIVED:
         return _endpointMessageReceived(store, next, action);
@@ -122,6 +128,28 @@ MiddlewareRegistry.register(store => next => action => {
 
     return next(action);
 });
+
+/**
+ * Sends the subtitles request again once a room is joined. The request is a presence property of the room the user
+ * was in, so after a move to or from a breakout room the new room would never get it, while the CC button would still
+ * show the subtitles as on. Only a request the user made themselves is kept across the move (see the reducer).
+ *
+ * @param {Store} store - The redux store.
+ * @param {Dispatch} next - The redux {@code dispatch} function.
+ * @param {Action} action - The redux action {@code CONFERENCE_JOINED}.
+ * @private
+ * @returns {Object} The value returned by {@code next(action)}.
+ */
+function _conferenceJoined({ dispatch, getState }: IStore, next: Function, action: AnyAction) {
+    const result = next(action);
+    const { _displaySubtitles, _language, _requestingSubtitles, _userRequested } = getState()['features/subtitles'];
+
+    if (_requestingSubtitles && _userRequested) {
+        dispatch(setRequestingSubtitles(true, _displaySubtitles, _language));
+    }
+
+    return result;
+}
 
 /**
  * Notifies the feature transcription that the action

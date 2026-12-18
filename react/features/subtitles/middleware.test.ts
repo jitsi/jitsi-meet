@@ -180,6 +180,8 @@ vi.mock('./logger', () => ({
     }
 }));
 
+import { CONFERENCE_JOINED } from '../base/conference/actionTypes';
+
 import { SET_REQUESTING_SUBTITLES } from './actionTypes';
 import './middleware';
 
@@ -267,5 +269,74 @@ describe('subtitles middleware', () => {
         });
         expect(mockShowErrorNotification).toHaveBeenCalledWith({ titleKey: 'transcribing.failed' });
         expect(mockSetSubtitlesError).toHaveBeenCalledWith(true);
+    });
+
+    describe('CONFERENCE_JOINED', () => {
+        const createJoinStore = (subtitles: object) => {
+            const calls: string[] = [];
+            const state = { 'features/subtitles': subtitles };
+            const dispatch = vi.fn((action: any) => {
+                calls.push(action.type);
+
+                return action;
+            });
+            const next = vi.fn((action: any) => {
+                calls.push(action.type);
+
+                return action;
+            });
+
+            return { calls, dispatch, getState: () => state, next };
+        };
+
+        it('sends the subtitles request again in the new room when the user had asked for it', () => {
+            const { calls, dispatch, getState, next } = createJoinStore({
+                _displaySubtitles: true,
+                _language: 'translation-languages:de',
+                _requestingSubtitles: true,
+                _userRequested: true
+            });
+            const action = { type: CONFERENCE_JOINED };
+
+            expect(middlewareRef.fn({ dispatch, getState })(next)(action)).toBe(action);
+            expect(mockSetRequestingSubtitles).toHaveBeenCalledWith(true, true, 'translation-languages:de');
+            expect(dispatch).toHaveBeenCalledWith({
+                type: SET_REQUESTING_SUBTITLES,
+                displaySubtitles: true,
+                enabled: true,
+                language: 'translation-languages:de'
+            });
+
+            // The request is sent only once the new conference is in the redux state.
+            expect(calls).toEqual([ CONFERENCE_JOINED, SET_REQUESTING_SUBTITLES ]);
+        });
+
+        it('does not send a request when the subtitles are off', () => {
+            const { dispatch, getState, next } = createJoinStore({
+                _displaySubtitles: false,
+                _language: null,
+                _requestingSubtitles: false,
+                _userRequested: false
+            });
+
+            middlewareRef.fn({ dispatch, getState })(next)({ type: CONFERENCE_JOINED });
+
+            expect(next).toHaveBeenCalledTimes(1);
+            expect(dispatch).not.toHaveBeenCalled();
+            expect(mockSetRequestingSubtitles).not.toHaveBeenCalled();
+        });
+
+        it('does not send a request that the user did not make', () => {
+            const { dispatch, getState, next } = createJoinStore({
+                _displaySubtitles: true,
+                _language: null,
+                _requestingSubtitles: true,
+                _userRequested: false
+            });
+
+            middlewareRef.fn({ dispatch, getState })(next)({ type: CONFERENCE_JOINED });
+
+            expect(dispatch).not.toHaveBeenCalled();
+        });
     });
 });
