@@ -19,6 +19,7 @@ import {
 } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
 import { toState } from '../redux/functions';
+import { getOwnValue } from '../util/helpers';
 import {
     appendURLParam,
     getBackendSafePath,
@@ -95,7 +96,8 @@ export function commonUserJoinedHandling(
 
     if (!user.isHidden()) {
         const isReplacing = user?.isReplacing();
-        const isPromoted = conference?.getMetadataHandler().getMetadata()?.visitors?.promoted?.[id];
+        const promoted = conference?.getMetadataHandler().getMetadata()?.visitors?.promoted ?? {};
+        const isPromoted = getOwnValue<boolean>(promoted, id);
         const userIdentity = user.getIdentity()?.user;
 
         // the identity and avatar come from jwt and never change in the presence

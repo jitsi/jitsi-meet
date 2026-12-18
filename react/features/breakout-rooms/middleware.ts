@@ -2,6 +2,7 @@ import { JitsiConferenceEvents } from '../base/lib-jitsi-meet';
 import { getParticipantById } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { getOwnValue } from '../base/util/helpers';
 import { setMessageDisplayName } from '../chat/actions.any';
 import { MESSAGE_TYPE_REMOTE } from '../chat/constants';
 
@@ -88,7 +89,9 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
                     // Try to get userContext from: local, store, cache, or incoming data
                     const userContext = isLocal
                         ? localUserContext
-                        : (storeParticipant?.userContext || newCache[participantId] || participantData.userContext);
+                        : (storeParticipant?.userContext
+                            || getOwnValue(newCache, participantId)
+                            || participantData.userContext);
 
                     // Update cache if we have userContext
                     if (userContext && participantId) {

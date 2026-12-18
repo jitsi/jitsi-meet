@@ -358,7 +358,9 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
         this._largeVideoVisible = false;
         this._prejoinVideoVisible = false;
         this._numberOfParticipants = 0;
-        this._participants = {};
+
+        // Keyed by participant ID. Without a prototype, an ID such as "constructor" does not find an inherited member.
+        this._participants = Object.create(null);
         this._myUserID = undefined;
         this._onStageParticipant = undefined;
         this._iAmvisitor = undefined;
