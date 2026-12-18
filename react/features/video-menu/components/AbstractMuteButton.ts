@@ -37,6 +37,7 @@ export default class AbstractMuteButton extends AbstractButton<IProps> {
     override accessibilityLabel = 'toolbar.accessibilityLabel.remoteMute';
     override icon = IconMicSlash;
     override label = 'videothumbnail.domute';
+    override toggledAccessibilityLabel = 'videothumbnail.muted';
     override toggledLabel = 'videothumbnail.muted';
 
     /**
