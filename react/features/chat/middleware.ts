@@ -41,6 +41,7 @@ import { getDisplayName } from '../visitors/functions';
 
 import {
     ADD_MESSAGE,
+    CLEAR_CHAT_STATE,
     CLOSE_CHAT,
     OPEN_CHAT,
     SEND_MESSAGE,
@@ -165,6 +166,19 @@ MiddlewareRegistry.register(store => next => action => {
 
         if (typeof APP !== 'undefined') {
             APP.API.notifyChatUpdated(getUnreadCount(getState()), false);
+        }
+
+        return result;
+    }
+
+    case CLEAR_CHAT_STATE: {
+        // Reset to the closed default: no messages, unread count 0, isOpen false.
+        // A conference change closes first, which can report a non-zero count, so
+        // the clear has to send 0 or an embedder keeps the previous room's badge.
+        const result = next(action);
+
+        if (typeof APP !== 'undefined') {
+            APP.API.notifyChatUpdated(0, false);
         }
 
         return result;

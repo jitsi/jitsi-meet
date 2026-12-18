@@ -1113,8 +1113,11 @@ describe('Chat Reducer Unit Tests', () => {
         });
 
         it('resets chat state while preserving user width on CLEAR_CHAT_STATE', () => {
+            const message = createMessage({ messageId: 'm1' });
             const state = createState({
                 isOpen: true,
+                lastReadMessage: message,
+                messages: [ message ],
                 unreadMessagesCount: 4,
                 width: { current: 420, userSet: 420 }
             });
@@ -1122,7 +1125,10 @@ describe('Chat Reducer Unit Tests', () => {
             const cleared = reducer(state, { type: CLEAR_CHAT_STATE });
 
             expect(cleared.isOpen).toBe(false);
+            expect(cleared.messages).toEqual([]);
+            expect(cleared.lastReadMessage).toBeUndefined();
             expect(cleared.unreadMessagesCount).toBe(0);
+            expect(getUnreadCount({ 'features/chat': cleared } as IReduxState)).toBe(0);
             expect(cleared.width).toEqual({ current: 420, userSet: 420 });
         });
 

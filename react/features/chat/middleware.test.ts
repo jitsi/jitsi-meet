@@ -1824,6 +1824,102 @@ describe('chat/middleware', () => {
             expect(passedToNext).toContainEqual({ type: CLEAR_CHAT_STATE });
         });
 
+        const createConferenceChangeStore = (
+                chatOverrides: Partial<IReduxState['features/chat']>,
+                conference: Object
+        ) => {
+            const chatReducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
+            const baseChat = chatReducer(undefined, { type: '@@INIT' });
+            const initialState = {
+                'features/base/conference': { conference },
+                'features/base/config': {},
+                'features/chat': {
+                    ...baseChat,
+                    ...chatOverrides
+                },
+                'features/dynamic-branding': {
+                    groupChatRequiresPermission: false
+                }
+            } as IReduxState;
+            const reducer = (state = initialState, action: AnyAction) => {
+                if (action.type === 'TEST_SET_CONFERENCE') {
+                    return {
+                        ...state,
+                        'features/base/conference': {
+                            conference: action.conference
+                        }
+                    } as IReduxState;
+                }
+
+                return {
+                    ...state,
+                    'features/chat': chatReducer(state['features/chat'], action)
+                };
+            };
+            const store = createStore(
+                reducer,
+                initialState,
+                applyMiddleware(...MiddlewareRegistry._elements)
+            );
+
+            StateListenerRegistry.subscribe(store);
+
+            return store;
+        };
+
+        it.each([ ChatTabs.POLLS, ChatTabs.FILE_SHARING ])(
+            'resets chatUpdated to 0 after closing and clearing when the conference changes on the %s tab',
+            focusedTab => {
+                const message = createMessage({ messageId: 'remote-1' });
+                const store = createConferenceChangeStore({
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ message ],
+                    unreadMessagesCount: 1
+                }, { id: 'room-a' });
+
+                notifyChatUpdated.mockClear();
+                store.dispatch({
+                    conference: { id: 'room-b' },
+                    type: 'TEST_SET_CONFERENCE'
+                });
+
+                const chatState = store.getState()['features/chat'];
+
+                expect(notifyChatUpdated).toHaveBeenNthCalledWith(1, 1, false);
+                expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, false);
+                expect(chatState.isOpen).toBe(false);
+                expect(chatState.messages).toEqual([]);
+                expect(chatState.lastReadMessage).toBeUndefined();
+                expect(chatState.unreadMessagesCount).toBe(0);
+                expect(getUnreadCount(store.getState())).toBe(0);
+            });
+
+        it('sends chatUpdated with 0 when a closed panel is cleared on conference change', () => {
+            const message = createMessage({ messageId: 'remote-1' });
+            const store = createConferenceChangeStore({
+                focusedTab: ChatTabs.POLLS,
+                isOpen: false,
+                messages: [ message ],
+                unreadMessagesCount: 1
+            }, { id: 'room-a' });
+
+            notifyChatUpdated.mockClear();
+            store.dispatch({
+                conference: { id: 'room-b' },
+                type: 'TEST_SET_CONFERENCE'
+            });
+
+            const chatState = store.getState()['features/chat'];
+
+            expect(notifyChatUpdated).toHaveBeenCalledTimes(1);
+            expect(notifyChatUpdated).toHaveBeenCalledWith(0, false);
+            expect(chatState.isOpen).toBe(false);
+            expect(chatState.messages).toEqual([]);
+            expect(chatState.unreadMessagesCount).toBe(0);
+            expect(getUnreadCount(store.getState())).toBe(0);
+        });
+
         it('shows toolbox when chat opens', () => {
             const { updateState } = createTestStore(
                 {
