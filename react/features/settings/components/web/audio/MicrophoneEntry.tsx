@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import Icon from '../../../../base/icons/components/Icon';
@@ -115,7 +115,6 @@ const MicrophoneEntry = ({
     onClick: propsClick
 }: IProps) => {
     const [ level, setLevel ] = useState(-1);
-    const activeTrackRef = useRef(jitsiTrack);
     const { classes, cx } = useStyles();
 
     /**
@@ -180,13 +179,7 @@ const MicrophoneEntry = ({
         return () => {
             stopListening(jitsiTrack);
         };
-    }, []);
-
-    useEffect(() => {
-        stopListening(activeTrackRef.current);
-        startListening();
-        activeTrackRef.current = jitsiTrack;
-    }, [ jitsiTrack ]);
+    }, [ jitsiTrack, measureAudioLevels ]);
 
     return (
         <li
