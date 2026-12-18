@@ -1,29 +1,34 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState, IStore } from '../app/types';
+import '../base/conference/middleware.web';
+import { CONNECTION_ESTABLISHED } from '../base/connection/actionTypes';
 import { SET_AUDIO_MUTED } from '../base/media/actionTypes';
 import { CAMERA_FACING_MODE, VIDEO_MUTISM_AUTHORITY, VIDEO_TYPE } from '../base/media/constants';
+import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { SETTINGS_UPDATED } from '../base/settings/actionTypes';
 import { TRACK_ADDED, TRACK_REMOVED } from '../base/tracks/actionTypes';
 import { replaceLocalPreviewTrack } from '../base/tracks/actions.any';
 import { ITrack } from '../base/tracks/types';
 
 import { PREJOIN_JOINING_IN_PROGRESS, SET_DEVICE_STATUS } from './actionTypes';
-import { replaceAudioTrackById, replaceVideoTrackById, setJoiningInProgress } from './actions.web';
+import { joinConference, replaceAudioTrackById, replaceVideoTrackById, setJoiningInProgress } from './actions.web';
 
-const { createLocalTracks } = vi.hoisted(() => ({ createLocalTracks: vi.fn() }));
+const { connect, createLocalTracks } = vi.hoisted(() => ({ connect: vi.fn(), createLocalTracks: vi.fn() }));
 
 vi.mock('../analytics/AnalyticsEvents', () => ({ createTrackMutedEvent: vi.fn() }));
 vi.mock('../analytics/functions', () => ({ sendAnalytics: vi.fn() }));
 vi.mock('../base/conference/functions', () => ({
     getCurrentConference: (state: IReduxState) => state['features/base/conference'].conference
 }));
+vi.mock('../base/conference/logger', () => ({ default: { debug: vi.fn(), error: vi.fn() } }));
+vi.mock('../base/conference/middleware.any', () => ({}));
 vi.mock('../base/config/actions', () => ({}));
 vi.mock('../base/config/functions', () => ({}));
 vi.mock('../base/config/functions.any', () => ({ isAdvancedAudioSettingsEnabled: () => false }));
-vi.mock('../base/connection/actions', () => ({}));
+vi.mock('../base/connection/actions', () => ({ connect }));
 vi.mock('../base/environment/environment', () => ({}));
 vi.mock('../base/lib-jitsi-meet', () => ({
     JitsiTrackErrors: {},
@@ -34,6 +39,7 @@ vi.mock('../base/media/actions', () => ({
     setAudioMuted: (muted: boolean) => ({ muted, type: SET_AUDIO_MUTED })
 }));
 vi.mock('../base/participants/functions', () => ({ getLocalParticipant: () => undefined }));
+vi.mock('../base/redux/MiddlewareRegistry', () => ({ default: { register: vi.fn() } }));
 vi.mock('../base/settings/functions.web', () => ({
     getUserSelectedCameraDeviceId: () => undefined,
     getUserSelectedMicDeviceId: () => undefined
@@ -52,10 +58,14 @@ vi.mock('../stream-effects/noise-suppression/NoiseSuppressionEffect', () => ({
 }));
 vi.mock('../stream-effects/virtual-background', () => ({}));
 vi.mock('../virtual-background/actions', () => ({}));
+vi.mock('../visitors/functions', () => ({ iAmVisitor: () => false }));
 vi.mock('./functions.any', () => ({
     isPrejoinPageVisible: (state: IReduxState) => state['features/prejoin'].showPrejoin
 }));
+vi.mock('./functions.web', () => import('./functions.any'));
 vi.mock('./logger', () => ({ default: { info: vi.fn(), log: vi.fn(), warn: vi.fn() } }));
+
+const [ [ conferenceMiddleware ] ] = vi.mocked(MiddlewareRegistry.register).mock.calls;
 
 const createInputTrack = (deviceId: string, muteGate = Promise.resolve(), mediaType: 'audio' | 'video' = 'audio') => {
     const videoType = mediaType === 'video' ? VIDEO_TYPE.CAMERA : undefined;
@@ -113,6 +123,8 @@ describe('switching input devices on prejoin', () => {
         }
 
         switch (action.type) {
+        case CONNECTION_ESTABLISHED:
+            return conferenceMiddleware({ dispatch, getState })(nextAction => nextAction)(action);
         case PREJOIN_JOINING_IN_PROGRESS:
             joiningInProgress = action.value;
             break;
@@ -140,6 +152,8 @@ describe('switching input devices on prejoin', () => {
         tracks = [];
         videoMuted = 0;
     });
+
+    afterEach(() => vi.unstubAllGlobals());
 
     it.each([
         { device: 'microphone', mediaType: 'audio', replaceInput: replaceAudioTrackById },
@@ -258,24 +272,33 @@ describe('switching input devices on prejoin', () => {
         }));
     });
 
-    it('makes the replacement current while the previous microphone is being disposed', async () => {
+    it('starts the conference with the replacement while the previous microphone is being disposed', async () => {
         const disposal = Promise.withResolvers<void>();
         const previous = createInputTrack('old-mic');
         const replacement = createInputTrack('new-mic');
+        const startConference = vi.fn().mockResolvedValue(undefined);
 
+        vi.stubGlobal('APP', { conference: { startConference } });
+        connect.mockReturnValueOnce(async () => dispatch({ type: CONNECTION_ESTABLISHED }));
         previous.dispose.mockReturnValueOnce(disposal.promise);
         tracks = [ { jitsiTrack: previous, local: true, mediaType: 'audio', muted: false } as ITrack ];
         createLocalTracks.mockResolvedValueOnce([ replacement ]);
 
         const change = dispatch(replaceAudioTrackById('new-mic'));
 
-        await vi.waitFor(() => expect(previous.dispose).toHaveBeenCalledOnce());
-        const tracksDuringDisposal = tracks;
+        try {
+            await vi.waitFor(() => expect(previous.dispose).toHaveBeenCalledOnce());
+            expect(tracks).toMatchObject([ { jitsiTrack: replacement } ]);
 
-        disposal.resolve();
-        await change;
+            dispatch(joinConference());
+            expect(joiningInProgress).toBe(true);
+            await vi.waitFor(() => expect(startConference).toHaveBeenCalledExactlyOnceWith([ replacement ]));
+        } finally {
+            disposal.resolve();
+            await change;
+        }
 
-        expect(tracksDuringDisposal).toMatchObject([ { jitsiTrack: replacement } ]);
         expect(tracks).toMatchObject([ { jitsiTrack: replacement } ]);
+        expect(replacement.dispose).not.toHaveBeenCalled();
     });
 });
