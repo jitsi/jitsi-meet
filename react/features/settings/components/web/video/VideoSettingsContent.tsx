@@ -14,7 +14,7 @@ import Checkbox from '../../../../base/ui/components/web/Checkbox';
 import ContextMenu from '../../../../base/ui/components/web/ContextMenu';
 import ContextMenuItem from '../../../../base/ui/components/web/ContextMenuItem';
 import ContextMenuItemGroup from '../../../../base/ui/components/web/ContextMenuItemGroup';
-import { checkBlurSupport, checkVirtualBackgroundEnabled } from '../../../../virtual-background/functions';
+import { checkVirtualBackgroundEnabled, isVirtualBackgroundSupported } from '../../../../virtual-background/functions';
 import { openSettingsDialog } from '../../../actions';
 import { SETTINGS_TABS } from '../../../constants';
 import { createLocalVideoTrack, createLocalVideoTracks } from '../../../functions.web';
@@ -394,7 +394,7 @@ const mapStateToProps = (state: IReduxState) => {
         disableLocalVideoFlip,
         localFlipX: Boolean(localFlipX),
         videoInputDevices: state['features/base/devices'].availableDevices.videoInput ?? [],
-        visibleVirtualBackground: checkBlurSupport()
+        visibleVirtualBackground: isVirtualBackgroundSupported(state)
         && checkVirtualBackgroundEnabled(state)
     };
 };
