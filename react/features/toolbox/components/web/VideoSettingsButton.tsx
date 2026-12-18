@@ -165,8 +165,8 @@ class VideoSettingsButton extends Component<IProps> {
             return videoMuteButton;
         }
 
-        const settingsDisabled = isDisabled || gumPending !== IGUMPendingState.NONE
-            || (!isMobile && ((!hasPermissions || isDisabled) && !hasVideoTrack));
+        const settingsDisabled = gumPending !== IGUMPendingState.NONE
+            || (isMobile ? isDisabled : (!hasPermissions || isDisabled) && !hasVideoTrack);
         const settingsButton = (
             <ToolboxButtonWithIcon
                 ariaControls = { isMobile ? undefined : 'video-settings-dialog' }

@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IGUMPendingState } from '../../../base/media/types';
 import { SETTINGS_TABS } from '../../../settings/constants';
 
-const { browser, openSettingsDialog, toggleVideoSettings } = vi.hoisted(() => ({
+const { browser, openSettingsDialog, toggleVideoSettings, state } = vi.hoisted(() => ({
     browser: { mobile: true, narrow: true, deviceSettings: true },
     openSettingsDialog: vi.fn(),
-    toggleVideoSettings: vi.fn()
+    toggleVideoSettings: vi.fn(),
+    state: { hasTrack: false, settingsDisabled: false }
 }));
 
 vi.mock('react-redux', () => ({
@@ -36,7 +37,7 @@ vi.mock('../../../base/i18n/functions', () => {
     };
 });
 vi.mock('../../../base/icons/svg', () => ({ IconArrowUp: () => null }));
-vi.mock('../../../base/tracks/functions.web', () => ({ getLocalJitsiVideoTrack: () => null }));
+vi.mock('../../../base/tracks/functions.web', () => ({ getLocalJitsiVideoTrack: () => (state.hasTrack ? {} : null) }));
 vi.mock('../../../base/toolbox/components/web/ToolboxButtonWithIcon', () => ({
     default: ({ ariaControls, ariaHasPopup, children, iconDisabled, onIconClick }: {
         ariaControls?: string;
@@ -64,7 +65,7 @@ vi.mock('../../../settings/functions.web', () => ({
 vi.mock('../../../settings/components/web/video/VideoSettingsPopup', () => ({
     default: ({ children }: { children: React.ReactNode; }) => <div data-video-popup = { true }>{children}</div>
 }));
-vi.mock('../../functions.web', () => ({ isVideoSettingsButtonDisabled: () => false }));
+vi.mock('../../functions.web', () => ({ isVideoSettingsButtonDisabled: () => state.settingsDisabled }));
 vi.mock('./VideoMuteButton', () => ({ default: () => <button aria-label = 'mute' /> }));
 
 import VideoSettingsButton from './VideoSettingsButton';
@@ -87,6 +88,8 @@ beforeEach(() => {
     browser.mobile = true;
     browser.narrow = true;
     browser.deviceSettings = true;
+    state.hasTrack = false;
+    state.settingsDisabled = false;
     vi.clearAllMocks();
     container = document.createElement('div');
     root = createRoot(container);
@@ -125,5 +128,14 @@ describe('Video settings toolbar shortcut', () => {
         expect(container.querySelector('[data-video-popup]')).not.toBeNull();
         expect(toggleVideoSettings).toHaveBeenCalledOnce();
         expect(openSettingsDialog).not.toHaveBeenCalled();
+    });
+
+    it('keeps the desktop arrow enabled with a local video track when the device list is empty', () => {
+        browser.mobile = false;
+        browser.narrow = false;
+        state.hasTrack = true;
+        state.settingsDisabled = true;
+
+        expect(renderSettingsButton()?.disabled).toBe(false);
     });
 });
