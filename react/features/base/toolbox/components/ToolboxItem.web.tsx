@@ -56,7 +56,7 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
      * @returns {void}
      */
     _onKeyPress(event?: React.KeyboardEvent) {
-        if (event?.key === 'Enter') {
+        if (!this.props.disabled && event?.key === 'Enter') {
             event.preventDefault();
             this.props.onClick();
         }
@@ -96,7 +96,7 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
             className: className + (disabled ? ' disabled' : ''),
             onClick: disabled ? undefined : onClick,
             onKeyDown: disabled ? undefined : onKeyDown,
-            onKeyPress: this._onKeyPress,
+            onKeyPress: disabled ? undefined : this._onKeyPress,
             tabIndex: 0,
             role: 'button'
         };
@@ -117,7 +117,7 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
                         icon = { icon }
                         onClick = { onClick }
                         onKeyDown = { onKeyDown }
-                        onKeyPress = { this._onKeyPress }
+                        onKeyPress = { disabled ? undefined : this._onKeyPress }
                         text = { this.label } />
                 </DisabledReasonTooltip>
             );
