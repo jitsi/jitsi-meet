@@ -5,7 +5,7 @@ import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { getLocalParticipant, isLocalParticipantModerator } from '../base/participants/functions';
 import { iAmVisitor } from '../visitors/functions';
 
-import { POLLS_CLOSE_FEATURE } from './constants';
+import { POLLS_CLOSE_FEATURE, POLL_PAYLOAD_LIMIT } from './constants';
 import { IAnswerData } from './types';
 
 /**
@@ -55,6 +55,33 @@ export function getUnreadPollCount(state: IReduxState) {
  */
 export function isSubmitAnswerDisabled(checkBoxStates: Array<boolean>) {
     return !checkBoxStates.find(checked => checked);
+}
+
+/**
+ * Whether a new poll would be dropped by the server. The body is the object
+ * lib-jitsi-meet createPoll sends. The singleAnswer field is included only when it is true.
+ *
+ * @param {string} pollId - The poll id.
+ * @param {string} question - The poll question.
+ * @param {Array<IAnswerData>} answers - The poll answers.
+ * @param {boolean} [singleAnswer] - Whether the poll allows one answer.
+ * @returns {boolean}
+ */
+export function isPollPayloadTooLarge(
+        pollId: string,
+        question: string,
+        answers: Array<IAnswerData>,
+        singleAnswer?: boolean): boolean {
+    const body = JSON.stringify({
+        answers,
+        command: 'new-poll',
+        pollId,
+        question,
+        ...singleAnswer === true ? { singleAnswer: true } : {},
+        type: 'polls'
+    });
+
+    return new TextEncoder().encode(body).length >= POLL_PAYLOAD_LIMIT;
 }
 
 /**

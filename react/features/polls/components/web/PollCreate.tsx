@@ -71,6 +71,7 @@ const PollCreate = ({
     answers,
     editingPoll,
     editingPollId,
+    isPollTooLong,
     isSubmitDisabled,
     onSubmit,
     question,
@@ -239,6 +240,8 @@ const PollCreate = ({
             <div className = { classes.questionContainer }>
                 <Input
                     autoFocus = { true }
+                    bottomLabel = { isPollTooLong ? t('polls.notification.tooLongDescription') : '' }
+                    error = { isPollTooLong }
                     id = 'polls-create-input'
                     label = { t('polls.create.pollQuestion') }
                     maxLength = { CHAR_LIMIT }
