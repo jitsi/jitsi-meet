@@ -61,10 +61,24 @@ class BreakoutRoom extends BasePageObject {
      * Joins the breakout room.
      */
     async joinRoom() {
+        const listItem = this.participant.driver.$(`div[data-testid="${this.id}"]`);
+
+        await listItem.waitForDisplayed();
+        await listItem.waitForStable();
+
         const joinButton = this.participant.driver
             .$(`button[data-testid="join-room-${this.id}"]`);
 
-        await joinButton.waitForClickable();
+        await this.participant.driver.waitUntil(async () => {
+            await listItem.moveTo();
+
+            return await joinButton.isClickable();
+        }, {
+            timeout: 10_000,
+            interval: 500,
+            timeoutMsg: `"Join" button for breakout room ${this.id} did not become clickable`
+        });
+
         await joinButton.click();
     }
 

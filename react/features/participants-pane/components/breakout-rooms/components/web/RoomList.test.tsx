@@ -38,6 +38,13 @@ interface ITestState {
 }
 
 /**
+ * The isHighlighted each room was last rendered with, by room id.
+ */
+const rendered = vi.hoisted(() => {
+    return { rooms: {} as { [id: string]: boolean | undefined; } };
+});
+
+/**
  * What the mocked useContextMenu returns: the same references on every render, like the real hook while its menu does
  * not change.
  */
@@ -81,7 +88,14 @@ vi.mock('../../../../../base/ui/hooks/useContextMenu.web', () => {
     };
 });
 vi.mock('./AutoAssignButton', () => ({ AutoAssignButton: () => null }));
-vi.mock('./CollapsibleRoom', () => ({ CollapsibleRoom: ({ children }: { children?: unknown; }) => children }));
+vi.mock('./CollapsibleRoom', () => ({ CollapsibleRoom: (
+        { children, isHighlighted, room }:
+        { children?: unknown; isHighlighted?: boolean; room: { id: string; }; }
+) => {
+    rendered.rooms[room.id] = isHighlighted;
+
+    return children;
+} }));
 vi.mock('./JoinQuickActionButton', () => ({ default: ({ room }: { room: { id: string; }; }) => `join ${room.id}` }));
 vi.mock('./LeaveButton', () => ({ LeaveButton: () => null }));
 vi.mock('./RoomActionEllipsis', () => ({ default: () => null }));
@@ -123,6 +137,12 @@ const INITIAL_STATE: ITestState = {
                 id: 'room1',
                 jid: 'room1@breakout.example.com',
                 name: 'Breakout room #1',
+                participants: {}
+            },
+            room2: {
+                id: 'room2',
+                jid: 'room2@breakout.example.com',
+                name: 'Breakout room #2',
                 participants: {}
             }
         }
@@ -202,6 +222,7 @@ afterEach(() => {
     root = undefined;
     contextMenu.lowerMenu.mockClear();
     contextMenu.raiseContext = {};
+    rendered.rooms = {};
 });
 
 describe('RoomList', () => {
@@ -276,5 +297,21 @@ describe('RoomList', () => {
         });
 
         expect(contextMenu.lowerMenu).toHaveBeenCalledTimes(2);
+    });
+
+    it('highlights no room while no room menu is open', () => {
+        renderRoomList();
+
+        expect(rendered.rooms).toEqual({ room1: false,
+            room2: false });
+    });
+
+    it('highlights only the room whose menu is open', () => {
+        contextMenu.raiseContext = { entity: { id: 'room2' } };
+
+        renderRoomList();
+
+        expect(rendered.rooms).toEqual({ room1: false,
+            room2: true });
     });
 });
