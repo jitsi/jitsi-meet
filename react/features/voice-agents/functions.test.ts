@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+﻿import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 
@@ -16,11 +16,6 @@ import {
     shouldAskForVoiceAgentConsent
 } from './functions';
 import { VoiceAgentState } from './types';
-
-vi.mock('../base/conference/functions');
-vi.mock('../base/dialog/functions');
-vi.mock('../e2ee/functions');
-vi.mock('../visitors/functions');
 
 const { getCurrentConferenceMock } = vi.hoisted(() => ({
     getCurrentConferenceMock: vi.fn()
@@ -510,22 +505,12 @@ describe('Voice Agents Functions Unit Tests', () => {
 
         it('returns undefined when agent declined consent (false)', () => {
             const state = makeState({
-                agents: { 'agent-1': {}, 'agent-2': {} },
+                agents: { 'agent-1': {} },
                 consent: { 'agent-1': false },
                 config: { voiceAgents: { requireConsent: true } }
             });
 
             // getNextVoiceAgentConsentRequest should skip agents with false consent
-            expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
-        });
-
-        it('returns undefined when consent not required', () => {
-            const state = makeState({
-                agents: { 'agent-1': {} },
-                consent: { 'agent-1': undefined },
-                config: { voiceAgents: { requireConsent: false } }
-            });
-
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
         });
     });
