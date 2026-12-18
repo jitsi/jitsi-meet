@@ -672,6 +672,31 @@ describe('Recording Middleware Unit Tests', () => {
             );
         });
 
+        it('ignores LocalRecordingAlreadyInProgress without notifying recording stopped or failed', async () => {
+            const notifyRecordingStatusChanged = vi.fn();
+
+            vi.stubGlobal('APP', {
+                API: {
+                    notifyRecordingStatusChanged
+                }
+            });
+
+            try {
+                vi.mocked(LocalRecordingManager.startLocalRecording).mockRejectedValue(
+                    new Error('LocalRecordingAlreadyInProgress')
+                );
+                const { store } = createTestStore();
+
+                store.dispatch({ onlySelf: false, type: START_LOCAL_RECORDING });
+                await flushPromises();
+
+                expect(notifyRecordingStatusChanged).not.toHaveBeenCalled();
+                expect(showErrorNotification).not.toHaveBeenCalled();
+            } finally {
+                vi.unstubAllGlobals();
+            }
+        });
+
         it('stops local recording, updates state, and plays off sound only when not selfRecording', () => {
             const { store } = createTestStore({
                 'features/base/config': {
