@@ -60,23 +60,27 @@ describe('features/file-sharing reducer', () => {
 
         expect(state2.files).not.toBe(state1.files);
         expect(state1.files.has('file-2')).toBe(false);
+        expect(state2.files.get('file-1')).toEqual(file1);
         expect(state2.files.get('file-2')).toEqual(file2);
     });
 
     it('handles _FILE_REMOVED immutably', () => {
         const file1 = makeFile({ fileId: 'file-1' });
         const file2 = makeFile({ fileId: 'file-2', fileName: 'slides.pdf' });
-        const state1 = reducer({
+        const state1 = {
             files: new Map([
                 [ 'file-1', file1 ],
                 [ 'file-2', file2 ]
             ])
-        }, {
+        };
+        const state2 = reducer(state1, {
             type: _FILE_REMOVED,
             fileId: 'file-1'
         });
 
-        expect(state1.files).toEqual(new Map([ [ 'file-2', file2 ] ]));
+        expect(state2.files).not.toBe(state1.files);
+        expect(state1.files.has('file-1')).toBe(true);
+        expect(state2.files).toEqual(new Map([ [ 'file-2', file2 ] ]));
     });
 
     it('handles UPDATE_FILE_UPLOAD_PROGRESS for existing and missing files', () => {
