@@ -665,7 +665,7 @@ export function processDestroyConferenceEvent(stateful: IStateful, dispatch: ISt
 
     // if the jid of the room is the same as the current conference, we are being
     // notified that the current conference has been destroyed, and we need to reconnect
-    if (conference?.room?.roomjid === jid) {
+    if (jid && conference?.room?.roomjid === jid) {
         dispatch(disconnect(true, false))
             .then(() => {
                 dispatch(conferenceWillInit());
