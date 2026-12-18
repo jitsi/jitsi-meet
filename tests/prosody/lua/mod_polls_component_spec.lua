@@ -70,6 +70,13 @@ local util_stub = {
     get_room_by_name_and_subdomain = function() return nil end,
     get_occupant_by_real_jid = function() return nil end,
     is_healthcheck_room = function() return false end,
+    -- the real function is tested in util_spec.lua
+    remove_invalid_xml_chars = function(str) return str end,
+    -- the real function is tested in util_spec.lua
+    has_invalid_xml_chars = function(str)
+        return type(str) == 'string' and (str:find('[%z\1-\8\11\12\14-\31]') ~= nil
+            or str:find('\239\191[\190\191]') ~= nil)
+    end,
     table_compare = function() return true end,
 }
 

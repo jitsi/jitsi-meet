@@ -19,7 +19,7 @@ import {
     setChatSearchQuery,
     toggleChat
 } from '../../actions.web';
-import { ChatTabs } from '../../constants';
+import { CHAT_HEADER_ID, ChatTabs } from '../../constants';
 import {
     getChatSearchMatchIndex,
     getChatSearchMatches,
@@ -252,6 +252,11 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                 <div
                     className = { classes.searchContainer }
                     onKeyDown = { onSearchKeyDown }>
+                    <span
+                        className = 'sr-only'
+                        id = { CHAT_HEADER_ID }>
+                        { t(title) }
+                    </span>
                     <div className = { classes.inputWrapper }>
                         <Input
                             autoFocus = { true }
@@ -298,6 +303,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
             ) : (
                 <span
                     aria-level = { 1 }
+                    id = { CHAT_HEADER_ID }
                     role = 'heading'>
                     { t(title) }
                 </span>

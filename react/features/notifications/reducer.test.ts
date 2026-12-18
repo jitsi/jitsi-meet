@@ -10,9 +10,10 @@ import {
     SHOW_NOTIFICATION
 } from './actionTypes';
 import { NOTIFICATION_TYPE } from './constants';
+/* eslint-disable import/no-duplicates, no-duplicate-imports */
+import { INotificationsState } from './reducer';
 import './reducer';
-
-type INotificationsState = import('./reducer').INotificationsState;
+/* eslint-enable import/no-duplicates, no-duplicate-imports */
 
 /**
  * Helper to build a notification payload.

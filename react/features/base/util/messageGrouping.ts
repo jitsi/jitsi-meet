@@ -5,6 +5,12 @@
 export interface IGroupableMessage {
 
     /**
+     * Whether the message is from a visitor. The ID of a visitor is not the ID of a participant, so messages of a
+     * visitor and of a participant are never in the same group, even when their IDs are equal.
+     */
+    isFromVisitor?: boolean;
+
+    /**
      * The ID of the participant who sent the message.
      */
     participantId: string;
@@ -64,7 +70,9 @@ export function groupMessagesBySender<T extends IGroupableMessage>(
     let currentGroup: IMessageGroup<T> | null = null;
 
     for (const message of messages) {
-        if (!currentGroup || currentGroup.senderId !== message.participantId) {
+        if (!currentGroup
+                || currentGroup.senderId !== message.participantId
+                || Boolean(currentGroup.messages[0].isFromVisitor) !== Boolean(message.isFromVisitor)) {
             currentGroup = {
                 messages: [ message ],
                 senderId: message.participantId

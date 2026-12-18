@@ -86,6 +86,7 @@ export async function createVirtualBackgroundEffect(virtualBackground: IVirtualB
                 ...effect.v2StartupConfig,
                 error: String(error?.message ?? error)
             }));
+            effect.dispose();
 
             throw error;
         }

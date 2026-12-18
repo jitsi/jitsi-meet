@@ -6,6 +6,8 @@ local util = module:require 'util';
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local is_admin = util.is_admin;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
+local has_invalid_xml_chars = util.has_invalid_xml_chars;
 
 local FILE_SHARING_IDENTITY_TYPE = 'file-sharing';
 local JSON_TYPE_ADD_FILE = 'add';
@@ -87,6 +89,13 @@ function on_message(event)
             return false;
         end
 
+        -- The characters that XML 1.0 does not permit are removed from the text that goes into a stanza. Refuse
+        -- such an id, so that two ids cannot become one id in that text.
+        if has_invalid_xml_chars(msg_obj.fileId) then
+            module:log('error', 'The file id has characters that XML 1.0 does not permit: %s', stanza);
+            return false;
+        end
+
         -- make sure we overwrite data for sender so we avoid spoofing
         msg_obj.authorParticipantId = jid.resource(occupant.nick);
         msg_obj.authorParticipantJid = from;
@@ -149,9 +158,10 @@ function occupant_joined(event)
         files = room.jitsi_shared_files
     });
 
+    -- the files have strings of clients, which can have characters that XML 1.0 does not permit
     local stanza = st.message({ from = module.host; to = occupant.jid; })
         :tag('json-message', { xmlns = 'http://jitsi.org/jitmeet' })
-        :text(json_msg):up();
+        :text(remove_invalid_xml_chars(json_msg)):up();
 
     module:send(stanza);
 end
@@ -188,8 +198,9 @@ process_host_module(muc_domain_base, function(host_module, host)
             return false
         end
 
+        -- the file has strings of a client, which can have characters that XML 1.0 does not permit
         local stanza = st.message({ from = module.host; }):tag('json-message', { xmlns = 'http://jitsi.org/jitmeet' })
-            :text(json_msg):up();
+            :text(remove_invalid_xml_chars(json_msg)):up();
 
         -- send add file to all occupants except jicofo and sender
         -- if this is visitor prosody send it only to visitors

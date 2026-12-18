@@ -153,6 +153,24 @@ describe('mod_muc_password_check', () => {
             assert.strictEqual(res.status, 400);
         });
 
+        it('GET returns 400 when query string omits room param', async () => {
+            const token = mintAsapToken({ room: '*' });
+            const res = await fetch(`${BASE_URL}?prefix=mytenant`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+
+            assert.strictEqual(res.status, 400);
+        });
+
+        it('GET returns 400 when room query param is empty', async () => {
+            const token = mintAsapToken({ room: '*' });
+            const res = await fetch(`${BASE_URL}?room=`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+
+            assert.strictEqual(res.status, 400);
+        });
+
         it('PUT returns 400 when Content-Type is not application/json', async () => {
             const token = mintAsapToken({ room: '*' });
             const res = await fetch(`${BASE_URL}?room=someroom`, {

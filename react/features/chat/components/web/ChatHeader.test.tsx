@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ChatTabs } from '../../constants';
+import { CHAT_HEADER_ID, ChatTabs } from '../../constants';
 
 const { chatState, dispatch } = vi.hoisted(() => {
     const state = {
@@ -163,5 +163,26 @@ describe('ChatHeader search debounce', () => {
 
         expect(chatState.query).toBe('');
         expect(dispatch).not.toHaveBeenCalledWith({ query: 'meeting', type: 'set-query' });
+    });
+});
+
+describe('ChatHeader title', () => {
+    it('gives the title the id the message log is labelled by', () => {
+        const heading = container.querySelector('[role="heading"]');
+
+        expect(heading?.id).toBe(CHAT_HEADER_ID);
+    });
+
+    it('keeps the id the message log is labelled by while the search is open', () => {
+        flushSync(() => {
+            (container.querySelector('[aria-label="chat.search.open"]') as HTMLButtonElement).click();
+        });
+
+        const label = container.querySelectorAll(`#${CHAT_HEADER_ID}`);
+
+        expect(container.querySelector('[role="heading"]')).toBeNull();
+        expect(label).toHaveLength(1);
+        expect(label[0].textContent).toBe('chat.tabs.chat');
+        expect(label[0].className).toBe('sr-only');
     });
 });

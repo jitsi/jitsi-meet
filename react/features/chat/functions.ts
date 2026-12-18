@@ -184,6 +184,28 @@ export function isChatDisabled(state: IReduxState): boolean {
 }
 
 /**
+ * Returns whether the specified side-panel tab is available.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {ChatTabs} tab - The side-panel tab.
+ * @returns {boolean}
+ */
+export function isChatTabEnabled(state: IReduxState, tab: ChatTabs): boolean {
+    switch (tab) {
+    case ChatTabs.CHAT:
+        return !isChatDisabled(state);
+    case ChatTabs.POLLS:
+        return !arePollsDisabled(state);
+    case ChatTabs.FILE_SHARING:
+        return isFileSharingEnabled(state);
+    case ChatTabs.CLOSED_CAPTIONS:
+        return isCCTabEnabled(state);
+    default:
+        return false;
+    }
+}
+
+/**
  * Gets the default focused tab based on what features are enabled.
  * Returns the first available tab in priority order: CHAT -> POLLS -> FILE_SHARING -> CLOSED_CAPTIONS.
  *
@@ -191,23 +213,8 @@ export function isChatDisabled(state: IReduxState): boolean {
  * @returns {ChatTabs | undefined} The default focused tab.
  */
 export function getDefaultFocusedTab(state: IReduxState): ChatTabs | undefined {
-    if (!isChatDisabled(state)) {
-        return ChatTabs.CHAT;
-    }
-
-    if (!arePollsDisabled(state)) {
-        return ChatTabs.POLLS;
-    }
-
-    if (isFileSharingEnabled(state)) {
-        return ChatTabs.FILE_SHARING;
-    }
-
-    if (isCCTabEnabled(state)) {
-        return ChatTabs.CLOSED_CAPTIONS;
-    }
-
-    return undefined;
+    return [ ChatTabs.CHAT, ChatTabs.POLLS, ChatTabs.FILE_SHARING, ChatTabs.CLOSED_CAPTIONS ]
+        .find(tab => isChatTabEnabled(state, tab));
 }
 
 /**
@@ -258,25 +265,29 @@ export function escapeSearchRegExp(value: string): string {
 /**
  * Splits message text into segments, flagging which ones match the search
  * query (case-insensitive), so callers can render matches with a highlight
- * style. Shared between web and native so both wrap matches identically.
+ * style. The query is trimmed first. Only used on native, as web does its own
+ * highlighting in the Message component.
  *
  * @param {string} text - The message text.
  * @param {string} query - The search query.
  * @returns {Array<Object>}
  */
 export function getHighlightSegments(text: string, query: string): Array<{ match: boolean; text: string; }> {
-    if (!query) {
+    // Messages are matched against the trimmed query (see getChatSearchMatches), so highlight with it too.
+    const trimmedQuery = query?.trim();
+
+    if (!trimmedQuery) {
         return [ { match: false,
             text } ];
     }
 
-    const regexp = new RegExp(`(${escapeSearchRegExp(query)})`, 'gi');
+    const regexp = new RegExp(`(${escapeSearchRegExp(trimmedQuery)})`, 'gi');
 
     return text
         .split(regexp)
         .filter(part => part.length > 0)
         .map(part => ({
-            match: part.toLowerCase() === query.toLowerCase(),
+            match: part.toLowerCase() === trimmedQuery.toLowerCase(),
             text: part
         }));
 }

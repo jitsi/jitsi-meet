@@ -2230,14 +2230,14 @@ var config = {
     // If true remove the tint foreground on focused user camera in filmstrip
     // disableCameraTintForeground: false,
 
-    // File sharign service.
+    // File sharing service.
     // fileSharing: {
     //     // The URL of the file sharing service API. See resources/file-sharing.yaml for more details.
     //     apiUrl: 'https://example.com',
     //     // Whether the file sharing service is enabled or not.
     //     enabled: true,
-    //     // Maximum file size limit (-1 value disables any file size limit check)
-    //     maxFileSize: 50,
+    //     // Maximum file size limit in bytes (-1 value disables any file size limit check)
+    //     maxFileSize: 50 * 1024 * 1024,
     // },
 };
 

@@ -20,6 +20,7 @@ import {
 import { isAudioOutputManagerEnabled } from '../../../devices/functions.web';
 import { browser } from '../../../lib-jitsi-meet';
 import { ITrack } from '../../../tracks/types';
+import { getOwnValue } from '../../../util/helpers';
 import logger from '../../logger';
 
 // iOS (WebKit) ignores programmatic HTMLMediaElement.volume — it is under the user's hardware control, so
@@ -495,7 +496,7 @@ class AudioTrack extends Component<IProps> {
 function _mapStateToProps(state: IReduxState, ownProps: any) {
     const { participantsVolume } = state['features/filmstrip'];
 
-    let _volume: number | boolean | undefined = participantsVolume[ownProps.participantId];
+    let _volume: number | boolean | undefined = getOwnValue(participantsVolume, ownProps.participantId);
 
     // Driven by actual translated-audio presence, not isAudioTranslationAvailable: ducking follows the
     // media, and must not un-duck mid-playback on a permission/flag change.

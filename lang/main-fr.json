@@ -39,6 +39,72 @@
         "phone": "Téléphone",
         "speaker": "Haut-parleur"
     },
+    "audioTest": {
+        "chooseDescription": "Dites quelques mots et nous vous les ferons réécouter, pour que vous entendiez ce que les autres entendront pendant une réunion.",
+        "chooseDescriptionPrejoin": "Choisissez le microphone et les haut-parleurs avec lesquels vous rejoindrez la réunion, puis lancez le test.",
+        "chooseStep": "Choisir les appareils",
+        "chooseTitle": "Vérifiez votre microphone et vos haut-parleurs",
+        "done": "Terminé",
+        "doneDescription": "Nous utiliserons ces appareils pour vos réunions. Vous pouvez les changer à tout moment dans Paramètres › Audio.",
+        "doneHeader": "Test audio terminé",
+        "doneTitle": "Tout est prêt",
+        "header": "Test audio",
+        "headphonesHint": "Vous portez un casque ? Choisissez-le comme haut-parleurs.",
+        "heardQuestion": "Vous êtes-vous entendu clairement ?",
+        "introDescription": "Dites quelques mots et nous vous les ferons réécouter, pour que vous entendiez ce que les autres entendront. Cela prend environ 15 secondes.",
+        "introHint": "Vous pouvez faire le test à tout moment dans Paramètres › Audio.",
+        "introStart": "Tester mon audio",
+        "introTitle": "Vérifiez votre son avant de rejoindre la réunion",
+        "issue": {
+            "echo": "Il y avait de l'écho ou de la distorsion",
+            "quiet": "Ma voix était trop faible ou coupée",
+            "silent": "Je n'ai rien entendu"
+        },
+        "listenDescription": "Sur {{speaker}}",
+        "listenDescriptionDefault": "Sur vos haut-parleurs par défaut. Ce navigateur ne permet pas d'en choisir d'autres.",
+        "listenStep": "Écouter",
+        "listenTitle": "Lecture en cours",
+        "microphone": "Microphone",
+        "microphoneLevel": "Niveau du microphone",
+        "no": "Non, quelque chose ne va pas",
+        "noiseSuppressionHint": "La suppression de bruit est activée : les autres entendront moins de bruit de fond que dans cet enregistrement.",
+        "playbackError": "Impossible de lire l'enregistrement. Appuyez sur Réécouter pour réessayer.",
+        "playbackProgress": "Progression de la lecture",
+        "promptButton": "Tester mes appareils audio",
+        "promptDescription": "Enregistrez quelques secondes et réécoutez-les.",
+        "promptTitle": "Vous ne savez pas comment on vous entend ?",
+        "recordDescription": "Dites par exemple « Test, un, deux, trois. »",
+        "recordStep": "Enregistrer",
+        "recordTitle": "À l'écoute…",
+        "recording": "Enregistrement · {{seconds}} secondes",
+        "recordingError": "Impossible d'enregistrer avec ce microphone. Réessayez ou choisissez-en un autre.",
+        "recordingProgress": "Progression de l'enregistrement",
+        "replay": "Réécouter",
+        "retry": "Réessayer",
+        "settingsTip": {
+            "autoGainControl": "Vous pouvez aussi essayer d'activer ou de désactiver le contrôle automatique du gain dans Paramètres › Audio.",
+            "echoCancellation": "La suppression d'écho acoustique est désactivée. Activez-la dans Paramètres › Audio pour réduire l'écho.",
+            "noiseSuppression": "Vous pouvez aussi activer la suppression du bruit depuis la barre d'outils."
+        },
+        "skip": "Passer",
+        "speakers": "Haut-parleurs",
+        "speakersError": "Impossible de lire le son sur les haut-parleurs choisis : il a été lu sur vos haut-parleurs par défaut.",
+        "start": "Lancer le test",
+        "step": "Étape {{step}} sur 3 · {{name}}",
+        "stop": "Arrêter et réécouter",
+        "testAgain": "Refaire le test",
+        "tip": {
+            "echo": "Essayez avec un casque, ou éloignez votre microphone de vos haut-parleurs.",
+            "quiet": "Rapprochez-vous de votre microphone, vérifiez son volume d'entrée dans les paramètres son de votre ordinateur, ou choisissez-en un autre ci-dessous.",
+            "silent": "Vérifiez que votre microphone et vos haut-parleurs ne sont pas coupés dans les paramètres son de votre ordinateur, ou choisissez d'autres haut-parleurs ci-dessous."
+        },
+        "troubleshootDescription": "Qu'est-ce qui n'a pas fonctionné ?",
+        "troubleshootTitle": "Réglons le problème",
+        "unmutedHint": "Votre micro est activé : les autres participants à la réunion entendront votre test.",
+        "useAnyway": "Utiliser quand même ces appareils",
+        "waveform": "Forme d'onde de l'enregistrement",
+        "yes": "Oui, le son est bon"
+    },
     "bandwidthSettings": {
         "assumedBandwidthBps": "p. ex. 10000000 pour 10 Mbps ",
         "assumedBandwidthBpsWarning": "Des valeurs élevées peuvent provoquer des problèmes réseaux.",
@@ -796,6 +862,88 @@
         "lowBandwidthMode": "Bande passante faible"
     },
     "me": "moi",
+    "mediaPermissions": {
+        "allowAudio": "Autoriser le microphone",
+        "allowBoth": "Autoriser le microphone et la caméra",
+        "allowVideo": "Autoriser la caméra",
+        "blocked": {
+            "autoContinue": "Nous continuerons automatiquement dès que l'accès sera activé.",
+            "browserChromium": {
+                "pill": "Bloqué dans votre navigateur",
+                "step1": "Sélectionnez l'icône des paramètres du site dans la barre d'adresse et autorisez votre {{device}} pour {{domain}}.",
+                "title": "Votre navigateur bloque votre {{device}}"
+            },
+            "browserFirefox": {
+                "pill": "Bloqué dans Firefox",
+                "step1": "Sélectionnez l'icône barrée de votre {{device}} dans la barre d'adresse et supprimez le blocage.",
+                "step1Both": "Sélectionnez les icônes barrées du microphone et de la caméra dans la barre d'adresse et supprimez les blocages.",
+                "title": "Firefox bloque votre {{device}}"
+            },
+            "browserSafari": {
+                "allow": "Autoriser",
+                "askWarning": "« Demander » n'affichera plus la demande.",
+                "menuSafari": "Safari",
+                "menuSiteSettings": "Réglages pour {{domain}}…",
+                "pill": "Bloqué dans Safari",
+                "step1": "Dans la barre des menus, choisissez :",
+                "step2": "Réglez Caméra et Micro sur Autoriser.",
+                "title": "Safari bloque votre {{device}}"
+            },
+            "captureElement": "Sélectionnez le bouton ci-dessous pour le débloquer pour {{domain}}.",
+            "embedded": "Cette réunion est intégrée dans un autre site : autorisez donc l'accès pour {{domain}}.",
+            "osMac": {
+                "pill": "Bloqué par macOS",
+                "privacy": "Confidentialité et sécurité",
+                "step1": "Ouvrez Réglages Système, puis allez dans :",
+                "step2": "Activez {{app}}.",
+                "step2Generic": "Activez votre navigateur.",
+                "step3": "macOS vous demande de quitter puis de rouvrir {{browser}}. Rejoignez la réunion après le redémarrage.",
+                "step3Generic": "macOS vous demande de quitter puis de rouvrir votre navigateur. Rejoignez la réunion après le redémarrage.",
+                "title": "Votre Mac empêche {{browser}} d'utiliser votre {{device}}",
+                "titleGeneric": "Votre Mac empêche votre navigateur d'utiliser votre {{device}}"
+            },
+            "osOther": {
+                "pill": "Bloqué par votre système",
+                "step1": "Autorisez votre navigateur à utiliser votre {{device}} dans les paramètres de votre système.",
+                "title": "Votre ordinateur bloque votre {{device}}"
+            },
+            "osWindows": {
+                "desktopApps": "Autoriser les applications de bureau à accéder à votre {{device}}",
+                "deviceAccess": "Accès : {{pane}}",
+                "pill": "Bloqué par Windows",
+                "privacy": "Confidentialité et sécurité",
+                "step1": "Ouvrez Paramètres, puis allez dans :",
+                "step2": "Activez ces deux options :",
+                "title": "Windows bloque votre {{device}}"
+            },
+            "policy": {
+                "description": "Les paramètres de ce site ne l'autorisent pas. Demandez à l'administrateur du site d'autoriser le microphone et la caméra.",
+                "descriptionEmbedded": "Seul ce site peut l'autoriser. Demandez à son propriétaire d'autoriser le microphone et la caméra pour cette réunion.",
+                "pill": "Bloqué par le site",
+                "title": "Ce site bloque votre {{device}}",
+                "titleEmbedded": "Le site dans lequel cette réunion est intégrée bloque votre {{device}}"
+            },
+            "tryAgainStep": "Sélectionnez Réessayer."
+        },
+        "continueWithoutAudio": "Continuer sans microphone",
+        "continueWithoutBoth": "Continuer sans microphone ni caméra",
+        "continueWithoutVideo": "Continuer sans caméra",
+        "deviceAudio": "microphone",
+        "deviceBoth": "microphone et votre caméra",
+        "deviceVideo": "caméra",
+        "notNow": "Pas maintenant",
+        "openSystemSettings": "Ouvrir Réglages Système",
+        "openWindowsSettings": "Ouvrir les paramètres Windows",
+        "paneAudio": "Microphone",
+        "paneVideo": "Caméra",
+        "promptDescriptionAudio": "Votre navigateur va vous demander l'accès à votre microphone. Vous pouvez le désactiver à tout moment.",
+        "promptDescriptionBoth": "Votre navigateur va vous demander l'accès à votre microphone et à votre caméra. Vous pouvez les désactiver à tout moment.",
+        "promptDescriptionVideo": "Votre navigateur va vous demander l'accès à votre caméra. Vous pouvez la désactiver à tout moment.",
+        "promptTitleAudio": "Voulez-vous que les participants vous entendent pendant la réunion ?",
+        "promptTitleBoth": "Voulez-vous que les participants vous voient et vous entendent pendant la réunion ?",
+        "promptTitleVideo": "Voulez-vous que les participants vous voient pendant la réunion ?",
+        "tryAgain": "Réessayer"
+    },
     "notify": {
         "OldElectronAPPTitle": "Faille de sécurité !",
         "allowAll": "Tout autoriser",

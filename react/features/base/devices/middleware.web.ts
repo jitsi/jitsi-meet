@@ -238,10 +238,8 @@ MiddlewareRegistry.register(store => next => action => {
     }
     case UPDATE_DEVICE_LIST:
         logDevices(action.devices, 'Device list updated');
-        if (areDeviceLabelsInitialized(store.getState())) {
-            return _processPendingRequests(store, next, action);
-        }
-        break;
+
+        return _processPendingRequests(store, next, action);
     case CHECK_AND_NOTIFY_FOR_NEW_DEVICE:
         _checkAndNotifyForNewDevice(store, action.newDevices, action.oldDevices);
         break;
@@ -268,10 +266,11 @@ function _processPendingRequests({ dispatch, getState }: IStore, next: Function,
     const state = getState();
     const { pendingRequests } = state['features/base/devices'];
 
-    if (!pendingRequests || pendingRequests.length === 0) {
+    if (!pendingRequests || pendingRequests.length === 0 || !areDeviceLabelsInitialized(state)) {
         return result;
     }
 
+    dispatch(removePendingDeviceRequests());
     pendingRequests.forEach((request: any) => {
         processExternalDeviceRequest(
             dispatch,
@@ -279,7 +278,6 @@ function _processPendingRequests({ dispatch, getState }: IStore, next: Function,
             request,
             request.responseCallback);
     });
-    dispatch(removePendingDeviceRequests());
 
     return result;
 }

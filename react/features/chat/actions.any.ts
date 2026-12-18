@@ -13,7 +13,6 @@ import {
     EDIT_MESSAGE,
     MODERATE_MESSAGE,
     NOTIFY_PRIVATE_RECIPIENTS_CHANGED,
-    OPEN_CHAT,
     REMOVE_LOBBY_CHAT_PARTICIPANT,
     RETRACT_MESSAGE,
     SEND_MESSAGE,
@@ -327,49 +326,6 @@ export function setFocusedTab(tabId: ChatTabs) {
         tabId
     };
 }
-
-/**
- * Opens the chat panel with CC tab active.
- *
- * @returns {Object} The redux action.
- */
-export function openCCPanel() {
-    return async (dispatch: IStore['dispatch']) => {
-        dispatch(setFocusedTab(ChatTabs.CLOSED_CAPTIONS));
-        dispatch({
-            type: OPEN_CHAT
-        });
-    };
-}
-
-/**
- * Opens the chat panel with polls tab active.
- *
- * @returns {Object} The redux action.
- */
-export function openPollsPanel() {
-    return async (dispatch: IStore['dispatch']) => {
-        dispatch(setFocusedTab(ChatTabs.POLLS));
-        dispatch({
-            type: OPEN_CHAT
-        });
-    };
-}
-
-/**
- * Opens the chat panel with file sharing tab active.
- *
- * @returns {Object} The redux action.
- */
-export function openFileSharingPanel() {
-    return async (dispatch: IStore['dispatch']) => {
-        dispatch(setFocusedTab(ChatTabs.FILE_SHARING));
-        dispatch({
-            type: OPEN_CHAT
-        });
-    };
-}
-
 
 /**
  * Initiates the sending of messages between a moderator and a lobby attendee.

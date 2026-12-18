@@ -6,8 +6,8 @@ import { createLocalTracksF } from './functions.web';
 
 const mocks = vi.hoisted(() => {
     return {
-        createLocalTracks: vi.fn(() => Promise.resolve([])),
-        loadEffects: vi.fn(() => Promise.resolve([ undefined, undefined ]))
+        createLocalTracks: vi.fn((): Promise<object[]> => Promise.resolve([])),
+        loadEffects: vi.fn((): Promise<Array<object | undefined>> => Promise.resolve([ undefined, undefined ]))
     };
 });
 
@@ -38,5 +38,18 @@ describe('createLocalTracksF', () => {
             devices: [ 'desktop' ],
             effects: []
         }));
+    });
+
+    it('disposes the effects when the tracks cannot be created', async () => {
+        const background = { dispose: vi.fn() };
+        const noiseSuppression = {};
+
+        mocks.loadEffects.mockResolvedValueOnce([ background, noiseSuppression ]);
+        mocks.createLocalTracks.mockRejectedValueOnce(new Error('gum.permission_denied'));
+
+        await expect(createLocalTracksF({ cameraDeviceId: 'camera', micDeviceId: 'mic' }, store))
+            .rejects.toThrow('gum.permission_denied');
+
+        expect(background.dispose).toHaveBeenCalledTimes(1);
     });
 });

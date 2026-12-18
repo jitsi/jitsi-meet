@@ -30,6 +30,7 @@ const ALWAYS_ON_TOP_FILENAMES = [
 const commands = {
     addBreakoutRoom: 'add-breakout-room',
     answerKnockingParticipant: 'answer-knocking-participant',
+    approveDesktop: 'approve-desktop',
     approveVideo: 'approve-video',
     approveVisitor: 'approve-visitor',
     askToUnmute: 'ask-to-unmute',
@@ -52,6 +53,7 @@ const commands = {
     kickParticipant: 'kick-participant',
     muteEveryone: 'mute-everyone',
     muteRemoteParticipant: 'mute-remote-participant',
+    openChatTab: 'open-chat-tab',
     overwriteConfig: 'overwrite-config',
     overwriteNames: 'overwrite-names',
     password: 'password',
@@ -356,7 +358,9 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
         this._largeVideoVisible = false;
         this._prejoinVideoVisible = false;
         this._numberOfParticipants = 0;
-        this._participants = {};
+
+        // Keyed by participant ID. Without a prototype, an ID such as "constructor" does not find an inherited member.
+        this._participants = Object.create(null);
         this._myUserID = undefined;
         this._onStageParticipant = undefined;
         this._iAmvisitor = undefined;
@@ -912,11 +916,14 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {{
      *  'unreadCount': unreadCounter, // the unread message(s) counter,
      *  'isOpen': isOpen, // whether the chat panel is open or not
+     *  'tab': tab, // 'chat', 'polls', 'captions', 'files', or null when no tab is visible
      * }}
      * {@code incomingMessage} - receives event notifications about incoming
      * messages. The listener will receive object with the following structure:
      * {{
-     *  'from': from,//JID of the user that sent the message
+     *  'from': from,//JID of the user that sent the message. For a group
+     *  //message from a visitor, which has no participant ID, it is
+     *  //'visitor:' followed by the display name of the visitor
      *  'nick': nick,//the nickname of the user that sent the message
      *  'message': txt,//the text of the message
      *  'privateMessage': privateMessage,//whether the message is private
@@ -1114,6 +1121,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {@code toggleVideo} - Mutes / unmutes video. No arguments.
      * {@code toggleFilmStrip} - Hides / shows the filmstrip. No arguments.
      * {@code toggleChat} - Hides / shows chat. No arguments.
+     * {@code openChatTab} - Opens the side panel on 'chat', 'polls', 'captions' or 'files'.
+     * Unknown or unavailable tabs are ignored. Calling it again leaves the panel open.
      * {@code toggleShareScreen} - Starts / stops screen sharing. No arguments.
      *
      * @param {Object} commandList - The object with commands to be executed.

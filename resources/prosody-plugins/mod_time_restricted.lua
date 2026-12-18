@@ -20,7 +20,9 @@ local BLOCKED_CLEANUP_SECONDS = BLOCKED_CLEANUP_HOURS * 3600
 -- How often expired room names are dropped from the blocked list.
 local BLOCKED_SWEEP_INTERVAL = 300
 
-local is_healthcheck_room = module:require "util".is_healthcheck_room
+local util = module:require "util";
+local is_healthcheck_room = util.is_healthcheck_room
+local get_room_from_jid = util.get_room_from_jid
 local st = require "util.stanza"
 local json = require "cjson.safe"
 local array = require "util.array";
@@ -85,11 +87,11 @@ local function send_time_timer(room, to_jid)
     module:send(stanza);
 end
 
-module:hook("muc-room-created", function (event)
-    local room = event.room
-
-    if is_healthcheck_room(room.jid) then
-        return
+-- Starts (or restarts) the meeting's clock: stamps the start time and arms the
+-- destroy timer, replacing a timer that is already running.
+local function start_limit_timer(room)
+    if room.destroy_timer then
+        room.destroy_timer:stop();
     end
 
     room.time_restricted_created = os.time();
@@ -98,6 +100,21 @@ module:hook("muc-room-created", function (event)
         if is_healthcheck_room(room.jid) then
             return
         end
+
+        -- The host never came, so no meeting took place. Close the room to cap
+        -- how long guests can wait, but do not block its name: the host must
+        -- still be able to start the meeting later.
+        if room.time_restricted_waiting_for_host then
+            -- The persistent lobby made the room persistent, and Prosody keeps
+            -- a tombstone for a destroyed persistent room, which would refuse
+            -- the room name as "gone". mod_room_destroy does the same.
+            room:set_persistent(false);
+            room:destroy(nil, 'The host did not join in time and the meeting was closed.');
+
+            module:log('info', "the conference closed while waiting for host %s", room.jid);
+            return
+        end
+
         restricted_rooms[room.jid] = os.time();
         -- %g (not %d) so a fractional conference_max_minutes does not crash the
         -- timer; for the usual whole-minute configs it renders identically.
@@ -105,7 +122,49 @@ module:hook("muc-room-created", function (event)
 
         module:log('info', "the conference terminated %s", room.jid);
     end)
+end
+
+module:hook("muc-room-created", function (event)
+    local room = event.room
+
+    if is_healthcheck_room(room.jid) then
+        return
+    end
+
+    start_limit_timer(room);
 end)
+
+-- mod_muc_wait_for_host creates the room when the first guest arrives and
+-- holds the guests in a lobby until a host joins. That waiting time is not
+-- part of the meeting, so the clock is restarted when the host arrives.
+module:hook_global('create-persistent-lobby-room', function (event)
+    local room = event.room;
+
+    if event.reason ~= 'waiting-for-host' or not room or room.time_restricted_host_arrived
+        or not room.time_restricted_created then
+        return;
+    end
+
+    room.time_restricted_waiting_for_host = true;
+end);
+
+-- Fired by mod_muc_wait_for_host with the room JID as the only event data.
+module:hook('room_host_arrived', function (room_jid)
+    local room = get_room_from_jid(room_jid);
+
+    -- Restart only once per room: a host who leaves and comes back must not
+    -- extend the meeting.
+    if not room or not room.time_restricted_waiting_for_host then
+        return;
+    end
+
+    room.time_restricted_waiting_for_host = nil;
+    room.time_restricted_host_arrived = true;
+
+    start_limit_timer(room);
+
+    module:log('info', "the conference clock started on host arrival %s", room.jid);
+end);
 
 -- Every occupant is told the meeting's limit as soon as they join, so the
 -- client holds the full picture from the start and decides for itself when to

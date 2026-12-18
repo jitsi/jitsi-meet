@@ -282,6 +282,20 @@ export default class JitsiStreamBackgroundEffect {
     }
 
     /**
+     * Stops the effect for good and releases the V2 inference worker and the compositor's WebGL context.
+     *
+     * The track (JitsiLocalTrack) calls it when the effect is removed from it. On mute it only calls
+     * {@link stopEffect}. It can be called more than once.
+     *
+     * @returns {void}
+     */
+    dispose() {
+        this.stopEffect();
+        this._processor?.dispose();
+        this._backend?.stop().catch(() => undefined);
+    }
+
+    /**
      * Pre-initialises the V2 backend. No-op for V1 (model is loaded in the factory).
      *
      * @returns {Promise<void>}

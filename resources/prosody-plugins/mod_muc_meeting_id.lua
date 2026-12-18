@@ -18,6 +18,7 @@ local is_healthcheck_room = main_util.is_healthcheck_room;
 local internal_room_jid_match_rewrite = main_util.internal_room_jid_match_rewrite;
 local presence_check_status = main_util.presence_check_status;
 local extract_subdomain = main_util.extract_subdomain;
+local remove_invalid_xml_chars = main_util.remove_invalid_xml_chars;
 local util = module:require 'util';
 local is_transcriber = util.is_transcriber;
 
@@ -119,7 +120,8 @@ local function process_region(session, stanza)
         return;
     end
 
-    stanza:tag('jitsi_participant_region'):text(session.user_region):up();
+    -- the region is a header of the HTTP request, it can have characters that XML 1.0 does not permit
+    stanza:tag('jitsi_participant_region'):text(remove_invalid_xml_chars(session.user_region)):up();
 end
 
 --- Avoids any participant joining the room in the interval between creating the room

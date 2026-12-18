@@ -19,6 +19,7 @@ import {
 } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
 import { toState } from '../redux/functions';
+import { getOwnValue } from '../util/helpers';
 import {
     appendURLParam,
     getBackendSafePath,
@@ -95,7 +96,8 @@ export function commonUserJoinedHandling(
 
     if (!user.isHidden()) {
         const isReplacing = user?.isReplacing();
-        const isPromoted = conference?.getMetadataHandler().getMetadata()?.visitors?.promoted?.[id];
+        const promoted = conference?.getMetadataHandler().getMetadata()?.visitors?.promoted ?? {};
+        const isPromoted = getOwnValue<boolean>(promoted, id);
         const userIdentity = user.getIdentity()?.user;
 
         // the identity and avatar come from jwt and never change in the presence
@@ -557,6 +559,7 @@ export function sendLocalParticipant(
         avatarURL,
         email,
         features,
+        localRecording,
         name
     } = getLocalParticipant(stateful) ?? {};
 
@@ -579,6 +582,12 @@ export function sendLocalParticipant(
     // set after join would be ignored, so do not move this to a lazy/runtime toggle.
     if (toState(stateful)['features/base/config'].transcription?.diarize === true) {
         conference?.setLocalParticipantProperty(P_NAME_DIARIZE, true);
+    }
+
+    // A local recording keeps running when the participant moves to or from a breakout room,
+    // so let the people in the new room know about it, the same way they would on start.
+    if (localRecording && toState(stateful)['features/base/config'].localRecording?.notifyAllParticipants) {
+        conference?.setLocalParticipantProperty('localRecording', true);
     }
 
     conference?.setDisplayName(name);

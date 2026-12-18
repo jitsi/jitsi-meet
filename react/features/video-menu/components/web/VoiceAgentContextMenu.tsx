@@ -6,6 +6,7 @@ import Avatar from '../../../base/avatar/components/Avatar';
 import { IParticipant } from '../../../base/participants/types';
 import ContextMenu from '../../../base/ui/components/web/ContextMenu';
 import ContextMenuItemGroup from '../../../base/ui/components/web/ContextMenuItemGroup';
+import { getOwnValue } from '../../../base/util/helpers';
 import { setVolume, setVolumeMuted } from '../../../filmstrip/actions.web';
 import { showOverflowDrawer } from '../../../toolbox/functions.web';
 import { hasVoiceAgentMenuItems } from '../../functions.web';
@@ -87,7 +88,7 @@ const VoiceAgentContextMenu = ({
     const dispatch = useDispatch();
     const _overflowDrawer: boolean = useSelector(showOverflowDrawer);
     const { participantsVolume } = useSelector((state: IReduxState) => state['features/filmstrip']);
-    const _volume = participantsVolume[participant.id] ?? 1;
+    const _volume = getOwnValue(participantsVolume, participant.id) ?? 1;
 
     const clickHandler = useCallback(() => onSelect(true), [ onSelect ]);
 

@@ -30,7 +30,8 @@ export function getReceiverVideoQualityLevel(availableHeight: number, heightToLe
  * {@code undefined} if the map contains invalid values.
  */
 export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: number]: string; }) {
-    if (typeof minHeightForQualityLvl !== 'object'
+    if (!minHeightForQualityLvl
+        || typeof minHeightForQualityLvl !== 'object'
         || Object.keys(minHeightForQualityLvl).map(lvl => Number(lvl))
             .find(lvl => lvl === null || isNaN(lvl) || lvl < 0)) {
         return undefined;
@@ -42,7 +43,7 @@ export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: 
             .sort((a, b) => a - b);
     const map = new Map();
 
-    Object.values(VIDEO_QUALITY_LEVELS).sort()
+    Object.values(VIDEO_QUALITY_LEVELS).sort((a, b) => a - b)
         .forEach(value => {
             if (value > VIDEO_QUALITY_LEVELS.NONE) {
                 map.set(value, value);
@@ -61,5 +62,5 @@ export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: 
         map.set(level, appQuality);
     }
 
-    return map;
+    return new Map([ ...map.entries() ].sort(([ a ], [ b ]) => a - b));
 }
