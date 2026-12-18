@@ -1,7 +1,6 @@
 import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
-import { IReduxState } from '../app/types';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -13,7 +12,7 @@ import {
 import { NOTIFICATION_TYPE } from './constants';
 import './reducer';
 
-type INotificationsState = IReduxState['features/notifications'];
+type INotificationsState = import('./reducer').INotificationsState;
 
 /**
  * Helper to build a notification payload.
