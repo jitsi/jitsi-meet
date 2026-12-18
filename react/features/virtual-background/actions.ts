@@ -53,7 +53,7 @@ function getCameraBackground(state: IReduxState): IVirtualBackground | undefined
         return undefined;
     }
 
-    const running = camera._streamEffect?._options?.virtualBackground;
+    const running = camera._streamEffect?.virtualBackground;
 
     return running ? { ...running, backgroundEffectEnabled: true } : NO_BACKGROUND;
 }

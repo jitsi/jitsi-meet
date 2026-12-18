@@ -69,7 +69,7 @@ function makeStore(initial: Object = { backgroundEffectEnabled: false, selectedT
  */
 function makeTrack(running?: Object) {
     const track: any = {
-        _streamEffect: running && { _options: { virtualBackground: running } },
+        _streamEffect: running && { virtualBackground: running },
         busy: false,
         setEffect: vi.fn(async (e?: Object) => {
             if (track.busy) {
@@ -87,10 +87,10 @@ function makeTrack(running?: Object) {
 
 const effectFor = (virtualBackground: Object) => {
     return {
-        _options: { virtualBackground },
         dispose: vi.fn(),
         initPromise: Promise.resolve(),
-        onInferenceFailure: null
+        onInferenceFailure: null,
+        virtualBackground
     };
 };
 
@@ -231,7 +231,7 @@ describe('toggleBackgroundEffect', () => {
             store.dispatch(toggleBackgroundEffect({ ...B, backgroundEffectEnabled: true }, camera))
         ]);
 
-        expect(camera._streamEffect._options.virtualBackground).toEqual(expect.objectContaining({ selectedThumbnail: 'b' }));
+        expect(camera._streamEffect.virtualBackground).toEqual(expect.objectContaining({ selectedThumbnail: 'b' }));
         expect(store.background()).toEqual(expect.objectContaining({ backgroundEffectEnabled: true, selectedThumbnail: 'b' }));
         expect(mocks.showWarningNotification).not.toHaveBeenCalled();
     });
