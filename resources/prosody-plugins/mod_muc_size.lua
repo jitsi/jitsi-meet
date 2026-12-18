@@ -183,17 +183,17 @@ function handle_get_room_size(event)
     if room then
         local occupants = room._occupants;
         if occupants then
-            participant_count = iterators.count(room:each_occupant());
+            for _, occupant in room:each_occupant() do
+                if not is_focus(occupant.nick) then
+                    participant_count = participant_count + 1;
+                end
+            end
         end
         log("debug",
             "there are %s occupants in room", tostring(participant_count));
     else
         log("debug", "no such room exists");
         return { status_code = 404; };
-    end
-
-    if participant_count > 1 then
-        participant_count = participant_count - 1;
     end
 
     return { status_code = 200; body = [[{"participants":]]..participant_count..[[}]] };
