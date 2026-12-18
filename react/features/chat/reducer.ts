@@ -432,17 +432,23 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             unreadMessagesCount: state.focusedTab === ChatTabs.CHAT ? 0 : state.unreadMessagesCount
         };
 
-    case CLOSE_CHAT:
+    case CLOSE_CHAT: {
+        // On web, closing the panel from another tab leaves chat unread. On mobile,
+        // Chat.tsx dispatches close after a tab press has already moved focusedTab,
+        // so close still marks the messages the user just read.
+        const markMessagesRead = navigator.product === 'ReactNative' || isChatTabVisible(state);
+
         return {
             ...state,
             isOpen: false,
-            lastReadMessage: _getLatestMessage(state.messages),
+            lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
             privateMessageRecipient: action.participant,
             isLobbyChatActive: false,
             searchQuery: '',
             searchMatchIndex: 0,
-            unreadMessagesCount: 0
+            unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
         };
+    }
 
     case SET_LOBBY_CHAT_RECIPIENT: {
         const markMessagesRead = Boolean(action.open) && state.focusedTab === ChatTabs.CHAT;

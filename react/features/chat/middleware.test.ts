@@ -571,6 +571,73 @@ describe('chat/middleware', () => {
             expect(mocks.resetUnreadPollsCount).not.toHaveBeenCalled();
             expect(notifyChatUpdated).toHaveBeenCalledWith(0, false);
         });
+
+        const createChatStore = (chatOverrides: Partial<IReduxState['features/chat']>) => {
+            const chatReducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
+            const baseChat = chatReducer(undefined, { type: '@@INIT' });
+            const initialState = {
+                'features/base/config': {},
+                'features/chat': {
+                    ...baseChat,
+                    ...chatOverrides
+                },
+                'features/dynamic-branding': {
+                    groupChatRequiresPermission: false
+                }
+            } as IReduxState;
+            const reducer = (state = initialState, action: AnyAction) => ({
+                ...state,
+                'features/chat': chatReducer(state['features/chat'], action)
+            });
+
+            return createStore(reducer, initialState, applyMiddleware(...MiddlewareRegistry._elements));
+        };
+
+        it.each([ ChatTabs.POLLS, ChatTabs.FILE_SHARING ])(
+            'reports the remaining unread count when the panel is closed from the %s tab',
+            focusedTab => {
+                const message = createMessage({ messageId: 'remote-1' });
+                const store = createChatStore({
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ message ],
+                    unreadMessagesCount: 1
+                });
+
+                store.dispatch({ type: CLOSE_CHAT });
+
+                const chatState = store.getState()['features/chat'];
+
+                expect(chatState.isOpen).toBe(false);
+                expect(chatState.lastReadMessage).toBeUndefined();
+                expect(chatState.unreadMessagesCount).toBe(1);
+                expect(getUnreadCount(store.getState())).toBe(1);
+                expect(notifyChatUpdated).toHaveBeenLastCalledWith(1, false);
+
+                store.dispatch({ tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+                store.dispatch({ type: OPEN_CHAT });
+
+                expect(store.getState()['features/chat'].unreadMessagesCount).toBe(0);
+                expect(getUnreadCount(store.getState())).toBe(0);
+                expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, true);
+            });
+
+        it('reports zero unread messages when the panel is closed while the chat tab is visible', () => {
+            const message = createMessage({ messageId: 'remote-1' });
+            const store = createChatStore({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: true,
+                messages: [ message ],
+                unreadMessagesCount: 1
+            });
+
+            store.dispatch({ type: CLOSE_CHAT });
+
+            expect(store.getState()['features/chat'].unreadMessagesCount).toBe(0);
+            expect(store.getState()['features/chat'].lastReadMessage).toBe(message);
+            expect(getUnreadCount(store.getState())).toBe(0);
+            expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, false);
+        });
     });
 
     describe('SET_FOCUSED_TAB & OPEN_CHAT', () => {

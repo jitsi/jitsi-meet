@@ -155,17 +155,19 @@ MiddlewareRegistry.register(store => next => action => {
     case CLOSE_CHAT: {
         const { focusedTab } = getState()['features/chat'];
 
-        // The reducer marks all the messages as read on close, whatever tab was focused.
-        unreadCount = 0;
-
         if (focusedTab === ChatTabs.POLLS) {
             dispatch(resetUnreadPollsCount());
         }
 
+        // On web the reducer marks chat read on close only when the Chat tab is visible,
+        // and always on mobile. Report the count after that update.
+        const result = next(action);
+
         if (typeof APP !== 'undefined') {
-            APP.API.notifyChatUpdated(unreadCount, false);
+            APP.API.notifyChatUpdated(getUnreadCount(getState()), false);
         }
-        break;
+
+        return result;
     }
 
     case ENDPOINT_MESSAGE_RECEIVED: {

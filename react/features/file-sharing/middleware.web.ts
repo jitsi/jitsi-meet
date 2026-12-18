@@ -8,6 +8,7 @@ import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { addMessage } from '../chat/actions.any';
 import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
+import { isChatTabVisible } from '../chat/functions';
 import { showErrorNotification, showNotification, showSuccessNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../notifications/constants';
 import { I_AM_VISITOR_MODE } from '../visitors/actionTypes';
@@ -157,7 +158,7 @@ MiddlewareRegistry.register(store => next => action => {
             store.dispatch(addMessage({
                 displayName: file.authorParticipantName,
                 fileMetadata: file,
-                hasRead: isLocalFile,
+                hasRead: isLocalFile || isChatTabVisible(state['features/chat']),
                 isReaction: false,
                 lobbyChat: false,
                 message: '', // Empty message as the file metadata contains all info

@@ -328,6 +328,61 @@ describe('Chat Reducer Unit Tests', () => {
             expect(state.lastReadMessage).toBe(state.messages[0]);
         });
 
+        it.each([ ChatTabs.POLLS, ChatTabs.FILE_SHARING, ChatTabs.CLOSED_CAPTIONS ])(
+            'keeps unread chat messages when the panel is closed from the %s tab',
+            focusedTab => {
+                const message = createMessage({ messageId: 'remote-1' });
+                let state = reducer(createState({
+                    focusedTab,
+                    isOpen: true,
+                    messages: [ message ],
+                    unreadMessagesCount: 1
+                }), { type: CLOSE_CHAT });
+
+                expect(state.isOpen).toBe(false);
+                expect(state.lastReadMessage).toBeUndefined();
+                expect(state.unreadMessagesCount).toBe(1);
+                expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(1);
+
+                state = reducer(createState(state), { tabId: ChatTabs.CHAT, type: SET_FOCUSED_TAB });
+                state = reducer(createState(state), { type: OPEN_CHAT });
+
+                expect(state.isOpen).toBe(true);
+                expect(state.focusedTab).toBe(ChatTabs.CHAT);
+                expect(state.unreadMessagesCount).toBe(0);
+                expect(state.lastReadMessage).toBe(state.messages[0]);
+                expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
+            });
+
+        it('marks messages read when the panel is closed while the chat tab is visible', () => {
+            const message = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.CHAT,
+                isOpen: true,
+                messages: [ message ],
+                unreadMessagesCount: 1
+            }), { type: CLOSE_CHAT });
+
+            expect(state.isOpen).toBe(false);
+            expect(state.lastReadMessage).toBe(message);
+            expect(state.unreadMessagesCount).toBe(0);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(0);
+        });
+
+        it('keeps the read marker when close is dispatched again after the panel is already closed', () => {
+            const message = createMessage({ messageId: 'remote-1' });
+            const state = reducer(createState({
+                focusedTab: ChatTabs.POLLS,
+                isOpen: false,
+                messages: [ message ],
+                unreadMessagesCount: 1
+            }), { type: CLOSE_CHAT });
+
+            expect(state.lastReadMessage).toBeUndefined();
+            expect(state.unreadMessagesCount).toBe(1);
+            expect(getUnreadCount({ 'features/chat': state } as IReduxState)).toBe(1);
+        });
+
         it('marks existing unread messages as read when reopening the chat tab', () => {
             let state = createState({ focusedTab: ChatTabs.CHAT });
 
@@ -892,6 +947,7 @@ describe('Chat Reducer Unit Tests', () => {
             const msg1 = createMessage({ messageId: 'msg-1' });
             const msg2 = createMessage({ messageId: 'msg-2' });
             const state = createState({
+                focusedTab: ChatTabs.CHAT,
                 isLobbyChatActive: true,
                 isOpen: true,
                 messages: [ msg1, msg2 ],
@@ -916,14 +972,18 @@ describe('Chat Reducer Unit Tests', () => {
             const newestMsg = createMessage({ messageId: 'msg-newest', timestamp: 2000 });
             const olderMsg = createMessage({ messageId: 'msg-older', timestamp: 1000 });
             const state = createState({
+                focusedTab: ChatTabs.POLLS,
                 isOpen: true,
-                messages: [ newestMsg, olderMsg ]
+                messages: [ newestMsg, olderMsg ],
+                unreadMessagesCount: 2
             });
 
             const closedState = reducer(state, { type: CLOSE_CHAT });
 
             expect(closedState.isOpen).toBe(false);
             expect(closedState.lastReadMessage).toBe(newestMsg);
+            expect(closedState.unreadMessagesCount).toBe(0);
+            expect(getUnreadCount({ 'features/chat': closedState } as IReduxState)).toBe(0);
         });
 
         it('sets lobby recipient and activates lobby chat on SET_LOBBY_CHAT_RECIPIENT', () => {
