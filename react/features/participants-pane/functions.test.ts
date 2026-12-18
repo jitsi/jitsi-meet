@@ -100,11 +100,11 @@ describe('participantMatchesSearch', () => {
     });
 
     it('ignores spaces around the search', () => {
-        expect(participantMatchesSearch(jose, '  José  ')).toBe(true);
+        expect(participantMatchesSearch(jose, '  jose  ')).toBe(true);
     });
 
     it('uses the display name when there is no name', () => {
-        expect(participantMatchesSearch({ displayName: 'Zoë' }, 'zoë')).toBe(true);
+        expect(participantMatchesSearch({ displayName: 'Zoë' }, 'zoe')).toBe(true);
     });
 
     it('does not match other names', () => {
