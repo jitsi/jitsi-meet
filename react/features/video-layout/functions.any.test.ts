@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState, IStore } from '../app/types';
+import { pinParticipant } from '../base/participants/actions';
 import { FakeParticipant } from '../base/participants/types';
 import { VIDEO_QUALITY_LEVELS } from '../video-quality/constants';
 
@@ -27,19 +28,11 @@ const mocks = vi.hoisted(() => ({
     isStageFilmstripAvailable: vi.fn(),
     isTileViewModeDisabled: vi.fn(),
     isTopPanelEnabled: vi.fn(),
-    isVideoPlaying: vi.fn(),
-    pinParticipant: vi.fn((id: string | null) => ({
-        type: 'PIN_PARTICIPANT',
-        participant: { id }
-    }))
+    isVideoPlaying: vi.fn()
 }));
 
 vi.mock('../base/flags/functions', () => ({
     getFeatureFlag: mocks.getFeatureFlag
-}));
-
-vi.mock('../base/participants/actions', () => ({
-    pinParticipant: mocks.pinParticipant
 }));
 
 vi.mock('../base/participants/functions', () => ({
@@ -164,16 +157,25 @@ describe('Video Layout Functions Unit Tests', () => {
             expect(shouldDisplayTileView(makeState())).toBe(true);
         });
 
-        it('returns false for 1-on-1 calls, etherpad editing, pinned participant, shared video, and recorder', () => {
+        it('returns false for 1-on-1 calls', () => {
             mocks.getParticipantCount.mockReturnValueOnce(2);
             expect(shouldDisplayTileView(makeState())).toBe(false);
+        });
 
+        it('returns false when etherpad is being edited', () => {
             expect(shouldDisplayTileView(makeState({ etherpadEditing: true }))).toBe(false);
-            expect(shouldDisplayTileView(makeState({ iAmRecorder: true }))).toBe(false);
+        });
 
+        it('returns false for recorder', () => {
+            expect(shouldDisplayTileView(makeState({ iAmRecorder: true }))).toBe(false);
+        });
+
+        it('returns false when a participant is pinned', () => {
             mocks.getPinnedParticipant.mockReturnValueOnce({ id: 'p2' });
             expect(shouldDisplayTileView(makeState())).toBe(false);
+        });
 
+        it('returns false when shared video is playing', () => {
             mocks.isVideoPlaying.mockReturnValueOnce(true);
             expect(shouldDisplayTileView(makeState())).toBe(false);
         });
@@ -184,6 +186,22 @@ describe('Video Layout Functions Unit Tests', () => {
             expect(shouldDisplayTileView(makeState({ remoteScreenShares: [ 'ss-1' ] }))).toBe(false);
 
             mocks.isFollowMeActive.mockReturnValueOnce(true);
+            expect(shouldDisplayTileView(makeState({ remoteScreenShares: [ 'ss-1' ] }))).toBe(true);
+        });
+
+        it('keeps tile view for remote screenshare when top panel is disabled', () => {
+            mocks.isTopPanelEnabled.mockReturnValue(false);
+
+            expect(shouldDisplayTileView(makeState({ remoteScreenShares: [ 'ss-1' ] }))).toBe(true);
+        });
+
+        it('keeps tile view for remote screenshare when AUTO_PIN_LATEST_SCREEN_SHARE is false', () => {
+            mocks.isTopPanelEnabled.mockReturnValue(true);
+            vi.stubGlobal('interfaceConfig', {
+                AUTO_PIN_LATEST_SCREEN_SHARE: false,
+                VERTICAL_FILMSTRIP: true
+            });
+
             expect(shouldDisplayTileView(makeState({ remoteScreenShares: [ 'ss-1' ] }))).toBe(true);
         });
     });
@@ -206,9 +224,11 @@ describe('Video Layout Functions Unit Tests', () => {
 
             mocks.isStageFilmstripAvailable.mockReturnValueOnce(true);
             expect(getCurrentLayout(state)).toBe(LAYOUTS.STAGE_FILMSTRIP_VIEW);
+            expect(mocks.isStageFilmstripAvailable).toHaveBeenCalledWith(state, 2);
 
             mocks.isStageFilmstripAvailable.mockReturnValueOnce(false);
             expect(getCurrentLayout(state)).toBe(LAYOUTS.VERTICAL_FILMSTRIP_VIEW);
+            expect(mocks.isStageFilmstripAvailable).toHaveBeenCalledWith(state, 2);
         });
 
         it('returns HORIZONTAL_FILMSTRIP_VIEW when VERTICAL_FILMSTRIP is false', () => {
@@ -250,7 +270,7 @@ describe('Video Layout Functions Unit Tests', () => {
                 getState: makeState as unknown as IStore['getState']
             });
 
-            expect(mocks.pinParticipant).toHaveBeenCalledWith(null);
+            expect(dispatch).toHaveBeenCalledWith(pinParticipant(null));
             expect(dispatch).toHaveBeenCalledTimes(1);
         });
 
@@ -264,7 +284,7 @@ describe('Video Layout Functions Unit Tests', () => {
                 getState: makeState as unknown as IStore['getState']
             });
 
-            expect(mocks.pinParticipant).toHaveBeenCalledWith('user-1');
+            expect(dispatch).toHaveBeenCalledWith(pinParticipant('user-1'));
             expect(dispatch).toHaveBeenCalledTimes(1);
         });
 
@@ -278,7 +298,7 @@ describe('Video Layout Functions Unit Tests', () => {
                 getState: makeState as unknown as IStore['getState']
             });
 
-            expect(mocks.pinParticipant).toHaveBeenCalledWith('ss-2');
+            expect(dispatch).toHaveBeenCalledWith(pinParticipant('ss-2'));
             expect(dispatch).toHaveBeenCalledTimes(1);
         });
 
