@@ -13,9 +13,6 @@ const googleApi = vi.hoisted(() => ({
 }));
 
 vi.mock('../invite/functions', () => ({}));
-vi.mock('../recording/components/LiveStream/functions', () => ({
-    getLiveStreaming: () => ({ enabled: false })
-}));
 vi.mock('./googleApi', () => ({ default: googleApi }));
 
 describe('Google API sign-in', () => {
@@ -44,7 +41,7 @@ describe('Google API sign-in', () => {
         expect(dispatch.mock.calls).toEqual([ [ setGoogleAPIState(GOOGLE_API_STATES.LOADED) ] ]);
     });
 
-    it('recognizes a user with an existing session without prompting again', async () => {
+    it('marks an existing session signed in without calling sign-in', async () => {
         googleApi.isSignedIn.mockResolvedValue(true);
 
         await loadGoogleAPI()(dispatch, getState);
