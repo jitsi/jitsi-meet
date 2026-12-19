@@ -14,7 +14,7 @@ import Checkbox from '../../../../base/ui/components/web/Checkbox';
 import ContextMenu from '../../../../base/ui/components/web/ContextMenu';
 import ContextMenuItem from '../../../../base/ui/components/web/ContextMenuItem';
 import ContextMenuItemGroup from '../../../../base/ui/components/web/ContextMenuItemGroup';
-import { checkBlurSupport, checkVirtualBackgroundEnabled } from '../../../../virtual-background/functions';
+import { checkVirtualBackgroundEnabled, isVirtualBackgroundSupported } from '../../../../virtual-background/functions';
 import { openSettingsDialog } from '../../../actions';
 import { SETTINGS_TABS } from '../../../constants';
 import { createLocalVideoTrack, createLocalVideoTracks } from '../../../functions.web';
@@ -301,10 +301,13 @@ const VideoSettingsContent = ({
         } else {
             previewProps['aria-checked'] = false;
             previewProps.onClick = _onEntryClick(deviceId);
-            previewProps.onKeyPress = (e: React.KeyboardEvent) => {
+            previewProps.onKeyDown = (e: React.KeyboardEvent) => {
                 if (e.key === ' ' || e.key === 'Enter') {
                     e.preventDefault();
-                    previewProps.onClick();
+
+                    if (!e.repeat) {
+                        previewProps.onClick();
+                    }
                 }
             };
         }
@@ -394,7 +397,7 @@ const mapStateToProps = (state: IReduxState) => {
         disableLocalVideoFlip,
         localFlipX: Boolean(localFlipX),
         videoInputDevices: state['features/base/devices'].availableDevices.videoInput ?? [],
-        visibleVirtualBackground: checkBlurSupport()
+        visibleVirtualBackground: isVirtualBackgroundSupported(state)
         && checkVirtualBackgroundEnabled(state)
     };
 };

@@ -92,6 +92,11 @@ export default class JitsiStreamBackgroundEffect {
     initPromise: Promise<void> = Promise.resolve();
 
     /**
+     * The background this effect draws, on either engine.
+     */
+    readonly virtualBackground: IVirtualBackground;
+
+    /**
      * Called once when V2 inference fails persistently mid-session.
      *
      * @param {Function} cb - Failure callback, or null to clear.
@@ -138,6 +143,8 @@ export default class JitsiStreamBackgroundEffect {
             model: any,
             virtualBackground: IVirtualBackground,
             v2Init?: IV2EffectInit) {
+        this.virtualBackground = virtualBackground;
+
         // Workaround for FF issue https://bugzilla.mozilla.org/show_bug.cgi?id=1388974
         this._outputCanvasElement = document.createElement('canvas');
         this._outputCanvasElement.getContext('2d');

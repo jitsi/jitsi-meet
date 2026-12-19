@@ -96,6 +96,14 @@ describe('JitsiStreamBackgroundEffect', () => {
         expect(mocks.compositorDispose).toHaveBeenCalledTimes(1);
     });
 
+    it('exposes the background it draws on both engines', async () => {
+        const v2 = await createEffect();
+        const v1 = new JitsiStreamBackgroundEffect({}, { backgroundType: 'blur', blurValue: 8 } as any);
+
+        expect(v2.virtualBackground).toEqual({ backgroundType: 'blur', blurValue: 25 });
+        expect(v1.virtualBackground).toEqual({ backgroundType: 'blur', blurValue: 8 });
+    });
+
     it('can be disposed more than once', async () => {
         const effect = await createEffect();
 

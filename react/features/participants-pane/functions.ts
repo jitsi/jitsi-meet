@@ -243,7 +243,8 @@ searchString: string) {
     }
     const participantName = normalizeAccents(participant?.name || participant?.displayName || '')
         .toLowerCase();
-    const lowerCaseSearchString = searchString.trim().toLowerCase();
+    const lowerCaseSearchString = normalizeAccents(searchString).trim()
+        .toLowerCase();
 
     return participantName.includes(lowerCaseSearchString);
 }

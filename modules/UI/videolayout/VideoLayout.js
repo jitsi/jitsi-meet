@@ -222,16 +222,12 @@ const VideoLayout = {
 
         // if we are hiding a container and there is focusedVideo
         // (pinned remote video) use its video type,
-        // if not then use default type - large video
+        // if not, or if it has no video, then use default type - large video
 
         if (!show) {
             const pinnedId = this.getPinnedId();
 
-            if (pinnedId) {
-                containerTypeToShow = this.getRemoteVideoType(pinnedId);
-            } else {
-                containerTypeToShow = VIDEO_CONTAINER_TYPE;
-            }
+            containerTypeToShow = (pinnedId && this.getRemoteVideoType(pinnedId)) || VIDEO_CONTAINER_TYPE;
         }
 
         return largeVideo.showContainer(containerTypeToShow);

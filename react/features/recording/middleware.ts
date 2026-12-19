@@ -483,6 +483,10 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             }
         })
         .catch(err => {
+            if (err.message === 'LocalRecordingAlreadyInProgress') {
+                return;
+            }
+
             logger.error('Capture failed', err);
 
             let descriptionKey = 'recording.error';

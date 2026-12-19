@@ -236,8 +236,8 @@ const ContextMenu = ({
             height = Math.min(MAX_HEIGHT, outerHeight);
 
             container.style.top = offsetTop + height > offsetHeight + scrollTop
-                ? `${offsetTop - outerHeight}`
-                : `${offsetTop}`;
+                ? `${offsetTop - outerHeight}px`
+                : `${offsetTop}px`;
 
             setIsHidden(false);
         } else {
