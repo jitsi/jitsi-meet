@@ -6,7 +6,7 @@ import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import { transcriberJoined, transcriberLeft } from './actions';
 import './reducer';
-// eslint-disable-next-line no-duplicate-imports, import/no-duplicates
+// eslint-disable-next-line no-duplicate-imports
 import type { ITranscribingState } from './reducer';
 
 describe('features/transcribing reducer', () => {
