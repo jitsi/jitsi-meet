@@ -16,6 +16,7 @@ import {
     VIDEO_TYPE,
     VideoType
 } from '../media/constants';
+import { isAudioMuted, isVideoMuted } from '../media/functions';
 import { getLocalParticipant } from '../participants/functions';
 
 import {
@@ -341,9 +342,11 @@ export function showNoDataFromSourceError(jitsiTrack: any) {
  * @param {JitsiConference} [conference] - The conference from which to remove
  * and add the tracks. If one is not provided, the conference in the redux store
  * will be used.
+ * @param {boolean} [preserveMuteState=false] - Whether the replacement should follow the app's mute state.
  * @returns {Function}
  */
-export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJitsiConference) {
+export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJitsiConference,
+        preserveMuteState = false) {
     return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         conference
 
@@ -351,7 +354,15 @@ export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJi
             || (conference = getState()['features/base/conference'].conference);
 
         if (conference) {
-            await conference.replaceTrack(oldTrack, newTrack);
+            // A muted preview track may have been kept out of the conference.
+            const conferenceTrack = preserveMuteState && !conference.getLocalTracks().includes(oldTrack)
+                ? null : oldTrack;
+
+            await conference.replaceTrack(conferenceTrack, newTrack);
+        }
+
+        if (preserveMuteState && newTrack) {
+            return dispatch(replaceLocalPreviewTrack(oldTrack, newTrack));
         }
 
         return dispatch(replaceStoredTracks(oldTrack, newTrack));
@@ -359,17 +370,34 @@ export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJi
 }
 
 /**
- * Replaces a preview track before joining, with the new track's mute state already set.
+ * Stores a prepared preview replacement while preserving the app's mute state.
  *
- * @param {JitsiLocalTrack|undefined} oldTrack - The previous preview track.
+ * @param {JitsiLocalTrack|null} oldTrack - The previous preview track.
  * @param {JitsiLocalTrack} newTrack - The prepared replacement.
  * @returns {Function}
  */
 export function replaceLocalPreviewTrack(oldTrack: any, newTrack: any) {
-    return async (dispatch: IStore['dispatch']) => {
+    return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const mediaType = newTrack.getType();
+        const getMuted = mediaType === MEDIA_TYPE.AUDIO ? isAudioMuted : isVideoMuted;
+
         // Update the preview before awaiting disposal, so mute actions target the replacement.
         const removed = oldTrack && dispatch(trackRemoved(oldTrack));
-        const added = dispatch(replaceStoredTracks(null, newTrack, true));
+        const isMuted = newTrack.isMuted();
+
+        sendAnalytics(createTrackMutedEvent(mediaType, 'track.replaced', isMuted));
+        logger.log(`Replace ${mediaType} track - ${isMuted ? 'muted' : 'unmuted'}`);
+
+        const added = dispatch(_addTracks([ newTrack ])).then(async () => {
+            // A mute action during conference replacement may have targeted the previous track.
+            const currentState = getState();
+            const currentMuted = getMuted(currentState);
+            const currentTrack = getLocalTrack(currentState['features/base/tracks'], mediaType)?.jitsiTrack;
+
+            if (currentTrack === newTrack && newTrack.isMuted() !== currentMuted) {
+                await (currentMuted ? newTrack.mute() : newTrack.unmute());
+            }
+        });
         const disposed = oldTrack && _disposeTracks([ oldTrack ])
             .catch((error: Error) => logger.warn('Error disposing previous preview track', error));
 
@@ -382,10 +410,9 @@ export function replaceLocalPreviewTrack(oldTrack: any, newTrack: any) {
  *
  * @param {JitsiLocalTrack|null} oldTrack - The track to dispose.
  * @param {JitsiLocalTrack|null} newTrack - The track to use instead.
- * @param {boolean} [preserveMuteState] - Whether to preserve the app's mute state.
  * @returns {Function}
  */
-function replaceStoredTracks(oldTrack: any, newTrack: any, preserveMuteState = false) {
+function replaceStoredTracks(oldTrack: any, newTrack: any) {
     return async (dispatch: IStore['dispatch']) => {
         // We call dispose after doing the replace because dispose will
         // try and do a new o/a after the track removes itself. Doing it
@@ -396,21 +423,22 @@ function replaceStoredTracks(oldTrack: any, newTrack: any, preserveMuteState = f
         }
 
         if (newTrack) {
+            // The mute state of the new track should be reflected in the app's mute state. For example, if the
+            // app is currently muted and changing to a new track that is not muted, the app's mute state
+            // should be falsey. As such, emit a mute event here to set up the app to reflect the track's mute
+            // state. If this is not done, the current mute state of the app will be reflected on the track,
+            // not vice-versa.
+            const setMuted = newTrack.isVideoTrack()
+                ? newTrack.getVideoType() === VIDEO_TYPE.DESKTOP
+                    ? setScreenshareMuted
+                    : setVideoMuted
+                : setAudioMuted;
             const isMuted = newTrack.isMuted();
 
             sendAnalytics(createTrackMutedEvent(newTrack.getType(), 'track.replaced', isMuted));
             logger.log(`Replace ${newTrack.getType()} track - ${isMuted ? 'muted' : 'unmuted'}`);
 
-            if (!preserveMuteState) {
-                // By default, the replacement track supplies the app's new mute state.
-                const setMuted = newTrack.isVideoTrack()
-                    ? newTrack.getVideoType() === VIDEO_TYPE.DESKTOP
-                        ? setScreenshareMuted
-                        : setVideoMuted
-                    : setAudioMuted;
-
-                dispatch(setMuted(isMuted));
-            }
+            dispatch(setMuted(isMuted));
             await dispatch(_addTracks([ newTrack ]));
         }
     };

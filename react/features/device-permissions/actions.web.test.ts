@@ -5,7 +5,8 @@ import {
     handleEndedTrack,
     hideVideoPermissionPrompt,
     retryDevices,
-    showPermissionGuidance
+    showPermissionGuidance,
+    stopLocalCameraOnMobile
 } from './actions.web';
 
 const mocks = vi.hoisted(() => {
@@ -291,6 +292,18 @@ describe('handleEndedTrack', () => {
         expect(mocks.createLocalTracksF).toHaveBeenCalledWith({ devices: [ 'video' ] });
         expect(conference.useVideoStream).toHaveBeenCalledWith(track);
         expect(dispatched()).toEqual([]);
+    });
+
+    it('ignores the stream end when switching away from the active camera on mobile', async () => {
+        mocks.isMobileBrowser.mockReturnValueOnce(true);
+        jitsiTrack.stopStream = vi.fn();
+
+        expect(stopLocalCameraOnMobile(state)?.jitsiTrack).toBe(jitsiTrack);
+        await run();
+
+        expect(jitsiTrack.stopStream).toHaveBeenCalledOnce();
+        expect(mocks.createLocalTracksF).not.toHaveBeenCalled();
+        expect(conference.useVideoStream).not.toHaveBeenCalled();
     });
 
     it('turns the device off and reports why when it can\'t be used again', async () => {

@@ -6,6 +6,7 @@ import { openDialog } from '../base/dialog/actions';
 import { isDialogOpen } from '../base/dialog/functions';
 import { isMobileBrowser } from '../base/environment/utils';
 import { JitsiTrackErrors } from '../base/lib-jitsi-meet';
+import { MEDIA_TYPE } from '../base/media/constants';
 import { createLocalTracksA } from '../base/tracks/actions.any';
 import { getLocalTrack } from '../base/tracks/functions.any';
 import { createLocalTracksF } from '../base/tracks/functions.web';
@@ -224,6 +225,23 @@ export function hideVideoPermissionPrompt(id?: number) {
  */
 export function ignoreTrackEnd(jitsiTrack: any) {
     endedTracks.add(jitsiTrack);
+}
+
+/**
+ * Releases the active camera before opening a different camera on mobile browsers.
+ *
+ * @param {IReduxState} state - The current app state.
+ * @returns {ITrack|undefined} The track that was stopped, if any.
+ */
+export function stopLocalCameraOnMobile(state: IReduxState) {
+    const track = getLocalTrack(state['features/base/tracks'], MEDIA_TYPE.VIDEO);
+
+    if (isMobileBrowser() && track && !track.muted) {
+        ignoreTrackEnd(track.jitsiTrack);
+        track.jitsiTrack.stopStream();
+
+        return track;
+    }
 }
 
 /**

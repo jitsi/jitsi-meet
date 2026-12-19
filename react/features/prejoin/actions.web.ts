@@ -5,18 +5,24 @@ import { getCurrentConference } from '../base/conference/functions';
 import { updateConfig } from '../base/config/actions';
 import { getDialOutStatusUrl, getDialOutUrl } from '../base/config/functions';
 import { connect } from '../base/connection/actions';
+import { setAudioMuted } from '../base/media/actions';
 import { isAudioMuted, isVideoMuted } from '../base/media/functions';
 import { updateSettings } from '../base/settings/actions';
-import { replaceLocalPreviewTrack, replaceLocalTrack } from '../base/tracks/actions';
+import { replaceLocalPreviewTrack, replaceLocalTrack, trackRemoved } from '../base/tracks/actions';
 import {
     createLocalTracksF,
     getLocalAudioTrack,
     getLocalVideoTrack
 } from '../base/tracks/functions';
+import { ITrack } from '../base/tracks/types';
 import { openURLInBrowser } from '../base/util/openURLInBrowser';
+import { stopLocalCameraOnMobile } from '../device-permissions/actions.web';
 import { executeDialOutRequest, executeDialOutStatusRequest, getDialInfoPageURL } from '../invite/functions';
-import { showErrorNotification } from '../notifications/actions';
+import { getIsLobbyVisible } from '../lobby/functions';
+import { showErrorNotification, showWarningNotification } from '../notifications/actions';
+import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
 import { INotificationProps } from '../notifications/types';
+import { iAmVisitor } from '../visitors/functions';
 
 import {
     PREJOIN_JOINING_IN_PROGRESS,
@@ -69,8 +75,14 @@ const STATUS_REQ_FREQUENCY = 2000;
  */
 const STATUS_REQ_CAP = 45;
 
-// Complete switches in selection order so two requests cannot replace the same track.
-const inputTrackSwitches: Partial<Record<'audio' | 'video', Promise<void>>> = {};
+interface IInputTrackSwitchQueue {
+    completion: Promise<void>;
+    request: symbol;
+    stoppedCamera?: ITrack;
+}
+
+// Serialize switches for each input and skip queued selections superseded before capture starts.
+const inputTrackSwitches: Partial<Record<'audio' | 'video', IInputTrackSwitchQueue>> = {};
 
 /**
  * Polls for status change after dial out.
@@ -282,6 +294,9 @@ export function joinConferenceWithoutAudio() {
         }
 
         dispatch(setJoiningInProgress(true));
+
+        // An input switch may still be preparing a replacement microphone.
+        dispatch(setAudioMuted(true));
         const tracks = state['features/base/tracks'];
         const audioTrack = getLocalAudioTrack(tracks)?.jitsiTrack;
 
@@ -374,15 +389,31 @@ export function replaceVideoTrackById(deviceId: string) {
 }
 
 /**
- * Checks whether a device switch can still update the preview.
+ * Checks whether an input selection should use the preview device switch queue.
+ *
+ * @param {IReduxState} state - The current app state.
+ * @param {string} mediaType - The type of input track to replace.
+ * @returns {boolean}
+ */
+export function shouldUsePreviewDeviceSwitch(state: IReduxState, mediaType: 'audio' | 'video') {
+    return Boolean(inputTrackSwitches[mediaType]
+        || isPrejoinPageVisible(state)
+        || getIsLobbyVisible(state)
+        || state['features/prejoin'].joiningInProgress
+        || state['features/base/conference'].joining);
+}
+
+/**
+ * Checks whether a preview switch can safely replace the current input.
  *
  * @param {IReduxState} state - The current app state.
  * @returns {boolean}
  */
 function canSwitchPrejoinDevice(state: IReduxState) {
-    return isPrejoinPageVisible(state)
-        && !state['features/prejoin'].joiningInProgress
-        && !getCurrentConference(state);
+    const { joiningInProgress, showPrejoin } = state['features/prejoin'];
+
+    // Before the MUC join starts, the joining conference can replace its own track.
+    return !joiningInProgress || Boolean(showPrejoin && state['features/base/conference'].joining);
 }
 
 /**
@@ -398,36 +429,52 @@ function replaceInputTrackById(deviceId: string, mediaType: 'audio' | 'video') {
         const getLocalTrack = isAudio ? getLocalAudioTrack : getLocalVideoTrack;
         const getMuted = isAudio ? isAudioMuted : isVideoMuted;
         const deviceSetting = isAudio ? 'micDeviceId' : 'cameraDeviceId';
-        const replace = async () => {
-            if (!canSwitchPrejoinDevice(getState())) {
-                return;
-            }
-
+        const request = Symbol();
+        const queue: IInputTrackSwitchQueue = inputTrackSwitches[mediaType]
+            ?? { completion: Promise.resolve(), request };
+        const isLatest = () => queue.request === request;
+        const isStoppedCameraCurrent = (state: IReduxState) => Boolean(queue.stoppedCamera
+            && !state['features/base/conference'].leaving
+            && getLocalVideoTrack(state['features/base/tracks'])?.jitsiTrack === queue.stoppedCamera.jitsiTrack);
+        const captureAndReplace = async (requestedDeviceId: string, restoring = false) => {
             let newTrack;
-            let replaced = false;
 
             try {
+                const beforeCapture = getState();
+
+                if (!isAudio && !restoring && !isStoppedCameraCurrent(beforeCapture)) {
+                    queue.stoppedCamera = stopLocalCameraOnMobile(beforeCapture);
+                }
+
+                // Finish replacing a camera we stopped even if joining starts during capture.
+                const canReplace = restoring || isStoppedCameraCurrent(getState())
+                    ? isStoppedCameraCurrent : canSwitchPrejoinDevice;
+
                 [ newTrack ] = await createLocalTracksF({
-                    [deviceSetting]: deviceId,
+                    [deviceSetting]: requestedDeviceId,
                     devices: [ mediaType ]
                 }, { dispatch,
                     getState });
 
                 let state = getState();
 
-                while (canSwitchPrejoinDevice(state)) {
+                while (canReplace(state)) {
                     const muted = getMuted(state);
 
                     if (newTrack.isMuted() === muted) {
-                        const oldTrack = getLocalTrack(state['features/base/tracks'])?.jitsiTrack;
-                        const selectedDeviceId = newTrack.getDeviceId();
+                        const oldTrack = getLocalTrack(state['features/base/tracks'])?.jitsiTrack ?? null;
+                        const conference = getCurrentConference(state);
 
-                        logger.info(`Switching ${mediaType} input device to ${selectedDeviceId}`);
-                        await dispatch(replaceLocalPreviewTrack(oldTrack, newTrack));
-                        replaced = true;
-                        dispatch(updateSettings({ [deviceSetting]: selectedDeviceId }));
+                        logger.info(`Switching ${mediaType} input device to ${newTrack.getDeviceId()}`);
+                        await dispatch(conference && !iAmVisitor(state)
+                            ? replaceLocalTrack(oldTrack, newTrack, conference, true)
+                            : replaceLocalPreviewTrack(oldTrack, newTrack));
 
-                        return;
+                        if (!restoring && getLocalTrack(getState()['features/base/tracks'])?.jitsiTrack === newTrack) {
+                            dispatch(updateSettings({ [deviceSetting]: newTrack.getDeviceId() }));
+                        }
+
+                        return true;
                     }
 
                     await (muted ? newTrack.mute() : newTrack.unmute());
@@ -437,22 +484,92 @@ function replaceInputTrackById(deviceId: string, mediaType: 'audio' | 'video') {
                     state = getState();
                 }
             } catch (err) {
-                if (canSwitchPrejoinDevice(getState())) {
+                if (restoring) {
+                    throw err;
+                }
+
+                const currentState = getState();
+
+                if (isLatest() && canSwitchPrejoinDevice(currentState) && !isStoppedCameraCurrent(currentState)) {
                     dispatch(setDeviceStatusWarning(`prejoin.${mediaType}TrackError`));
                 }
                 logger.log(`Error replacing ${mediaType} track`, err);
             } finally {
-                if (!replaced && newTrack && getLocalTrack(getState()['features/base/tracks'])?.jitsiTrack !== newTrack) {
+                if (newTrack && getLocalTrack(getState()['features/base/tracks'])?.jitsiTrack !== newTrack) {
                     await newTrack.dispose().catch((error: Error) => logger.warn('Error disposing unused track', error));
                 }
             }
         };
+        const replace = async () => {
+            const state = getState();
 
-        const change = inputTrackSwitches[mediaType]?.then(replace) ?? replace();
+            if (!isLatest() || (!canSwitchPrejoinDevice(state) && !isStoppedCameraCurrent(state))) {
+                return;
+            }
 
-        inputTrackSwitches[mediaType] = change;
+            await captureAndReplace(deviceId);
+        };
 
-        return change;
+        const completion = queue.completion.then(replace, replace).finally(async () => {
+            if (!isLatest()) {
+                return;
+            }
+
+            try {
+                const stoppedTrack = queue.stoppedCamera?.jitsiTrack;
+
+                if (!stoppedTrack || !isStoppedCameraCurrent(getState())) {
+                    return;
+                }
+
+                // Give queued selections a chance to succeed before reopening the previous camera.
+                try {
+                    const restored = await captureAndReplace(stoppedTrack.getDeviceId(), true);
+
+                    if (!restored || !isLatest()) {
+                        return;
+                    }
+                } catch (error) {
+                    logger.warn('Unable to reopen the previous camera', error);
+
+                    const state = getState();
+
+                    if (!isLatest() || !isStoppedCameraCurrent(state)) {
+                        return;
+                    }
+
+                    // A switch queued during removal may be dropped once the stopped camera is gone.
+                    await dispatch(replaceLocalTrack(stoppedTrack, null, getCurrentConference(state), true))
+                        .catch((err: Error) => {
+                            logger.warn('Unable to remove the stopped camera track', err);
+                            if (isStoppedCameraCurrent(getState())) {
+                                dispatch(trackRemoved(stoppedTrack));
+                            }
+                        });
+                }
+
+                const state = getState();
+
+                if (isPrejoinPageVisible(state) || getIsLobbyVisible(state)) {
+                    dispatch(setDeviceStatusWarning('prejoin.videoTrackError'));
+                } else {
+                    dispatch(showWarningNotification({
+                        descriptionKey: 'prejoin.videoTrackError',
+                        titleKey: 'deviceError.cameraError'
+                    }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
+                }
+            } finally {
+                if (isLatest()) {
+                    delete inputTrackSwitches[mediaType];
+                }
+            }
+        });
+
+        queue.completion = completion;
+        queue.request = request;
+        inputTrackSwitches[mediaType] = queue;
+
+        return completion;
     };
 }
 
