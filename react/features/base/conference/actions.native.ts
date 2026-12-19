@@ -1,6 +1,7 @@
 import { IStore } from '../../app/types';
 import { setAudioMuted, setVideoMuted } from '../media/actions';
 import { MEDIA_TYPE, MediaType, VIDEO_MUTISM_AUTHORITY } from '../media/constants';
+import { createDesiredLocalTracks } from '../tracks/actions.native';
 
 export * from './actions.any';
 
@@ -25,5 +26,21 @@ export function setupVisitorStartupMedia(mediaTypes: Array<MediaType>) {
                 dispatch(setVideoMuted(false, VIDEO_MUTISM_AUTHORITY.USER, true));
             }
         });
+    };
+}
+
+/**
+ * Creates the local tracks again for a silent reconnect to the same room. The local tracks are destroyed when the
+ * conference is cleared, so create the ones for the media that was on before, like a move to a breakout room does.
+ *
+ * @param {boolean} audioMuted - Whether the local audio was muted (or missing) before the reconnect.
+ * @param {boolean} videoMuted - Whether the local video was muted (or missing) before the reconnect.
+ * @returns {Function}
+ */
+export function createLocalTracksForReconnect(audioMuted: boolean, videoMuted: boolean) {
+    return (dispatch: IStore['dispatch']) => {
+        dispatch(setAudioMuted(audioMuted));
+        dispatch(setVideoMuted(videoMuted));
+        dispatch(createDesiredLocalTracks());
     };
 }

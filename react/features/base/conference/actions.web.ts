@@ -1,8 +1,13 @@
 import { IStore } from '../../app/types';
-import { gumPending } from '../media/actions';
+import { gumPending, setInitialGUMPromise } from '../media/actions';
 import { MEDIA_TYPE, MediaType } from '../media/constants';
 import { IGUMPendingState } from '../media/types';
-import { createAndAddInitialAVTracks } from '../tracks/actions.web';
+import {
+    createAndAddInitialAVTracks,
+    createInitialAVTracks,
+    displayErrorsForCreateInitialLocalTracks,
+    setGUMPendingStateOnFailedTracks
+} from '../tracks/actions.web';
 
 export * from './actions.any';
 
@@ -21,5 +26,52 @@ export function setupVisitorStartupMedia(media: Array<MediaType>) {
         if (media && Array.isArray(media) && media.length > 0) {
             dispatch(createAndAddInitialAVTracks(media));
         }
+    };
+}
+
+/**
+ * Creates the local tracks again for a silent reconnect to the same room. The local tracks are destroyed when the
+ * conference is cleared, and the reconnect joins with the tracks of the initial GUM promise, so give it new tracks for
+ * the media that was on before.
+ *
+ * @param {boolean} audioMuted - Whether the local audio was muted (or missing) before the reconnect.
+ * @param {boolean} videoMuted - Whether the local video was muted (or missing) before the reconnect.
+ * @returns {Function}
+ */
+export function createLocalTracksForReconnect(audioMuted: boolean, videoMuted: boolean) {
+    return (dispatch: IStore['dispatch']) => {
+        const devices: Array<MediaType> = [];
+
+        // The old local tracks are gone, so the mute state has to come from base/media until the new tracks are added
+        // (like APP.conference.joinRoom does for a move to a breakout room).
+        APP.conference._localTracksInitialized = false;
+
+        !audioMuted && devices.push(MEDIA_TYPE.AUDIO);
+        !videoMuted && devices.push(MEDIA_TYPE.VIDEO);
+
+        const initialGUMPromise = Promise.withResolvers<{ errors?: any; tracks: Array<any>; }>();
+
+        dispatch(setInitialGUMPromise(initialGUMPromise));
+
+        if (!devices.length) {
+            initialGUMPromise.resolve({ tracks: [] });
+
+            return;
+        }
+
+        dispatch(createInitialAVTracks({ devices }))
+            .then(({ tracks, errors }: { errors: any; tracks: Array<any>; }) => {
+                setGUMPendingStateOnFailedTracks(tracks, dispatch);
+                dispatch(displayErrorsForCreateInitialLocalTracks(errors));
+                dispatch(gumPending(devices, IGUMPendingState.NONE));
+                initialGUMPromise.resolve({
+                    errors,
+                    tracks
+                });
+            })
+            .catch(() => {
+                dispatch(gumPending(devices, IGUMPendingState.NONE));
+                initialGUMPromise.resolve({ tracks: [] });
+            });
     };
 }
