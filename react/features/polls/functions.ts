@@ -146,7 +146,7 @@ export function getPollVoterNames(state: IReduxState, pollId: string): Record<st
         }
 
         for (const voter of answer.voters) {
-            if (!(voter.id in voterNames)) {
+            if (!Object.prototype.hasOwnProperty.call(voterNames, voter.id)) {
                 voterNames[voter.id] = getParticipantById(state, voter.id)
                     ? getParticipantDisplayName(state, voter.id)
                     : voter.name;

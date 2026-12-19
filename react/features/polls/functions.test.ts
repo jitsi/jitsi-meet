@@ -307,5 +307,35 @@ describe('Polls Functions Unit Tests', () => {
             });
             expect(mocks.getParticipantDisplayName).toHaveBeenCalledTimes(1);
         });
+
+        it('handles voter ids that match Object.prototype keys such as toString and constructor', () => {
+            mocks.getParticipantById.mockImplementation((_state, id: string) =>
+                id === 'toString' ? { id: 'toString', name: 'ToString User' } : undefined);
+            mocks.getParticipantDisplayName.mockImplementation((_state, id: string) =>
+                id === 'toString' ? 'ToString User' : '');
+
+            const state = makeState({
+                polls: {
+                    'poll-1': {
+                        answers: [
+                            {
+                                name: 'Yes',
+                                voters: [
+                                    { id: 'toString', name: 'Fallback' },
+                                    { id: 'constructor', name: 'Constructor User' }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            });
+
+            const voterNames = getPollVoterNames(state, 'poll-1');
+
+            expect(Object.prototype.hasOwnProperty.call(voterNames, 'toString')).toBe(true);
+            expect(Object.prototype.hasOwnProperty.call(voterNames, 'constructor')).toBe(true);
+            expect(voterNames.toString).toBe('ToString User');
+            expect(voterNames.constructor).toBe('Constructor User');
+        });
     });
 });
