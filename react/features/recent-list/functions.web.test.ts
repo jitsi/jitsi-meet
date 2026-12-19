@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { isRecentListEnabled, toDisplayableList } from './functions.web';
 
@@ -24,6 +24,7 @@ describe('Recent List Web Functions Unit Tests', () => {
                 }
             ];
 
+            const original = structuredClone(input);
             const result = toDisplayableList(input);
 
             expect(result).toEqual([
@@ -43,9 +44,7 @@ describe('Recent List Web Functions Unit Tests', () => {
                 }
             ]);
 
-            // Ensure original array order was not mutated.
-            expect(input[0].conference).toBe('https://meet.jit.si/FirstRoom');
-            expect(input[1].conference).toBe('https://meet.jit.si/Second%20Room');
+            expect(input).toEqual(original);
         });
 
         it('safely handles malformed percent-encoding and query/hash fragments', () => {
@@ -85,25 +84,15 @@ describe('Recent List Web Functions Unit Tests', () => {
     });
 
     describe('isRecentListEnabled', () => {
-        const originalInterfaceConfig = (globalThis as { interfaceConfig?: Record<string, unknown>; }).interfaceConfig;
-
         afterEach(() => {
-            if (originalInterfaceConfig === undefined) {
-                delete (globalThis as { interfaceConfig?: Record<string, unknown>; }).interfaceConfig;
-            } else {
-                (globalThis as { interfaceConfig?: Record<string, unknown>; }).interfaceConfig = originalInterfaceConfig;
-            }
+            vi.unstubAllGlobals();
         });
 
         it('returns interfaceConfig.RECENT_LIST_ENABLED', () => {
-            (globalThis as { interfaceConfig?: Record<string, unknown>; }).interfaceConfig = {
-                RECENT_LIST_ENABLED: true
-            };
+            vi.stubGlobal('interfaceConfig', { RECENT_LIST_ENABLED: true });
             expect(isRecentListEnabled()).toBe(true);
 
-            (globalThis as { interfaceConfig?: Record<string, unknown>; }).interfaceConfig = {
-                RECENT_LIST_ENABLED: false
-            };
+            vi.stubGlobal('interfaceConfig', { RECENT_LIST_ENABLED: false });
             expect(isRecentListEnabled()).toBe(false);
         });
     });
