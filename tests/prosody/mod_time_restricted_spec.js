@@ -371,8 +371,8 @@ describe('mod_time_restricted', () => {
          * Creates a room with a moderator in it and one breakout room, which
          * focus creates as jicofo does.
          *
-         * @returns {Promise<object>} the breakout room JID, the moderator and
-         * the time the main room was created.
+         * @returns {Promise<object>} the breakout room JID, the main room JID,
+         * the moderator and the time the main room was created.
          */
         async function roomWithBreakoutRoom() {
             const r = room();
@@ -400,15 +400,20 @@ describe('mod_time_restricted', () => {
 
             return { breakoutJid,
                 createdAt,
+                mainJid: r,
                 moderator };
         }
 
         it('tells an occupant of a breakout room how much time the main room has left', async () => {
-            const { breakoutJid, createdAt, moderator } = await roomWithBreakoutRoom();
+            const { breakoutJid, createdAt, mainJid, moderator } = await roomWithBreakoutRoom();
 
             // Join later than the main room was created, so a fresh clock for
             // the breakout room would show.
             await new Promise(resolve => setTimeout(resolve, Math.max(0, createdAt + LATE_JOIN_DELAY_MS - Date.now())));
+
+            // Leave the main room first, as a client does when it moves to a
+            // breakout room.
+            await moderator.leaveRoom(mainJid);
 
             const joined = await moderator.joinRoom(breakoutJid);
 
@@ -424,6 +429,43 @@ describe('mod_time_restricted', () => {
                 payload.elapsedSeconds >= Math.floor(LATE_JOIN_DELAY_MS / 1000),
                 `elapsedSeconds must count from the main room's creation, got ${payload.elapsedSeconds}`
             );
+        });
+
+        it('sends breakout occupants back to a main room that refuses them once the limit is reached', async () => {
+            const { breakoutJid, mainJid, moderator } = await roomWithBreakoutRoom();
+
+            await moderator.leaveRoom(mainJid);
+            await moderator.joinRoom(breakoutJid);
+
+            // The breakout room goes with its main room, and names the main
+            // room as the place to go next, so a client tries to rejoin it.
+            const presence = await moderator.waitForPresence(
+                p => p.attrs.type === 'unavailable' && p.attrs.from?.startsWith(`${breakoutJid}/`),
+                DESTROY_WAIT_MS);
+            const destroy = presence
+                .getChild('x', 'http://jabber.org/protocol/muc#user')
+                ?.getChild('destroy');
+
+            assert.ok(destroy, 'the breakout room must be destroyed');
+            assert.equal(destroy.attrs.jid, mainJid, 'the breakout room must point back to the main room');
+
+            // The main room name is blocked, so that rejoin is refused with the
+            // same error a client shows as the time-limit message.
+            const probe = await createXmppClient({ domain: 'auth.localhost',
+                username: 'focus',
+                password: 'focussecret' });
+
+            try {
+                const rejoin = await probe.joinRoom(mainJid, 'focus', { timeout: 5000 });
+
+                assert.equal(rejoin.attrs.type, 'error', 'rejoining the main room must be refused');
+                assert.ok(
+                    rejoin.getChild('error')?.getChild('resource-constraint'),
+                    'the refusal must be a resource-constraint error'
+                );
+            } finally {
+                await probe.disconnect();
+            }
         });
     });
 
