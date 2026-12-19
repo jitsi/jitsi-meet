@@ -7,6 +7,7 @@ import { POLLS_CLOSE_FEATURE } from './constants';
 import {
     canClosePoll,
     getPoll,
+    getPollVoterNames,
     getUnreadPollCount,
     hasIdenticalAnswers,
     isCreatePollDisabled,
@@ -18,6 +19,8 @@ import { IAnswerData, IPollData } from './types';
 const mocks = vi.hoisted(() => {
     return {
         getLocalParticipant: vi.fn(),
+        getParticipantById: vi.fn(),
+        getParticipantDisplayName: vi.fn(),
         iAmVisitor: vi.fn(),
         isJwtFeatureEnabled: vi.fn(),
         isLocalParticipantModerator: vi.fn(),
@@ -33,6 +36,8 @@ vi.mock('../base/jwt/functions', () => ({
 }));
 vi.mock('../base/participants/functions', () => ({
     getLocalParticipant: mocks.getLocalParticipant,
+    getParticipantById: mocks.getParticipantById,
+    getParticipantDisplayName: mocks.getParticipantDisplayName,
     isLocalParticipantModerator: mocks.isLocalParticipantModerator
 }));
 vi.mock('../visitors/functions', () => ({
@@ -247,6 +252,60 @@ describe('Polls Functions Unit Tests', () => {
             });
 
             expect(canClosePoll(state, 'poll-1')).toBe(false);
+        });
+    });
+
+    describe('getPollVoterNames', () => {
+        it('returns an empty object when the poll is missing or has no voters', () => {
+            expect(getPollVoterNames(makeState(), 'missing')).toEqual({});
+
+            const state = makeState({
+                polls: {
+                    'poll-1': {
+                        answers: [
+                            { name: 'Yes' },
+                            { name: 'No', voters: undefined }
+                        ]
+                    }
+                }
+            });
+
+            expect(getPollVoterNames(state, 'poll-1')).toEqual({});
+        });
+
+        it('resolves active participants via getParticipantDisplayName and falls back to stored name', () => {
+            mocks.getParticipantById.mockImplementation((_state, id: string) =>
+                id === 'p1' ? { id: 'p1', name: 'Alice Renamed' } : undefined);
+            mocks.getParticipantDisplayName.mockImplementation((_state, id: string) =>
+                id === 'p1' ? 'Alice Renamed' : '');
+
+            const state = makeState({
+                polls: {
+                    'poll-1': {
+                        answers: [
+                            {
+                                name: 'Yes',
+                                voters: [
+                                    { id: 'p1', name: 'Alice' },
+                                    { id: 'p2', name: 'Bob (Left)' }
+                                ]
+                            },
+                            {
+                                name: 'No',
+                                voters: [
+                                    { id: 'p1', name: 'Alice' }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            });
+
+            expect(getPollVoterNames(state, 'poll-1')).toEqual({
+                p1: 'Alice Renamed',
+                p2: 'Bob (Left)'
+            });
+            expect(mocks.getParticipantDisplayName).toHaveBeenCalledTimes(1);
         });
     });
 });
