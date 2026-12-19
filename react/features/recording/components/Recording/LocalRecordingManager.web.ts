@@ -2,12 +2,17 @@
 import * as ebml from 'ts-ebml/dist/EBML.min.js';
 import { v4 as uuidV4 } from 'uuid';
 
-import { IStore } from '../../../app/types';
+import { IReduxState, IStore } from '../../../app/types';
 import { getRoomName } from '../../../base/conference/functions';
 import { isMobileBrowser } from '../../../base/environment/utils';
 import { browser } from '../../../base/lib-jitsi-meet';
 import { MEDIA_TYPE } from '../../../base/media/constants';
-import { getLocalTrack, getTrackState } from '../../../base/tracks/functions';
+import {
+    getLocalMicrophoneTrack,
+    getLocalTrack,
+    getTrackState,
+    isLocalTrackMuted
+} from '../../../base/tracks/functions';
 import { isEmbedded } from '../../../base/util/embedUtils';
 import { showErrorNotification } from '../../../notifications/actions';
 import { stopLocalVideoRecording } from '../../actions.any';
@@ -19,14 +24,18 @@ interface ISelfRecording {
 }
 
 interface ILocalRecordingManager {
-    addAudioTrackToLocalRecording: (track: MediaStreamTrack) => void;
     audioContext: AudioContext | undefined;
     audioDestination: MediaStreamAudioDestinationNode | undefined;
+    closeAudioMixer: () => void;
+    desktopAudioSource: MediaStreamAudioSourceNode | undefined;
+    desktopAudioStream: MediaStream | undefined;
     getFilename: () => string;
     initializeAudioMixer: () => void;
     isRecordingLocally: () => boolean;
     isSupported: () => boolean;
     mediaType: string;
+    microphoneSource: MediaStreamAudioSourceNode | undefined;
+    microphoneTrack: MediaStreamTrack | undefined;
     mixAudioStream: (stream: MediaStream) => void;
     recorder: MediaRecorder | undefined;
     roomName: string;
@@ -35,6 +44,8 @@ interface ILocalRecordingManager {
     startTime: number | undefined;
     stopLocalRecording: () => void;
     stream: MediaStream | undefined;
+    updateDesktopAudio: (state: IReduxState) => void;
+    updateMicrophone: (state: IReduxState) => void;
 }
 
 /**
@@ -56,6 +67,10 @@ const LocalRecordingManager: ILocalRecordingManager = {
     stream: undefined,
     audioContext: undefined,
     audioDestination: undefined,
+    desktopAudioSource: undefined,
+    desktopAudioStream: undefined,
+    microphoneSource: undefined,
+    microphoneTrack: undefined,
     roomName: '',
     selfRecording: {
         on: false,
@@ -79,6 +94,29 @@ const LocalRecordingManager: ILocalRecordingManager = {
     initializeAudioMixer() {
         this.audioContext = new AudioContext();
         this.audioDestination = this.audioContext.createMediaStreamDestination();
+
+        // Without any source the mixer outputs no data, and Chrome doesn't write the video before the first audio data.
+        const silence = this.audioContext.createConstantSource();
+
+        silence.offset.value = 0;
+        silence.start();
+        silence.connect(this.audioDestination);
+    },
+
+    /**
+     * Closes the audio context used for mixing audio tracks and forgets the sources mixed in it, so that the next
+     * recording connects them again.
+     *
+     * @returns {void}
+     */
+    closeAudioMixer() {
+        this.audioContext?.close().catch(() => {}); // eslint-disable-line @typescript-eslint/no-empty-function
+        this.audioContext = undefined;
+        this.audioDestination = undefined;
+        this.desktopAudioSource = undefined;
+        this.desktopAudioStream = undefined;
+        this.microphoneSource = undefined;
+        this.microphoneTrack = undefined;
     },
 
     /**
@@ -94,20 +132,44 @@ const LocalRecordingManager: ILocalRecordingManager = {
     },
 
     /**
-     * Adds audio track to the recording stream.
+     * Updates the shared desktop audio in the mix: it is the one shared now, if any.
      *
-     * @param {MediaStreamTrack} track - The track to be added.
+     * @param {IReduxState} state - The redux state.
      * @returns {void}
      */
-    addAudioTrackToLocalRecording(track) {
-        if (this.selfRecording.on) {
+    updateDesktopAudio(state) {
+        const stream: MediaStream | undefined = state['features/screen-share'].desktopAudioTrack?.getOriginalStream();
+
+        if (!this.audioContext || !this.audioDestination || stream === this.desktopAudioStream) {
             return;
         }
-        if (track) {
-            const stream = new MediaStream([ track ]);
 
-            this.mixAudioStream(stream);
+        this.desktopAudioSource?.disconnect();
+        this.desktopAudioSource = stream && this.audioContext.createMediaStreamSource(stream);
+        this.desktopAudioSource?.connect(this.audioDestination);
+        this.desktopAudioStream = stream;
+    },
+
+    /**
+     * Updates the microphone in the mix: it is the one in use now, and none while it is muted. The latter can't be left
+     * to the media track alone, because the noise suppression effect enables it even when the microphone is muted.
+     *
+     * @param {IReduxState} state - The redux state.
+     * @returns {void}
+     */
+    updateMicrophone(state) {
+        const track = isLocalTrackMuted(getTrackState(state), MEDIA_TYPE.AUDIO)
+            ? undefined
+            : getLocalMicrophoneTrack(state);
+
+        if (!this.audioContext || !this.audioDestination || track === this.microphoneTrack) {
+            return;
         }
+
+        this.microphoneSource?.disconnect();
+        this.microphoneSource = track && this.audioContext.createMediaStreamSource(new MediaStream([ track ]));
+        this.microphoneSource?.connect(this.audioDestination);
+        this.microphoneTrack = track;
     },
 
     /**
@@ -170,23 +232,22 @@ const LocalRecordingManager: ILocalRecordingManager = {
             const tracks = getTrackState(getState());
 
             if (onlySelf) {
-                const audioTrack: MediaStreamTrack | undefined = getLocalTrack(tracks, MEDIA_TYPE.AUDIO)?.jitsiTrack?.track;
                 let videoTrack: MediaStreamTrack | undefined = getLocalTrack(tracks, MEDIA_TYPE.VIDEO)?.jitsiTrack?.track;
 
                 if (videoTrack && videoTrack.readyState !== 'live') {
                     videoTrack = undefined;
                 }
 
-                if (!audioTrack && !videoTrack) {
+                if (!getLocalMicrophoneTrack(getState()) && !videoTrack) {
                     throw new Error('NoLocalStreams');
                 }
 
                 this.selfRecording.withVideo = Boolean(videoTrack);
-                const localTracks: MediaStreamTrack[] = [];
-
-                audioTrack && localTracks.push(audioTrack.clone());
-                videoTrack && localTracks.push(videoTrack.clone());
-                this.stream = new MediaStream(localTracks);
+                this.initializeAudioMixer();
+                this.stream = new MediaStream([
+                    ...this.audioDestination?.stream.getAudioTracks() || [],
+                    ...videoTrack ? [ videoTrack.clone() ] : []
+                ]);
             } else {
                 if (supportsCaptureHandle) {
                     // @ts-ignore
@@ -230,25 +291,20 @@ const LocalRecordingManager: ILocalRecordingManager = {
 
                 this.initializeAudioMixer();
 
-                const gdmAudioTrack = gdmStream.getAudioTracks()[0];
-
-                if (!gdmAudioTrack) {
+                if (!gdmStream.getAudioTracks().length) {
                     throw new Error('NoAudioTrackFound');
                 }
 
-                this.addAudioTrackToLocalRecording(gdmAudioTrack);
-
-                const localAudioTrack = getLocalTrack(tracks, MEDIA_TYPE.AUDIO)?.jitsiTrack?.track;
-
-                if (localAudioTrack) {
-                    this.addAudioTrackToLocalRecording(localAudioTrack);
-                }
+                this.mixAudioStream(gdmStream);
 
                 this.stream = new MediaStream([
                     ...this.audioDestination?.stream.getAudioTracks() || [],
                     gdmVideoTrack
                 ]);
             }
+
+            this.updateDesktopAudio(getState());
+            this.updateMicrophone(getState());
 
             this.recorder = new MediaRecorder(this.stream, {
                 // @ts-ignore
@@ -384,7 +440,7 @@ const LocalRecordingManager: ILocalRecordingManager = {
 };
 
 /**
- * Stops active media tracks, closes the audio context, and resets media-related state.
+ * Stops active media tracks, closes the audio mixer, and resets media-related state.
  *
  * @param {ILocalRecordingManager} manager - The local recording manager instance.
  * @param {MediaStream} gdmStream - Optional display media stream to stop.
@@ -395,9 +451,7 @@ function cleanupMediaResources(manager: ILocalRecordingManager, gdmStream?: Medi
     gdmStream?.getTracks().forEach((track: MediaStreamTrack) => track.stop());
 
     manager.recorder = undefined;
-    manager.audioContext?.close().catch(() => {}); // eslint-disable-line @typescript-eslint/no-empty-function
-    manager.audioContext = undefined;
-    manager.audioDestination = undefined;
+    manager.closeAudioMixer();
     manager.startTime = undefined;
     manager.stream = undefined;
     manager.selfRecording.on = false;
