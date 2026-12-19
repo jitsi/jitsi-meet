@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { generateCollaborationLinkData } from '@jitsi/excalidraw';
 import { describe, expect, it, vi } from 'vitest';
 
 const navigateMock = vi.fn();
@@ -38,40 +39,60 @@ vi.mock('./WhiteboardWrapper', () => ({
     default: () => null
 }));
 
+import NoWhiteboardError from './NoWhiteboardError';
 import WhiteboardApp from './WhiteboardApp';
+import WhiteboardWrapper from './WhiteboardWrapper';
 
 describe('WhiteboardApp', () => {
-    it('does not throw when state URL param is missing', async () => {
+    it('renders NoWhiteboardError when state URL param is missing', async () => {
         navigateMock.mockClear();
+        vi.mocked(generateCollaborationLinkData).mockClear();
         window.history.replaceState({}, '', '/whiteboard.html');
 
         const app = new WhiteboardApp({});
 
-        await expect(app.componentDidMount()).resolves.not.toThrow();
+        await app.componentDidMount();
+        expect(generateCollaborationLinkData).not.toHaveBeenCalled();
         expect(navigateMock).toHaveBeenCalledTimes(1);
+
+        const element = navigateMock.mock.calls[0][0].component();
+
+        expect(element.type).toBe(NoWhiteboardError);
     });
 
-    it('does not throw when state URL param is malformed', async () => {
+    it('renders NoWhiteboardError when state URL param is malformed', async () => {
         navigateMock.mockClear();
+        vi.mocked(generateCollaborationLinkData).mockClear();
         window.history.replaceState({}, '', '/whiteboard.html#state=invalid-base64');
 
         const app = new WhiteboardApp({});
 
-        await expect(app.componentDidMount()).resolves.not.toThrow();
+        await app.componentDidMount();
+        expect(generateCollaborationLinkData).not.toHaveBeenCalled();
         expect(navigateMock).toHaveBeenCalledTimes(1);
+
+        const element = navigateMock.mock.calls[0][0].component();
+
+        expect(element.type).toBe(NoWhiteboardError);
     });
 
-    it('does not throw when decoded state is JSON null', async () => {
+    it('renders NoWhiteboardError when decoded state is JSON null', async () => {
         navigateMock.mockClear();
+        vi.mocked(generateCollaborationLinkData).mockClear();
         window.history.replaceState({}, '', '/whiteboard.html#state=bnVsbA');
 
         const app = new WhiteboardApp({});
 
-        await expect(app.componentDidMount()).resolves.not.toThrow();
+        await app.componentDidMount();
+        expect(generateCollaborationLinkData).not.toHaveBeenCalled();
         expect(navigateMock).toHaveBeenCalledTimes(1);
+
+        const element = navigateMock.mock.calls[0][0].component();
+
+        expect(element.type).toBe(NoWhiteboardError);
     });
 
-    it('navigates normally when state URL param is valid JSON', async () => {
+    it('renders WhiteboardWrapper when state URL param is valid JSON', async () => {
         navigateMock.mockClear();
         const validState = btoa(JSON.stringify({
             collabServerUrl: 'https://collab.example.com',
@@ -84,8 +105,12 @@ describe('WhiteboardApp', () => {
 
         const app = new WhiteboardApp({});
 
-        await expect(app.componentDidMount()).resolves.not.toThrow();
+        await app.componentDidMount();
         expect(navigateMock).toHaveBeenCalledTimes(1);
+
+        const element = navigateMock.mock.calls[0][0].component();
+
+        expect(element.props.children.type).toBe(WhiteboardWrapper);
     });
 });
 

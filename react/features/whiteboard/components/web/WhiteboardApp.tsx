@@ -38,6 +38,14 @@ export default class WhiteboardApp extends BaseApp<any> {
         const { collabServerUrl, localParticipantName } = decodedState;
         let { roomId, roomKey } = decodedState;
 
+        if (!collabServerUrl) {
+            super._navigate({
+                component: () => <NoWhiteboardError className = 'whiteboard' />
+            });
+
+            return;
+        }
+
         if (!roomId && !roomKey) {
             try {
                 const { generateCollaborationLinkData } = await import(
