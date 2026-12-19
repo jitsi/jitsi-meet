@@ -31,16 +31,16 @@ export function setupVisitorStartupMedia(mediaTypes: Array<MediaType>) {
 
 /**
  * Creates the local tracks again for a silent reconnect to the same room. The local tracks are destroyed when the
- * conference is cleared, so create the ones for the media that was on before, like a move to a breakout room does.
+ * conference is cleared, so create them again from the mute state in base/media, like a move to a breakout room does.
+ * The mute state is not set here: base/media already has it, and setting it would turn a camera muted by the
+ * BACKGROUND authority into a USER mute that stays on when the app comes back to the foreground.
  *
- * @param {boolean} audioMuted - Whether the local audio was muted (or missing) before the reconnect.
- * @param {boolean} videoMuted - Whether the local video was muted (or missing) before the reconnect.
+ * @param {boolean} _audioMuted - Unused on native, base/media has the mute state.
+ * @param {boolean} _videoMuted - Unused on native, base/media has the mute state.
  * @returns {Function}
  */
-export function createLocalTracksForReconnect(audioMuted: boolean, videoMuted: boolean) {
+export function createLocalTracksForReconnect(_audioMuted?: boolean, _videoMuted?: boolean) {
     return (dispatch: IStore['dispatch']) => {
-        dispatch(setAudioMuted(audioMuted));
-        dispatch(setVideoMuted(videoMuted));
         dispatch(createDesiredLocalTracks());
     };
 }

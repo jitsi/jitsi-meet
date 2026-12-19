@@ -1,4 +1,5 @@
 import { IStore } from '../../app/types';
+import { browser } from '../lib-jitsi-meet';
 import { gumPending, setInitialGUMPromise } from '../media/actions';
 import { MEDIA_TYPE, MediaType } from '../media/constants';
 import { IGUMPendingState } from '../media/types';
@@ -46,7 +47,10 @@ export function createLocalTracksForReconnect(audioMuted: boolean, videoMuted: b
         // (like APP.conference.joinRoom does for a move to a breakout room).
         APP.conference._localTracksInitialized = false;
 
-        !audioMuted && devices.push(MEDIA_TYPE.AUDIO);
+        // Always request audio on WebKit, like the initial join and a move to a breakout room do: Safari does not play
+        // the remote audio when there is no local capture at all. startConference mutes it, because the mute state
+        // comes from base/media at that point.
+        (!audioMuted || browser.isWebKitBased()) && devices.push(MEDIA_TYPE.AUDIO);
         !videoMuted && devices.push(MEDIA_TYPE.VIDEO);
 
         const initialGUMPromise = Promise.withResolvers<{ errors?: any; tracks: Array<any>; }>();
