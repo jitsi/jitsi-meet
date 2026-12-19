@@ -1,5 +1,6 @@
 import {
     BOO_SOUND_FILES,
+    CELEBRATION_SOUND_FILES,
     CLAP_SOUND_FILES,
     HEART_SOUND_FILES,
     LAUGH_SOUND_FILES,
@@ -21,12 +22,12 @@ export const GIFS_MENU_HEIGHT_IN_OVERFLOW_MENU = 200;
 /**
  * Reactions menu height when displayed as part of drawer.
  */
-export const REACTIONS_MENU_HEIGHT_DRAWER = 144;
+export const REACTIONS_MENU_HEIGHT_DRAWER = 200;
 
 /**
  * Reactions menu height when displayed as part of overflow menu.
  */
-export const REACTIONS_MENU_HEIGHT_IN_OVERFLOW_MENU = 106;
+export const REACTIONS_MENU_HEIGHT_IN_OVERFLOW_MENU = 138;
 
 /**
  * The payload name for the datachannel/endpoint reaction event.
@@ -95,11 +96,19 @@ export const SILENCE_SOUND_ID = `${REACTION_SOUND}_SILENCE_`;
 
 /**
  * The audio ID of the audio element for which the {@link playAudio} action is
- * triggered when a new raise hand event is received.
+ * triggered when a new heart reaction is received.
  *
  * @type {string}
  */
 export const HEART_SOUND_ID = `${REACTION_SOUND}_HEART_`;
+
+/**
+ * The audio ID prefix of the audio element for which the {@link playAudio} action is
+ * triggered when a new celebration reaction is received.
+ *
+ * @type {string}
+ */
+export const CELEBRATION_SOUND_ID = `${REACTION_SOUND}_CELEBRATION_`;
 
 /**
  * The audio ID of the audio element for which the {@link playAudio} action is
@@ -134,8 +143,8 @@ interface IReactions {
         emoji: string;
         message: string;
         shortcutChar: string;
-        soundFiles: string[];
-        soundId: string;
+        soundFiles?: string[];
+        soundId?: string;
     };
 }
 
@@ -188,6 +197,23 @@ export const REACTIONS: IReactions = {
         shortcutChar: 'H',
         soundId: HEART_SOUND_ID,
         soundFiles: HEART_SOUND_FILES
+    },
+    celebration: {
+        message: ':tada:',
+        emoji: '🎉',
+        shortcutChar: 'P',
+        soundId: CELEBRATION_SOUND_ID,
+        soundFiles: CELEBRATION_SOUND_FILES
+    },
+    fire: {
+        message: ':fire:',
+        emoji: '🔥',
+        shortcutChar: 'I'
+    },
+    rocket: {
+        message: ':rocket:',
+        emoji: '🚀',
+        shortcutChar: 'K'
     }
 };
 

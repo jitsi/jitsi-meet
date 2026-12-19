@@ -35,6 +35,8 @@
 		.reactions-row {
 			display: flex;
 			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 8px;
 			justify-content: space-around;
 
 			.toolbox-button {
@@ -70,14 +72,13 @@
 	}
 
 	.reactions-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+
 		.toolbox-button {
-			margin-right: 8px;
 			touch-action: manipulation;
 			position: relative;
-		}
-
-		.toolbox-button:last-of-type {
-			margin-right: 0;
 		}
 	}
 
