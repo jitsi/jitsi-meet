@@ -2,7 +2,12 @@ import { IReduxState } from '../app/types';
 import { isServerFeatureSupported } from '../base/connection/functions';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
-import { getLocalParticipant, isLocalParticipantModerator } from '../base/participants/functions';
+import {
+    getLocalParticipant,
+    getParticipantById,
+    getParticipantDisplayName,
+    isLocalParticipantModerator
+} from '../base/participants/functions';
 import { iAmVisitor } from '../visitors/functions';
 
 import { POLLS_CLOSE_FEATURE } from './constants';
@@ -118,4 +123,36 @@ export function canClosePoll(state: IReduxState, pollId: string) {
     }
 
     return poll.senderId === getLocalParticipant(state)?.id || isLocalParticipantModerator(state);
+}
+
+/**
+ * Returns a map of voter IDs to their current display names for a poll.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {string} pollId - The id of the poll.
+ * @returns {Record<string, string>}
+ */
+export function getPollVoterNames(state: IReduxState, pollId: string): Record<string, string> {
+    const poll = state['features/polls']?.polls[pollId];
+    const voterNames: Record<string, string> = {};
+
+    if (!poll?.answers) {
+        return voterNames;
+    }
+
+    for (const answer of poll.answers) {
+        if (!Array.isArray(answer.voters)) {
+            continue;
+        }
+
+        for (const voter of answer.voters) {
+            if (!(voter.id in voterNames)) {
+                voterNames[voter.id] = getParticipantById(state, voter.id)
+                    ? getParticipantDisplayName(state, voter.id)
+                    : voter.name;
+            }
+        }
+    }
+
+    return voterNames;
 }
