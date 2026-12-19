@@ -1,25 +1,43 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MEDIA_TYPE, VIDEO_TYPE } from '../media/constants';
+import { setScreenshareMuted } from '../media/actions';
+import {
+    MEDIA_TYPE,
+    SCREENSHARE_MUTISM_AUTHORITY,
+    VIDEO_TYPE
+} from '../media/constants';
+import '../media/reducer';
 
-type NextFn = (action: unknown) => unknown;
+import { trackMuteUnmuteFailed } from './actions.any';
+import './middleware.web';
+
+type NextFn = (action: any) => any;
 type MiddlewareFn = (store: { dispatch: Function; getState: Function; }) => (next: NextFn) => NextFn;
 
 const mocks = vi.hoisted(() => {
     return {
-        registeredMiddleware: undefined as MiddlewareFn | undefined,
-        setScreenshareMuted: vi.fn((muted: boolean) => ({ muted, type: 'SET_SCREENSHARE_MUTED' })),
+        mediaReducer: undefined as ((state: any, action: any) => any) | undefined,
+        middlewares: [] as MiddlewareFn[],
+        setTrackMuted: vi.fn(),
         setVideoMuteStatus: vi.fn(),
         updateAudioIconEnabled: vi.fn()
     };
 });
 
 vi.mock('../../analytics/functions', () => ({}));
+vi.mock('../../av-moderation/functions', () => ({
+    isModerationNotificationDisplayed: () => false,
+    shouldShowModeratedNotification: () => false
+}));
+vi.mock('../../device-permissions/actions', () => ({ explainBeforePrompt: vi.fn() }));
 vi.mock('../../device-permissions/actions.web', () => ({ explainBeforePrompt: vi.fn() }));
-vi.mock('../../notifications/actions', () => ({ hideNotification: vi.fn() }));
+vi.mock('../../notifications/actions', () => ({
+    hideNotification: vi.fn(),
+    showModeratedNotification: vi.fn()
+}));
 vi.mock('../../prejoin/functions', () => ({ isPrejoinPageVisible: vi.fn() }));
 vi.mock('../../settings/actions.web', () => ({ setAudioSettings: vi.fn() }));
-vi.mock('../conference/functions', () => ({}));
+vi.mock('../conference/functions', () => ({ getCurrentConference: vi.fn() }));
 vi.mock('../devices/actions.web', () => ({ getAvailableDevices: vi.fn() }));
 vi.mock('../environment/environment', () => ({}));
 vi.mock('../lib-jitsi-meet', () => ({
@@ -27,17 +45,25 @@ vi.mock('../lib-jitsi-meet', () => ({
     JitsiTrackEvents: {},
     JitsiTrackStreamingStatus: {}
 }));
-vi.mock('../media/actions', () => ({
-    gumPending: vi.fn(),
-    setScreenshareMuted: mocks.setScreenshareMuted
-}));
 vi.mock('../participants/functions', () => ({}));
 vi.mock('../redux/MiddlewareRegistry', () => ({
     default: {
         register: (middleware: MiddlewareFn) => {
-            mocks.registeredMiddleware = middleware;
+            mocks.middlewares.push(middleware);
         }
     }
+}));
+vi.mock('../redux/ReducerRegistry', () => ({
+    default: {
+        register: (name: string, reducer: (state: any, action: any) => any) => {
+            if (name === 'features/base/media') {
+                mocks.mediaReducer = reducer;
+            }
+        }
+    }
+}));
+vi.mock('../redux/StateListenerRegistry', () => ({
+    default: { register: vi.fn() }
 }));
 vi.mock('./actions', () => ({}));
 vi.mock('./actions.web', () => ({
@@ -48,22 +74,84 @@ vi.mock('./actions.web', () => ({
     trackNoDataFromSourceNotificationInfoChanged: vi.fn()
 }));
 vi.mock('./functions', () => ({}));
+vi.mock('./functions.any', () => ({
+    getLocalTrack: (tracks: any[], mediaType: string) =>
+        tracks.find(t => t.local && t.mediaType === mediaType),
+    isUserInteractionRequiredForUnmute: () => false,
+    setTrackMuted: mocks.setTrackMuted
+}));
 vi.mock('./functions.web', () => ({
     getLocalJitsiAudioTrackSettings: vi.fn(),
     getLocalTrack: vi.fn(),
     getTrackByJitsiTrack: vi.fn(),
-    isUserInteractionRequiredForUnmute: vi.fn(),
+    isUserInteractionRequiredForUnmute: () => false,
     logTracksForParticipant: vi.fn(),
-    setTrackMuted: vi.fn()
+    setTrackMuted: mocks.setTrackMuted
 }));
 vi.mock('./logger', () => ({ default: {} }));
-vi.mock('./middleware.any', () => ({}));
 vi.mock('./subscriber.web', () => ({}));
 
-import { trackMuteUnmuteFailed } from './actions.any';
-import './middleware.web';
+/**
+ * Creates a mini Redux store wired with the real {@code features/base/media} reducer,
+ * {@code base/tracks/middleware.any}, and {@code base/tracks/middleware.web}.
+ *
+ * @param {number} initialScreenshareMuted - Initial screenshare mutism bitmask.
+ * @param {Object[]} tracks - Initial tracks list.
+ * @returns {Object} Store helpers.
+ */
+function createStore(initialScreenshareMuted: number, tracks: any[]) {
+    let mediaState = mocks.mediaReducer!(undefined, { type: '@@INIT' });
 
-describe('base/tracks middleware.web TRACK_MUTE_UNMUTE_FAILED', () => {
+    mediaState = {
+        ...mediaState,
+        screenshare: {
+            ...mediaState.screenshare,
+            muted: initialScreenshareMuted
+        }
+    };
+
+    const getState = () => ({
+        'features/base/media': mediaState,
+        'features/base/tracks': tracks
+    });
+
+    const baseDispatch = (action: any) => {
+        mediaState = mocks.mediaReducer!(mediaState, action);
+
+        return action;
+    };
+
+    const store = {
+        dispatch: (_action: any): any => undefined,
+        getState
+    };
+
+    const chain = mocks.middlewares.reduceRight<NextFn>(
+        (next, middleware) => middleware(store)(next),
+        baseDispatch
+    );
+
+    store.dispatch = (action: any): any => {
+        if (typeof action === 'function') {
+            return action(store.dispatch, getState);
+        }
+
+        return chain(action);
+    };
+
+    return store;
+}
+
+describe('base/tracks middleware TRACK_MUTE_UNMUTE_FAILED', () => {
+    const createDesktopTrack = () => ({
+        jitsiTrack: {
+            getType: () => MEDIA_TYPE.VIDEO,
+            getVideoType: () => VIDEO_TYPE.DESKTOP
+        },
+        local: true,
+        mediaType: MEDIA_TYPE.SCREENSHARE
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         vi.stubGlobal('APP', {
@@ -74,69 +162,84 @@ describe('base/tracks middleware.web TRACK_MUTE_UNMUTE_FAILED', () => {
         });
     });
 
-    it('reverts screenshare muted state to false when muting desktop track fails', () => {
-        const dispatch = vi.fn((action: unknown) => action);
-        const getState = vi.fn(() => ({}));
-        const next = vi.fn((action: unknown) => action);
-        const desktopTrack = {
-            jitsiTrack: {
-                getType: () => MEDIA_TYPE.VIDEO,
-                getVideoType: () => VIDEO_TYPE.DESKTOP
-            }
-        };
+    it('reverts screenshare muted state without re-driving the track when USER mute fails', async () => {
+        const desktopTrack = createDesktopTrack();
+        const store = createStore(0, [ desktopTrack ]);
 
-        mocks.registeredMiddleware!({ dispatch, getState })(next)(
-            trackMuteUnmuteFailed(desktopTrack, true)
+        mocks.setTrackMuted.mockRejectedValue(new Error('mute failed'));
+
+        store.dispatch(setScreenshareMuted(true, SCREENSHARE_MUTISM_AUTHORITY.USER));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
+        expect(mocks.setTrackMuted).toHaveBeenCalledWith(
+            desktopTrack.jitsiTrack,
+            true,
+            expect.anything(),
+            store.dispatch
         );
-
-        expect(mocks.setScreenshareMuted).toHaveBeenCalledTimes(1);
-        expect(mocks.setScreenshareMuted).toHaveBeenCalledWith(false);
-        expect(dispatch).toHaveBeenCalledWith({ muted: false, type: 'SET_SCREENSHARE_MUTED' });
+        expect(store.getState()['features/base/media'].screenshare.muted).toBe(0);
     });
 
-    it('reverts screenshare muted state to true when unmuting desktop track fails', () => {
-        const dispatch = vi.fn((action: unknown) => action);
-        const getState = vi.fn(() => ({}));
-        const next = vi.fn((action: unknown) => action);
-        const desktopTrack = {
-            jitsiTrack: {
-                getType: () => MEDIA_TYPE.VIDEO,
-                getVideoType: () => VIDEO_TYPE.DESKTOP
-            }
-        };
+    it('reverts screenshare muted state without re-driving the track when LOW_BANDWIDTH_MODE mute fails', async () => {
+        const desktopTrack = createDesktopTrack();
+        const store = createStore(0, [ desktopTrack ]);
 
-        mocks.registeredMiddleware!({ dispatch, getState })(next)(
-            trackMuteUnmuteFailed(desktopTrack, false)
-        );
+        mocks.setTrackMuted.mockRejectedValue(new Error('mute failed'));
 
-        expect(mocks.setScreenshareMuted).toHaveBeenCalledTimes(1);
-        expect(mocks.setScreenshareMuted).toHaveBeenCalledWith(true);
-        expect(dispatch).toHaveBeenCalledWith({ muted: true, type: 'SET_SCREENSHARE_MUTED' });
+        store.dispatch(setScreenshareMuted(true, SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
+        expect(store.getState()['features/base/media'].screenshare.muted).toBe(0);
     });
 
-    it('updates camera mute status when muting a camera video track fails', () => {
-        const dispatch = vi.fn((action: unknown) => action);
-        const getState = vi.fn(() => ({}));
-        const next = vi.fn((action: unknown) => action);
+    it('restores LOW_BANDWIDTH_MODE bitmask without re-driving the track when unmute fails', async () => {
+        const desktopTrack = createDesktopTrack();
+        const store = createStore(SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE, [ desktopTrack ]);
+
+        mocks.setTrackMuted.mockRejectedValue(new Error('unmute failed'));
+
+        store.dispatch(setScreenshareMuted(false, SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
+        expect(mocks.setTrackMuted).toHaveBeenCalledWith(
+            desktopTrack.jitsiTrack,
+            false,
+            expect.anything(),
+            store.dispatch
+        );
+        expect(store.getState()['features/base/media'].screenshare.muted)
+            .toBe(SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE);
+    });
+
+    it('restores USER bitmask without re-driving the track when unmute fails', async () => {
+        const desktopTrack = createDesktopTrack();
+        const store = createStore(SCREENSHARE_MUTISM_AUTHORITY.USER, [ desktopTrack ]);
+
+        mocks.setTrackMuted.mockRejectedValue(new Error('unmute failed'));
+
+        store.dispatch(setScreenshareMuted(false, SCREENSHARE_MUTISM_AUTHORITY.USER));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
+        expect(store.getState()['features/base/media'].screenshare.muted)
+            .toBe(SCREENSHARE_MUTISM_AUTHORITY.USER);
+    });
+
+    it('updates camera and audio UI status without touching screenshare state on camera/audio failure', () => {
+        const store = createStore(0, []);
         const cameraTrack = {
             jitsiTrack: {
                 getType: () => MEDIA_TYPE.VIDEO,
                 getVideoType: () => VIDEO_TYPE.CAMERA
             }
         };
-
-        mocks.registeredMiddleware!({ dispatch, getState })(next)(
-            trackMuteUnmuteFailed(cameraTrack, true)
-        );
-
-        expect(mocks.setScreenshareMuted).not.toHaveBeenCalled();
-        expect(mocks.setVideoMuteStatus).toHaveBeenCalledTimes(1);
-    });
-
-    it('updates audio icon when muting an audio track fails', () => {
-        const dispatch = vi.fn((action: unknown) => action);
-        const getState = vi.fn(() => ({}));
-        const next = vi.fn((action: unknown) => action);
         const audioTrack = {
             jitsiTrack: {
                 getType: () => MEDIA_TYPE.AUDIO,
@@ -144,11 +247,12 @@ describe('base/tracks middleware.web TRACK_MUTE_UNMUTE_FAILED', () => {
             }
         };
 
-        mocks.registeredMiddleware!({ dispatch, getState })(next)(
-            trackMuteUnmuteFailed(audioTrack, true)
-        );
+        store.dispatch(trackMuteUnmuteFailed(cameraTrack, true));
+        store.dispatch(trackMuteUnmuteFailed(audioTrack, true));
 
-        expect(mocks.setScreenshareMuted).not.toHaveBeenCalled();
+        expect(mocks.setVideoMuteStatus).toHaveBeenCalledTimes(1);
         expect(mocks.updateAudioIconEnabled).toHaveBeenCalledTimes(1);
+        expect(mocks.setTrackMuted).not.toHaveBeenCalled();
+        expect(store.getState()['features/base/media'].screenshare.muted).toBe(0);
     });
 });

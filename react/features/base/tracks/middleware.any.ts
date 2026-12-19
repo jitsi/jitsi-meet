@@ -66,7 +66,9 @@ MiddlewareRegistry.register(store => next => action => {
     }
 
     case SET_SCREENSHARE_MUTED:
-        _setMuted(store, action, MEDIA_TYPE.SCREENSHARE);
+        if (!action.skipTrackUpdate) {
+            _setMuted(store, action, MEDIA_TYPE.SCREENSHARE);
+        }
         break;
 
     case SET_VIDEO_MUTED:
@@ -187,8 +189,12 @@ function _setMuted(store: IStore, { ensureTrack, muted }: {
         const { jitsiTrack } = localTrack;
 
         if (jitsiTrack) {
-            setTrackMuted(jitsiTrack, muted, state, dispatch)
-                .catch(() => dispatch(trackMuteUnmuteFailed(localTrack, muted)));
+            const previousMuted = mediaType === MEDIA_TYPE.SCREENSHARE
+                ? state['features/base/media'].screenshare.muted
+                : undefined;
+
+            setTrackMuted(jitsiTrack, Boolean(muted), state, dispatch)
+                .catch(() => dispatch(trackMuteUnmuteFailed(localTrack, Boolean(muted), previousMuted)));
         }
     } else if (!muted && ensureTrack) {
         const explained: Promise<string[]> = mediaType === MEDIA_TYPE.VIDEO

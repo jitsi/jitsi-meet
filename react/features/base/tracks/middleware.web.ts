@@ -6,10 +6,11 @@ import { hideNotification } from '../../notifications/actions';
 import { isPrejoinPageVisible } from '../../prejoin/functions';
 import { setAudioSettings } from '../../settings/actions.web';
 import { getAvailableDevices } from '../devices/actions.web';
-import { SET_AUDIO_MUTED } from '../media/actionTypes';
-import { gumPending, setScreenshareMuted } from '../media/actions';
+import { SET_AUDIO_MUTED, SET_SCREENSHARE_MUTED } from '../media/actionTypes';
+import { gumPending } from '../media/actions';
 import {
     MEDIA_TYPE,
+    SCREENSHARE_MUTISM_AUTHORITY,
     VIDEO_TYPE
 } from '../media/constants';
 import { IGUMPendingState } from '../media/types';
@@ -103,11 +104,18 @@ MiddlewareRegistry.register(store => next => action => {
 
     case TRACK_MUTE_UNMUTE_FAILED: {
         const { jitsiTrack } = action.track;
-        const muted = action.wasMuting;
         const isVideoTrack = jitsiTrack.getType() !== MEDIA_TYPE.AUDIO;
 
         if (isVideoTrack && jitsiTrack.getVideoType() === VIDEO_TYPE.DESKTOP) {
-            store.dispatch(setScreenshareMuted(!muted));
+            const previousMuted = typeof action.previousMuted === 'number'
+                ? action.previousMuted
+                : (action.wasMuting ? 0 : SCREENSHARE_MUTISM_AUTHORITY.USER);
+
+            store.dispatch({
+                type: SET_SCREENSHARE_MUTED,
+                muted: previousMuted,
+                skipTrackUpdate: true
+            });
         } else if (isVideoTrack) {
             APP.conference.setVideoMuteStatus();
         } else {
