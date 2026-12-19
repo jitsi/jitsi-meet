@@ -26,7 +26,15 @@ export default class WhiteboardApp extends BaseApp<any> {
         await super.componentDidMount();
 
         const { state } = parseURLParams(window.location.href, true);
-        const decodedState = JSON.parse(decodeFromBase64URL(state));
+        let decodedState: Record<string, any> = {};
+
+        if (state) {
+            try {
+                decodedState = JSON.parse(decodeFromBase64URL(state)) ?? {};
+            } catch (e: any) {
+                logger.error('Couldn\'t parse whiteboard state.', e);
+            }
+        }
         const { collabServerUrl, localParticipantName } = decodedState;
         let { roomId, roomKey } = decodedState;
 
