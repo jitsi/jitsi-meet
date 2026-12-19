@@ -90,6 +90,23 @@ describe('mod_muc_size', () => {
             assert.deepEqual(await res.json(), { participants: 0 });
         });
 
+        it('excludes focus when two regular participants join', async () => {
+            const r = room();
+
+            await ctx.connectFocus(r);
+            const c1 = await ctx.connect();
+            const c2 = await ctx.connect();
+
+            await c1.joinRoom(r);
+            await c2.joinRoom(r);
+
+            const res = await getRoomSize({ room: r.split('@')[0],
+                domain: 'localhost' });
+
+            assert.equal(res.status, 200);
+            assert.deepEqual(await res.json(), { participants: 2 });
+        });
+
         it('returns 200 with participant count for an existing room', async () => {
             const r = room();
 
