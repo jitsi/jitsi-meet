@@ -295,6 +295,10 @@ class ChatInput extends Component<IProps, IState> {
      * @returns {void}
      */
     _onCancelEditKeyDown(event: React.KeyboardEvent) {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            return;
+        }
+
         if (event.key === 'Escape' && this.props.editingMessage) {
             event.preventDefault();
             event.stopPropagation();

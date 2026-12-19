@@ -49,7 +49,7 @@ export default class ChatPanel extends BasePageObject {
      * @returns {Promise<void>}
      */
     async startEditing(messageId: string) {
-        const message = this.participant.driver.$(`#${messageId}`);
+        const message = this.participant.driver.$(`[id="${messageId}"]`);
 
         await message.moveTo();
 
