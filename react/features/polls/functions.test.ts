@@ -11,6 +11,7 @@ import {
     getUnreadPollCount,
     hasIdenticalAnswers,
     isCreatePollDisabled,
+    isIdenticalToPreviousAnswer,
     isSubmitAnswerDisabled,
     shouldShowResults
 } from './functions';
@@ -161,9 +162,26 @@ describe('Polls Functions Unit Tests', () => {
             [ 'distinct non-empty answers', [ { name: 'Yes' }, { name: 'No' } ], false ],
             [ 'duplicate non-empty answers', [ { name: 'Yes' }, { name: 'Yes' } ], true ],
             [ 'multiple empty answers', [ { name: '' }, { name: '' }, { name: 'Yes' } ], false ],
-            [ 'empty answers with duplicate non-empty answers', [ { name: '' }, { name: 'A' }, { name: 'A' } ], true ]
+            [ 'empty answers with duplicate non-empty answers', [ { name: '' }, { name: 'A' }, { name: 'A' } ], true ],
+            [ 'answers differing only in surrounding whitespace', [ { name: 'Yes' }, { name: 'Yes ' } ], true ],
+            [ 'multiple whitespace-only answers', [ { name: 'Yes' }, { name: 'No' }, { name: ' ' }, { name: ' ' } ],
+                false ]
         ])('handles %s', (_, answers, expected) => {
             expect(hasIdenticalAnswers(answers)).toBe(expected);
+        });
+    });
+
+    describe('isIdenticalToPreviousAnswer', () => {
+        const answers = [ { name: 'Yes' }, { name: ' ' }, { name: 'No' }, { name: ' Yes' }, { name: ' ' } ];
+
+        it.each([
+            [ 0, false ],
+            [ 1, false ],
+            [ 2, false ],
+            [ 3, true ],
+            [ 4, false ]
+        ])('for the answer at index %i returns %s', (index, expected) => {
+            expect(isIdenticalToPreviousAnswer(answers, index)).toBe(expected);
         });
     });
 

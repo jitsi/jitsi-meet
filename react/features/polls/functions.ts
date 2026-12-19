@@ -69,12 +69,22 @@ export function isSubmitAnswerDisabled(checkBoxStates: Array<boolean>) {
  * @returns {boolean} - Returns true if the answers are identical.
  */
 export function hasIdenticalAnswers(currentAnswers: Array<IAnswerData>): boolean {
+    return currentAnswers.some((_, index) => isIdenticalToPreviousAnswer(currentAnswers, index));
+}
 
-    const nonEmptyCurrentAnswers = currentAnswers.filter((answer): boolean => answer.name !== '');
+/**
+ * Check if the answer at the given index repeats one of the answers before it. Answers are compared without their
+ * surrounding whitespace, which does not tell two options apart, so "Yes" and "Yes " are the same option. A blank
+ * or whitespace-only answer is dropped when the poll is created, so it repeats nothing.
+ *
+ * @param {Array<IAnswerData>} answers - The answers.
+ * @param {number} index - The index of the answer to check.
+ * @returns {boolean} - Returns true if the answer repeats an earlier one.
+ */
+export function isIdenticalToPreviousAnswer(answers: Array<IAnswerData>, index: number): boolean {
+    const name = answers[index]?.name.trim();
 
-    const currentAnswersSet = new Set(nonEmptyCurrentAnswers.map(answer => answer.name));
-
-    return currentAnswersSet.size !== nonEmptyCurrentAnswers.length;
+    return Boolean(name) && answers.slice(0, index).some(prevAnswer => prevAnswer.name.trim() === name);
 }
 
 /**
