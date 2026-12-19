@@ -7,6 +7,7 @@ import { POLLS_CLOSE_FEATURE } from './constants';
 import {
     canClosePoll,
     getPoll,
+    getPollAnswersToSend,
     getPollVoterNames,
     getUnreadPollCount,
     hasIdenticalAnswers,
@@ -168,6 +169,20 @@ describe('Polls Functions Unit Tests', () => {
                 false ]
         ])('handles %s', (_, answers, expected) => {
             expect(hasIdenticalAnswers(answers)).toBe(expected);
+        });
+    });
+
+    describe('getPollAnswersToSend', () => {
+        it('trims the answer names and drops the blank answers', () => {
+            const answers = [ { name: 'Yes ' }, { name: ' ' }, { name: ' No' }, { name: '' }, { name: 'Maybe' } ];
+
+            expect(getPollAnswersToSend(answers)).toEqual([ { name: 'Yes' }, { name: 'No' }, { name: 'Maybe' } ]);
+        });
+
+        it('keeps the other answer fields', () => {
+            const voters = [ { id: 'p1', name: 'Alice' } ];
+
+            expect(getPollAnswersToSend([ { name: 'Yes ', voters } ])).toEqual([ { name: 'Yes', voters } ]);
         });
     });
 

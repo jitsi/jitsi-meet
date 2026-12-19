@@ -69,7 +69,22 @@ export function isSubmitAnswerDisabled(checkBoxStates: Array<boolean>) {
  * @returns {boolean} - Returns true if the answers are identical.
  */
 export function hasIdenticalAnswers(currentAnswers: Array<IAnswerData>): boolean {
-    return currentAnswers.some((_, index) => isIdenticalToPreviousAnswer(currentAnswers, index));
+    const names = currentAnswers.map(answer => answer.name.trim()).filter(Boolean);
+
+    return new Set(names).size !== names.length;
+}
+
+/**
+ * Returns the answers to send when the poll is created: each name without its surrounding whitespace, and the blank
+ * answers dropped.
+ *
+ * @param {Array<IAnswerData>} answers - The answers as typed in the poll creation form.
+ * @returns {Array<IAnswerData>} - The answers to send.
+ */
+export function getPollAnswersToSend(answers: Array<IAnswerData>): Array<IAnswerData> {
+    return answers
+        .map(answer => ({ ...answer, name: answer.name.trim() }))
+        .filter(answer => answer.name.length > 0);
 }
 
 /**
