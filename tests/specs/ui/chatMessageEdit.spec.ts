@@ -9,6 +9,8 @@ setTestProperties(__filename, {
 
 const ORIGINAL_TEXT = 'edit me';
 const EDITED_TEXT = 'edited text';
+const KEPT_TEXT = 'leave this one';
+const NEW_TEXT = 'a new line';
 
 /**
  * Returns the chat message with the given text from the store of the participant.
@@ -81,6 +83,55 @@ describe('Chat message edit', () => {
             });
 
         messageId = message!.messageId;
+    });
+
+    it('closing the chat while editing sends the next line as a new message', async () => {
+        const { p1 } = ctx;
+
+        await p1.getChatPanel().sendMessage(KEPT_TEXT);
+
+        let kept: IMessage | undefined;
+
+        await p1.driver.waitUntil(
+            async () => {
+                kept = await getChatMessage(p1, KEPT_TEXT);
+
+                return Boolean(kept);
+            }, {
+                timeout: 5000,
+                timeoutMsg: 'p1 did not receive the message to keep'
+            });
+
+        await p1.getChatPanel().startEditing(kept!.messageId);
+
+        await p1.driver.waitUntil(async () => {
+            const value = await p1.driver.$('#chat-input-messagebox').getValue();
+
+            return value === KEPT_TEXT;
+        }, {
+            timeout: 3000,
+            timeoutMsg: 'Edit did not fill the chat input'
+        });
+
+        await p1.driver.$('#sideToolbarContainer [aria-label="Close chat"]').click();
+
+        await p1.driver.$('#sideToolbarContainer').waitForExist({
+            timeout: 3000,
+            reverse: true,
+            timeoutMsg: 'Chat panel stayed open'
+        });
+
+        await p1.getChatPanel().sendMessage(NEW_TEXT);
+
+        await p1.driver.waitUntil(
+            async () => Boolean(await getChatMessage(p1, NEW_TEXT)), {
+                timeout: 5000,
+                timeoutMsg: 'p1 did not send the new message'
+            });
+
+        expect((await getChatMessage(p1, KEPT_TEXT))?.isEdited).toBeFalsy();
+        expect(await getChatMessage(p1, KEPT_TEXT)).toBeDefined();
+        expect(await getChatMessage(p1, NEW_TEXT)).toBeDefined();
     });
 
     it('an edit with unchanged text sends nothing', async () => {

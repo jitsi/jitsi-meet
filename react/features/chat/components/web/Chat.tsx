@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { connect, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
@@ -321,6 +321,27 @@ const Chat = ({
     const onCancelEdit = useCallback(() => {
         setEditingMessage(undefined);
     }, []);
+
+    // This component stays mounted when the panel closes, and the reduced UI hides
+    // it while the chat is still open, so clear the edit in both cases.
+    useEffect(() => {
+        if (!_isOpen || _reducedUI) {
+            setEditingMessage(undefined);
+        }
+    }, [ _isOpen, _reducedUI ]);
+
+    // editingMessage is a copy. Drop the edit if that message is removed meanwhile.
+    useEffect(() => {
+        if (!editingMessage) {
+            return;
+        }
+
+        const current = _messages.find(message => message.messageId === editingMessage.messageId);
+
+        if (!current || current.isDeleted || current.isModerated) {
+            setEditingMessage(undefined);
+        }
+    }, [ _messages, editingMessage ]);
 
     const { isMouseDown, onDragHandlePointerDown } = usePanelResize({
         edge: 'right',
