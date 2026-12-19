@@ -88,5 +88,22 @@ describe('Video Quality Functions Unit Tests', () => {
             // Returned map keeps ascending key order so getReceiverVideoQualityLevel reaches ULTRA.
             expect(getReceiverVideoQualityLevel(3000, result!)).toBe(VIDEO_QUALITY_LEVELS.ULTRA);
         });
+
+        it('keeps a custom height that equals the default height of another configured level', () => {
+            // 720 is the default height of 'high', which is moved to 1080 here.
+            const result = validateMinHeightForQualityLvl({
+                360: 'low',
+                720: 'standard',
+                1080: 'high'
+            });
+
+            expect(Array.from(result!.entries())).toEqual([
+                [ 360, VIDEO_QUALITY_LEVELS.LOW ],
+                [ 720, VIDEO_QUALITY_LEVELS.STANDARD ],
+                [ 1080, VIDEO_QUALITY_LEVELS.HIGH ],
+                [ VIDEO_QUALITY_LEVELS.ULTRA, VIDEO_QUALITY_LEVELS.ULTRA ]
+            ]);
+            expect(getReceiverVideoQualityLevel(800, result!)).toBe(VIDEO_QUALITY_LEVELS.STANDARD);
+        });
     });
 });
