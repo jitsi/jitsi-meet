@@ -1,14 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+type Action = {
+    [key: string]: unknown;
+    type: string;
+};
+
+type FilmstripState = import('./reducer').IFilmstripState;
+
+type TestState = {
+    'features/filmstrip': FilmstripState;
+};
+
+type TestStore = {
+    dispatch: (action: Action) => unknown;
+    getState: () => TestState;
+};
+
+type FilmstripMiddleware = (store: TestStore) => (next: (action: Action) => unknown) => (action: Action) => unknown;
+
+type FilmstripReducer = (state: FilmstripState | undefined, action: Action) => FilmstripState;
+
 const mocks = vi.hoisted(() => {
     return {
         refreshLayout: vi.fn(),
-        registeredMiddleware: undefined as any,
-        registeredReducer: undefined as any
+        registeredMiddleware: undefined as FilmstripMiddleware | undefined,
+        registeredReducer: undefined as FilmstripReducer | undefined
     };
 });
 
-vi.mock('react-redux', () => ({ batch: (fn: Function) => fn() }));
+vi.mock('react-redux', () => ({ batch: (fn: () => void) => fn() }));
 vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({
     default: {
         refreshLayout: mocks.refreshLayout
@@ -22,15 +42,17 @@ vi.mock('../base/participants/functions', () => ({
 }));
 vi.mock('../base/redux/MiddlewareRegistry', () => ({
     default: {
-        register: (middleware: any) => {
+        register: (middleware: FilmstripMiddleware) => {
             mocks.registeredMiddleware = middleware;
         }
     }
 }));
 vi.mock('../base/redux/ReducerRegistry', () => ({
     default: {
-        register: (_name: string, reducer: any) => {
-            mocks.registeredReducer = reducer;
+        register: (name: string, reducer: FilmstripReducer) => {
+            if (name === 'features/filmstrip') {
+                mocks.registeredReducer = reducer;
+            }
         }
     }
 }));
@@ -63,19 +85,25 @@ import './middleware.web';
  * @returns {Object} Store helpers.
  */
 function createStore() {
-    let filmstripState = mocks.registeredReducer(undefined, { type: '@@INIT' });
+    if (!mocks.registeredReducer || !mocks.registeredMiddleware) {
+        throw new Error('Filmstrip reducer or middleware was not registered');
+    }
 
-    const getState = () => ({
+    const reducer = mocks.registeredReducer;
+    const middleware = mocks.registeredMiddleware;
+    let filmstripState = reducer(undefined, { type: '@@INIT' });
+
+    const getState = (): TestState => ({
         'features/filmstrip': filmstripState
     });
 
-    const next = (action: any) => {
-        filmstripState = mocks.registeredReducer(filmstripState, action);
+    const next = (action: Action) => {
+        filmstripState = reducer(filmstripState, action);
 
         return action;
     };
 
-    const dispatch = (action: any) => mocks.registeredMiddleware({ dispatch, getState })(next)(action);
+    const dispatch = (action: Action): unknown => middleware({ dispatch, getState })(next)(action);
 
     return { dispatch, getState };
 }
