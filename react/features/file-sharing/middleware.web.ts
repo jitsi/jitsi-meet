@@ -8,6 +8,7 @@ import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { addMessage } from '../chat/actions.any';
 import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
+import { isChatTabVisible } from '../chat/functions';
 import { showErrorNotification, showNotification, showSuccessNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../notifications/constants';
 import { I_AM_VISITOR_MODE } from '../visitors/actionTypes';
@@ -122,10 +123,13 @@ MiddlewareRegistry.register(store => next => action => {
             for (const file of action.files) {
                 uploadFile(file, store, token);
             }
-        }, (error: unknown) => {
-            // No upload started, so there is no file entry to remove.
-            logger.warn('Could not get a token to upload files:', error);
-            store.dispatch(uploadFailedNotification());
+        })
+        .catch((err: unknown) => {
+            logger.error('Failed to get short-term credentials for file upload', err);
+            store.dispatch(showErrorNotification({
+                titleKey: 'fileSharing.uploadFailedTitle',
+                descriptionKey: 'fileSharing.uploadFailedDescription'
+            }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
         });
 
         return next(action);
@@ -154,7 +158,7 @@ MiddlewareRegistry.register(store => next => action => {
             store.dispatch(addMessage({
                 displayName: file.authorParticipantName,
                 fileMetadata: file,
-                hasRead: isLocalFile,
+                hasRead: isLocalFile || isChatTabVisible(state['features/chat']),
                 isReaction: false,
                 lobbyChat: false,
                 message: '', // Empty message as the file metadata contains all info
@@ -266,19 +270,6 @@ MiddlewareRegistry.register(store => next => action => {
 });
 
 /**
- * Creates the notification shown when a file could not be uploaded.
- *
- * @returns {Function}
- */
-function uploadFailedNotification() {
-    return showErrorNotification({
-        titleKey: 'fileSharing.uploadFailedTitle',
-        descriptionKey: 'fileSharing.uploadFailedDescription',
-        appearance: NOTIFICATION_TYPE.ERROR
-    }, NOTIFICATION_TIMEOUT_TYPE.STICKY);
-}
-
-/**
  * Uploads a file to the server.
  *
  * @param {File} file - The file to upload.
@@ -329,13 +320,18 @@ function uploadFile(file: File, store: IStore, token: string): void {
 
         logger.warn(`Could not upload file ${fileId}: ${reason}`);
 
-        // The upload never finished, so nobody else knows about this file. REMOVE_FILE ignores files that are still
-        // uploading, so drop the local entry directly.
         store.dispatch({
             type: _FILE_REMOVED,
             fileId
         });
-        store.dispatch(uploadFailedNotification());
+        store.dispatch(showErrorNotification({
+            titleKey: 'fileSharing.uploadFileFailedTitle',
+            titleArguments: {
+                fileName: file.name
+            },
+            descriptionKey: 'fileSharing.uploadFailedDescription',
+            appearance: NOTIFICATION_TYPE.ERROR
+        }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
     };
 
     xhr.open('POST', `${fileSharing!.apiUrl!}/sessions/${sessionId}/files`);

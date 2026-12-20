@@ -40,7 +40,10 @@ local is_healthcheck_room = util.is_healthcheck_room;
 local process_host_module = util.process_host_module;
 local is_admin = util.is_admin;
 local get_occupant_by_real_jid = util.get_occupant_by_real_jid;
+local presence_check_status = util.presence_check_status;
 
+local DISCO_INFO_NS = 'http://jabber.org/protocol/disco#info';
+local MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
 local BREAKOUT_ROOMS_IDENTITY_TYPE = 'breakout_rooms';
 -- Available breakout room functionality
 local RENAME_FEATURE = 'http://jitsi.org/protocol/breakout_rooms#rename';
@@ -743,6 +746,35 @@ function on_breakout_room_pre_join(e)
     end
 end
 
+-- Applies a change of the lobby of the main room to its breakout rooms.
+-- @param main_room - The main room
+-- @param members_only - Whether the main room is members-only now
+function on_main_room_members_only_changed(main_room, members_only)
+    for breakout_room_jid in pairs(main_room._data.breakout_rooms or {}) do
+        local breakout_room = breakout_rooms_muc_service.get_room_from_jid(breakout_room_jid);
+
+        if breakout_room then
+            if members_only then
+                -- Enabling the lobby makes the occupants of the main room its members. The ones in the breakout rooms
+                -- are in the meeting too, so they must not wait in the lobby when they return to the main room.
+                for _, occupant in breakout_room:each_occupant() do
+                    if (main_room:get_affiliation(occupant.bare_jid) or 'none') == 'none' then
+                        main_room:set_affiliation(true, occupant.bare_jid, 'member');
+                    end
+                end
+            end
+
+            -- Clients read the settings of a room again when it sends status 104. The moderators in the breakout room
+            -- then join or leave the lobby.
+            breakout_room:broadcast_message(
+                st.message({ type = 'groupchat', from = breakout_room.jid })
+                    :tag('x', { xmlns = MUC_USER_NS })
+                        :tag('status', { code = '104' })
+            );
+        end
+    end
+end
+
 -- Module operations
 
 -- operates on already loaded breakout rooms muc module
@@ -754,6 +786,7 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
 
     -- No flow invites into a breakout room. Admitting from the lobby is an invite to the main room.
     host_module:hook('muc-pre-invite', util.refuse_mediated_invite);
+    host_module:hook('muc-pre-decline', util.refuse_mediated_decline);
 
     -- Tag the disco#info response with available features of breakout rooms.
     host_module:hook('host-disco-info-node', function (event)
@@ -802,6 +835,20 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
         end
     end);
 
+    -- The client of a moderator joins the lobby when the room it is in reports members-only, so report the value of the
+    -- main room. Prosody reports the one stored in the breakout room, which is never set.
+    host_module:hook('muc-disco#info', function(event)
+        if event.room:get_members_only() then
+            event.reply:get_child('query', DISCO_INFO_NS):maptags(function(tag)
+                if tag.name == 'feature' and tag.attr.var == 'muc_open' then
+                    tag.attr.var = 'muc_membersonly';
+                end
+
+                return tag;
+            end);
+        end
+    end, -1); -- prosody adds the feature at 0
+
     host_module:hook("muc-config-form", function(event)
         local room = event.room;
         local _, main_room_jid = get_main_room(room.jid);
@@ -821,6 +868,16 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
         });
     end);
 
+    -- A breakout room cannot be made members-only through the room configuration form. The lobby belongs to the main
+    -- room and affiliations come from there, so prosody would remove the guests that are in the breakout room and
+    -- refuse the ones that are moved to it later. Turning the setting off is still allowed.
+    host_module:hook('muc-config-submitted/muc#roomconfig_membersonly', function(event)
+        if event.value then
+            module:log('warn', 'Ignoring members only for breakout room %s', event.room.jid);
+            return true;
+        end
+    end, 1); -- prosody handles it at 0
+
     local room_mt = breakout_rooms_muc_service.room_mt;
 
     room_mt.get_members_only = function(room)
@@ -832,6 +889,12 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
         end
 
         return main_room.get_members_only(main_room)
+    end
+
+    -- The form is handled above, this is for all other callers. When prosody creates a room it sets the value that
+    -- get_members_only returns, so a breakout room created while the lobby is enabled would stay members-only.
+    room_mt.set_members_only = function()
+        return false;
     end
 
     -- we base affiliations (roles) in breakout rooms muc component to be based on the roles in the main muc
@@ -910,6 +973,23 @@ function process_main_muc_loaded(main_muc, host_module)
 
     host_module:hook('muc-occupant-pre-join', on_occupant_pre_join_or_change);
     host_module:hook('muc-occupant-pre-change', on_occupant_pre_join_or_change);
+
+    -- The main room sends status 104 when any of its settings change, both when a moderator enables or disables the
+    -- lobby and when a module does it.
+    host_module:hook('muc-broadcast-message', function(event)
+        local room, x = event.room, event.stanza:get_child('x', MUC_USER_NS);
+
+        if not presence_check_status(x, '104') then
+            return;
+        end
+
+        local members_only = room:get_members_only() or false;
+
+        if (room.breakout_rooms_members_only or false) ~= members_only then
+            room.breakout_rooms_members_only = members_only;
+            on_main_room_members_only_changed(room, members_only);
+        end
+    end);
 
     -- The occupants of the breakout rooms do not receive the metadata of the main room, thus send them the
     -- breakout room join restriction with the breakout rooms update when a moderator changes it.

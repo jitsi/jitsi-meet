@@ -1,21 +1,27 @@
 import { differenceWith, isEqual } from 'lodash-es';
 
 import { IStore } from '../app/types';
-import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import {
+    CONFERENCE_FAILED,
+    CONFERENCE_JOIN_IN_PROGRESS,
+    CONFERENCE_LEFT,
+    CONFERENCE_WILL_LEAVE
+} from '../base/conference/actionTypes';
+import { getCurrentConference } from '../base/conference/functions';
 import { PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import { pinParticipant } from '../base/participants/actions';
 import { getParticipantById, getPinnedParticipant } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
-import { updateSettings } from '../base/settings/actions';
 import { addStageParticipant, removeStageParticipant, setFilmstripVisible } from '../filmstrip/actions';
 import { setTileView } from '../video-layout/actions.any';
 
 import {
+    setFollowMeMaxStageParticipants,
     setFollowMeModerator,
     setFollowMeState
 } from './actions';
 import { FOLLOW_ME_COMMAND } from './constants';
-import { isFollowMeActive } from './functions';
+import { isFollowMeActive, parseMaxStageParticipants } from './functions';
 import logger from './logger';
 
 import './subscriber';
@@ -62,6 +68,18 @@ MiddlewareRegistry.register(store => next => action => {
             FOLLOW_ME_COMMAND, ({ attributes }: any, id: string) => {
                 _onFollowMeCommand(attributes, id, store);
             });
+        break;
+    }
+    case CONFERENCE_FAILED:
+    case CONFERENCE_LEFT:
+    case CONFERENCE_WILL_LEAVE: {
+        const state = store.getState();
+        const currentConference = getCurrentConference(state);
+
+        if ((isFollowMeActive(state) || state['features/follow-me'].maxStageParticipants !== undefined)
+            && (!action.conference || !currentConference || action.conference === currentConference)) {
+            store.dispatch(setFollowMeModerator());
+        }
         break;
     }
     case PARTICIPANT_LEFT:
@@ -181,6 +199,22 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
         store.dispatch(pinParticipant(null));
     }
 
+    if (attributes.maxStageParticipants !== undefined
+        && oldState.maxStageParticipants !== attributes.maxStageParticipants) {
+        const maxStageParticipants = parseMaxStageParticipants(attributes.maxStageParticipants);
+
+        if (maxStageParticipants === undefined) {
+            logger.warn('Received invalid maxStageParticipants in follow-me command',
+                attributes.maxStageParticipants);
+        } else if (store.getState()['features/follow-me'].maxStageParticipants !== maxStageParticipants) {
+            store.dispatch(setFollowMeMaxStageParticipants(maxStageParticipants));
+        }
+    } else if (attributes.maxStageParticipants === undefined
+        && oldState.maxStageParticipants !== undefined
+        && store.getState()['features/follow-me'].maxStageParticipants !== undefined) {
+        store.dispatch(setFollowMeMaxStageParticipants(undefined));
+    }
+
     if (attributes.pinnedStageParticipants !== undefined) {
         const stageParticipants = JSON.parse(attributes.pinnedStageParticipants);
         let oldStageParticipants = [];
@@ -198,13 +232,6 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
             toAdd.forEach((p: { participantId: string; }) =>
                 store.dispatch(addStageParticipant(p.participantId, true)));
         }
-    }
-
-    if (attributes.maxStageParticipants !== undefined
-        && oldState.maxStageParticipants !== attributes.maxStageParticipants) {
-        store.dispatch(updateSettings({
-            maxStageParticipants: Number(attributes.maxStageParticipants)
-        }));
     }
 }
 

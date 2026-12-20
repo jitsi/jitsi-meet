@@ -14,6 +14,7 @@ import {
     getLocalJitsiAudioTrackSettings,
     getLocalJitsiDesktopTrack,
     getLocalJitsiVideoTrack,
+    getLocalMicrophoneTrack,
     getLocalTrack,
     getLocalTracks,
     getLocalVideoTrack,
@@ -103,6 +104,40 @@ describe('getLocalJitsiAudioTrackSettings', () => {
                 echoCancellation: false,
                 noiseSuppression: true
             });
+    });
+});
+
+describe('getLocalMicrophoneTrack', () => {
+    const microphone = { label: 'microphone' };
+    const output = { label: 'effect output' };
+    const getTrack = (streamEffect?: object) => getLocalMicrophoneTrack({
+        'features/base/tracks': [ {
+            jitsiTrack: {
+                _streamEffect: streamEffect,
+                getTrack: () => streamEffect ? output : microphone
+            },
+            local: true,
+            mediaType: MEDIA_TYPE.AUDIO
+        } ]
+    } as unknown as IReduxState);
+
+    it('returns the track of the microphone', () => {
+        expect(getTrack()).toBe(microphone);
+    });
+
+    it('returns the output of an effect on the microphone', () => {
+        expect(getTrack({})).toBe(output);
+    });
+
+    it('returns the microphone alone while the desktop audio is mixed into it', () => {
+        expect(getTrack({
+            _originalTrack: microphone,
+            setMuted: vi.fn()
+        })).toBe(microphone);
+    });
+
+    it('returns undefined without a microphone', () => {
+        expect(getLocalMicrophoneTrack({ 'features/base/tracks': [] } as unknown as IReduxState)).toBeUndefined();
     });
 });
 

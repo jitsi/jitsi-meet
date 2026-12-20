@@ -92,6 +92,11 @@ export default class JitsiStreamBackgroundEffect {
     initPromise: Promise<void> = Promise.resolve();
 
     /**
+     * The background this effect draws, on either engine.
+     */
+    readonly virtualBackground: IVirtualBackground;
+
+    /**
      * Called once when V2 inference fails persistently mid-session.
      *
      * @param {Function} cb - Failure callback, or null to clear.
@@ -138,6 +143,8 @@ export default class JitsiStreamBackgroundEffect {
             model: any,
             virtualBackground: IVirtualBackground,
             v2Init?: IV2EffectInit) {
+        this.virtualBackground = virtualBackground;
+
         // Workaround for FF issue https://bugzilla.mozilla.org/show_bug.cgi?id=1388974
         this._outputCanvasElement = document.createElement('canvas');
         this._outputCanvasElement.getContext('2d');
@@ -279,6 +286,20 @@ export default class JitsiStreamBackgroundEffect {
             this._inputVideoElement.onloadeddata = null;
             this._inputVideoElement.srcObject = null;
         }
+    }
+
+    /**
+     * Stops the effect for good and releases the V2 inference worker and the compositor's WebGL context.
+     *
+     * The track (JitsiLocalTrack) calls it when the effect is removed from it. On mute it only calls
+     * {@link stopEffect}. It can be called more than once.
+     *
+     * @returns {void}
+     */
+    dispose() {
+        this.stopEffect();
+        this._processor?.dispose();
+        this._backend?.stop().catch(() => undefined);
     }
 
     /**

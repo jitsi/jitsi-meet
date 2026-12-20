@@ -2,6 +2,7 @@ import React, { useCallback } from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import Icon from '../../../icons/components/Icon';
+import { onActivationKey } from '../../../ui/functions.web';
 import { COLORS } from '../../constants';
 
 interface IProps {
@@ -100,14 +101,9 @@ const Label = ({
 }: IProps) => {
     const { classes, cx } = useStyles();
 
-    const onKeyPress = useCallback(event => {
-        if (!onClick) {
-            return;
-        }
-
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onClick();
+    const onKeyDown = useCallback(event => {
+        if (onClick) {
+            onActivationKey(() => onClick())(event);
         }
     }, [ onClick ]);
 
@@ -118,7 +114,7 @@ const Label = ({
             ) }
             id = { id }
             onClick = { onClick }
-            onKeyPress = { onKeyPress }
+            onKeyDown = { onKeyDown }
             role = { onClick ? 'button' : undefined }
             tabIndex = { onClick ? 0 : undefined }>
             {icon && <Icon

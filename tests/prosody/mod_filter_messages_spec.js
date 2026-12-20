@@ -677,6 +677,39 @@ describe('mod_filter_messages shared video', () => {
             assert.ok(!received.getChild('shared-video'), 'shared-video must be removed from the join presence');
         });
 
+        it('shared video in the join presence is removed after the features of another meeting', async () => {
+            const r = nextRoom();
+            const other = nextRoom();
+
+            clients.push(await joinWithFocus(r), await joinWithFocus(other));
+
+            const mod = await connectModerator(r);
+
+            clients.push(mod);
+            await mod.joinRoom(r);
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            // A moderator of the other room grants owner to the sender there, which gives
+            // the sender the features of that moderator, share-video included.
+            const granter = await connect(other, { contextUser: { moderator: true },
+                features: { 'share-video': true } });
+            const sender = await createXmppClient();
+
+            clients.push(granter, sender);
+            await granter.joinRoom(other);
+            await sender.joinRoom(other);
+            await granter.sendMucAdmin(other, { jid: sender.jid.split('/')[0],
+                affiliation: 'owner' });
+            await sender.leaveRoom(other);
+
+            await sender.joinRoom(r, undefined, { extensions: [ sharedVideoEl() ] });
+
+            const received = await mod.waitForPresenceFrom(`${r}/${sender.nick}`);
+
+            assert.ok(!received.getChild('shared-video'),
+                'the features of the other room must not apply to the join presence in this room');
+        });
+
         it('a participant that joins later does not get a removed shared video', async () => {
             const { r, mod, sender } = await setup();
 

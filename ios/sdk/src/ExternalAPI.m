@@ -232,27 +232,25 @@ RCT_EXPORT_METHOD(sendEvent:(NSString *)name
 }
 
 - (void)startRecording:(NSString*)mode :(NSString*)dropboxToken :(BOOL)shouldShare :(NSString*)rtmpStreamKey :(NSString*)rtmpBroadcastID :(NSString*)youtubeStreamKey :(NSString*)youtubeBroadcastID :(NSDictionary*)extraMetadata :(BOOL)transcription {
-    NSDictionary *data = @{
-        @"mode": mode,
-        @"dropboxToken": dropboxToken,
-        @"shouldShare": @(shouldShare),
-        @"rtmpStreamKey": rtmpStreamKey,
-        @"rtmpBroadcastID": rtmpBroadcastID,
-        @"youtubeStreamKey": youtubeStreamKey,
-        @"youtubeBroadcastID": youtubeBroadcastID,
-        @"extraMetadata": extraMetadata,
-        @"transcription": @(transcription)
-    };
-    
+    NSMutableDictionary *data = [[NSMutableDictionary alloc] init];
+    data[@"mode"] = mode;
+    data[@"dropboxToken"] = dropboxToken;
+    data[@"shouldShare"] = @(shouldShare);
+    data[@"rtmpStreamKey"] = rtmpStreamKey;
+    data[@"rtmpBroadcastID"] = rtmpBroadcastID;
+    data[@"youtubeStreamKey"] = youtubeStreamKey;
+    data[@"youtubeBroadcastID"] = youtubeBroadcastID;
+    data[@"extraMetadata"] = extraMetadata;
+    data[@"transcription"] = @(transcription);
+
     [self sendEventWithName:startRecordingAction body:data];
 }
 
 - (void)stopRecording:(NSString*)mode :(BOOL)transcription {
-    NSDictionary *data = @{
-        @"mode": mode,
-        @"transcription": @(transcription)
-    };
-    
+    NSMutableDictionary *data = [[NSMutableDictionary alloc] init];
+    data[@"mode"] = mode;
+    data[@"transcription"] = @(transcription);
+
     [self sendEventWithName:stopRecordingAction body:data];
 }
 
@@ -265,10 +263,9 @@ RCT_EXPORT_METHOD(sendEvent:(NSString *)name
 }
 
 - (void)sendCameraFacingModeMessage:(NSString*)to :(NSString*)facingMode {
-    NSDictionary *data = @{
-        @"to": to,
-        @"facingMode": facingMode
-    };
+    NSMutableDictionary *data = [[NSMutableDictionary alloc] init];
+    data[@"to"] = to;
+    data[@"facingMode"] = facingMode;
     
     [self sendEventWithName:sendCameraFacingModeMessageAction body:data];
 }

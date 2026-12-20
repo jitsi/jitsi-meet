@@ -15,6 +15,11 @@
 -- the bridge endpoint ID in breakout rooms too, so enable the module on the
 -- breakout rooms component as well.
 --
+-- Names of the members that every JavaScript object inherits ("constructor",
+-- "toString", ...) are rejected in the same way. Clients use the resource as a
+-- key in plain objects, where such a key returns the inherited member instead of
+-- nothing. The "reserved_resources" option does not change this list.
+--
 -- When "anonymous_strict" mode is enabled, users on domains whose
 -- authentication provider is considered anonymous are additionally required
 -- to use a MUC resource equal to the first 8 characters of their real JID
@@ -40,12 +45,24 @@
 --       reserved_resources = { "transcriber" }
 
 local jid_split = require "util.jid".split;
+local set = require "util.set";
 local st = require "util.stanza";
 local util = module:require "util";
 local is_healthcheck_room = util.is_healthcheck_room;
 
 -- Valid resource: starts with alphanumeric, followed by zero-or-more alphanumerics / underscores.
 local VALID_RESOURCE_PATTERN = "^[a-zA-Z0-9][a-zA-Z0-9_]*$";
+
+-- The members of Object.prototype that match VALID_RESOURCE_PATTERN. The others start with an underscore.
+local JS_OBJECT_MEMBERS = set.new({
+    "constructor",
+    "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    "toString",
+    "valueOf"
+});
 
 local anonymous_strict;
 local anonymous_auth_methods;
@@ -94,8 +111,8 @@ local function check_resource(event)
         return true;
     end
 
-    -- 2. Reserved resources: IDs clients attribute to server components.
-    if reserved_resources:contains(muc_resource) then
+    -- 2. Reserved resources: IDs clients attribute to server components, and names of JavaScript object members.
+    if reserved_resources:contains(muc_resource) or JS_OBJECT_MEMBERS:contains(muc_resource) then
         module:log("warn", "Rejecting join with reserved MUC resource from %s (muc_resource: %s)",
             stanza.attr.from, muc_resource);
         origin.send(st.error_reply(stanza, "cancel", "not-allowed", "Reserved resource"));

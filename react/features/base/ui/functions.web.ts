@@ -85,7 +85,7 @@ export function isElementInTheViewport(element?: Element): boolean {
     return false;
 }
 
-const enterKeyElements = [ 'select', 'textarea', 'summary', 'a' ];
+const enterKeyElements = [ 'select', 'textarea', 'summary', 'a', 'button' ];
 
 /**
  * Informs whether or not the given element does something on its own when pressing the Enter key.
@@ -100,10 +100,6 @@ const enterKeyElements = [ 'select', 'textarea', 'summary', 'a' ];
  */
 export function operatesWithEnterKey(element: Element): boolean {
     if (enterKeyElements.includes(element.tagName.toLowerCase())) {
-        return true;
-    }
-
-    if (element.tagName.toLowerCase() === 'button' && element.getAttribute('role') === 'button') {
         return true;
     }
 
@@ -122,7 +118,10 @@ export function onActivationKey(callback: (e: KeyboardEvent) => void) {
     return (e: KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            callback(e);
+
+            if (!e.repeat) {
+                callback(e);
+            }
         }
     };
 }

@@ -1208,8 +1208,9 @@ var config = {
     // The custom panel (AI Assist), rendered in a side panel on web and on its own screen
     // on mobile. It needs `enabled`, `url`, `advisorAvailabilityUrl` and a JWT.
     // `url` has no default: without one the panel stays hidden on both platforms.
-    // `advisorAvailabilityUrl` is called after joining with the JWT and the meeting id; the
-    // button shows only if it confirms an advisor is deployed for the meeting.
+    // `advisorAvailabilityUrl` is called after joining with the JWT, the meeting id and the
+    // meeting URL; the button shows only if it confirms an advisor is deployed for the meeting.
+    // `url` is loaded with the same three values.
     // Both can also come from `customPanelUrl: { url, advisorAvailabilityUrl }` in the
     // dynamic branding data, which takes precedence over the values set here.
     // NOTE: `url` and `advisorAvailabilityUrl` cannot be overwritten through
@@ -1700,9 +1701,10 @@ var config = {
         // Only the default ones will be available.
         // disableAddingImages: false,
 
-        // Enable the V2 processing engine. When false (default), the legacy
-        // TFLite WASM engine (V1) is used. Set to true to opt in to V2.
-        // enableV2: false,
+        // V2 is the default engine. Set to false to use the legacy TFLite WASM engine (V1).
+        // V1 and the blur background need canvas filter support, which Safari lacks.
+        // Virtual backgrounds are not available on mobile browsers.
+        // enableV2: true,
 
         // V2-only tuning knobs. These have no effect when enableV2 is false. Defaults are
         // tuned for typical hardware; most deployments should not need to override them.
@@ -2229,14 +2231,14 @@ var config = {
     // If true remove the tint foreground on focused user camera in filmstrip
     // disableCameraTintForeground: false,
 
-    // File sharign service.
+    // File sharing service.
     // fileSharing: {
     //     // The URL of the file sharing service API. See resources/file-sharing.yaml for more details.
     //     apiUrl: 'https://example.com',
     //     // Whether the file sharing service is enabled or not.
     //     enabled: true,
-    //     // Maximum file size limit (-1 value disables any file size limit check)
-    //     maxFileSize: 50,
+    //     // Maximum file size limit in bytes (-1 value disables any file size limit check)
+    //     maxFileSize: 50 * 1024 * 1024,
     // },
 };
 

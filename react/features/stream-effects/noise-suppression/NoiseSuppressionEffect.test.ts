@@ -223,4 +223,11 @@ describe('NoiseSuppressionEffect', () => {
         expect(filter.connections).toEqual([]);
         expect(filter.port.close).toHaveBeenCalled();
     });
+
+    it('does not throw when stopEffect is called before startEffect', async () => {
+        const { NoiseSuppressionEffect } = await importEffect();
+        const effect = new NoiseSuppressionEffect();
+
+        expect(() => effect.stopEffect()).not.toThrow();
+    });
 });

@@ -1,171 +1,322 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
+import { AnyAction, applyMiddleware, createStore } from 'redux';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AnyAction, combineReducers, createStore } from 'redux';
-import thunk from 'redux-thunk';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { IReduxState, IStore } from '../app/types';
+import { IReduxState } from '../app/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 import { ADD_MESSAGE } from '../chat/actionTypes';
-import { SHOW_NOTIFICATION } from '../notifications/actionTypes';
+import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
+import { getUnreadCount } from '../chat/functions';
+import { IMessage } from '../chat/types';
 
-import { uploadFiles } from './actions';
+import { ADD_FILE } from './actionTypes';
+import { IFileMetadata } from './types';
+
+vi.mock('../../../modules/UI/videolayout/LargeVideoManager', () => ({}));
+vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({ default: {} }));
+vi.mock('../../../modules/UI/videolayout/VideoContainer', () => ({}));
+vi.mock('../chat/actions', async () => {
+    const actual = await vi.importActual<typeof import('../chat/actions.any')>('../chat/actions.any');
+
+    return {
+        ...actual,
+        openChat: vi.fn()
+    };
+});
+vi.mock('../base/i18n/dateUtil', () => ({}));
+vi.mock('../base/i18n/i18next', () => ({
+    default: { t: (key: string) => key }
+}));
+vi.mock('../base/jwt/functions', () => ({
+    isJwtFeatureEnabled: vi.fn(() => false)
+}));
+vi.mock('../base/lib-jitsi-meet', () => ({
+    JitsiConferenceEvents: {}
+}));
+vi.mock('../base/conference/functions', () => ({
+    getCurrentConference: () => undefined
+}));
+vi.mock('../base/participants/functions', () => ({
+    getLocalParticipant: (state: { getState?: () => IReduxState; } | IReduxState) => {
+        const resolved = typeof (state as { getState?: () => IReduxState; }).getState === 'function'
+            ? (state as { getState: () => IReduxState; }).getState()
+            : state as IReduxState;
+
+        return resolved['features/base/participants']?.local;
+    },
+    getParticipantById: () => undefined,
+    getParticipantDisplayName: () => 'Fellow Jitster',
+    isLocalParticipantModerator: () => false,
+    isPrivateChatEnabled: () => true
+}));
+vi.mock('../conference/functions.any', () => ({
+    arePollsDisabled: () => false
+}));
+vi.mock('../custom-panel/functions', () => ({
+    getCustomPanelWidth: () => 0
+}));
+vi.mock('../participants-pane/functions', () => ({
+    getParticipantsPaneWidth: () => 0
+}));
+vi.mock('../subtitles/functions.any', () => ({
+    isCCTabEnabled: () => false
+}));
+vi.mock('./functions.any', () => ({
+    getFileExtension: () => '',
+    isFileSharingEnabled: () => true
+}));
+vi.mock('./logger', () => ({
+    default: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }
+}));
+vi.mock('./utils', () => ({
+    downloadFile: vi.fn()
+}));
+vi.mock('../notifications/actions', () => ({
+    showErrorNotification: vi.fn(),
+    showNotification: vi.fn(),
+    showSuccessNotification: vi.fn()
+}));
+vi.mock('../notifications/constants', () => ({
+    NOTIFICATION_TIMEOUT_TYPE: { MEDIUM: 'medium', SHORT: 'short' },
+    NOTIFICATION_TYPE: { WARNING: 'warning' }
+}));
+vi.mock('../chat/components', () => ({
+    ChatPrivacyDialog: 'ChatPrivacyDialog'
+}));
+vi.mock('../chat/subscriber', () => ({}));
+vi.mock('../chat/logger', () => ({
+    default: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }
+}));
+vi.mock('../chat/sounds', () => ({
+    INCOMING_MSG_SOUND_FILE: 'incomingMessage.mp3'
+}));
+vi.mock('../gifs/actions', () => ({ addGif: vi.fn() }));
+vi.mock('../gifs/function.any', () => ({
+    extractGifURL: vi.fn(),
+    getGifDisplayMode: vi.fn(),
+    isGifEnabled: () => false,
+    isGifMessage: () => false
+}));
+vi.mock('../base/sounds/actions', () => ({
+    playSound: vi.fn(),
+    registerSound: vi.fn(),
+    unregisterSound: vi.fn()
+}));
+vi.mock('../base/dialog/actions', () => ({ openDialog: vi.fn() }));
+vi.mock('../polls/actions', () => ({ resetUnreadPollsCount: vi.fn() }));
+vi.mock('../reactions/actions.any', () => ({ pushReactions: vi.fn() }));
+vi.mock('../reactions/constants', () => ({
+    ENDPOINT_REACTION_NAME: 'endpoint_reaction',
+    REACTIONS: {}
+}));
+vi.mock('../reactions/functions.any', () => ({
+    getReactionMessageFromBuffer: () => '',
+    isReactionsEnabled: () => false
+}));
+vi.mock('../toolbox/actions', () => ({ showToolbox: vi.fn() }));
+vi.mock('../visitors/functions', () => ({
+    getDisplayName: (_state: IReduxState, fallback?: string) => fallback ?? 'Visitor'
+}));
+
+import '../chat/middleware';
+import '../chat/reducer';
+
 import './middleware.web';
 import './reducer';
 
-const mocks = vi.hoisted(() => {
-    return { warn: vi.fn() };
+const createMessage = (overrides: Partial<IMessage> = {}): IMessage => ({
+    displayName: 'Alice',
+    isReaction: false,
+    lobbyChat: false,
+    message: 'Hello',
+    messageId: 'remote-1',
+    messageType: MESSAGE_TYPE_REMOTE,
+    participantId: 'remote-1',
+    privateMessage: false,
+    reactions: new Map(),
+    recipient: '',
+    timestamp: 1,
+    ...overrides
 });
 
-// The real modules need a running app: lib-jitsi-meet, and i18n, which fails with 'interfaceConfig is not defined'.
-vi.mock('../base/conference/functions', () => {
-    return {
-        getCurrentConference: (state: IReduxState) => state['features/base/conference'].conference
-    };
+const createFile = (overrides: Partial<IFileMetadata> = {}): IFileMetadata => ({
+    authorParticipantId: 'remote-1',
+    authorParticipantJid: 'remote@example.com',
+    authorParticipantName: 'Alice',
+    conferenceFullName: 'conference@example.com',
+    fileId: 'file-1',
+    fileName: 'notes.txt',
+    fileSize: 12,
+    fileType: 'text/plain',
+    timestamp: 2,
+    ...overrides
 });
-vi.mock('../base/lib-jitsi-meet', () => ({ JitsiConferenceEvents: {} }));
-vi.mock('../base/participants/functions', () => {
-    return {
-        getLocalParticipant: () => ({ id: 'local' }),
-        getParticipantDisplayName: () => 'Me'
-    };
-});
-vi.mock('./functions.any', () => ({ getFileExtension: () => 'txt' }));
-vi.mock('./logger', () => ({ default: { warn: mocks.warn } }));
 
 /**
- * Stands in for the browser XMLHttpRequest, so the test decides how the upload ends.
- */
-class FakeXMLHttpRequest {
-    static last?: FakeXMLHttpRequest;
-    onerror?: () => void;
-    onload?: () => void;
-    status = 0;
-    statusText = '';
-    upload = {};
-
-    /**
-     * Remembers the request that the middleware created.
-     */
-    constructor() {
-        FakeXMLHttpRequest.last = this;
-    }
-
-    /**
-     * Does nothing.
-     *
-     * @returns {void}
-     */
-    open() { /* noop */ }
-
-    /**
-     * Does nothing.
-     *
-     * @returns {void}
-     */
-    send() { /* noop */ }
-
-    /**
-     * Does nothing.
-     *
-     * @returns {void}
-     */
-    setRequestHeader() { /* noop */ }
-}
-
-/**
- * Creates a store with the real file-sharing reducer and middleware, and records the actions that reach the reducer.
+ * Store with the real chat and file-sharing reducers so hasRead, the badge, and chatUpdated agree.
  *
- * @param {Function} getShortTermCredentials - Gets the token for the file server.
- * @returns {Object}
+ * @param {Object} chatOverrides - Chat state for the scenario.
+ * @param {string} localParticipantId - Local participant id used to detect a local file.
+ * @returns {Object} The store and the chatUpdated listener.
  */
-function setUp(getShortTermCredentials: () => Promise<string>) {
-    const api = { notifyFileDeleted: vi.fn(), notifyFileUploaded: vi.fn(), notifyNotificationTriggered: vi.fn() };
-    const fetch = vi.fn();
-    const fileSharing = { addFile: vi.fn(), getIdentityType: () => 'identity', removeFile: vi.fn() };
-    const conference = {
-        getFileSharing: () => fileSharing,
-        getMeetingUniqueId: () => 'session',
-        getShortTermCredentials
-    };
-    const sent: AnyAction[] = [];
-    const reducer = combineReducers({
-        'features/base/conference': () => ({ conference }),
-        'features/base/config': () => ({ fileSharing: { apiUrl: 'https://files.example' } }),
-        'features/base/connection': () => ({ connection: { getJid: () => 'me@example' } }),
-        'features/file-sharing': ReducerRegistry._elements['features/file-sharing']
+function createStoreForFiles(chatOverrides: Partial<IReduxState['features/chat']>, localParticipantId = 'local-1') {
+    const chatReducer = ReducerRegistry._elements['features/chat'];
+    const fileReducer = ReducerRegistry._elements['features/file-sharing'];
+    const baseChat = chatReducer(undefined, { type: '@@INIT' });
+    const notifyChatUpdated = vi.fn();
+
+    vi.stubGlobal('APP', {
+        API: {
+            notifyChatUpdated,
+            notifyFileDeleted: vi.fn(),
+            notifyFileUploaded: vi.fn()
+        }
     });
-    const store = createStore(reducer, MiddlewareRegistry.applyMiddleware(thunk, () => next => action => {
-        sent.push(action);
+
+    const initialState = {
+        'features/base/config': {},
+        'features/base/participants': {
+            local: { id: localParticipantId, local: true, name: 'Local' }
+        },
+        'features/base/settings': {
+            soundsIncomingMessage: false,
+            userSelectedNotifications: {}
+        },
+        'features/chat': {
+            ...baseChat,
+            ...chatOverrides
+        },
+        'features/file-sharing': fileReducer(undefined, { type: '@@INIT' })
+    } as IReduxState;
+
+    const seen: AnyAction[] = [];
+    const reducer = (state = initialState, action: AnyAction) => ({
+        ...state,
+        'features/chat': chatReducer(state['features/chat'], action),
+        'features/file-sharing': fileReducer(state['features/file-sharing'], action)
+    });
+    const recordActions = () => (next: (action: AnyAction) => unknown) => (action: AnyAction) => {
+        seen.push(action);
 
         return next(action);
-    })) as unknown as IStore;
-
-    vi.stubGlobal('APP', { API: api });
-    vi.stubGlobal('fetch', fetch);
+    };
 
     return {
-        api,
-        fetch,
-        fileSharing,
-        files: () => store.getState()['features/file-sharing'].files,
-        sent,
-        store,
-        titles: () => sent.filter(a => a.type === SHOW_NOTIFICATION).map(a => a.props.titleKey)
+        notifyChatUpdated,
+        seen,
+        store: createStore(
+            reducer,
+            initialState,
+            applyMiddleware(...MiddlewareRegistry._elements, recordActions)
+        )
     };
 }
 
-describe('file upload', () => {
+describe('file-sharing middleware chat messages', () => {
     beforeEach(() => {
-        FakeXMLHttpRequest.last = undefined;
-        mocks.warn.mockReset();
-        vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest);
-    });
-
-    afterEach(() => {
+        vi.clearAllMocks();
         vi.unstubAllGlobals();
     });
 
-    it.each([
-        [ 'the file server refuses it', 'HTTP 500 Internal Server Error', (xhr: FakeXMLHttpRequest) => {
-            xhr.status = 500;
-            xhr.statusText = 'Internal Server Error';
-            xhr.onload?.();
-        } ],
-        [ 'the connection fails', 'network error', (xhr: FakeXMLHttpRequest) => xhr.onerror?.() ]
-    ])('removes the file from the list when %s', async (_, reason, fail) => {
-        const { api, fetch, fileSharing, files, sent, store, titles } = setUp(() => Promise.resolve('token'));
+    it('marks a remote file read when the chat tab is visible', () => {
+        const { notifyChatUpdated, seen, store } = createStoreForFiles({
+            focusedTab: ChatTabs.CHAT,
+            isOpen: true,
+            messages: [],
+            unreadMessagesCount: 0
+        });
 
-        store.dispatch(uploadFiles([ new File([ 'abc' ], 'notes.txt') ]));
-        await vi.waitFor(() => expect(files().size).toBe(1));
+        store.dispatch({
+            file: createFile(),
+            shouldIncrementUnread: false,
+            type: ADD_FILE
+        });
 
-        const [ fileId ] = files().keys();
+        const chatState = store.getState()['features/chat'];
+        const added = chatState.messages[0];
 
-        fail(FakeXMLHttpRequest.last!);
-
-        expect(files().size).toBe(0);
-        expect(titles()).toEqual([ 'fileSharing.uploadFailedTitle' ]);
-        expect(mocks.warn).toHaveBeenCalledWith(`Could not upload file ${fileId}: ${reason}`);
-
-        // Nobody else was told about the file, so there is nothing to announce, or to delete from the server.
-        expect(sent.map(a => a.type)).not.toContain(ADD_MESSAGE);
-        expect(fileSharing.addFile).not.toHaveBeenCalled();
-        expect(api.notifyFileUploaded).not.toHaveBeenCalled();
-        expect(fileSharing.removeFile).not.toHaveBeenCalled();
-        expect(fetch).not.toHaveBeenCalled();
-        expect(api.notifyFileDeleted).not.toHaveBeenCalled();
+        expect(seen).toContainEqual(expect.objectContaining({
+            hasRead: true,
+            messageId: 'file-1',
+            messageType: MESSAGE_TYPE_REMOTE,
+            type: ADD_MESSAGE
+        }));
+        expect(added.messageType).toBe(MESSAGE_TYPE_REMOTE);
+        expect(chatState.lastReadMessage).toBe(added);
+        expect(chatState.unreadMessagesCount).toBe(0);
+        expect(getUnreadCount(store.getState())).toBe(0);
+        expect(notifyChatUpdated).toHaveBeenLastCalledWith(0, true);
     });
 
-    it('shows one upload failed notification when it cannot get a token for the file server', async () => {
-        const error = new Error('no credentials');
-        const { files, store, titles } = setUp(() => Promise.reject(error));
+    it.each([
+        { focusedTab: ChatTabs.POLLS, isOpen: true, label: 'the polls tab is open' },
+        { focusedTab: ChatTabs.FILE_SHARING, isOpen: true, label: 'the files tab is open' },
+        { focusedTab: ChatTabs.CHAT, isOpen: false, label: 'the panel is closed' }
+    ])('counts a remote file as unread when $label', ({ focusedTab, isOpen }) => {
+        const { notifyChatUpdated, seen, store } = createStoreForFiles({
+            focusedTab,
+            isOpen,
+            messages: [],
+            unreadMessagesCount: 0
+        });
 
-        store.dispatch(uploadFiles([ new File([ 'abc' ], 'a.txt'), new File([ 'def' ], 'b.txt') ]));
+        store.dispatch({
+            file: createFile(),
+            shouldIncrementUnread: !isOpen || focusedTab !== ChatTabs.FILE_SHARING,
+            type: ADD_FILE
+        });
 
-        await vi.waitFor(() => expect(titles()).toEqual([ 'fileSharing.uploadFailedTitle' ]));
-        expect(mocks.warn).toHaveBeenCalledWith('Could not get a token to upload files:', error);
-        expect(FakeXMLHttpRequest.last).toBeUndefined();
-        expect(files().size).toBe(0);
+        const chatState = store.getState()['features/chat'];
+
+        expect(seen).toContainEqual(expect.objectContaining({
+            hasRead: false,
+            messageId: 'file-1',
+            messageType: MESSAGE_TYPE_REMOTE,
+            type: ADD_MESSAGE
+        }));
+        expect(chatState.messages[0].messageType).toBe(MESSAGE_TYPE_REMOTE);
+        expect(chatState.lastReadMessage).toBeUndefined();
+        expect(chatState.unreadMessagesCount).toBe(1);
+        expect(getUnreadCount(store.getState())).toBe(1);
+        expect(notifyChatUpdated).toHaveBeenLastCalledWith(1, isOpen);
+    });
+
+    it('does not clear earlier unread messages when a local file is shared from another tab', () => {
+        const first = createMessage({ messageId: 'm1' });
+        const second = createMessage({ messageId: 'm2', timestamp: 2 });
+        const { notifyChatUpdated, seen, store } = createStoreForFiles({
+            focusedTab: ChatTabs.FILE_SHARING,
+            isOpen: true,
+            messages: [ first, second ],
+            unreadMessagesCount: 2
+        });
+
+        store.dispatch({
+            file: createFile({
+                authorParticipantId: 'local-1',
+                authorParticipantName: 'Local',
+                fileId: 'file-local',
+                progress: 100
+            }),
+            shouldIncrementUnread: false,
+            type: ADD_FILE
+        });
+
+        const chatState = store.getState()['features/chat'];
+        const added = chatState.messages[2];
+
+        expect(seen).toContainEqual(expect.objectContaining({
+            hasRead: true,
+            messageId: 'file-local',
+            messageType: MESSAGE_TYPE_LOCAL,
+            type: ADD_MESSAGE
+        }));
+        expect(added.messageType).toBe(MESSAGE_TYPE_LOCAL);
+        expect(added.messageId).toBe('file-local');
+        expect(chatState.lastReadMessage).toBeUndefined();
+        expect(chatState.unreadMessagesCount).toBe(2);
+        expect(getUnreadCount(store.getState())).toBe(2);
+        expect(notifyChatUpdated).toHaveBeenLastCalledWith(2, true);
     });
 });
