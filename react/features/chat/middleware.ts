@@ -324,6 +324,15 @@ MiddlewareRegistry.register(store => next => action => {
             // every participant emit messages that will be dropped anyway.
             if (moderatedMessages.length > 0 && isLocalParticipantModerator(state)) {
                 const sendWithRetry = (retries: number) => {
+                    const currentState = getState();
+
+                    // The conference, moderator role or recipient can change during either delay.
+                    if (getCurrentConference(currentState) !== conference
+                        || !isLocalParticipantModerator(currentState)
+                        || !getParticipantById(currentState, action.participant.id)) {
+                        return;
+                    }
+
                     try {
                         moderatedMessages.forEach(message => {
                             conference.sendPrivateTextMessage(

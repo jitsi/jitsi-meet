@@ -897,6 +897,57 @@ describe('chat/middleware', () => {
             expect(passedToNext.filter(a => a.type === NOTIFY_PRIVATE_RECIPIENTS_CHANGED)).toHaveLength(1);
         });
 
+        it.each([
+            [ 'recipient leaves', false ],
+            [ 'moderator loses role', false ],
+            [ 'conference ends', false ],
+            [ 'conference changes', false ],
+            [ 'recipient leaves', true ]
+        ] as const)('stops moderation replay when %s (retry: %s)', (change, retry) => {
+            vi.useFakeTimers();
+            const { conference } = createMockConference();
+            const participant = { id: 'p-new' };
+            const participants = {
+                local: { id: 'local-1', local: true, role: 'moderator' },
+                remote: new Map([ [ participant.id, participant ] ])
+            };
+            const { store, updateState } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': participants as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    messages: [ createMessage({ isModerated: true, messageId: 'msg-delayed' }) ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({ participant, type: PARTICIPANT_JOINED });
+
+            if (retry) {
+                conference.sendPrivateTextMessage.mockImplementationOnce(() => {
+                    throw new Error('transient');
+                });
+                vi.advanceTimersByTime(3000);
+                expect(conference.sendPrivateTextMessage).toHaveBeenCalledTimes(1);
+            }
+
+            if (change === 'recipient leaves' || change === 'moderator loses role') {
+                updateState({
+                    'features/base/participants': {
+                        local: change === 'recipient leaves' ? participants.local : { ...participants.local, role: 'participant' },
+                        remote: change === 'recipient leaves' ? new Map() : participants.remote
+                    } as unknown as IReduxState['features/base/participants']
+                });
+            } else {
+                updateState({
+                    'features/base/conference': {
+                        conference: change === 'conference ends' ? undefined : createMockConference().conference
+                    } as unknown as IReduxState['features/base/conference']
+                });
+            }
+
+            vi.advanceTimersByTime(6000);
+            expect(conference.sendPrivateTextMessage).toHaveBeenCalledTimes(retry ? 1 : 0);
+        });
+
         it('replays moderated messages after delay and retries on failure when local moderator sees participant join', () => {
             vi.useFakeTimers();
             const { conference } = createMockConference();
@@ -914,7 +965,7 @@ describe('chat/middleware', () => {
                 'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
                 'features/base/participants': {
                     local: { id: 'local-1', local: true, role: 'moderator' } as IParticipant,
-                    remote: new Map()
+                    remote: new Map([ [ 'p-new', { id: 'p-new' } ] ])
                 } as unknown as IReduxState['features/base/participants'],
                 'features/chat': {
                     focusedTab: ChatTabs.CHAT,
