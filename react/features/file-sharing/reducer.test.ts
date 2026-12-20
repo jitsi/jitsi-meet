@@ -2,6 +2,7 @@ import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { CONFERENCE_WILL_JOIN } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -35,6 +36,26 @@ describe('features/file-sharing reducer', () => {
 
         expect(state.files).toBeInstanceOf(Map);
         expect(state.files.size).toBe(0);
+    });
+
+    it('clears shared files before joining a conference and then accepts its file list', () => {
+        const newFile = makeFile({ fileId: 'file-2', fileName: 'slides.pdf' });
+        const previous = reducer(undefined, {
+            files: { 'file-1': makeFile() },
+            type: _FILE_LIST_RECEIVED
+        });
+        const cleared = reducer(previous, { type: CONFERENCE_WILL_JOIN });
+
+        expect(cleared.files.size).toBe(0);
+        expect(previous.files).toEqual(new Map([ [ 'file-1', makeFile() ] ]));
+
+        const joined = reducer(cleared, {
+            files: { 'file-2': newFile },
+            type: _FILE_LIST_RECEIVED
+        });
+
+        expect(joined.files).toEqual(new Map([ [ 'file-2', newFile ] ]));
+        expect(cleared.files.size).toBe(0);
     });
 
     it('returns the current state for an unknown action', () => {

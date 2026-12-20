@@ -1,3 +1,4 @@
+import { CONFERENCE_WILL_JOIN } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -19,6 +20,10 @@ const DEFAULT_STATE = {
 ReducerRegistry.register<IFileSharingState>('features/file-sharing',
 (state = DEFAULT_STATE, action): IFileSharingState => {
     switch (action.type) {
+    case CONFERENCE_WILL_JOIN:
+        // Rooms without shared files send no file list to replace the previous one.
+        return DEFAULT_STATE;
+
     case ADD_FILE: {
         const newFiles = new Map(state.files);
 
