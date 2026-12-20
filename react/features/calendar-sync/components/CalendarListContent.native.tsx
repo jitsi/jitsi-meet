@@ -165,10 +165,7 @@ class CalendarListContent extends Component<IProps> {
      * @returns {string}
      */
     _toDateString(event: any) {
-        const startDateTime
-            = getLocalizedDateFormatter(event.startDate).format('MMM Do, YYYY');
-
-        return `${startDateTime}`;
+        return getLocalizedDateFormatter(event.startDate).format('ll');
     }
 
     /**
