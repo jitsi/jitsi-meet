@@ -10,7 +10,6 @@ import { SET_AUDIO_MUTED, SET_SCREENSHARE_MUTED } from '../media/actionTypes';
 import { gumPending } from '../media/actions';
 import {
     MEDIA_TYPE,
-    SCREENSHARE_MUTISM_AUTHORITY,
     VIDEO_TYPE
 } from '../media/constants';
 import { IGUMPendingState } from '../media/types';
@@ -107,13 +106,14 @@ MiddlewareRegistry.register(store => next => action => {
         const isVideoTrack = jitsiTrack.getType() !== MEDIA_TYPE.AUDIO;
 
         if (isVideoTrack && jitsiTrack.getVideoType() === VIDEO_TYPE.DESKTOP) {
-            const previousMuted = typeof action.previousMuted === 'number'
-                ? action.previousMuted
-                : (action.wasMuting ? 0 : SCREENSHARE_MUTISM_AUTHORITY.USER);
+            const current = store.getState()['features/base/media'].screenshare.muted;
+
+            // eslint-disable-next-line no-bitwise
+            const muted = action.wasMuting ? current & ~action.authority : current | action.authority;
 
             store.dispatch({
                 type: SET_SCREENSHARE_MUTED,
-                muted: previousMuted,
+                muted,
                 skipTrackUpdate: true
             });
         } else if (isVideoTrack) {

@@ -169,8 +169,10 @@ describe('base/tracks middleware TRACK_MUTE_UNMUTE_FAILED', () => {
         mocks.setTrackMuted.mockRejectedValue(new Error('mute failed'));
 
         store.dispatch(setScreenshareMuted(true, SCREENSHARE_MUTISM_AUTHORITY.USER));
-        await Promise.resolve();
-        await Promise.resolve();
+
+        await vi.waitFor(() => {
+            expect(store.getState()['features/base/media'].screenshare.muted).toBe(0);
+        });
 
         expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
         expect(mocks.setTrackMuted).toHaveBeenCalledWith(
@@ -179,7 +181,6 @@ describe('base/tracks middleware TRACK_MUTE_UNMUTE_FAILED', () => {
             expect.anything(),
             store.dispatch
         );
-        expect(store.getState()['features/base/media'].screenshare.muted).toBe(0);
     });
 
     it('reverts screenshare muted state without re-driving the track when LOW_BANDWIDTH_MODE mute fails', async () => {
@@ -189,11 +190,42 @@ describe('base/tracks middleware TRACK_MUTE_UNMUTE_FAILED', () => {
         mocks.setTrackMuted.mockRejectedValue(new Error('mute failed'));
 
         store.dispatch(setScreenshareMuted(true, SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE));
-        await Promise.resolve();
-        await Promise.resolve();
+
+        await vi.waitFor(() => {
+            expect(store.getState()['features/base/media'].screenshare.muted).toBe(0);
+        });
 
         expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
-        expect(store.getState()['features/base/media'].screenshare.muted).toBe(0);
+    });
+
+    it('preserves another authority set while a pending USER mute fails', async () => {
+        const desktopTrack = createDesktopTrack();
+        const store = createStore(0, [ desktopTrack ]);
+        let rejectMute!: (error: Error) => void;
+
+        mocks.setTrackMuted
+            .mockImplementationOnce(() => new Promise((_resolve, reject) => {
+                rejectMute = reject;
+            }))
+            .mockResolvedValueOnce(undefined);
+
+        store.dispatch(setScreenshareMuted(true, SCREENSHARE_MUTISM_AUTHORITY.USER));
+        expect(store.getState()['features/base/media'].screenshare.muted)
+            .toBe(SCREENSHARE_MUTISM_AUTHORITY.USER);
+
+        store.dispatch(setScreenshareMuted(true, SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE));
+        expect(store.getState()['features/base/media'].screenshare.muted)
+            // eslint-disable-next-line no-bitwise
+            .toBe(SCREENSHARE_MUTISM_AUTHORITY.USER | SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE);
+
+        rejectMute(new Error('mute failed'));
+
+        await vi.waitFor(() => {
+            expect(store.getState()['features/base/media'].screenshare.muted)
+                .toBe(SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE);
+        });
+
+        expect(mocks.setTrackMuted).toHaveBeenCalledTimes(2);
     });
 
     it('restores LOW_BANDWIDTH_MODE bitmask without re-driving the track when unmute fails', async () => {
@@ -203,8 +235,11 @@ describe('base/tracks middleware TRACK_MUTE_UNMUTE_FAILED', () => {
         mocks.setTrackMuted.mockRejectedValue(new Error('unmute failed'));
 
         store.dispatch(setScreenshareMuted(false, SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE));
-        await Promise.resolve();
-        await Promise.resolve();
+
+        await vi.waitFor(() => {
+            expect(store.getState()['features/base/media'].screenshare.muted)
+                .toBe(SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE);
+        });
 
         expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
         expect(mocks.setTrackMuted).toHaveBeenCalledWith(
@@ -213,8 +248,6 @@ describe('base/tracks middleware TRACK_MUTE_UNMUTE_FAILED', () => {
             expect.anything(),
             store.dispatch
         );
-        expect(store.getState()['features/base/media'].screenshare.muted)
-            .toBe(SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE);
     });
 
     it('restores USER bitmask without re-driving the track when unmute fails', async () => {
@@ -224,12 +257,13 @@ describe('base/tracks middleware TRACK_MUTE_UNMUTE_FAILED', () => {
         mocks.setTrackMuted.mockRejectedValue(new Error('unmute failed'));
 
         store.dispatch(setScreenshareMuted(false, SCREENSHARE_MUTISM_AUTHORITY.USER));
-        await Promise.resolve();
-        await Promise.resolve();
+
+        await vi.waitFor(() => {
+            expect(store.getState()['features/base/media'].screenshare.muted)
+                .toBe(SCREENSHARE_MUTISM_AUTHORITY.USER);
+        });
 
         expect(mocks.setTrackMuted).toHaveBeenCalledTimes(1);
-        expect(store.getState()['features/base/media'].screenshare.muted)
-            .toBe(SCREENSHARE_MUTISM_AUTHORITY.USER);
     });
 
     it('updates camera and audio UI status without touching screenshare state on camera/audio failure', () => {

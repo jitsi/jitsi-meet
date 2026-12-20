@@ -578,22 +578,22 @@ export function trackMutedChanged(track: any): {
  *
  * @param {(JitsiLocalTrack|JitsiRemoteTrack)} track - JitsiTrack instance.
  * @param {boolean} wasMuting - If the operation that failed was a mute operation or an unmute operation.
- * @param {number} [previousMuted] - The previous mutism bitmask to restore when reverting screenshare state.
+ * @param {number} [authority] - The {@link SCREENSHARE_MUTISM_AUTHORITY} for screenshare mute/unmute operations.
  * @returns {{
- *     previousMuted: (number|undefined),
+ *     authority: (number|undefined),
  *     type: TRACK_MUTE_UNMUTE_FAILED,
  *     track: Track,
  *     wasMuting: boolean
  * }}
  */
-export function trackMuteUnmuteFailed(track: any, wasMuting: boolean, previousMuted?: number): {
-    previousMuted?: number;
+export function trackMuteUnmuteFailed(track: any, wasMuting: boolean, authority?: number): {
+    authority?: number;
     track: any;
     type: 'TRACK_MUTE_UNMUTE_FAILED';
     wasMuting: boolean;
 } {
     return {
-        previousMuted,
+        authority,
         track,
         type: TRACK_MUTE_UNMUTE_FAILED,
         wasMuting
