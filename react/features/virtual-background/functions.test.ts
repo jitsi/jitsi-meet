@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 
-import { checkVirtualBackgroundEnabled, toDataURL } from './functions';
+import { checkVirtualBackgroundEnabled, timeout, toDataURL } from './functions';
 
 const mocks = vi.hoisted(() => {
     return { isMobileBrowser: vi.fn(() => false) };
@@ -165,6 +165,148 @@ describe('Virtual Background Functions Unit Tests', () => {
                 expect(isBackgroundTypeSupported(state(config), 'image')).toBe(true);
                 expect(isBackgroundTypeSupported(state(config), 'blur')).toBe(true);
             }
+        });
+    });
+
+    describe('timeout', () => {
+        const createDeferred = <T>() => {
+            let resolve!: (value: T) => void;
+            let reject!: (reason?: unknown) => void;
+
+            const promise = new Promise<T>((res, rej) => {
+                resolve = res;
+                reject = rej;
+            });
+
+            return { promise, reject, resolve };
+        };
+
+        const trackOutcome = <T>(promise: Promise<T>) => {
+            const state = {
+                settled: false
+            };
+            const outcome = promise.then(
+                value => {
+                    state.settled = true;
+
+                    return { ok: true as const, value };
+                },
+                error => {
+                    state.settled = true;
+
+                    return { error, ok: false as const };
+                }
+            );
+
+            return {
+                isSettled: () => state.settled,
+                outcome
+            };
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+            vi.useRealTimers();
+        });
+
+        it('resolves with original value and clears timer on early resolution', async () => {
+            const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+            const deferred = createDeferred<{ id: string; }>();
+            const resolvedValue = { id: 'tflite-module' };
+            const pending = timeout(1000, deferred.promise);
+
+            expect(vi.getTimerCount()).toBe(1);
+
+            await vi.advanceTimersByTimeAsync(500);
+            expect(vi.getTimerCount()).toBe(1);
+
+            deferred.resolve(resolvedValue);
+
+            await expect(pending).resolves.toBe(resolvedValue);
+            expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(0);
+
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('rejects with original reason and clears timer on early rejection', async () => {
+            const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+            const deferred = createDeferred<unknown>();
+            const rejectionReason = new Error('wasm load failed');
+            const { outcome } = trackOutcome(timeout(1000, deferred.promise));
+
+            expect(vi.getTimerCount()).toBe(1);
+
+            await vi.advanceTimersByTimeAsync(400);
+            expect(vi.getTimerCount()).toBe(1);
+
+            deferred.reject(rejectionReason);
+
+            const result = await outcome;
+
+            expect(result).toEqual({ error: rejectionReason, ok: false });
+
+            if (!result.ok) {
+                expect(result.error).toBe(rejectionReason);
+            }
+            expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(0);
+
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('rejects with Error("408") when timeout fires before settlement', async () => {
+            const deferred = createDeferred<string>();
+            const { isSettled, outcome } = trackOutcome(timeout(1000, deferred.promise));
+
+            await vi.advanceTimersByTimeAsync(999);
+            expect(isSettled()).toBe(false);
+            expect(vi.getTimerCount()).toBe(1);
+
+            await vi.advanceTimersByTimeAsync(1);
+
+            const result = await outcome;
+
+            expect(isSettled()).toBe(true);
+            expect(result.ok).toBe(false);
+
+            if (!result.ok) {
+                expect(result.error).toBeInstanceOf(Error);
+                expect((result.error as Error).message).toBe('408');
+            }
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it.each([
+            [ 'resolves', (d: ReturnType<typeof createDeferred<string>>) => d.resolve('late-value') ],
+            [ 'rejects', (d: ReturnType<typeof createDeferred<string>>) => d.reject(new Error('late-rejection')) ]
+        ])('keeps Error("408") when the original promise %s after timeout', async (_action, settleLate) => {
+            const deferred = createDeferred<string>();
+            const { outcome } = trackOutcome(timeout(1000, deferred.promise));
+
+            await vi.advanceTimersByTimeAsync(1000);
+
+            const timedOutResult = await outcome;
+
+            expect(timedOutResult.ok).toBe(false);
+
+            if (!timedOutResult.ok) {
+                expect(timedOutResult.error).toBeInstanceOf(Error);
+                expect((timedOutResult.error as Error).message).toBe('408');
+            }
+
+            settleLate(deferred);
+            await Promise.resolve();
+            await vi.runAllTimersAsync();
+
+            await expect(outcome).resolves.toBe(timedOutResult);
+            expect(vi.getTimerCount()).toBe(0);
         });
     });
 });

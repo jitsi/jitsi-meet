@@ -143,14 +143,29 @@ export function resizeImage(base64image: any, width = 1920, height = 1080): Prom
  * after the specified timeout is to be implemented.
  * @returns {Promise}
  */
-export function timeout(milliseconds: number, promise: Promise<any>): Promise<Object> {
+export function timeout<T>(milliseconds: number, promise: Promise<T>): Promise<T> {
     return new Promise((resolve, reject) => {
-        setTimeout(() => {
+        let timerId: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+            timerId = undefined;
             reject(new Error('408'));
-
-            return;
         }, milliseconds);
 
-        promise.then(resolve, reject);
+        const clearTimer = () => {
+            if (timerId !== undefined) {
+                clearTimeout(timerId);
+                timerId = undefined;
+            }
+        };
+
+        promise.then(
+            value => {
+                clearTimer();
+                resolve(value);
+            },
+            reason => {
+                clearTimer();
+                reject(reason);
+            }
+        );
     });
 }
