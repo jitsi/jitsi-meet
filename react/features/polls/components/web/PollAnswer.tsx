@@ -74,6 +74,7 @@ const PollAnswer = ({
     creatorName,
     checkBoxStates,
     closePoll,
+    isSendDisabled,
     poll,
     setCheckbox,
     setCreateMode,
@@ -147,6 +148,7 @@ const PollAnswer = ({
                             type = { BUTTON_TYPES.SECONDARY } />
                         <Button
                             accessibilityLabel = { t('polls.create.accessibilityLabel.send') }
+                            disabled = { isSendDisabled }
                             labelKey = { 'polls.answer.send' }
                             onClick = { sendPoll } />
                     </> : <>

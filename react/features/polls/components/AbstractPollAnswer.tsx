@@ -1,4 +1,4 @@
-import React, { ComponentType, useCallback, useState } from 'react';
+import React, { ComponentType, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -7,10 +7,10 @@ import { sendAnalytics } from '../../analytics/functions';
 import { IReduxState } from '../../app/types';
 import { getParticipantDisplayName } from '../../base/participants/functions';
 import { useBoundSelector } from '../../base/util/hooks';
-import { showErrorNotification } from '../../notifications/actions';
-import { NOTIFICATION_TIMEOUT_TYPE } from '../../notifications/constants';
+import { showErrorNotification, showNotification } from '../../notifications/actions';
+import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../../notifications/constants';
 import { registerVote, removePoll, setVoteChanging } from '../actions';
-import { getPoll } from '../functions';
+import { getPoll, isPollPayloadTooLarge } from '../functions';
 import { useClosePoll } from '../hooks.any';
 import { IPollData } from '../types';
 
@@ -31,6 +31,7 @@ export type AbstractProps = {
     checkBoxStates: boolean[];
     closePoll: () => void;
     creatorName: string;
+    isSendDisabled: boolean;
     poll: IPollData;
     sendPoll: () => void;
     setCheckbox: Function;
@@ -81,6 +82,8 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
 
     const dispatch = useDispatch();
 
+    const isSendDisabled = isPollPayloadTooLarge(pollId, question, answers, singleAnswer);
+
     const submitAnswer = useCallback(() => {
         // Rejected with not-allowed when the poll was closed meanwhile. A lib-jitsi-meet without that error returns
         // nothing.
@@ -95,11 +98,26 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
         return false;
     }, [ conference, dispatch, pollId, checkBoxStates ]);
 
+    useEffect(() => {
+        if (poll.saved && isSendDisabled) {
+            dispatch(showNotification({
+                appearance: NOTIFICATION_TYPE.NORMAL,
+                descriptionKey: 'polls.notification.tooLongDescription',
+                titleKey: 'polls.notification.tooLongTitle',
+                uid: `poll-too-long-${pollId}`
+            }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
+        }
+    }, [ dispatch, isSendDisabled, poll.saved, pollId ]);
+
     const sendPoll = useCallback(() => {
+        if (isSendDisabled) {
+            return;
+        }
+
         conference?.getPolls().createPoll(pollId, question, answers, { singleAnswer });
 
         dispatch(removePoll(poll));
-    }, [ conference, dispatch, poll, pollId, question, answers, singleAnswer ]);
+    }, [ answers, conference, dispatch, isSendDisabled, poll, pollId, question, singleAnswer ]);
 
     const skipAnswer = useCallback(() => {
         dispatch(registerVote(pollId, null));
@@ -119,6 +137,7 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
         checkBoxStates = { checkBoxStates }
         closePoll = { closePoll }
         creatorName = { participantName }
+        isSendDisabled = { isSendDisabled }
         poll = { poll }
         sendPoll = { sendPoll }
         setCheckbox = { setCheckbox }
