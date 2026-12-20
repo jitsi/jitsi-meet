@@ -21,7 +21,7 @@ import {
     setFollowMeState
 } from './actions';
 import { FOLLOW_ME_COMMAND } from './constants';
-import { isFollowMeActive, parseMaxStageParticipants } from './functions';
+import { isFollowMeActive, parseMaxStageParticipants, parsePinnedStageParticipants } from './functions';
 import logger from './logger';
 
 import './subscriber';
@@ -162,8 +162,26 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
     }
 
     const oldState = state['features/follow-me'].state || {};
+    let stageParticipants;
+    let nextState = attributes;
 
-    store.dispatch(setFollowMeState(attributes));
+    if (attributes.pinnedStageParticipants !== undefined) {
+        stageParticipants = parsePinnedStageParticipants(attributes.pinnedStageParticipants);
+
+        if (stageParticipants === undefined) {
+            logger.warn('Received invalid pinnedStageParticipants in follow-me command',
+                attributes.pinnedStageParticipants);
+            nextState = { ...attributes };
+
+            if (oldState.pinnedStageParticipants === undefined) {
+                delete nextState.pinnedStageParticipants;
+            } else {
+                nextState.pinnedStageParticipants = oldState.pinnedStageParticipants;
+            }
+        }
+    }
+
+    store.dispatch(setFollowMeState(nextState));
 
     // XMPP will translate all booleans to strings, so explicitly check against
     // the string form of the boolean {@code true}.
@@ -215,22 +233,15 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
         store.dispatch(setFollowMeMaxStageParticipants(undefined));
     }
 
-    if (attributes.pinnedStageParticipants !== undefined) {
-        const stageParticipants = JSON.parse(attributes.pinnedStageParticipants);
-        let oldStageParticipants = [];
-
-        if (oldState.pinnedStageParticipants !== undefined) {
-            oldStageParticipants = JSON.parse(oldState.pinnedStageParticipants);
-        }
+    if (stageParticipants !== undefined) {
+        const oldStageParticipants = parsePinnedStageParticipants(oldState.pinnedStageParticipants) ?? [];
 
         if (!isEqual(stageParticipants, oldStageParticipants)) {
             const toRemove = differenceWith(oldStageParticipants, stageParticipants, isEqual);
             const toAdd = differenceWith(stageParticipants, oldStageParticipants, isEqual);
 
-            toRemove.forEach((p: { participantId: string; }) =>
-                store.dispatch(removeStageParticipant(p.participantId)));
-            toAdd.forEach((p: { participantId: string; }) =>
-                store.dispatch(addStageParticipant(p.participantId, true)));
+            toRemove.forEach(p => store.dispatch(removeStageParticipant(p.participantId)));
+            toAdd.forEach(p => store.dispatch(addStageParticipant(p.participantId, true)));
         }
     }
 }
