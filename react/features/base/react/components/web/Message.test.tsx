@@ -43,6 +43,12 @@ describe('Message', () => {
         expect(html).toContain('<mark>Hello</mark> world, <mark>HELLO</mark> again');
     });
 
+    it('uses original message offsets when lowercasing expands a character', () => {
+        expect(renderMessage('İpek: plan and PLAN', 'plan')).toContain('İpek: <mark>plan</mark> and <mark>PLAN</mark>');
+        expect(renderMessage('İpek', 'i')).toContain('<mark>İ</mark>pek');
+        expect(renderMessage('İpek', 'i\u0307p')).toContain('<mark>İp</mark>ek');
+    });
+
     it('highlights multi-word queries across spaces', () => {
         const html = renderMessage('hello world from jitsi', 'hello world');
 

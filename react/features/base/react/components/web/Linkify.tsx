@@ -24,36 +24,39 @@ function highlightMatches(token: string, query: string): ReactNode[] {
         return [ token ];
     }
 
-    const parts: ReactNode[] = [];
-    let remaining = token;
-    let remainingLower = lowerToken;
-    let offset = 0;
+    // Search uses the lowercased message, but marks must slice the original text.
+    // For example, İ occupies one UTF-16 code unit and lowercases to two.
+    const originalOffsets: number[] = [];
 
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-        const matchIndex = remainingLower.indexOf(lowerQuery);
+    if (lowerToken.length !== token.length) {
+        let offset = 0;
 
-        if (matchIndex === -1) {
-            parts.push(remaining);
-            break;
+        for (const character of token) {
+            const lowerLength = character.toLowerCase().length;
+
+            for (let i = 0; i < lowerLength; i++) {
+                originalOffsets.push(offset + Math.min(i, character.length - 1));
+            }
+            offset += character.length;
         }
-
-        if (matchIndex > 0) {
-            parts.push(remaining.slice(0, matchIndex));
-        }
-
-        const matchEnd = matchIndex + lowerQuery.length;
-
-        parts.push(
-            <mark key = { `match-${offset}` }>
-                { remaining.slice(matchIndex, matchEnd) }
-            </mark>
-        );
-
-        remaining = remaining.slice(matchEnd);
-        remainingLower = remainingLower.slice(matchEnd);
-        offset += matchEnd;
     }
+
+    const parts: ReactNode[] = [];
+    let previousEnd = 0;
+    let index = lowerToken.indexOf(lowerQuery);
+
+    while (index !== -1) {
+        const lastIndex = index + lowerQuery.length - 1;
+        const start = originalOffsets[index] ?? index;
+        const end = (originalOffsets[lastIndex] ?? lastIndex) + 1;
+
+        parts.push(token.slice(previousEnd, start),
+            <mark key = { index }>{ token.slice(start, end) }</mark>);
+
+        previousEnd = end;
+        index = lowerToken.indexOf(lowerQuery, lastIndex + 1);
+    }
+    parts.push(token.slice(previousEnd));
 
     return parts;
 }
