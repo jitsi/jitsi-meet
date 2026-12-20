@@ -431,14 +431,14 @@ describe('mod_time_restricted', () => {
             );
         });
 
-        it('sends breakout occupants back to a main room that refuses them once the limit is reached', async () => {
+        it('ends a breakout room with the time-limit reason when its main room reaches the limit', async () => {
             const { breakoutJid, mainJid, moderator } = await roomWithBreakoutRoom();
 
             await moderator.leaveRoom(mainJid);
             await moderator.joinRoom(breakoutJid);
 
-            // The breakout room goes with its main room, and names the main
-            // room as the place to go next, so a client tries to rejoin it.
+            // The breakout room goes with its main room and passes on the main
+            // room's destroy reason, which the client shows when it hangs up.
             const presence = await moderator.waitForPresence(
                 p => p.attrs.type === 'unavailable' && p.attrs.from?.startsWith(`${breakoutJid}/`),
                 DESTROY_WAIT_MS);
@@ -447,10 +447,14 @@ describe('mod_time_restricted', () => {
                 ?.getChild('destroy');
 
             assert.ok(destroy, 'the breakout room must be destroyed');
-            assert.equal(destroy.attrs.jid, mainJid, 'the breakout room must point back to the main room');
+            assert.equal(destroy.attrs.jid, mainJid, 'the breakout room must name the main room as alternate venue');
+            assert.match(
+                destroy.getChildText('reason') || '',
+                /time limit/i,
+                'the destroy reason should explain the time limit'
+            );
 
-            // The main room name is blocked, so that rejoin is refused with the
-            // same error a client shows as the time-limit message.
+            // The main room name stays blocked after the limit.
             const probe = await createXmppClient({ domain: 'auth.localhost',
                 username: 'focus',
                 password: 'focussecret' });
