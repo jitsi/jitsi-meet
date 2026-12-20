@@ -155,12 +155,15 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
         }
     }, [ onCancelProp ]);
 
-    const onKeyPressHandler = useCallback(e => {
+    const onKeyDownHandler = useCallback((e: React.KeyboardEvent) => {
         if (onCancel && (e.key === ' ' || e.key === 'Enter')) {
             e.preventDefault();
-            onCancel();
+
+            if (!e.repeat) {
+                onCancel();
+            }
         }
-    }, []);
+    }, [ onCancel ]);
 
     const onSearchToggle = useCallback(() => {
         setIsSearchOpen(open => !open);
@@ -320,7 +323,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                 <Icon
                     ariaLabel = { t('toolbar.closeChat') }
                     onClick = { onCancel }
-                    onKeyPress = { onKeyPressHandler }
+                    onKeyDown = { onKeyDownHandler }
                     role = 'button'
                     src = { IconCloseLarge }
                     tabIndex = { 0 } />
