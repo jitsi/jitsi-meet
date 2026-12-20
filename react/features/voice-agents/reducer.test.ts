@@ -1,49 +1,5 @@
-// @vitest-environment happy-dom
-
 import { Reducer } from 'redux';
 import { describe, expect, it, vi } from 'vitest';
-
-const { mockBrowser, mockJitsiMeetJS } = vi.hoisted(() => {
-    const browser = {
-        isChrome: vi.fn(() => false),
-        isChromiumBased: vi.fn(() => false),
-        isElectron: vi.fn(() => false),
-        isFirefox: vi.fn(() => false),
-        isSafari: vi.fn(() => false),
-        isWebKitBased: vi.fn(() => false),
-        isWebView: vi.fn(() => false),
-        isReactNative: vi.fn(() => false)
-    };
-
-    return {
-        mockBrowser: browser,
-        mockJitsiMeetJS: {
-            analytics: {},
-            util: { browser },
-            errors: {
-                conference: {},
-                connection: {},
-                track: {}
-            }
-        }
-    };
-});
-
-vi.mock('../base/i18n/languageDetector.web', () => ({}));
-vi.mock('../base/i18n/i18next', () => ({}));
-vi.mock('../base/i18n/dateUtil', () => ({}));
-
-vi.mock('../base/lib-jitsi-meet/_', () => ({
-    default: mockJitsiMeetJS
-}));
-
-vi.mock('../base/lib-jitsi-meet', () => ({
-    JitsiTrackErrors: mockJitsiMeetJS.errors.track,
-    JitsiConferenceErrors: mockJitsiMeetJS.errors.conference,
-    JitsiConnectionErrors: mockJitsiMeetJS.errors.connection,
-    browser: mockBrowser,
-    default: mockJitsiMeetJS
-}));
 
 vi.mock('../base/conference/functions', () => ({
     getCurrentConference: vi.fn()
