@@ -19,7 +19,7 @@ interface IProps {
     /**
      * Whether the element has a popup.
      */
-    ariaHasPopup?: boolean;
+    ariaHasPopup?: React.AriaAttributes['aria-haspopup'];
 
     /**
      * Aria label for the Icon.

@@ -50,6 +50,8 @@ export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: 
             }
         });
 
+    const configuredMap = new Map<number, number>();
+
     for (const level of levelsSorted) {
         const configQuality = minHeightForQualityLvl[level];
         const appQuality = CFG_LVL_TO_APP_QUALITY_LVL[configQuality as keyof typeof CFG_LVL_TO_APP_QUALITY_LVL];
@@ -58,7 +60,17 @@ export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: 
             return undefined;
         }
 
+        configuredMap.set(level, appQuality);
+    }
+
+    // Remove the default heights of the configured levels before adding the configured heights, so that a configured
+    // height which equals the default height of another configured level, e.g. 720 for 'standard' with 'high' moved
+    // to 1080, is not removed with it.
+    for (const appQuality of configuredMap.values()) {
         map.delete(appQuality);
+    }
+
+    for (const [ level, appQuality ] of configuredMap) {
         map.set(level, appQuality);
     }
 

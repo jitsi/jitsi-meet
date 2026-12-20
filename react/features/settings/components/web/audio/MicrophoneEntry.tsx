@@ -128,17 +128,20 @@ const MicrophoneEntry = ({
     }, [ propsClick, deviceId ]);
 
     /**
-     * Key pressed handler for the entry.
+     * KeyDown handler for the entry.
      *
      * @param {Object} e - The event.
      * @private
      *
      * @returns {void}
      */
-    const onKeyPress = useCallback((e: React.KeyboardEvent) => {
+    const onKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            propsClick(deviceId);
+
+            if (!e.repeat) {
+                propsClick(deviceId);
+            }
         }
     }, [ propsClick, deviceId ]);
 
@@ -195,7 +198,7 @@ const MicrophoneEntry = ({
             aria-setsize = { length }
             className = { classes.container }
             onClick = { onClick }
-            onKeyPress = { onKeyPress }
+            onKeyDown = { onKeyDown }
             role = 'menuitemradio'
             tabIndex = { 0 }>
             <ContextMenuItem

@@ -8,7 +8,8 @@ import loadEffects from './loadEffects.web';
 
 const mocks = vi.hoisted(() => {
     return {
-        createVirtualBackgroundEffect: vi.fn()
+        createVirtualBackgroundEffect: vi.fn(),
+        getLocalJitsiVideoTrack: vi.fn()
     };
 });
 
@@ -22,8 +23,10 @@ vi.mock('../../stream-effects/noise-suppression/NoiseSuppressionEffect', () => {
         }
     };
 });
-vi.mock('../../virtual-background/actions', () => ({ backgroundEffectFailed: vi.fn() }));
-vi.mock('./functions.any', () => ({ getLocalJitsiVideoTrack: vi.fn() }));
+vi.mock('../../virtual-background/actions', () => ({
+    backgroundEffectFailed: vi.fn(track => ({ type: 'BACKGROUND_EFFECT_FAILED', track }))
+}));
+vi.mock('./functions.any', () => ({ getLocalJitsiVideoTrack: mocks.getLocalJitsiVideoTrack }));
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), error: vi.fn() } }));
 
 const backgroundEffect = { kind: 'background' };
@@ -41,6 +44,7 @@ function makeStore({ background = true, noiseSuppression = false } = {}) {
 beforeEach(() => {
     mocks.createVirtualBackgroundEffect.mockReset();
     mocks.createVirtualBackgroundEffect.mockResolvedValue(backgroundEffect);
+    mocks.getLocalJitsiVideoTrack.mockReset();
 });
 
 describe('loadEffects', () => {
@@ -72,6 +76,18 @@ describe('loadEffects', () => {
         await loadEffects(makeStore({ background: false }), [ 'video' ]);
 
         expect(mocks.createVirtualBackgroundEffect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [ 'fails', () => mocks.createVirtualBackgroundEffect.mockRejectedValue(new Error('unsupported')) ],
+        [ 'returns no effect', () => mocks.createVirtualBackgroundEffect.mockResolvedValue(undefined) ]
+    ])('leaves the state to the track check when the effect factory %s', async (_name, setup) => {
+        setup();
+        const store = makeStore();
+        const effects = await loadEffects(store, [ 'video' ]);
+
+        expect(effects.filter(Boolean)).toEqual([]);
+        expect(store.dispatch).not.toHaveBeenCalled();
     });
 
     it('builds only noise suppression for a microphone track', async () => {

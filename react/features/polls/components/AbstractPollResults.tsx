@@ -1,15 +1,15 @@
 import React, { ComponentType, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GestureResponderEvent } from 'react-native';
-import { useDispatch, useSelector } from 'react-redux';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 
 import { createPollEvent } from '../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../analytics/functions';
 import { IReduxState } from '../../app/types';
-import { getParticipantById, getParticipantDisplayName } from '../../base/participants/functions';
+import { getParticipantDisplayName } from '../../base/participants/functions';
 import { useBoundSelector } from '../../base/util/hooks';
 import { setVoteChanging } from '../actions';
-import { getPoll } from '../functions';
+import { getPoll, getPollVoterNames } from '../functions';
 import { useClosePoll } from '../hooks.any';
 import { IAnswerData, IPollData, IVoterData } from '../types';
 
@@ -59,7 +59,10 @@ const AbstractPollResults = (Component: ComponentType<AbstractProps>) => (props:
 
     const poll: IPollData = useSelector(getPoll(pollId));
     const creatorName = useBoundSelector(getParticipantDisplayName, poll.senderId);
-    const reduxState = useSelector((state: IReduxState) => state);
+    const voterNames = useSelector(
+        (state: IReduxState) => getPollVoterNames(state, pollId),
+        shallowEqual
+    );
 
     const [ showDetails, setShowDetails ] = useState(false);
     const toggleIsDetailed = useCallback(() => {
@@ -85,8 +88,7 @@ const AbstractPollResults = (Component: ComponentType<AbstractProps>) => (props:
             const voters = answerVoters?.reduce((acc, v) => {
                 acc.push({
                     id: v.id,
-                    name: getParticipantById(reduxState, v.id)
-                        ? getParticipantDisplayName(reduxState, v.id) : v.name
+                    name: voterNames[v.id] ?? v.name
                 });
 
                 return acc;
@@ -99,7 +101,7 @@ const AbstractPollResults = (Component: ComponentType<AbstractProps>) => (props:
                 voterCount: nrOfVotersPerAnswer
             };
         });
-    }, [ poll.answers, showDetails ]);
+    }, [ poll.answers, voterNames ]);
 
     const { canClose, closePoll } = useClosePoll(pollId);
     const dispatch = useDispatch();
