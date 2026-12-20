@@ -123,11 +123,20 @@ MiddlewareRegistry.register(store => next => action => {
         const conference = getCurrentConference(state);
 
         conference?.getShortTermCredentials(conference?.getFileSharing()?.getIdentityType()).then((token: string) => {
+            // The user may have left or switched rooms while waiting for credentials.
+            if (getCurrentConference(store.getState()) !== conference) {
+                return;
+            }
+
             for (const file of action.files) {
                 uploadFile(file, store, token);
             }
         })
         .catch((err: unknown) => {
+            if (getCurrentConference(store.getState()) !== conference) {
+                return;
+            }
+
             logger.error('Failed to get short-term credentials for file upload', err);
             store.dispatch(showErrorNotification({
                 titleKey: 'fileSharing.uploadFailedTitle',
