@@ -33,19 +33,18 @@ class SmileysPanel extends PureComponent<IProps> {
 
         // Bind event handler so it is only bound once for every instance.
         this._onClick = this._onClick.bind(this);
-        this._onKeyPress = this._onKeyPress.bind(this);
+        this._onKeyDown = this._onKeyDown.bind(this);
         this._onEscKey = this._onEscKey.bind(this);
     }
 
     /**
-     * KeyPress handler for accessibility.
+     * KeyDown handler for Escape key.
      *
      * @param {Object} e - The key event to handle.
      *
      * @returns {void}
      */
     _onEscKey(e: React.KeyboardEvent) {
-        // Escape handling does not work in onKeyPress
         if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
@@ -54,16 +53,18 @@ class SmileysPanel extends PureComponent<IProps> {
     }
 
     /**
-     * KeyPress handler for accessibility.
+     * KeyDown handler for accessibility.
      *
      * @param {Object} e - The key event to handle.
      *
      * @returns {void}
      */
-    _onKeyPress(e: React.KeyboardEvent<HTMLDivElement>) {
+    _onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+        this._onEscKey(e);
+
         if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault(); // @ts-ignore
-            this.props.onSmileySelect(e.target.id && smileys[e.target.id]);
+            e.preventDefault();
+            this.props.onSmileySelect(e.currentTarget.id && smileys[e.currentTarget.id as keyof typeof smileys]);
         }
     }
 
@@ -92,8 +93,7 @@ class SmileysPanel extends PureComponent<IProps> {
                 id = { smileyKey }
                 key = { smileyKey }
                 onClick = { this._onClick }
-                onKeyDown = { this._onEscKey }
-                onKeyPress = { this._onKeyPress }
+                onKeyDown = { this._onKeyDown }
                 role = 'option'
                 tabIndex = { 0 }>
                 <Tooltip content = { smileys[smileyKey as keyof typeof smileys] }>
