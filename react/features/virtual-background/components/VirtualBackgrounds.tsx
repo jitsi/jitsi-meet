@@ -210,10 +210,13 @@ function VirtualBackgrounds({
         setStoredImages(images => images.filter(item => item.id !== imageId));
     }, []);
 
-    const deleteStoredImageKeyPress = useCallback(e => {
+    const deleteStoredImageKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
-            deleteStoredImage(e);
+
+            if (!e.repeat) {
+                deleteStoredImage(e);
+            }
         }
     }, [ deleteStoredImage ]);
 
@@ -411,7 +414,7 @@ function VirtualBackgrounds({
                                 className = { cx(classes.thumbnail, classes.noneThumbnail,
                                     getSelectedThumbnailClass('none')) }
                                 onClick = { removeBackground }
-                                onKeyPress = { removeBackgroundKeyPress }
+                                onKeyDown = { removeBackgroundKeyPress }
                                 role = 'radio'
                                 tabIndex = { 0 } >
                                 {t('virtualBackground.none')}
@@ -427,7 +430,7 @@ function VirtualBackgrounds({
                                     className = { cx(classes.thumbnail, classes.slightBlur,
                                         getSelectedThumbnailClass('slight-blur')) }
                                     onClick = { enableSlideBlur }
-                                    onKeyPress = { enableSlideBlurKeyPress }
+                                    onKeyDown = { enableSlideBlurKeyPress }
                                     role = 'radio'
                                     tabIndex = { 0 }>
                                     {t('virtualBackground.slightBlur')}
@@ -442,7 +445,7 @@ function VirtualBackgrounds({
                                     className = { cx(classes.thumbnail, classes.blur,
                                         getSelectedThumbnailClass('blur')) }
                                     onClick = { enableBlur }
-                                    onKeyPress = { enableBlurKeyPress }
+                                    onKeyDown = { enableBlurKeyPress }
                                     role = 'radio'
                                     tabIndex = { 0 }>
                                     {t('virtualBackground.blur')}
@@ -462,7 +465,7 @@ function VirtualBackgrounds({
                                     data-imageid = { image.id }
                                     onClick = { setImageBackground }
                                     onError = { onError }
-                                    onKeyPress = { setImageBackgroundKeyPress }
+                                    onKeyDown = { setImageBackgroundKeyPress }
                                     role = 'radio'
                                     src = { image.src }
                                     tabIndex = { 0 } />
@@ -480,7 +483,7 @@ function VirtualBackgrounds({
                                     data-imageid = { image.id }
                                     onClick = { setUploadedImageBackground }
                                     onError = { onError }
-                                    onKeyPress = { setUploadedImageBackgroundKeyPress }
+                                    onKeyDown = { setUploadedImageBackgroundKeyPress }
                                     role = 'radio'
                                     src = { image.src }
                                     tabIndex = { 0 } />
@@ -490,7 +493,7 @@ function VirtualBackgrounds({
                                     className = { cx(classes.deleteImageIcon, 'delete-image-icon') }
                                     data-imageid = { image.id }
                                     onClick = { deleteStoredImage }
-                                    onKeyPress = { deleteStoredImageKeyPress }
+                                    onKeyDown = { deleteStoredImageKeyDown }
                                     role = 'button'
                                     size = { 16 }
                                     src = { IconCloseLarge }
