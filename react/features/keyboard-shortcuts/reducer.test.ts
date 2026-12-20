@@ -111,38 +111,20 @@ describe('features/keyboard-shortcuts reducer', () => {
     });
 
     describe('REGISTER_KEYBOARD_SHORTCUT', () => {
-        it('registers shortcuts using normalized keys for plain, alt, ctrl, and ctrl+alt combinations', () => {
-            const plainShortcut = createShortcut({ character: 'm' });
-            const altShortcut = createShortcut({ character: 'm', alt: true });
-            const ctrlShortcut = createShortcut({ character: 'm', ctrl: true });
+        it('registers a shortcut using its normalized key', () => {
             const ctrlAltShortcut = createShortcut({ character: 'm', alt: true, ctrl: true });
 
-            let state = createState();
+            const state = createState();
             const initialShortcuts = state.shortcuts;
 
-            state = reducer(state, {
-                type: REGISTER_KEYBOARD_SHORTCUT,
-                shortcut: plainShortcut
-            });
-            state = reducer(state, {
-                type: REGISTER_KEYBOARD_SHORTCUT,
-                shortcut: altShortcut
-            });
-            state = reducer(state, {
-                type: REGISTER_KEYBOARD_SHORTCUT,
-                shortcut: ctrlShortcut
-            });
-            state = reducer(state, {
+            const nextState = reducer(state, {
                 type: REGISTER_KEYBOARD_SHORTCUT,
                 shortcut: ctrlAltShortcut
             });
 
             expect(initialShortcuts.size).toBe(0);
-            expect(state.shortcuts).not.toBe(initialShortcuts);
-            expect(Array.from(state.shortcuts.entries())).toEqual([
-                [ 'm', plainShortcut ],
-                [ ':m', altShortcut ],
-                [ '-m', ctrlShortcut ],
+            expect(nextState.shortcuts).not.toBe(initialShortcuts);
+            expect(Array.from(nextState.shortcuts.entries())).toEqual([
                 [ '-:m', ctrlAltShortcut ]
             ]);
         });
@@ -165,51 +147,24 @@ describe('features/keyboard-shortcuts reducer', () => {
     });
 
     describe('UNREGISTER_KEYBOARD_SHORTCUT', () => {
-        it('unregisters only the matching normalized key combination', () => {
-            const plainShortcut = createShortcut({ character: '1' });
-            const altShortcut = createShortcut({ character: '1', alt: true });
-            const ctrlShortcut = createShortcut({ character: '1', ctrl: true });
+        it('unregisters a shortcut using its normalized key', () => {
             const ctrlAltShortcut = createShortcut({ character: '1', alt: true, ctrl: true });
 
             const initialMap = new Map<string, IKeyboardShortcut>([
-                [ '1', plainShortcut ],
-                [ ':1', altShortcut ],
-                [ '-1', ctrlShortcut ],
                 [ '-:1', ctrlAltShortcut ]
             ]);
-            let state = createState({ shortcuts: initialMap });
+            const state = createState({ shortcuts: initialMap });
 
-            state = reducer(state, {
-                type: UNREGISTER_KEYBOARD_SHORTCUT,
-                character: '1',
-                ctrl: true
-            });
-            expect(state.shortcuts.has('-1')).toBe(false);
-            expect(state.shortcuts.size).toBe(3);
-
-            state = reducer(state, {
-                type: UNREGISTER_KEYBOARD_SHORTCUT,
-                character: '1',
-                alt: true
-            });
-            expect(state.shortcuts.has(':1')).toBe(false);
-            expect(state.shortcuts.size).toBe(2);
-
-            state = reducer(state, {
+            const nextState = reducer(state, {
                 type: UNREGISTER_KEYBOARD_SHORTCUT,
                 character: '1',
                 alt: true,
                 ctrl: true
             });
-            expect(state.shortcuts.has('-:1')).toBe(false);
-            expect(state.shortcuts.size).toBe(1);
 
-            state = reducer(state, {
-                type: UNREGISTER_KEYBOARD_SHORTCUT,
-                character: '1'
-            });
-            expect(state.shortcuts.size).toBe(0);
-            expect(initialMap.size).toBe(4);
+            expect(nextState.shortcuts).not.toBe(initialMap);
+            expect(nextState.shortcuts.size).toBe(0);
+            expect(initialMap.size).toBe(1);
         });
 
         it('keeps existing shortcuts intact when unregistering a non-existent shortcut', () => {

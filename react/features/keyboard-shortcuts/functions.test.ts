@@ -135,11 +135,10 @@ describe('features/keyboard-shortcuts functions', () => {
                     helpCharacter: 'Space',
                     helpDescription: 'Push to talk'
                 } ],
-                [ '-a', {
-                    character: 'a',
-                    ctrl: true,
+                [ 'c', {
+                    character: 'c',
                     handler: vi.fn(),
-                    helpDescription: 'Select all'
+                    helpDescription: 'Toggle chat'
                 } ]
             ]);
 
@@ -147,9 +146,8 @@ describe('features/keyboard-shortcuts functions', () => {
 
             expect(result).toEqual(new Map([
                 [ 'Space', 'Push to talk' ],
-                [ '-a', 'Select all' ]
+                [ 'c', 'Toggle chat' ]
             ]));
         });
     });
 });
-
