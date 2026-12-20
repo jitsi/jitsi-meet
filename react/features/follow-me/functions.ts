@@ -1,11 +1,9 @@
 import { IStateful } from '../base/app/types';
 import { toState } from '../base/redux/functions';
 import { MAX_ACTIVE_PARTICIPANTS } from '../filmstrip/constants';
+import { IFilmstripState } from '../filmstrip/reducer';
 
-export interface IPinnedStageParticipant {
-    participantId: string;
-    pinned?: boolean;
-}
+export type IPinnedStageParticipant = IFilmstripState['activeParticipants'][number];
 
 /**
  * Parses and validates an incoming Follow Me {@code pinnedStageParticipants} attribute.

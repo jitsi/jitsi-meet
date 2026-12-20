@@ -171,13 +171,10 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
         if (stageParticipants === undefined) {
             logger.warn('Received invalid pinnedStageParticipants in follow-me command',
                 attributes.pinnedStageParticipants);
-            nextState = { ...attributes };
-
-            if (oldState.pinnedStageParticipants === undefined) {
-                delete nextState.pinnedStageParticipants;
-            } else {
-                nextState.pinnedStageParticipants = oldState.pinnedStageParticipants;
-            }
+            nextState = {
+                ...attributes,
+                pinnedStageParticipants: oldState.pinnedStageParticipants
+            };
         }
     }
 
