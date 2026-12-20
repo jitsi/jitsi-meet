@@ -216,16 +216,14 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
     case SET_AUDIO_INPUT_DEVICE:
-        if (shouldUsePreviewDeviceSwitch(store.getState(), 'audio')) {
+        if (shouldUsePreviewDeviceSwitch(store.getState())) {
             store.dispatch(replaceAudioTrackById(action.deviceId));
         } else {
             APP.conference.onAudioDeviceChanged(action.deviceId);
         }
         break;
     case SET_VIDEO_INPUT_DEVICE: {
-        const state = store.getState();
-
-        if (shouldUsePreviewDeviceSwitch(state, 'video')) {
+        if (shouldUsePreviewDeviceSwitch(store.getState())) {
             store.dispatch(replaceVideoTrackById(action.deviceId));
         } else {
             APP.conference.onVideoDeviceChanged(action.deviceId);

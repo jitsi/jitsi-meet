@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState, IStore } from '../app/types';
-import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import { CONFERENCE_JOINED, CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
 import '../base/conference/middleware.web';
 import { CONNECTION_ESTABLISHED } from '../base/connection/actionTypes';
 import { SET_AUDIO_INPUT_DEVICE, SET_VIDEO_INPUT_DEVICE } from '../base/devices/actionTypes';
@@ -19,6 +19,7 @@ import { ITrack } from '../base/tracks/types';
 import { PREJOIN_JOINING_IN_PROGRESS, SET_DEVICE_STATUS, SET_PREJOIN_PAGE_VISIBILITY } from './actionTypes';
 import {
     joinConference,
+    joinConferenceWithoutAudio,
     replaceAudioTrackById,
     replaceVideoTrackById,
     setJoiningInProgress,
@@ -42,7 +43,7 @@ vi.mock('../base/conference/functions', () => ({
 }));
 vi.mock('../base/conference/logger', () => ({ default: { debug: vi.fn(), error: vi.fn() } }));
 vi.mock('../base/conference/middleware.any', () => ({}));
-vi.mock('../base/config/actions', () => ({}));
+vi.mock('../base/config/actions', () => ({ updateConfig: (config: object) => ({ config, type: 'UPDATE_CONFIG' }) }));
 vi.mock('../base/config/functions', () => ({}));
 vi.mock('../base/config/functions.any', () => ({ isAdvancedAudioSettingsEnabled: () => false }));
 vi.mock('../base/connection/actions', () => ({ connect }));
@@ -133,12 +134,13 @@ describe('switching input devices on prejoin', () => {
     let lobbyVisible: boolean;
     let noiseSuppressionEnabled: boolean;
     let showPrejoin: boolean;
+    let startSilent: boolean;
     let tracks: ITrack[];
     let videoMuted: number;
 
     const getState = () => ({
         'features/base/conference': conferenceState,
-        'features/base/config': {},
+        'features/base/config': { startSilent },
         'features/base/media': {
             audio: { muted: audioMuted },
             video: { muted: videoMuted }
@@ -166,6 +168,9 @@ describe('switching input devices on prejoin', () => {
             return devicesMiddleware({ dispatch, getState })(nextAction => nextAction)(action);
         case PREJOIN_JOINING_IN_PROGRESS:
             joiningInProgress = action.value;
+            break;
+        case 'UPDATE_CONFIG':
+            startSilent = Boolean(action.config.startSilent);
             break;
         case SET_PREJOIN_PAGE_VISIBILITY:
             showPrejoin = action.value;
@@ -208,6 +213,7 @@ describe('switching input devices on prejoin', () => {
         lobbyVisible = false;
         noiseSuppressionEnabled = false;
         showPrejoin = true;
+        startSilent = false;
         tracks = [];
         videoMuted = 0;
     });
@@ -371,16 +377,16 @@ describe('switching input devices on prejoin', () => {
     });
 
     it.each([
-        { attached: true, device: 'microphone', mediaType: 'audio', setting: 'micDeviceId', type: SET_AUDIO_INPUT_DEVICE },
-        { attached: false, device: 'camera', mediaType: 'video', setting: 'cameraDeviceId', type: SET_VIDEO_INPUT_DEVICE }
+        { device: 'microphone', mediaType: 'audio', setting: 'micDeviceId', type: SET_AUDIO_INPUT_DEVICE },
+        { device: 'camera', mediaType: 'video', setting: 'cameraDeviceId', type: SET_VIDEO_INPUT_DEVICE }
     ] as const)('switches the muted $device while knocking with prejoin still visible', async ({
-        attached, device, mediaType, setting, type
+        device, mediaType, setting, type
     }) => {
         const previous = createInputTrack(`old-${device}`, Promise.resolve(), mediaType);
         const deviceId = `new-${device}`;
         const replacement = createInputTrack(deviceId, Promise.resolve(), mediaType);
         const membersOnly = {
-            getLocalTracks: vi.fn(() => attached ? [ previous ] : []),
+            getLocalTracks: vi.fn(() => [ previous ]),
             replaceTrack: vi.fn(async () => {
                 expect(replacement.isMuted()).toBe(true);
             })
@@ -400,7 +406,7 @@ describe('switching input devices on prejoin', () => {
             settings: { [setting]: deviceId },
             type: SETTINGS_UPDATED
         }));
-        expect(membersOnly.replaceTrack).toHaveBeenCalledExactlyOnceWith(attached ? previous : null, replacement);
+        expect(membersOnly.replaceTrack).toHaveBeenCalledExactlyOnceWith(previous, replacement);
         expect(previous.dispose).toHaveBeenCalledOnce();
         expect(tracks).toMatchObject([ { jitsiTrack: replacement, muted: true } ]);
         expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: SET_AUDIO_MUTED }));
@@ -419,7 +425,7 @@ describe('switching input devices on prejoin', () => {
         lobbyVisible = true;
         conferenceState = { membersOnly };
         createLocalTracks.mockResolvedValueOnce([ replacement ]);
-        expect(shouldUsePreviewDeviceSwitch(getState(), 'video')).toBe(true);
+        expect(shouldUsePreviewDeviceSwitch(getState())).toBe(true);
 
         const skipped = dispatch(replaceVideoTrackById('skipped-camera'));
         const change = dispatch(replaceVideoTrackById('new-camera'));
@@ -745,5 +751,163 @@ describe('switching input devices on prejoin', () => {
 
         expect(tracks).toMatchObject([ { jitsiTrack: replacement } ]);
         expect(replacement.dispose).not.toHaveBeenCalled();
+    });
+
+    describe('joining without audio', () => {
+        beforeEach(() => connect.mockReturnValue(() => Promise.resolve()));
+
+        it('drops a pending microphone switch without changing the saved mute choice', async () => {
+            const capture = Promise.withResolvers<Array<ReturnType<typeof createInputTrack>>>();
+            const previous = createInputTrack('old-mic');
+            const replacement = createInputTrack('new-mic');
+            const joining = {
+                getLocalTracks: vi.fn(() => []),
+                replaceTrack: vi.fn().mockResolvedValue(undefined)
+            };
+
+            tracks = [ { jitsiTrack: previous, local: true, mediaType: 'audio', muted: false } as ITrack ];
+            createLocalTracks.mockReturnValueOnce(capture.promise);
+
+            const change = dispatch(replaceAudioTrackById('new-mic'));
+
+            await vi.waitFor(() => expect(createLocalTracks).toHaveBeenCalledOnce());
+            await dispatch(joinConferenceWithoutAudio());
+            expect(startSilent).toBe(true);
+            expect(tracks).toEqual([]);
+
+            conferenceState = { joining };
+            capture.resolve([ replacement ]);
+            await change;
+
+            expect(joining.replaceTrack).not.toHaveBeenCalled();
+            expect(replacement.dispose).toHaveBeenCalledOnce();
+            expect(tracks).toEqual([]);
+            expect(audioMuted).toBe(false);
+            expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: SET_AUDIO_MUTED }));
+            expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: SETTINGS_UPDATED }));
+        });
+
+        it('removes a microphone that was already being swapped in', async () => {
+            const disposal = Promise.withResolvers<void>();
+            const previous = createInputTrack('old-mic');
+            const replacement = createInputTrack('new-mic');
+
+            tracks = [ { jitsiTrack: previous, local: true, mediaType: 'audio', muted: false } as ITrack ];
+            previous.dispose.mockReturnValueOnce(disposal.promise);
+            createLocalTracks.mockResolvedValueOnce([ replacement ]);
+
+            const change = dispatch(replaceAudioTrackById('new-mic'));
+
+            await vi.waitFor(() => expect(previous.dispose).toHaveBeenCalledOnce());
+            const join = dispatch(joinConferenceWithoutAudio());
+
+            await Promise.resolve();
+            expect(connect).not.toHaveBeenCalled();
+
+            disposal.resolve();
+            await Promise.all([ change, join ]);
+
+            expect(connect).toHaveBeenCalledOnce();
+            expect(replacement.dispose).toHaveBeenCalledOnce();
+            expect(tracks).toEqual([]);
+            expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: SET_AUDIO_MUTED }));
+        });
+
+        it('ignores a microphone selected while the room is joining without audio', async () => {
+            const joining = {
+                getLocalTracks: vi.fn(() => []),
+                replaceTrack: vi.fn().mockResolvedValue(undefined)
+            };
+
+            await dispatch(joinConferenceWithoutAudio());
+            conferenceState = { joining };
+            await dispatch(replaceAudioTrackById('new-mic'));
+
+            expect(createLocalTracks).not.toHaveBeenCalled();
+            expect(joining.replaceTrack).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('after the conference is joined', () => {
+        let conference: { getLocalTracks: ReturnType<typeof vi.fn>; replaceTrack: ReturnType<typeof vi.fn>; };
+        let meeting: Record<string, ReturnType<typeof vi.fn>>;
+
+        const joinConferenceNow = () => {
+            conferenceState = { conference };
+            showPrejoin = false;
+            dispatch({ conference, type: CONFERENCE_JOINED });
+        };
+
+        beforeEach(() => {
+            conference = {
+                getLocalTracks: vi.fn(() => []),
+                replaceTrack: vi.fn().mockResolvedValue(undefined)
+            };
+            meeting = {
+                onAudioDeviceChanged: vi.fn(),
+                onVideoDeviceChanged: vi.fn(),
+                useVideoStream: vi.fn(async newTrack => {
+                    tracks = [ { jitsiTrack: newTrack, local: true, mediaType: 'video', muted: false } as ITrack ];
+                })
+            };
+            vi.stubGlobal('APP', { conference: meeting });
+        });
+
+        it.each([
+            { device: 'microphone', handler: 'onAudioDeviceChanged', replaceInput: replaceAudioTrackById, type: SET_AUDIO_INPUT_DEVICE },
+            { device: 'camera', handler: 'onVideoDeviceChanged', replaceInput: replaceVideoTrackById, type: SET_VIDEO_INPUT_DEVICE }
+        ] as const)('sends a $device selection to the meeting and drops pending prejoin switches', async ({
+            device, handler, replaceInput, type
+        }) => {
+            const mediaType = device === 'microphone' ? 'audio' : 'video';
+            const capture = Promise.withResolvers<Array<ReturnType<typeof createInputTrack>>>();
+            const previous = createInputTrack(`old-${device}`, Promise.resolve(), mediaType);
+            const replacement = createInputTrack(`new-${device}`, Promise.resolve(), mediaType);
+
+            tracks = [ { jitsiTrack: previous, local: true, mediaType, muted: false } as ITrack ];
+            createLocalTracks.mockReturnValueOnce(capture.promise);
+
+            const change = dispatch(replaceInput(`new-${device}`));
+
+            await vi.waitFor(() => expect(createLocalTracks).toHaveBeenCalledOnce());
+            const queued = dispatch(replaceInput(`queued-${device}`));
+
+            joinConferenceNow();
+            dispatch({ deviceId: `meeting-${device}`, type });
+            expect(meeting[handler]).toHaveBeenCalledExactlyOnceWith(`meeting-${device}`);
+
+            capture.resolve([ replacement ]);
+            await Promise.all([ change, queued ]);
+
+            expect(createLocalTracks).toHaveBeenCalledOnce();
+            expect(conference.replaceTrack).not.toHaveBeenCalled();
+            expect(meeting.useVideoStream).not.toHaveBeenCalled();
+            expect(replacement.dispose).toHaveBeenCalledOnce();
+            expect(previous.dispose).not.toHaveBeenCalled();
+            expect(tracks).toMatchObject([ { jitsiTrack: previous } ]);
+            expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: SETTINGS_UPDATED }));
+        });
+
+        it('hands a stopped mobile camera\'s replacement to the meeting', async () => {
+            const previous = setUpMobileCamera();
+            const replacement = createInputTrack('new-camera', Promise.resolve(), 'video');
+            const capture = Promise.withResolvers<Array<typeof replacement>>();
+
+            createLocalTracks.mockReturnValueOnce(capture.promise);
+
+            const change = dispatch(replaceVideoTrackById('new-camera'));
+
+            await vi.waitFor(() => expect(createLocalTracks).toHaveBeenCalledOnce());
+            joinConferenceNow();
+            capture.resolve([ replacement ]);
+            await change;
+
+            expect(previous.stopStream).toHaveBeenCalledOnce();
+            expect(meeting.useVideoStream).toHaveBeenCalledExactlyOnceWith(replacement);
+            expect(conference.replaceTrack).not.toHaveBeenCalled();
+            expect(replacement.dispose).not.toHaveBeenCalled();
+            expect(tracks).toMatchObject([ { jitsiTrack: replacement } ]);
+            expect(dispatch).toHaveBeenCalledWith({ settings: { cameraDeviceId: 'new-camera' }, type: SETTINGS_UPDATED });
+        });
     });
 });

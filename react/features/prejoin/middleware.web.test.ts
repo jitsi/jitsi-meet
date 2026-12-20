@@ -64,7 +64,6 @@ vi.mock('../base/lib-jitsi-meet', () => ({
     JitsiMediaRecovery: { NONE: 'none', RESTART_ONLY: 'restart-only' }
 }));
 vi.mock('../base/lib-jitsi-meet/functions', () => ({}));
-vi.mock('../base/media/actions', () => ({ setAudioMuted: (muted: boolean) => ({ muted, type: SET_AUDIO_MUTED }) }));
 vi.mock('../base/media/functions', () => ({}));
 vi.mock('../base/participants/functions', () => ({
     isLocalParticipantModerator: (state: any) => Boolean(state.moderator)
@@ -261,7 +260,8 @@ describe('prejoin phone audio middleware', () => {
             store.dispatch(joinWithAudioChoice(audio));
 
             expect(types('UPDATE_CONFIG')[0].config).toEqual({ startSilent: true });
-            expect(types(SET_AUDIO_MUTED)).toEqual([ { muted: true, type: SET_AUDIO_MUTED } ]);
+            expect(types(SET_AUDIO_MUTED)).toEqual([]);
+            expect(types('SETTINGS_UPDATED')).toEqual([]);
             expect(mocks.connect).toHaveBeenCalledTimes(1);
             expect(choice(store)).toBe(audio);
             expect(store.getState()['features/prejoin'].phoneAudioPending).toBe(pending);

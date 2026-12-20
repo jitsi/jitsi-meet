@@ -342,11 +342,9 @@ export function showNoDataFromSourceError(jitsiTrack: any) {
  * @param {JitsiConference} [conference] - The conference from which to remove
  * and add the tracks. If one is not provided, the conference in the redux store
  * will be used.
- * @param {boolean} [preserveMuteState=false] - Whether the replacement should follow the app's mute state.
  * @returns {Function}
  */
-export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJitsiConference,
-        preserveMuteState = false) {
+export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJitsiConference) {
     return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         conference
 
@@ -354,15 +352,7 @@ export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJi
             || (conference = getState()['features/base/conference'].conference);
 
         if (conference) {
-            // A muted preview track may have been kept out of the conference.
-            const conferenceTrack = preserveMuteState && !conference.getLocalTracks().includes(oldTrack)
-                ? null : oldTrack;
-
-            await conference.replaceTrack(conferenceTrack, newTrack);
-        }
-
-        if (preserveMuteState && newTrack) {
-            return dispatch(replaceLocalPreviewTrack(oldTrack, newTrack));
+            await conference.replaceTrack(oldTrack, newTrack);
         }
 
         return dispatch(replaceStoredTracks(oldTrack, newTrack));
