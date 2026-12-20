@@ -56,7 +56,7 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
 
     const poll: IPollData = useSelector(getPoll(pollId));
 
-    const { answers, lastVote, question, senderId, singleAnswer } = poll;
+    const { answers, changingVote, lastVote, question, senderId, singleAnswer } = poll;
 
     const [ checkBoxStates, setCheckBoxState ] = useState(() => {
         if (lastVote !== null) {
@@ -89,14 +89,14 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
                 dispatch(showErrorNotification({
                     titleKey: error.message === 'not-allowed' ? 'polls.errors.voteNotCounted' : 'polls.errors.voteFailed'
                 }, NOTIFICATION_TIMEOUT_TYPE.LONG));
-                dispatch(restoreVote(pollId, lastVote));
+                dispatch(restoreVote(pollId, lastVote, changingVote));
             });
 
         sendAnalytics(createPollEvent('vote.sent'));
         dispatch(registerVote(pollId, checkBoxStates));
 
         return false;
-    }, [ conference, dispatch, pollId, checkBoxStates, lastVote ]);
+    }, [ conference, dispatch, pollId, checkBoxStates, lastVote, changingVote ]);
 
     const sendPoll = useCallback(() => {
         conference?.getPolls().createPoll(pollId, question, answers, { singleAnswer });

@@ -12,7 +12,7 @@ const answerPoll = vi.fn();
 const dispatch = vi.fn();
 const conference = { getPolls: () => ({ answerPoll }) };
 
-let poll: { answers: string[]; lastVote: boolean[] | null; };
+let poll: { answers: string[]; changingVote: boolean; lastVote: boolean[] | null; };
 let props: AbstractProps;
 
 vi.mock('react-redux', () => ({
@@ -38,10 +38,11 @@ const PollAnswer = AbstractPollAnswer(current => {
  * Selects the second answer and submits the vote.
  *
  * @param {?Array<boolean>} lastVote - The previous vote.
+ * @param {boolean} changingVote - Whether the form was opened from the results.
  * @returns {void}
  */
-function submit(lastVote: boolean[] | null = null) {
-    poll = { answers: [ 'Yes', 'No' ], lastVote };
+function submit(lastVote: boolean[] | null = null, changingVote = false) {
+    poll = { answers: [ 'Yes', 'No' ], changingVote, lastVote };
 
     const root = createRoot(document.createElement('div'));
 
@@ -67,15 +68,18 @@ describe('AbstractPollAnswer', () => {
     });
 
     it.each([
-        { lastVote: null, error: 'not-allowed', titleKey: 'polls.errors.voteNotCounted' },
-        { lastVote: [ true, false ], error: 'failed', titleKey: 'polls.errors.voteFailed' }
-    ])('restores $lastVote on rejection', async ({ lastVote, error, titleKey }) => {
+        { lastVote: null, changingVote: false, error: 'not-allowed', titleKey: 'polls.errors.voteNotCounted' },
+        { lastVote: null, changingVote: true, error: 'failed', titleKey: 'polls.errors.voteFailed' },
+        { lastVote: [ true, false ], changingVote: true, error: 'failed', titleKey: 'polls.errors.voteFailed' }
+    ])('restores $lastVote on rejection when changingVote is $changingVote', async ({
+        lastVote, changingVote, error, titleKey
+    }) => {
         answerPoll.mockRejectedValueOnce(new Error(error));
-        submit(lastVote);
+        submit(lastVote, changingVote);
         await Promise.resolve();
 
         expect(dispatch).toHaveBeenCalledWith({ titleKey });
-        expect(dispatch).toHaveBeenLastCalledWith(restoreVote('poll', lastVote));
+        expect(dispatch).toHaveBeenLastCalledWith(restoreVote('poll', lastVote, changingVote));
     });
 
     it('registers the vote when answerPoll returns void', () => {

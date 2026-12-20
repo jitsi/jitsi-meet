@@ -112,13 +112,15 @@ export const registerVote = (pollId: string, answers: Array<boolean> | null) => 
  *
  * @param {string} pollId - The poll id.
  * @param {?Array<boolean>} answers - The previous vote.
+ * @param {boolean} showResults - Whether to show the results again, true when the vote was sent from them.
  * @returns {Object}
  */
-export const restoreVote = (pollId: string, answers: Array<boolean> | null) => {
+export const restoreVote = (pollId: string, answers: Array<boolean> | null, showResults: boolean) => {
     return {
         type: RESTORE_VOTE,
         pollId,
-        answers
+        answers,
+        showResults
     };
 };
 

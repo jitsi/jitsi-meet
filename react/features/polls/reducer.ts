@@ -193,7 +193,7 @@ ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action
                     ...state.polls[pollId],
                     changingVote: false,
                     lastVote: answers,
-                    showResults: action.type === REGISTER_VOTE || answers !== null
+                    showResults: action.type === REGISTER_VOTE || action.showResults
                 }
             }
         };

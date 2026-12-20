@@ -197,11 +197,12 @@ describe('Polls Reducer Unit Tests', () => {
 
         it.each([
             { lastVote: null, showResults: false },
+            { lastVote: null, showResults: true },
             { lastVote: [ true, false ], showResults: true }
-        ])('restores $lastVote on RESTORE_VOTE', ({ lastVote, showResults }) => {
+        ])('restores $lastVote with showResults $showResults on RESTORE_VOTE', ({ lastVote, showResults }) => {
             const poll = createPoll({ changingVote: true, lastVote: [ false, true ], showResults: true });
             const state = createState({ polls: { 'poll-1': poll } });
-            const nextState = reducer(state, { type: RESTORE_VOTE, pollId: 'poll-1', answers: lastVote });
+            const nextState = reducer(state, { type: RESTORE_VOTE, pollId: 'poll-1', answers: lastVote, showResults });
 
             expect(nextState.polls['poll-1']).toEqual({ ...poll, changingVote: false, lastVote, showResults });
         });
@@ -209,7 +210,7 @@ describe('Polls Reducer Unit Tests', () => {
         it.each([ REGISTER_VOTE, RESTORE_VOTE ])('ignores %s for a removed poll', type => {
             const state = createState();
 
-            expect(reducer(state, { type, pollId: 'removed', answers: [ true, false ] })).toBe(state);
+            expect(reducer(state, { type, pollId: 'removed', answers: [ true, false ], showResults: true })).toBe(state);
         });
 
         it('updates editing state on EDIT_POLL', () => {
