@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IReduxState } from '../app/types';
 import { FakeParticipant, ILocalParticipant, IParticipant } from '../base/participants/types';
 
-// Import testMocks to set up all the necessary mocks for participant functions
+// Import testMocks to set up participant function mocks
 import '../base/participants/testMocks';
 
 import {
@@ -40,9 +40,6 @@ vi.mock('../video-layout/functions.any', () => ({
 vi.mock('../base/config/functions.any', () => ({
     isDisplayNameVisible: isDisplayNameVisibleMock
 }));
-
-// Do NOT mock ../base/participants/functions or ../large-video/functions
-// Use real implementations with proper Redux state
 
 type IParticipantsState = IReduxState['features/base/participants'];
 type ILargeVideoState = IReduxState['features/large-video'];
@@ -109,8 +106,7 @@ function makeState(overrides: IStateOverrides = {}): IReduxState {
 
     const configState: IConfigState = {
         defaultLocalDisplayName,
-        defaultRemoteDisplayName,
-        hideDisplayName: !displayNameVisible
+        defaultRemoteDisplayName
     } as IConfigState;
 
     const largeVideoState: ILargeVideoState = {
@@ -379,9 +375,6 @@ describe('display-name functions', () => {
                 layoutTileView: false
             });
 
-            // isStageParticipantNameLabelRendered returns true for screen share not in tile view
-            // but for whiteboard, it should return false because shouldDisplayStageParticipantBadge is false
-            // and isScreenShareParticipant is false for whiteboard
             expect(isStageParticipantNameLabelRendered(state)).toBe(false);
         });
     });
