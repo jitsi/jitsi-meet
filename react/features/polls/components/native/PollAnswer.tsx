@@ -21,6 +21,7 @@ const PollAnswer = (props: AbstractProps) => {
         checkBoxStates,
         closePoll,
         creatorName,
+        isSubmitting,
         poll,
         sendPoll,
         setCheckbox,
@@ -67,7 +68,7 @@ const PollAnswer = (props: AbstractProps) => {
                             <Switch
                                 accessibilityLabel = { answer.name }
                                 checked = { checkBoxStates[index] }
-                                disabled = { poll.saved }
+                                disabled = { poll.saved || isSubmitting }
                                 id = 'answer-switch'
                                 onChange = { state => setCheckbox(index, state) } />
                             <Text style = { pollsStyles.switchLabel as TextStyle }>
@@ -110,6 +111,7 @@ const PollAnswer = (props: AbstractProps) => {
                         }
                         <Button
                             accessibilityLabel = 'polls.answer.skip'
+                            disabled = { isSubmitting }
                             id = { t('polls.answer.skip') }
                             labelKey = 'polls.answer.skip'
                             onClick = { changingVote ? skipChangeVote : skipAnswer }
@@ -117,7 +119,7 @@ const PollAnswer = (props: AbstractProps) => {
                             type = { SECONDARY } />
                         <Button
                             accessibilityLabel = 'polls.answer.submit'
-                            disabled = { isSubmitAnswerDisabled(checkBoxStates) }
+                            disabled = { isSubmitting || isSubmitAnswerDisabled(checkBoxStates) }
                             id = { t('polls.answer.submit') }
                             labelKey = 'polls.answer.submit'
                             onClick = { submitAnswer }

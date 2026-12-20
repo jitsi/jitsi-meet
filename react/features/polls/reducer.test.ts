@@ -155,6 +155,16 @@ describe('Polls Reducer Unit Tests', () => {
     });
 
     describe('CHANGE_VOTE, REGISTER_VOTE, and EDIT_POLL', () => {
+        it('ignores a vote confirmed after the poll was removed', () => {
+            const state = createState();
+
+            expect(reducer(state, {
+                type: REGISTER_VOTE,
+                pollId: 'poll-1',
+                answers: [ true, false ]
+            })).toBe(state);
+        });
+
         it('toggles changingVote and showResults on CHANGE_VOTE', () => {
             const poll = createPoll({ changingVote: false, showResults: true });
             const editingVote = reducer(createState({ polls: { 'poll-1': poll } }), {

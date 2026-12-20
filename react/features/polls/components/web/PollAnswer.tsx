@@ -74,6 +74,7 @@ const PollAnswer = ({
     creatorName,
     checkBoxStates,
     closePoll,
+    isSubmitting,
     poll,
     setCheckbox,
     setCreateMode,
@@ -122,7 +123,7 @@ const PollAnswer = ({
                             key = { index }>
                             <Checkbox
                                 checked = { checkBoxStates[index] }
-                                disabled = { poll.saved }
+                                disabled = { poll.saved || isSubmitting }
                                 id = { `poll-answer-checkbox-${poll.pollId}-${index}` }
                                 key = { index }
                                 label = { answer.name }
@@ -153,12 +154,13 @@ const PollAnswer = ({
                         <Button
                             accessibilityLabel = { t('polls.answer.skip') }
                             className = { classes.buttonMargin }
+                            disabled = { isSubmitting }
                             labelKey = { 'polls.answer.skip' }
                             onClick = { changingVote ? skipChangeVote : skipAnswer }
                             type = { BUTTON_TYPES.SECONDARY } />
                         <Button
                             accessibilityLabel = { t('polls.answer.submit') }
-                            disabled = { isSubmitAnswerDisabled(checkBoxStates) }
+                            disabled = { isSubmitting || isSubmitAnswerDisabled(checkBoxStates) }
                             labelKey = { 'polls.answer.submit' }
                             onClick = { submitAnswer } />
                     </>

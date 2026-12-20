@@ -1,4 +1,4 @@
-import React, { ComponentType, useCallback, useState } from 'react';
+import React, { ComponentType, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -31,6 +31,7 @@ export type AbstractProps = {
     checkBoxStates: boolean[];
     closePoll: () => void;
     creatorName: string;
+    isSubmitting: boolean;
     poll: IPollData;
     sendPoll: () => void;
     setCheckbox: Function;
@@ -81,18 +82,40 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
 
     const dispatch = useDispatch();
 
-    const submitAnswer = useCallback(() => {
-        // Rejected with not-allowed when the poll was closed meanwhile. A lib-jitsi-meet without that error returns
-        // nothing.
-        conference?.getPolls()?.answerPoll(pollId, checkBoxStates)
-            ?.catch((error: Error) => dispatch(showErrorNotification({
-                titleKey: error.message === 'not-allowed' ? 'polls.errors.voteNotCounted' : 'polls.errors.voteFailed'
-            }, NOTIFICATION_TIMEOUT_TYPE.LONG)));
+    const pending = useRef(false);
+    const [ isSubmitting, setIsSubmitting ] = useState(false);
+
+    const submitAnswer = useCallback(async () => {
+        const polls = conference?.getPolls();
+
+        if (!polls || pending.current) {
+            return;
+        }
+
+        pending.current = true;
+
+        try {
+            // Older lib-jitsi-meet versions return void.
+            const request = polls.answerPoll(pollId, checkBoxStates) as Promise<void> | void;
+
+            if (request) {
+                setIsSubmitting(true);
+                await request;
+            }
+        } catch (error) {
+            dispatch(showErrorNotification({
+                titleKey: (error as Error)?.message === 'not-allowed'
+                    ? 'polls.errors.voteNotCounted' : 'polls.errors.voteFailed'
+            }, NOTIFICATION_TIMEOUT_TYPE.LONG));
+
+            return;
+        } finally {
+            pending.current = false;
+            setIsSubmitting(false);
+        }
 
         sendAnalytics(createPollEvent('vote.sent'));
         dispatch(registerVote(pollId, checkBoxStates));
-
-        return false;
     }, [ conference, dispatch, pollId, checkBoxStates ]);
 
     const sendPoll = useCallback(() => {
@@ -119,6 +142,7 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
         checkBoxStates = { checkBoxStates }
         closePoll = { closePoll }
         creatorName = { participantName }
+        isSubmitting = { isSubmitting }
         poll = { poll }
         sendPoll = { sendPoll }
         setCheckbox = { setCheckbox }

@@ -179,6 +179,10 @@ ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action
     case REGISTER_VOTE: {
         const { answers, pollId }: { answers: Array<boolean> | null; pollId: string; } = action;
 
+        if (!state.polls[pollId]) {
+            return state;
+        }
+
         return {
             ...state,
             polls: {
