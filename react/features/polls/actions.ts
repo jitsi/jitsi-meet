@@ -14,6 +14,7 @@ import {
     REGISTER_VOTE,
     REMOVE_POLL,
     RESET_UNREAD_POLLS_COUNT,
+    RESTORE_VOTE,
     SAVE_POLL
 } from './actionTypes';
 import { IAnswerData, IIncomingAnswerData, IPoll, IPollData } from './types';
@@ -101,6 +102,21 @@ export const receiveAnswer = (answer: IIncomingAnswerData) => {
 export const registerVote = (pollId: string, answers: Array<boolean> | null) => {
     return {
         type: REGISTER_VOTE,
+        pollId,
+        answers
+    };
+};
+
+/**
+ * Restores the vote before a rejected submission.
+ *
+ * @param {string} pollId - The poll id.
+ * @param {?Array<boolean>} answers - The previous vote.
+ * @returns {Object}
+ */
+export const restoreVote = (pollId: string, answers: Array<boolean> | null) => {
+    return {
+        type: RESTORE_VOTE,
         pollId,
         answers
     };

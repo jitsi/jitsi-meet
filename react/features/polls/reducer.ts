@@ -10,6 +10,7 @@ import {
     REGISTER_VOTE,
     REMOVE_POLL,
     RESET_UNREAD_POLLS_COUNT,
+    RESTORE_VOTE,
     SAVE_POLL
 } from './actionTypes';
 import logger from './logger';
@@ -176,8 +177,13 @@ ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action
         };
     }
 
-    case REGISTER_VOTE: {
+    case REGISTER_VOTE:
+    case RESTORE_VOTE: {
         const { answers, pollId }: { answers: Array<boolean> | null; pollId: string; } = action;
+
+        if (!state.polls[pollId]) {
+            return state;
+        }
 
         return {
             ...state,
@@ -187,7 +193,7 @@ ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action
                     ...state.polls[pollId],
                     changingVote: false,
                     lastVote: answers,
-                    showResults: true
+                    showResults: action.type === REGISTER_VOTE || answers !== null
                 }
             }
         };
