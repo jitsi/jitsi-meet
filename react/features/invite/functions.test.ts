@@ -284,6 +284,19 @@ describe('Invite Functions Unit Tests', () => {
             );
         });
 
+        it.each([ '?source=team/calendar', '#section/one' ])(
+            'resolves the dial-in page within the meeting directory with suffix %s', suffix => {
+                const state = makeState({
+                    'features/base/connection': {
+                        locationURL: new URL(`https://meet.example.com/tenant/Planning${suffix}`)
+                    }
+                });
+
+                expect(getDialInfoPageURL(state, 'Planning')).toBe(
+                    'https://meet.example.com/tenant/static/dialInInfo.html?room=planning'
+                );
+            });
+
         it('getDialInfoPageURLForURIString parses URI and preserves release param', () => {
             expect(getDialInfoPageURLForURIString(undefined)).toBeUndefined();
             expect(getDialInfoPageURLForURIString('https://meet.example.com/MyRoom?release=123')).toBe(

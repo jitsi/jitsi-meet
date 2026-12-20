@@ -727,10 +727,8 @@ export function getDialInfoPageURL(state: IReduxState, roomName?: string) {
     const { didPageUrl } = state['features/dynamic-branding'];
     const conferenceName = roomName ?? getRoomName(state);
     const { locationURL } = state['features/base/connection'];
-    const { href = '' } = locationURL ?? {};
     const room = getNormalizedRoomName(conferenceName) ?? '';
-
-    const url = didPageUrl || `${href.substring(0, href.lastIndexOf('/'))}/${DIAL_IN_INFO_PAGE_PATH_NAME}`;
+    const url = didPageUrl || new URL(DIAL_IN_INFO_PAGE_PATH_NAME, locationURL?.href).href;
 
     return appendURLParam(url, 'room', room);
 }
