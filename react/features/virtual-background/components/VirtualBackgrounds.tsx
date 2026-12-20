@@ -11,6 +11,7 @@ import Icon from '../../base/icons/components/Icon';
 import { IconCloseLarge } from '../../base/icons/svg';
 import Tooltip from '../../base/tooltip/components/Tooltip';
 import Spinner from '../../base/ui/components/web/Spinner';
+import { onActivationKey } from '../../base/ui/functions.web';
 import { showWarningNotification } from '../../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../../notifications/constants';
 import {
@@ -210,16 +211,6 @@ function VirtualBackgrounds({
         setStoredImages(images => images.filter(item => item.id !== imageId));
     }, []);
 
-    const deleteStoredImageKeyDown = useCallback((e: React.KeyboardEvent) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-
-            if (!e.repeat) {
-                deleteStoredImage(e);
-            }
-        }
-    }, [ deleteStoredImage ]);
-
     /**
      * Updates stored images on local storage.
      */
@@ -255,13 +246,6 @@ function VirtualBackgrounds({
 
     }, []);
 
-    const enableBlurKeyPress = useCallback(e => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            enableBlur();
-        }
-    }, [ enableBlur ]);
-
     const enableSlideBlur = useCallback(async () => {
         onOptionsChange({
             backgroundEffectEnabled: true,
@@ -273,13 +257,6 @@ function VirtualBackgrounds({
 
     }, []);
 
-    const enableSlideBlurKeyPress = useCallback(e => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            enableSlideBlur();
-        }
-    }, [ enableSlideBlur ]);
-
     const removeBackground = useCallback(async () => {
         onOptionsChange({
             backgroundEffectEnabled: false,
@@ -288,13 +265,6 @@ function VirtualBackgrounds({
         logger.info('"None" option set for virtual background preview!');
 
     }, []);
-
-    const removeBackgroundKeyPress = useCallback(e => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            removeBackground();
-        }
-    }, [ removeBackground ]);
 
     const setUploadedImageBackground = useCallback(async e => {
         const imageId = e.currentTarget.getAttribute('data-imageid');
@@ -333,20 +303,6 @@ function VirtualBackgrounds({
             setLoading(false);
         }
     }, []);
-
-    const setImageBackgroundKeyPress = useCallback(e => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            setImageBackground(e);
-        }
-    }, [ setImageBackground ]);
-
-    const setUploadedImageBackgroundKeyPress = useCallback(e => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            setUploadedImageBackground(e);
-        }
-    }, [ setUploadedImageBackground ]);
 
     const loadedPreviewState = useCallback(async loaded => {
         await setPreviewIsLoaded(loaded);
@@ -414,7 +370,7 @@ function VirtualBackgrounds({
                                 className = { cx(classes.thumbnail, classes.noneThumbnail,
                                     getSelectedThumbnailClass('none')) }
                                 onClick = { removeBackground }
-                                onKeyDown = { removeBackgroundKeyPress }
+                                onKeyDown = { onActivationKey(removeBackground) }
                                 role = 'radio'
                                 tabIndex = { 0 } >
                                 {t('virtualBackground.none')}
@@ -430,7 +386,7 @@ function VirtualBackgrounds({
                                     className = { cx(classes.thumbnail, classes.slightBlur,
                                         getSelectedThumbnailClass('slight-blur')) }
                                     onClick = { enableSlideBlur }
-                                    onKeyDown = { enableSlideBlurKeyPress }
+                                    onKeyDown = { onActivationKey(enableSlideBlur) }
                                     role = 'radio'
                                     tabIndex = { 0 }>
                                     {t('virtualBackground.slightBlur')}
@@ -445,7 +401,7 @@ function VirtualBackgrounds({
                                     className = { cx(classes.thumbnail, classes.blur,
                                         getSelectedThumbnailClass('blur')) }
                                     onClick = { enableBlur }
-                                    onKeyDown = { enableBlurKeyPress }
+                                    onKeyDown = { onActivationKey(enableBlur) }
                                     role = 'radio'
                                     tabIndex = { 0 }>
                                     {t('virtualBackground.blur')}
@@ -465,7 +421,7 @@ function VirtualBackgrounds({
                                     data-imageid = { image.id }
                                     onClick = { setImageBackground }
                                     onError = { onError }
-                                    onKeyDown = { setImageBackgroundKeyPress }
+                                    onKeyDown = { onActivationKey(setImageBackground) }
                                     role = 'radio'
                                     src = { image.src }
                                     tabIndex = { 0 } />
@@ -483,7 +439,7 @@ function VirtualBackgrounds({
                                     data-imageid = { image.id }
                                     onClick = { setUploadedImageBackground }
                                     onError = { onError }
-                                    onKeyDown = { setUploadedImageBackgroundKeyPress }
+                                    onKeyDown = { onActivationKey(setUploadedImageBackground) }
                                     role = 'radio'
                                     src = { image.src }
                                     tabIndex = { 0 } />
@@ -493,7 +449,7 @@ function VirtualBackgrounds({
                                     className = { cx(classes.deleteImageIcon, 'delete-image-icon') }
                                     data-imageid = { image.id }
                                     onClick = { deleteStoredImage }
-                                    onKeyDown = { deleteStoredImageKeyDown }
+                                    onKeyDown = { onActivationKey(deleteStoredImage) }
                                     role = 'button'
                                     size = { 16 }
                                     src = { IconCloseLarge }
