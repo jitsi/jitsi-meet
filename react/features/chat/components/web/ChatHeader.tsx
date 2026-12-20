@@ -12,6 +12,7 @@ import {
     IconSearch
 } from '../../../base/icons/svg';
 import Input from '../../../base/ui/components/web/Input';
+import { onActivationKey } from '../../../base/ui/functions.web';
 import { isFileSharingEnabled } from '../../../file-sharing/functions.any';
 import {
     clearChatSearch,
@@ -154,16 +155,6 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
             dispatch(toggleChat());
         }
     }, [ onCancelProp ]);
-
-    const onKeyDownHandler = useCallback((e: React.KeyboardEvent) => {
-        if (onCancel && (e.key === ' ' || e.key === 'Enter')) {
-            e.preventDefault();
-
-            if (!e.repeat) {
-                onCancel();
-            }
-        }
-    }, [ onCancel ]);
 
     const onSearchToggle = useCallback(() => {
         setIsSearchOpen(open => !open);
@@ -323,7 +314,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                 <Icon
                     ariaLabel = { t('toolbar.closeChat') }
                     onClick = { onCancel }
-                    onKeyDown = { onKeyDownHandler }
+                    onKeyDown = { onActivationKey(onCancel) }
                     role = 'button'
                     src = { IconCloseLarge }
                     tabIndex = { 0 } />
