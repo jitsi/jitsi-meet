@@ -554,6 +554,11 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         };
 
     case _FILE_LIST_RECEIVED: {
+        // The file list can arrive after the user has already opened Files.
+        if (state.isOpen && state.focusedTab === ChatTabs.FILE_SHARING) {
+            return state;
+        }
+
         const remoteFilesCount = Object.values(action.files).filter(
             (file: any) => file.authorParticipantId !== action.localParticipantId
         ).length;

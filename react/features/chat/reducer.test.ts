@@ -1194,6 +1194,29 @@ describe('Chat Reducer Unit Tests', () => {
             expect(state.unreadFilesCount).toBe(1);
         });
 
+        it.each([
+            { expected: 0, isOpen: true, tab: ChatTabs.FILE_SHARING },
+            { expected: 2, isOpen: false, tab: ChatTabs.FILE_SHARING },
+            { expected: 2, isOpen: true, tab: ChatTabs.CHAT }
+        ])('counts a file list with tab $tab and isOpen=$isOpen', ({ expected, isOpen, tab }) => {
+            const list = {
+                files: {
+                    local: { authorParticipantId: 'local-1' },
+                    remote1: { authorParticipantId: 'remote-1' },
+                    remote2: { authorParticipantId: 'remote-2' }
+                },
+                localParticipantId: 'local-1',
+                type: _FILE_LIST_RECEIVED
+            };
+            const state = createState({ focusedTab: tab, isOpen, unreadMessagesCount: 3 });
+            const received = reducer(state, list);
+            const repeated = reducer(received, list);
+
+            expect(received.unreadFilesCount).toBe(expected);
+            expect(repeated.unreadFilesCount).toBe(expected);
+            expect(repeated.unreadMessagesCount).toBe(3);
+        });
+
         it('counts only non-local files on _FILE_LIST_RECEIVED', () => {
             const state = reducer(createState(), {
                 files: {
