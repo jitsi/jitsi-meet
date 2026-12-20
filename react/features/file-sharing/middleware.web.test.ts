@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { EventEmitter } from 'events';
 import { AnyAction, applyMiddleware, createStore } from 'redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
+import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { ADD_MESSAGE } from '../chat/actionTypes';
 import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
 import { getUnreadCount } from '../chat/functions';
@@ -32,7 +34,11 @@ vi.mock('../base/jwt/functions', () => ({
     isJwtFeatureEnabled: vi.fn(() => false)
 }));
 vi.mock('../base/lib-jitsi-meet', () => ({
-    JitsiConferenceEvents: {}
+    JitsiConferenceEvents: {
+        FILE_SHARING_FILES_RECEIVED: 'files-received',
+        FILE_SHARING_FILE_ADDED: 'file-added',
+        FILE_SHARING_FILE_REMOVED: 'file-removed'
+    }
 }));
 vi.mock('../base/conference/functions', () => ({
     getCurrentConference: () => undefined
@@ -193,6 +199,9 @@ function createStoreForFiles(chatOverrides: Partial<IReduxState['features/chat']
     const seen: AnyAction[] = [];
     const reducer = (state = initialState, action: AnyAction) => ({
         ...state,
+        'features/base/conference': action.type === 'TEST_SET_CONFERENCE'
+            ? { conference: action.conference } as IReduxState['features/base/conference']
+            : state['features/base/conference'],
         'features/chat': chatReducer(state['features/chat'], action),
         'features/file-sharing': fileReducer(state['features/file-sharing'], action)
     });
@@ -217,6 +226,49 @@ describe('file-sharing middleware chat messages', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.unstubAllGlobals();
+    });
+
+    it('handles file events on a replacement conference and ignores the previous one', () => {
+        const { store } = createStoreForFiles({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true });
+        const first = new EventEmitter();
+        const second = new EventEmitter();
+        const file = createFile();
+        const files = () => store.getState()['features/file-sharing'].files;
+
+        StateListenerRegistry.subscribe(store);
+        store.dispatch({ conference: first, type: 'TEST_SET_CONFERENCE' });
+        store.dispatch({ conference: second, type: 'TEST_SET_CONFERENCE' });
+
+        second.emit('files-received', { [file.fileId]: file });
+        expect(files().get(file.fileId)).toEqual(file);
+
+        first.emit('file-removed', file.fileId);
+        first.emit('files-received', {});
+        first.emit('file-added', createFile({ fileId: 'stale' }));
+        expect(Array.from(files().keys())).toEqual([ file.fileId ]);
+        expect(APP.API.notifyFileDeleted).not.toHaveBeenCalled();
+
+        second.emit('file-removed', file.fileId);
+        expect(files().size).toBe(0);
+        second.emit('file-added', file);
+        expect(files().get(file.fileId)).toEqual(file);
+    });
+
+    it('ignores file events after leaving and handles them once when the same conference returns', () => {
+        const { store } = createStoreForFiles({});
+        const conference = new EventEmitter();
+        const file = createFile();
+
+        StateListenerRegistry.subscribe(store);
+        store.dispatch({ conference, type: 'TEST_SET_CONFERENCE' });
+        store.dispatch({ conference: undefined, type: 'TEST_SET_CONFERENCE' });
+
+        conference.emit('files-received', { [file.fileId]: file });
+        expect(APP.API.notifyFileUploaded).not.toHaveBeenCalled();
+
+        store.dispatch({ conference, type: 'TEST_SET_CONFERENCE' });
+        conference.emit('files-received', { [file.fileId]: file });
+        expect(APP.API.notifyFileUploaded).toHaveBeenCalledTimes(1);
     });
 
     it('marks a remote file read when the chat tab is visible', () => {

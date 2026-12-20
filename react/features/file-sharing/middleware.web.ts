@@ -28,6 +28,7 @@ import logger from './logger';
 import { IFileMetadata } from './types';
 import { downloadFile } from './utils';
 
+const registeredConferences = new WeakSet<object>();
 
 /**
  * Registers a change handler for state['features/base/conference'].conference to
@@ -35,9 +36,15 @@ import { downloadFile } from './utils';
  */
 StateListenerRegistry.register(
     state => state['features/base/conference'].conference,
-    (conference, { dispatch, getState }, previousConference) => {
-        if (conference && !previousConference) {
+    (conference, { dispatch, getState }) => {
+        if (conference && !registeredConferences.has(conference)) {
+            registeredConferences.add(conference);
+
             conference.on(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, (file: IFileMetadata) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 const state = getState();
                 const localParticipant = getLocalParticipant(state);
                 const isRemoteFile = file.authorParticipantId !== localParticipant?.id;
@@ -54,6 +61,10 @@ StateListenerRegistry.register(
                 }
             });
             conference.on(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, (fileId: string) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 const state = getState();
                 const localParticipant = getLocalParticipant(state);
                 const { files } = state['features/file-sharing'];
@@ -79,6 +90,10 @@ StateListenerRegistry.register(
             });
 
             conference.on(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, (files: object) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 const state = getState();
                 const localParticipant = getLocalParticipant(state);
 
