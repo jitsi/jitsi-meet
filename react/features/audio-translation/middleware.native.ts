@@ -1,6 +1,7 @@
 import { IStore } from '../app/types';
 import { MEDIA_TYPE } from '../base/media/constants';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { getOwnValue } from '../base/util/helpers';
 
 import { DEFAULT_ORIGINAL_VOLUME } from './constants';
 import { getDuckedVolumeForParticipant, shouldDuckOriginalAudio } from './functions';
@@ -8,7 +9,6 @@ import logger from './logger';
 
 import './middleware.any';
 
-// Playout gain last applied per track id; untouched tracks are left to the volume slider.
 const appliedVolumes = new Map<string, number>();
 
 /**
@@ -39,13 +39,13 @@ function _applyDucking({ getState }: IStore, reassertDucked = false): void {
 
         const sourceName: string | undefined = track.jitsiTrack?.getSourceName?.();
         const ducked = shouldDuckOriginalAudio(state, sourceName, track.participantId);
-        const userVolume = track.participantId ? participantsVolume[track.participantId] : undefined;
+        const userVolume = getOwnValue(participantsVolume, track.participantId);
         const target = ducked
             ? getDuckedVolumeForParticipant(state, track.participantId)
             : typeof userVolume === 'number' ? userVolume : DEFAULT_ORIGINAL_VOLUME;
         const applied = appliedVolumes.get(trackId);
 
-        if ((!ducked && applied === undefined)
+        if ((!ducked && applied === undefined && typeof userVolume !== 'number')
                 || (applied === target && !(ducked && reassertDucked))) {
             continue;
         }
