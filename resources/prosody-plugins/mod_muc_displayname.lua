@@ -14,7 +14,8 @@
 --    the display name from the JWT token on every outgoing presence from that session:
 --      * Token has context.user.name  → replaces all <nick> elements, in any namespace, with one
 --                                       <nick> that holds the token name (added also when the
---                                       presence has no <nick>)
+--                                       presence has no <nick>, but only to presence with a 'to'
+--                                       and no type)
 --      * Token has no name            → removes all <nick> elements, in any namespace
 --    This prevents clients from changing their display name when the token marks
 --    it as read-only.
@@ -100,12 +101,14 @@ function filter_stanza_in(stanza, session)
     end
 
     -- the presence carries exactly the nick of the token: remove every nick element the client added,
-    -- then add the token name, if the token has one
+    -- then add the token name, if the token has one.
+    -- The name is added only to presence that a room can store and send to its occupants: it has a 'to'
+    -- and no type. The initial presence to the server, a subscribe or a probe gets no nick.
     remove_nick_elements(stanza);
 
     local user = session.jitsi_meet_context_user;
 
-    if user and user.name then
+    if user and user.name and stanza.attr.to and not stanza.attr.type then
         -- the name is a claim of the token, it can have characters that XML 1.0 does not permit
         stanza:tag('nick', { xmlns = NICK_NS }):text(remove_invalid_xml_chars(user.name)):up();
     end

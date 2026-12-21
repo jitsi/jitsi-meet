@@ -244,6 +244,22 @@ describe('mod_muc_displayname — name-readonly', () => {
         assertSingleNick(presence, 'Alice');
     });
 
+    it('adds no nick to a presence that is not sent to a room', async () => {
+        const alice = await connect(nextRoom(), {
+            contextUser: { name: 'Alice' },
+            features: { 'name-readonly': true }
+        });
+
+        clients.push(alice);
+
+        // The server sends the initial presence back to the client.
+        await alice.sendRaw(xml('presence', {}, xml('nick', { xmlns: NICK_NS }, 'Second')));
+
+        const presence = await alice.waitForPresence(s => s.attrs.from === alice.jid && !s.attrs.type);
+
+        assert.strictEqual(nickElements(presence).length, 0, 'presence must have no <nick>');
+    });
+
     it('a participant who joins later sees only the token name', async () => {
         const { alice, room } = await joinReadonlyWithNicks([
             xml('nick', { xmlns: NICK_NS }, 'Alice'),
