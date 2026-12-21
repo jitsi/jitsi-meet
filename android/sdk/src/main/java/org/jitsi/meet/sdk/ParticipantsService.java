@@ -13,7 +13,6 @@ import com.google.gson.reflect.TypeToken;
 
 import org.jitsi.meet.sdk.log.JitsiMeetLogger;
 
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,7 +26,7 @@ public class ParticipantsService extends android.content.BroadcastReceiver {
     private static final String TAG = ParticipantsService.class.getSimpleName();
     private static final String REQUEST_ID = "requestId";
 
-    private final Map<String, WeakReference<ParticipantsInfoCallback>> participantsInfoCallbackMap = new HashMap<>();
+    private final Map<String, ParticipantsInfoCallback> participantsInfoCallbackMap = new HashMap<>();
 
     private static ParticipantsService instance;
 
@@ -50,7 +49,7 @@ public class ParticipantsService extends android.content.BroadcastReceiver {
 
     public void retrieveParticipantsInfo(ParticipantsInfoCallback participantsInfoCallback) {
         String callbackKey = UUID.randomUUID().toString();
-        this.participantsInfoCallbackMap.put(callbackKey, new WeakReference<>(participantsInfoCallback));
+        this.participantsInfoCallbackMap.put(callbackKey, participantsInfoCallback);
 
         String actionName = BroadcastAction.Type.RETRIEVE_PARTICIPANTS_INFO.getAction();
         WritableMap data = Arguments.createMap();
@@ -70,11 +69,11 @@ public class ParticipantsService extends android.content.BroadcastReceiver {
                         new TypeToken<ArrayList<ParticipantInfo>>() {
                         }.getType());
 
-                    ParticipantsInfoCallback participantsInfoCallback = this.participantsInfoCallbackMap.get(event.getData().get(REQUEST_ID).toString()).get();
+                    ParticipantsInfoCallback participantsInfoCallback
+                        = this.participantsInfoCallbackMap.remove(event.getData().get(REQUEST_ID).toString());
 
                     if (participantsInfoCallback != null) {
                         participantsInfoCallback.onReceived(participantInfoList);
-                        this.participantsInfoCallbackMap.remove(participantsInfoCallback);
                     }
                 } catch (Exception e) {
                     JitsiMeetLogger.w(TAG + "error parsing participantsList", e);
