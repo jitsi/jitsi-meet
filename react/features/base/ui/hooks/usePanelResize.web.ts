@@ -112,13 +112,8 @@ export default function usePanelResize({
     const onDragPointerUp = useCallback(() => {
         if (isMouseDown) {
             setIsMouseDown(false);
-            dispatch(setIsResizing(false));
-
-            // Restore cursor and text selection.
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
         }
-    }, [ isMouseDown, setIsResizing, dispatch ]);
+    }, [ isMouseDown ]);
 
     /**
      * Handles pointer move during drag resize.
@@ -152,6 +147,19 @@ export default function usePanelResize({
             document.removeEventListener('pointermove', onPointerMove);
         };
     }, [ onDragPointerUp, onPointerMove ]);
+
+    // Undo the drag's side effects when it ends: on pointerup, or on unmount mid-drag.
+    useEffect(() => {
+        if (!isMouseDown) {
+            return;
+        }
+
+        return () => {
+            dispatch(setIsResizing(false));
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+        };
+    }, [ isMouseDown, dispatch, setIsResizing ]);
 
     return {
         isMouseDown,
