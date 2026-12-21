@@ -37,8 +37,7 @@ async function joinWithPassword(instanceId: string, token: IToken) {
     expect(await p.isInMuc()).toBe(false);
     expect(await p.getPasswordDialog().isOpen()).toBe(true);
 
-    await p.getPasswordDialog().submitPassword('wrong password');
-    await p.waitForMucJoinedOrError();
+    await p.getPasswordDialog().submitWrongPassword('wrong password');
     expect(await p.isInMuc()).toBe(false);
     expect(await p.getPasswordDialog().isOpen()).toBe(true);
 
