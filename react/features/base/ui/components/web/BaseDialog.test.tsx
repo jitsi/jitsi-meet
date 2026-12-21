@@ -52,10 +52,11 @@ describe('BaseDialog', () => {
      * Presses a key in the window.
      *
      * @param {string} key - The key.
+     * @param {KeyboardEventInit} init - Additional keyboard event properties.
      * @returns {void}
      */
-    function press(key: string) {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    function press(key: string, init?: KeyboardEventInit) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { ...init, key }));
     }
 
     beforeEach(() => {
@@ -69,6 +70,23 @@ describe('BaseDialog', () => {
     afterEach(() => {
         root.unmount();
         container.remove();
+    });
+
+    it.each([ { isComposing: true }, { keyCode: 229 } ])('leaves Enter and Escape to the IME with %o', init => {
+        render({});
+        press('Enter', init);
+        press('Escape', init);
+
+        expect(submit).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('submits on Enter after composition ends', () => {
+        render({});
+        press('Enter', { isComposing: true });
+        press('Enter');
+
+        expect(submit).toHaveBeenCalledTimes(1);
     });
 
     it('stops closing on Escape when disableEscape is turned on', () => {

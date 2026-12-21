@@ -193,6 +193,11 @@ const BaseDialog = ({
     }, [ disableBackdropClose, onClose ]);
 
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
+        // Let the IME handle Enter and Escape. Its final keydown can have keyCode 229 after compositionend.
+        if (e.isComposing || e.keyCode === 229) {
+            return;
+        }
+
         if (e.key === 'Escape' && !disableEscape) {
             onClose?.();
         }
