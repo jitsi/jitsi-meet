@@ -53,7 +53,7 @@ describe('Dialog', () => {
                         ok = {{ disabled: okDisabled, translationKey: 'dialog.Ok' }}
                         onSubmit = { onSubmit }
                         title = 'Test dialog'>
-                        <input />
+                        <p>Content</p>
                     </Dialog>
                 </Provider>
             );
@@ -80,16 +80,13 @@ describe('Dialog', () => {
 
     it('keeps the dialog open on Enter until the OK button is enabled', () => {
         render(false, true);
-        const input = container.querySelector('input')!;
-
-        input.focus();
-        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
         expect(onSubmit).not.toHaveBeenCalled();
         expect(actions.map(action => action.type)).not.toContain('HIDE_DIALOG_TEST');
 
         render(false, false);
-        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
         expect(onSubmit).toHaveBeenCalledTimes(1);
         expect(actions.map(action => action.type)).toContain('HIDE_DIALOG_TEST');

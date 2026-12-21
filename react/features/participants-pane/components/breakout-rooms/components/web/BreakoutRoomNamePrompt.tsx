@@ -17,7 +17,7 @@ import { IBreakoutRoomNamePromptProps as IProps } from '../../../../types';
 export default function BreakoutRoomNamePrompt({ breakoutRoomJid, initialRoomName }: IProps) {
     const [ roomName, setRoomName ] = useState(initialRoomName?.trim());
     const { t } = useTranslation();
-    const okDisabled = !roomName;
+    const okDisabled = !roomName?.trim();
     const dispatch = useDispatch();
     const onBreakoutRoomNameChange = useCallback((newRoomName: string) => {
         setRoomName(newRoomName);
