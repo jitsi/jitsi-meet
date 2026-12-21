@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 
 import React from 'react';
 import { flushSync } from 'react-dom';
@@ -7,6 +7,8 @@ import { Provider } from 'react-redux';
 import { AnyAction, createStore } from 'redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { INIT_SEARCH } from '../../actionTypes';
+
 import SpeakerStatsSearch from './SpeakerStatsSearch';
 
 const input = vi.hoisted(() => {
@@ -14,9 +16,7 @@ const input = vi.hoisted(() => {
 });
 
 // Render the component without React Native: keep the props given to the input, which is all the test needs.
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('react-native-paper', () => ({ withTheme: (component: unknown) => component }));
-vi.mock('../../../base/icons/svg', () => ({ IconSearch: 'IconSearch' }));
+vi.mock('react-native-paper', () => ({ DefaultTheme: {}, withTheme: (component: unknown) => component }));
 vi.mock('../../../base/ui/components/native/Input', () => {
     return {
         default: (props: { onChange: (text: string) => void; value: string; }) => {
@@ -26,9 +26,7 @@ vi.mock('../../../base/ui/components/native/Input', () => {
         }
     };
 });
-vi.mock('../../actions.native', () => ({ initSearch: (criteria: string) => ({ type: 'INIT_SEARCH', criteria }) }));
 vi.mock('../../functions', () => ({ isSpeakerStatsSearchDisabled: () => false }));
-vi.mock('./styles', () => ({ default: {} }));
 
 describe('SpeakerStatsSearch (native)', () => {
     let criteria: string;
@@ -56,19 +54,9 @@ describe('SpeakerStatsSearch (native)', () => {
         }
     }
 
-    /**
-     * Whether the search criteria matches the text, and only the text, as the speaker stats list uses it.
-     *
-     * @param {string} text - The text.
-     * @returns {boolean}
-     */
-    function searchesFor(text: string) {
-        return new RegExp(`^${criteria}$`, 'i').test(text);
-    }
-
     beforeEach(() => {
         const store = createStore((state = {}, action: AnyAction) => {
-            if (action.type === 'INIT_SEARCH') {
+            if (action.type === INIT_SEARCH) {
                 criteria = action.criteria;
             }
 
@@ -88,7 +76,7 @@ describe('SpeakerStatsSearch (native)', () => {
         type(name);
 
         expect(input.props.value).toBe(name);
-        expect(searchesFor(name)).toBe(true);
+        expect(`Speaker: ${name} Smith`.match(new RegExp(criteria, 'gi'))).toEqual([ name ]);
     });
 
     it('follows backspacing and clearing', () => {
@@ -96,7 +84,7 @@ describe('SpeakerStatsSearch (native)', () => {
         change('a.');
 
         expect(input.props.value).toBe('a.');
-        expect(searchesFor('a.')).toBe(true);
+        expect(criteria).toBe('a\\.');
 
         change('');
 
