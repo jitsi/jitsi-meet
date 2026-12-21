@@ -8,6 +8,7 @@ import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 const CONFERENCE = 'conference.localhost';
 const NICK_NS = 'http://jabber.org/protocol/nick';
 const DISPLAY_NAME_NS = 'http://jitsi.org/protocol/display-name';
+const OTHER_NICK_NS = 'urn:example:nick';
 
 let _counter = 0;
 const nextRoom = () => `displayname-${++_counter}@${CONFERENCE}`;
@@ -56,6 +57,29 @@ function waitForOtherPresence(client, roomJid, nick) {
         s => s.attrs.from === `${roomJid}/${nick}` && !s.attrs.type,
         5000
     );
+}
+
+/**
+ * Returns every direct child named nick of a stanza, in any namespace.
+ *
+ * @param {object} stanza
+ */
+function nickElements(stanza) {
+    return stanza.children.filter(c => typeof c !== 'string' && c.name === 'nick');
+}
+
+/**
+ * Asserts that a presence has exactly one nick element, in NICK_NS, with the given text.
+ *
+ * @param {object} presence
+ * @param {string} expected
+ */
+function assertSingleNick(presence, expected) {
+    const nicks = nickElements(presence);
+
+    assert.strictEqual(nicks.length, 1, `expected one <nick>, got ${nicks.length}`);
+    assert.strictEqual(nicks[0].attrs.xmlns, NICK_NS);
+    assert.strictEqual(nicks[0].getText(), expected);
 }
 
 // ─── name-readonly ────────────────────────────────────────────────────────────
@@ -156,6 +180,87 @@ describe('mod_muc_displayname — name-readonly', () => {
         );
     });
 
+    /**
+     * Starts a room with an observer, then joins a name-readonly participant whose join
+     * presence carries the given nick elements.
+     *
+     * @param {object[]} nicks           nick elements to add to the join presence
+     * @param {object} [contextUser]     JWT context.user claims
+     * @returns {Promise<object>} the participant, the presence of the participant that the observer
+     * receives, and the room jid
+     */
+    async function joinReadonlyWithNicks(nicks, contextUser = { name: 'Alice' }) {
+        const r = nextRoom();
+
+        const focus = await joinWithFocus(r);
+        const observer = await createXmppClient({ params: { room: r.split('@')[0] } });
+
+        clients.push(focus, observer);
+        await observer.joinRoom(r);
+
+        const alice = await connect(r, {
+            contextUser,
+            features: { 'name-readonly': true }
+        });
+
+        clients.push(alice);
+        await alice.joinRoom(r, undefined, { extensions: nicks });
+
+        return {
+            alice,
+            presence: await waitForOtherPresence(observer, r, alice.nick),
+            room: r
+        };
+    }
+
+    it('keeps one nick with the token name when the presence has two nicks', async () => {
+        const { presence } = await joinReadonlyWithNicks([
+            xml('nick', { xmlns: NICK_NS }, 'Alice'),
+            xml('nick', { xmlns: NICK_NS }, 'Second')
+        ]);
+
+        assertSingleNick(presence, 'Alice');
+    });
+
+    it('replaces a nick in another namespace with the token name', async () => {
+        const { presence } = await joinReadonlyWithNicks([
+            xml('nick', { xmlns: OTHER_NICK_NS }, 'Second')
+        ]);
+
+        assertSingleNick(presence, 'Alice');
+    });
+
+    it('removes a nick in another namespace when the token has no name', async () => {
+        const { presence } = await joinReadonlyWithNicks([
+            xml('nick', { xmlns: OTHER_NICK_NS }, 'Second')
+        ], {});
+
+        assert.strictEqual(nickElements(presence).length, 0, 'presence must have no <nick>');
+    });
+
+    it('adds the token name when the presence has no nick', async () => {
+        const { presence } = await joinReadonlyWithNicks([]);
+
+        assertSingleNick(presence, 'Alice');
+    });
+
+    it('a participant who joins later sees only the token name', async () => {
+        const { alice, room } = await joinReadonlyWithNicks([
+            xml('nick', { xmlns: NICK_NS }, 'Alice'),
+            xml('nick', { xmlns: NICK_NS }, 'Second')
+        ]);
+
+        // focus, observer and alice are in the room already: raise the limit for one more occupant
+        await setRoomMaxOccupants(room, 10);
+
+        const later = await createXmppClient({ params: { room: room.split('@')[0] } });
+
+        clients.push(later);
+        await later.joinRoom(room);
+
+        assertSingleNick(await waitForOtherPresence(later, room, alice.nick), 'Alice');
+    });
+
     it('passes nick unchanged when name-readonly is not set', async () => {
         const r = nextRoom();
 
@@ -224,6 +329,34 @@ describe('mod_muc_displayname — hideDisplayNameForGuests', () => {
             !guestPresence.getChild('nick', NICK_NS),
             'non-moderator must not see <nick> when hideDisplayNameForGuests is true'
         );
+    });
+
+    it('non-moderator recipient receives no nick in another namespace', async () => {
+        const r = nextRoom();
+        const roomName = r.split('@')[0];
+
+        const focus = await joinWithFocus(r);
+
+        await setRoomMaxOccupants(r, 10);
+
+        const guest = await createXmppClient({ params: { room: roomName } });
+
+        clients.push(focus, guest);
+        await guest.joinRoom(r);
+
+        await setHideDisplayNameForGuests(r, true);
+
+        const alice = await connect(r, { contextUser: { name: 'Alice' } });
+
+        clients.push(alice);
+        await alice.joinRoom(r, undefined, {
+            extensions: [ xml('nick', { xmlns: OTHER_NICK_NS }, 'Alice') ]
+        });
+
+        const guestPresence = await waitForOtherPresence(guest, r, alice.nick);
+
+        assert.strictEqual(nickElements(guestPresence).length, 0,
+            'non-moderator must not see any <nick> when hideDisplayNameForGuests is true');
     });
 
     it('moderator recipient receives full presence with identity intact', async () => {

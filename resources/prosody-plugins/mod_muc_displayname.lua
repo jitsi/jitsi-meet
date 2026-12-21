@@ -12,8 +12,10 @@
 -- 2. name-readonly (inbound filter on stanzas/in, priority -100):
 --    When session.jitsi_meet_context_features['name-readonly'] is true, enforces
 --    the display name from the JWT token on every outgoing presence from that session:
---      * Token has context.user.name  → replaces the <nick> element with the token name
---      * Token has no name            → removes the <nick> element entirely
+--      * Token has context.user.name  → replaces all <nick> elements, in any namespace, with one
+--                                       <nick> that holds the token name (added also when the
+--                                       presence has no <nick>)
+--      * Token has no name            → removes all <nick> elements, in any namespace
 --    This prevents clients from changing their display name when the token marks
 --    it as read-only.
 --
@@ -41,6 +43,7 @@ local get_room_from_jid = util.get_room_from_jid;
 local is_admin = util.is_admin;
 local is_focus = util.is_focus;
 local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
+local remove_nick_elements = util.remove_nick_elements;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local NICK_NS = 'http://jabber.org/protocol/nick';
@@ -81,8 +84,8 @@ function filter_stanza_out(stanza, session)
 end
 
 -- When a participant has a name-readonly feature enabled, we need to ensure that the
--- nick element in the presence stanza is set to the user's name, if it exists.
--- If the user does not have a name, we remove the nick element.
+-- presence stanza has exactly one nick element, set to the user's name, if it exists.
+-- If the user does not have a name, we remove all nick elements.
 -- This is to ensure that the name is not changed by the user, as it is read-only.
 function filter_stanza_in(stanza, session)
     if not session or not session.jitsi_meet_context_features
@@ -96,19 +99,15 @@ function filter_stanza_in(stanza, session)
         return stanza;
     end
 
-    -- if the user does not have a name in token and name is readonly, remove any nick element
-    if not session.jitsi_meet_context_user or not session.jitsi_meet_context_user.name then
-        stanza:remove_children('nick', NICK_NS);
-        return stanza;
-    end
+    -- the presence carries exactly the nick of the token: remove every nick element the client added,
+    -- then add the token name, if the token has one
+    remove_nick_elements(stanza);
 
-    local nick_element = stanza:get_child('nick', NICK_NS);
-    -- the name is a claim of the token, it can have characters that XML 1.0 does not permit
-    local name = remove_invalid_xml_chars(session.jitsi_meet_context_user.name);
+    local user = session.jitsi_meet_context_user;
 
-    if nick_element and nick_element:get_text() ~= name then
-        stanza:remove_children('nick', NICK_NS);
-        stanza:tag('nick', { xmlns = NICK_NS }):text(name):up();
+    if user and user.name then
+        -- the name is a claim of the token, it can have characters that XML 1.0 does not permit
+        stanza:tag('nick', { xmlns = NICK_NS }):text(remove_invalid_xml_chars(user.name)):up();
     end
 
     return stanza;
