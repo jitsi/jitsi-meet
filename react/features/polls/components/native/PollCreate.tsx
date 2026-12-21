@@ -11,6 +11,7 @@ import Switch from '../../../base/ui/components/native/Switch';
 import { BUTTON_TYPES } from '../../../base/ui/constants.native';
 import { editPoll } from '../../actions';
 import { ANSWERS_LIMIT, CHAR_LIMIT } from '../../constants';
+import { isIdenticalToPreviousAnswer } from '../../functions';
 import AbstractPollCreate, { AbstractProps } from '../AbstractPollCreate';
 
 import { dialogStyles, pollsStyles } from './styles';
@@ -109,10 +110,7 @@ const PollCreate = (props: AbstractProps) => {
     /* eslint-disable react/jsx-no-bind */
     const renderListItem = ({ index }: { index: number; }) => {
 
-        const isIdenticalAnswer
-            = answers.slice(0, index).length === 0 ? false : answers.slice(0, index).some(prevAnswer =>
-                prevAnswer.name === answers[index].name
-                && prevAnswer.name !== '' && answers[index].name !== '');
+        const isIdenticalAnswer = isIdenticalToPreviousAnswer(answers, index);
 
         return (
             <View

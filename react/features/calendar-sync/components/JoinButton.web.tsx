@@ -40,7 +40,7 @@ class JoinButton extends Component<IProps> {
 
         // Bind event handler so it is only bound once for every instance.
         this._onClick = this._onClick.bind(this);
-        this._onKeyPress = this._onKeyPress.bind(this);
+        this._onKeyDown = this._onKeyDown.bind(this);
     }
 
     /**
@@ -55,10 +55,12 @@ class JoinButton extends Component<IProps> {
             <Tooltip
                 content = { t('calendarSync.joinTooltip') }>
                 <div
+                    aria-label = { t('calendarSync.joinTooltip') }
                     className = 'button join-button'
                     onClick = { this._onClick }
-                    onKeyPress = { this._onKeyPress }
-                    role = 'button'>
+                    onKeyDown = { this._onKeyDown }
+                    role = 'button'
+                    tabIndex = { 0 }>
                     <Icon
                         size = '14'
                         src = { IconPlus } />
@@ -68,27 +70,32 @@ class JoinButton extends Component<IProps> {
     }
 
     /**
-     * Callback invoked when the component is clicked.
+     * Callback invoked when the component is clicked or activated with the keyboard.
      *
-     * @param {Object} event - The DOM click event.
+     * @param {Object} event - The DOM click or key event.
      * @private
      * @returns {void}
      */
-    _onClick(event?: React.MouseEvent) {
+    _onClick(event: React.MouseEvent | React.KeyboardEvent) {
         this.props.onPress(event, this.props.url);
     }
 
     /**
-     * KeyPress handler for accessibility.
+     * KeyDown handler for accessibility. Enter and Space activate the button. The default action is prevented so
+     * Space does not scroll the page, and repeated key events from a held key are ignored so a single press joins
+     * only once. The event is passed on because the {@code onPress} callback stops its propagation.
      *
-     * @param {Object} e - The key event to handle.
+     * @param {KeyboardEvent} e - The key event to handle.
      *
      * @returns {void}
      */
-    _onKeyPress(e: React.KeyboardEvent) {
+    _onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
         if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
-            this._onClick();
+
+            if (!e.repeat) {
+                this._onClick(e);
+            }
         }
     }
 }

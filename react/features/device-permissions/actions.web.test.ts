@@ -212,7 +212,8 @@ describe('handleEndedTrack', () => {
         return {
             dispose: vi.fn(),
             getDeviceId: () => `${kind}1`,
-            getType: () => kind
+            getType: () => kind,
+            isEnded: () => true
         };
     };
     const run = (track = jitsiTrack) => handleEndedTrack(track)(dispatch as any, () => state);
@@ -316,6 +317,15 @@ describe('handleEndedTrack', () => {
 
     it('leaves an unplugged device to the device list change', async () => {
         state['features/base/devices'].availableDevices.videoInput = [ { deviceId: 'video2' } ];
+
+        await run();
+
+        expect(mocks.createLocalTracksF).not.toHaveBeenCalled();
+        expect(conference.useVideoStream).not.toHaveBeenCalled();
+    });
+
+    it('leaves a track whose stream was replaced, e.g. to apply new audio constraints', async () => {
+        jitsiTrack.isEnded = () => false;
 
         await run();
 

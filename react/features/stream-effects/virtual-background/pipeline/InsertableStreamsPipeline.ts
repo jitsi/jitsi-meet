@@ -182,6 +182,13 @@ export default class InsertableStreamsPipeline {
                     logger.error('[InsertableStreamsPipeline] Frame processing error', err);
                 }
 
+                // Stopped while the frame was in flight. A disposed processor returns no result for it, so
+                // writing it would pass the raw camera frame through.
+                if (!this._isRunning) {
+                    frame.close();
+                    break;
+                }
+
                 let alive = true;
 
                 if (resultCanvas) {

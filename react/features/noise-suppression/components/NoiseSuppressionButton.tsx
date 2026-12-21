@@ -23,8 +23,10 @@ class NoiseSuppressionButton extends AbstractButton<IProps> {
     override icon = IconNoiseSuppressionOn;
     override label = 'toolbar.noiseSuppression';
     override tooltip = 'toolbar.noiseSuppression';
+    override toggledAccessibilityLabel = 'toolbar.disableNoiseSuppression';
     override toggledIcon = IconNoiseSuppressionOff;
     override toggledLabel = 'toolbar.disableNoiseSuppression';
+    override toggledTooltip = 'toolbar.disableNoiseSuppression';
 
     /**
      * Handles clicking / pressing the button.

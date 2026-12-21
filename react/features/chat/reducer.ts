@@ -30,8 +30,8 @@ import {
     SET_PRIVATE_MESSAGE_RECIPIENT,
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
-import { CHAT_SIZE, ChatTabs } from './constants';
-import { addPendingEntry } from './functions';
+import { CHAT_SIZE, ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from './constants';
+import { addPendingEntry, isChatTabVisible } from './functions';
 import { IMessage, IPendingEditsMap, IPendingModerationsMap } from './types';
 
 const DEFAULT_STATE = {
@@ -168,11 +168,24 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             delete pendingEdits[action.messageId];
         }
 
+        // Local messages and chat errors move the read marker only while the Chat tab is
+        // on screen. Otherwise a send or a failed send from another tab would mark every
+        // earlier remote message as read.
+        const chatTabVisible = isChatTabVisible(state);
+        const skipsReadMarkerUntilChatVisible = action.messageType === MESSAGE_TYPE_LOCAL
+            || action.messageType === MESSAGE_TYPE_ERROR;
+        const movesReadMarker = Boolean(action.hasRead)
+            && (!skipsReadMarkerUntilChatVisible || chatTabVisible);
+        const isCountable = !action.isReaction
+            && action.messageType !== MESSAGE_TYPE_LOCAL
+            && action.messageType !== MESSAGE_TYPE_ERROR;
+
         return {
             ...state,
-            lastReadMessage:
-                action.hasRead ? finalMessage : state.lastReadMessage,
-            unreadMessagesCount: state.focusedTab !== ChatTabs.CHAT ? state.unreadMessagesCount + 1 : state.unreadMessagesCount,
+            lastReadMessage: movesReadMarker ? finalMessage : state.lastReadMessage,
+            unreadMessagesCount: isCountable && !chatTabVisible
+                ? state.unreadMessagesCount + 1
+                : state.unreadMessagesCount,
             messages,
             pendingEdits
         };
@@ -414,36 +427,55 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             isOpen: true,
-            privateMessageRecipient: action.participant
+            lastReadMessage: state.focusedTab === ChatTabs.CHAT ? _getLatestMessage(state.messages) : state.lastReadMessage,
+            privateMessageRecipient: action.participant,
+            unreadMessagesCount: state.focusedTab === ChatTabs.CHAT ? 0 : state.unreadMessagesCount
         };
 
-    case CLOSE_CHAT:
+    case CLOSE_CHAT: {
+        // On web, closing the panel from another tab leaves chat unread. On mobile,
+        // Chat.tsx dispatches close after a tab press has already moved focusedTab,
+        // so close still marks the messages the user just read.
+        const markMessagesRead = navigator.product === 'ReactNative' || isChatTabVisible(state);
+
         return {
             ...state,
             isOpen: false,
-            lastReadMessage: state.messages[
-                navigator.product === 'ReactNative' ? 0 : state.messages.length - 1],
+            lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
             privateMessageRecipient: action.participant,
             isLobbyChatActive: false,
             searchQuery: '',
-            searchMatchIndex: 0
+            searchMatchIndex: 0,
+            unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
         };
+    }
 
-    case SET_LOBBY_CHAT_RECIPIENT:
+    case SET_LOBBY_CHAT_RECIPIENT: {
+        const markMessagesRead = Boolean(action.open) && state.focusedTab === ChatTabs.CHAT;
+
         return {
             ...state,
             isLobbyChatActive: true,
             lobbyMessageRecipient: action.participant,
             privateMessageRecipient: undefined,
-            isOpen: action.open
+            isOpen: action.open,
+            lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
+            unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
         };
-    case SET_LOBBY_CHAT_ACTIVE_STATE:
+    }
+    case SET_LOBBY_CHAT_ACTIVE_STATE: {
+        const isOpen = action.payload || state.isOpen;
+        const markMessagesRead = isOpen && state.focusedTab === ChatTabs.CHAT;
+
         return {
             ...state,
             isLobbyChatActive: action.payload,
-            isOpen: action.payload || state.isOpen,
-            privateMessageRecipient: undefined
+            isOpen,
+            privateMessageRecipient: undefined,
+            lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
+            unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
         };
+    }
 
     case REMOVE_LOBBY_CHAT_PARTICIPANT: {
         const messages = action.removeLobbyChatMessages
@@ -476,6 +508,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             focusedTab: action.tabId,
+            lastReadMessage: action.tabId === ChatTabs.CHAT ? _getLatestMessage(state.messages) : state.lastReadMessage,
             unreadMessagesCount: action.tabId === ChatTabs.CHAT ? 0 : state.unreadMessagesCount,
             unreadFilesCount: action.tabId === ChatTabs.FILE_SHARING ? 0 : state.unreadFilesCount
         };
@@ -564,6 +597,16 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
 
     return state;
 });
+
+/**
+ * Returns the newest message in the platform's chat message order.
+ *
+ * @param {IMessage[]} messages - The list of chat messages.
+ * @returns {IMessage|undefined}
+ */
+function _getLatestMessage(messages: IMessage[]): IMessage | undefined {
+    return messages[navigator.product === 'ReactNative' ? 0 : messages.length - 1];
+}
 
 /**
  * Returns the last read message to keep in the state once some of the messages were replaced by

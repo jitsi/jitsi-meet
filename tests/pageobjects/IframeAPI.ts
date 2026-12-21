@@ -122,10 +122,17 @@ export default class IframeAPI extends BasePageObject {
 
     /**
      * Returns whether A/V moderation is enabled for the given media type.
-     * @param mediaType The media type, 'audio' (default) or 'video'.
+     * @param mediaType The media type, 'audio' (default), 'desktop' or 'video'.
      */
-    isModerationOn(mediaType?: 'audio' | 'video') {
+    isModerationOn(mediaType?: 'audio' | 'desktop' | 'video') {
         return this.participant.execute(type => window.jitsiAPI.isModerationOn(type), mediaType);
+    }
+
+    /**
+     * Returns the pending requests of visitors to join the main room.
+     */
+    getVisitorPromotionRequests(): Promise<Array<{ displayName: string; id: string; }>> {
+        return this.participant.execute(() => window.jitsiAPI.getVisitorPromotionRequests());
     }
 
     /**

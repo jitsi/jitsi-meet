@@ -3,6 +3,7 @@ import { conferenceWillJoin, setPassword } from '../base/conference/actions';
 import { getCurrentConference, sendLocalParticipant } from '../base/conference/functions';
 import { getLocalParticipant } from '../base/participants/functions';
 import { IParticipant } from '../base/participants/types';
+import { isInBreakoutRoom } from '../breakout-rooms/functions';
 import { onLobbyChatInitialized, removeLobbyChatParticipant, sendMessage } from '../chat/actions.any';
 import { LOBBY_CHAT_MESSAGE } from '../chat/constants';
 import { handleLobbyMessageReceived, handleLobbyMessageRetracted } from '../chat/middleware';
@@ -250,7 +251,10 @@ export function toggleLobbyMode(enabled?: boolean) {
             : enabled;
 
         if (shouldEnable) {
-            if (isEnablingLobbyAllowed(state)) {
+            if (isInBreakoutRoom(state)) {
+                // The lobby belongs to the main room. Enabling it here would lock the guests out of the breakout room.
+                logger.info('Ignoring enable lobby request because the local participant is in a breakout room.');
+            } else if (isEnablingLobbyAllowed(state)) {
                 conference?.enableLobby();
             } else {
                 logger.info('Ignoring enable lobby request because there are visitors in the call already.');
@@ -333,21 +337,6 @@ export function handleLobbyChatInitialized(payload: { attendee: IParticipant; mo
 export function onSendMessage(message: string) {
     return (dispatch: IStore['dispatch']) => {
         dispatch(sendMessage(message));
-    };
-}
-
-/**
- * Action to send lobby message to every participant. Only allowed for moderators.
- *
- * @param {Object} message - The message to be sent.
- *
- * @returns {Promise<void>}
- */
-export function sendLobbyChatMessage(message: Object) {
-    return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const conference = getCurrentConference(getState);
-
-        conference?.sendLobbyMessage(message);
     };
 }
 

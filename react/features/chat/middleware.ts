@@ -27,8 +27,6 @@ import { IParticipant } from '../base/participants/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { playSound, registerSound, unregisterSound } from '../base/sounds/actions';
-import { arePollsDisabled } from '../conference/functions.any';
-import { isFileSharingEnabled } from '../file-sharing/functions.any';
 import { addGif } from '../gifs/actions';
 import { extractGifURL, getGifDisplayMode, isGifEnabled, isGifMessage } from '../gifs/function.any';
 import { showMessageNotification } from '../notifications/actions';
@@ -38,12 +36,12 @@ import { ADD_REACTION_MESSAGE } from '../reactions/actionTypes';
 import { pushReactions } from '../reactions/actions.any';
 import { ENDPOINT_REACTION_NAME, REACTIONS } from '../reactions/constants';
 import { getReactionMessageFromBuffer, isReactionsEnabled } from '../reactions/functions.any';
-import { isCCTabEnabled } from '../subtitles/functions.any';
 import { showToolbox } from '../toolbox/actions';
 import { getDisplayName } from '../visitors/functions';
 
 import {
     ADD_MESSAGE,
+    CLEAR_CHAT_STATE,
     CLOSE_CHAT,
     OPEN_CHAT,
     SEND_MESSAGE,
@@ -76,7 +74,8 @@ import {
     MESSAGE_TYPE_LOCAL,
     MESSAGE_TYPE_REMOTE,
     MESSAGE_TYPE_SYSTEM,
-    MODERATE_CHAT_MESSAGE
+    MODERATE_CHAT_MESSAGE,
+    VISITOR_ID_PREFIX
 } from './constants';
 import {
     canModerateMessage,
@@ -84,6 +83,8 @@ import {
     getFocusedTab,
     getUnreadCount,
     isChatDisabled,
+    isChatTabEnabled,
+    isChatTabVisible,
     isGroupChatRestricted,
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
@@ -114,19 +115,30 @@ MiddlewareRegistry.register(store => next => action => {
     let isOpen, unreadCount;
 
     switch (action.type) {
-    case ADD_MESSAGE:
-        unreadCount = getUnreadCount(getState());
+    case ADD_MESSAGE: {
+        const state = getState();
+
+        unreadCount = getUnreadCount(state);
+
         if (action.isReaction) {
             action.hasRead = false;
+        } else if (action.messageType === MESSAGE_TYPE_LOCAL || action.messageType === MESSAGE_TYPE_ERROR) {
+            // Local messages and chat errors are never unread. They clear the count only
+            // when the Chat tab is visible, which is also when the reducer moves the read marker.
+            if (action.hasRead && isChatTabVisible(state['features/chat'])) {
+                unreadCount = 0;
+            }
         } else {
             unreadCount = action.hasRead ? 0 : unreadCount + 1;
         }
-        isOpen = getState()['features/chat'].isOpen;
+
+        isOpen = state['features/chat'].isOpen;
 
         if (typeof APP !== 'undefined') {
             APP.API.notifyChatUpdated(unreadCount, isOpen);
         }
         break;
+    }
 
     case APP_WILL_MOUNT:
         dispatch(
@@ -144,17 +156,32 @@ MiddlewareRegistry.register(store => next => action => {
     case CLOSE_CHAT: {
         const { focusedTab } = getState()['features/chat'];
 
-        // The reducer marks all the messages as read on close, whatever tab was focused.
-        unreadCount = 0;
-
         if (focusedTab === ChatTabs.POLLS) {
             dispatch(resetUnreadPollsCount());
         }
 
+        // On web the reducer marks chat read on close only when the Chat tab is visible,
+        // and always on mobile. Report the count after that update.
+        const result = next(action);
+
         if (typeof APP !== 'undefined') {
-            APP.API.notifyChatUpdated(unreadCount, false);
+            APP.API.notifyChatUpdated(getUnreadCount(getState()), false);
         }
-        break;
+
+        return result;
+    }
+
+    case CLEAR_CHAT_STATE: {
+        // Reset to the closed default: no messages, unread count 0, isOpen false.
+        // A conference change closes first, which can report a non-zero count, so
+        // the clear has to send 0 or an embedder keeps the previous room's badge.
+        const result = next(action);
+
+        if (typeof APP !== 'undefined') {
+            APP.API.notifyChatUpdated(0, false);
+        }
+
+        return result;
     }
 
     case ENDPOINT_MESSAGE_RECEIVED: {
@@ -241,19 +268,14 @@ MiddlewareRegistry.register(store => next => action => {
     case SET_FOCUSED_TAB:
     case OPEN_CHAT: {
         const state = store.getState();
-        const focusedTab = action.tabId || getFocusedTab(state);
+        const previousTab = getFocusedTab(state);
+        const focusedTab = action.tabId || previousTab;
+
+        if (focusedTab && !isChatTabEnabled(state, focusedTab)) {
+            return next(action);
+        }
 
         if (focusedTab === ChatTabs.CHAT) {
-            // Don't allow opening chat if it's disabled AND user is trying to open the CHAT tab.
-            if (isChatDisabled(state)) {
-                return next(action);
-            }
-            unreadCount = 0;
-
-            if (typeof APP !== 'undefined') {
-                APP.API.notifyChatUpdated(unreadCount, true);
-            }
-
             const { privateMessageRecipient } = state['features/chat'];
 
             if (
@@ -272,30 +294,17 @@ MiddlewareRegistry.register(store => next => action => {
                 }
             }
         } else if (focusedTab === ChatTabs.POLLS) {
-            // Don't allow opening chat panel if polls are disabled AND user is trying to open the POLLS tab.
-            if (arePollsDisabled(state)) {
-                return next(action);
-            }
             dispatch(resetUnreadPollsCount());
-
-        // Don't allow opening chat panel if file sharing is disabled AND user is trying to open the
-        // FILE_SHARING tab.
-        } else if (focusedTab === ChatTabs.FILE_SHARING && !isFileSharingEnabled(state)) {
-            return next(action);
-
-        // Don't allow opening chat panel if closed captions are disabled AND user is trying to open the
-        // CLOSED_CAPTIONS tab.
-        } else if (focusedTab === ChatTabs.CLOSED_CAPTIONS && !isCCTabEnabled(state)) {
-            return next(action);
         }
 
-        // Polls, Files and CC open the same panel, so the embedder needs to know too. The chat tab case is handled
-        // above. The chat messages are still unread here, so send the real count.
-        if (action.type === OPEN_CHAT && focusedTab !== ChatTabs.CHAT && typeof APP !== 'undefined') {
-            APP.API.notifyChatUpdated(getUnreadCount(state), true);
+        const result = next(action);
+        const tabChanged = state['features/chat'].isOpen && focusedTab !== previousTab;
+
+        if (typeof APP !== 'undefined' && (action.type === OPEN_CHAT || tabChanged)) {
+            APP.API.notifyChatUpdated(focusedTab === ChatTabs.CHAT ? 0 : getUnreadCount(state), true);
         }
 
-        break;
+        return result;
     }
 
     case PARTICIPANT_JOINED: {
@@ -626,8 +635,9 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
                 displayName: string, isFromVisitor: boolean, messageId: string, source: string, replyToId?: string) => {
         /* eslint-enable max-params */
             _onConferenceMessageReceived(store, {
-                // in case of messages coming from visitors we can have unknown id
-                participantId: participantId || displayName,
+                // A message from a visitor comes from the room and has no participant id. The id is built from
+                // the visitor's display name, which must not match the id of a participant, so it has a prefix.
+                participantId: participantId || (isFromVisitor ? `${VISITOR_ID_PREFIX}${displayName}` : displayName),
                 message,
                 timestamp,
                 displayName,
@@ -931,7 +941,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
 ) {
     // Logic for all platforms:
     const state = getState();
-    const { isOpen: isChatOpen } = state['features/chat'];
+    const isChatOpen = state['features/chat'].isOpen && getFocusedTab(state) === ChatTabs.CHAT;
     const { soundsIncomingMessage: soundEnabled, userSelectedNotifications } = state['features/base/settings'];
 
     // Don't play sound or show notifications if chat is disabled.
@@ -939,11 +949,15 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         return;
     }
 
-    if (soundEnabled && shouldPlaySound && !isChatOpen) {
+    // A visitor is not a participant of the main room. Only a message that came through the visitors relay
+    // has isFromVisitor set, so its id must not be resolved to a participant.
+    const participant = isFromVisitor ? undefined : getParticipantById(state, participantId);
+
+    // The local user's own message is not an incoming message, so it does not play the
+    // sound. Remote messages do, including while another side-panel tab is open.
+    if (soundEnabled && shouldPlaySound && !isChatOpen && !participant?.local) {
         dispatch(playSound(INCOMING_MSG_SOUND_ID));
     }
-
-    const participant = getParticipantById(state, participantId);
 
     const localParticipant = getLocalParticipant(getState);
     let _displayName;
@@ -951,10 +965,6 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
     if (lobbyChat) {
         _displayName = getLobbyChatDisplayName(state, participantId);
     } else if (participant) {
-        // A resolvable, tracked participant always takes priority over the per-message isFromVisitor flag: a real
-        // visitor is never tracked as a participant (no MUC presence), so this doesn't affect genuine visitor
-        // messages, but it makes sure the sender's own known display name is always used once they're a tracked
-        // participant, regardless of what the message itself claims.
         _displayName = getParticipantDisplayName(state, participantId);
     } else {
         _displayName = getDisplayName(state, displayName);

@@ -2,7 +2,9 @@
 -- on the main VirtualHost. Allows a stanza through only when the sender's JWT token
 -- grants the required feature ('outbound-call' or 'transcription'), or, absent token
 -- features, when the sender holds owner affiliation in the room. Blocked stanzas
--- receive an auth/forbidden error reply. When max_number_outgoing_calls is
+-- receive an auth/forbidden error reply. The dial element can be at any depth
+-- of the stanza. A stanza with more than one dial element also receives an
+-- auth/forbidden error reply. When max_number_outgoing_calls is
 -- configured, it also limits the dials (outbound calls and transcriptions) that a
 -- session sends per minute, and the concurrent Jigasi sessions of a user.
 -- This module is enabled under the main virtual host.
@@ -16,7 +18,9 @@ local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local is_feature_allowed = util.is_feature_allowed;
 local is_sip_jigasi = util.is_sip_jigasi;
 local get_room_from_jid = util.get_room_from_jid;
+local find_descendants = util.find_descendants;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local jid_bare = require "util.jid".bare;
 
 local sessions = prosody.full_sessions;
@@ -68,8 +72,10 @@ load_config();
 -- serializer does not escape raw control characters, so this keeps the
 -- forwarded attribute values consistent with how expat already normalises
 -- whitespace in XML-attribute-sourced values.
+-- Also remove the characters that XML 1.0 does not permit. A value sourced
+-- from XML does not have them.
 local function sanitize_header_value(v)
-    return (tostring(v):gsub("[\r\n]", " "));
+    return (remove_invalid_xml_chars(tostring(v)):gsub("[\r\n]", " "));
 end
 
 -- Header names to use to push extra data extracted from token, if any
@@ -93,7 +99,10 @@ local transcription_room_throttles = {};
 module:hook("pre-iq/full", function(event)
     local stanza = event.stanza;
     if stanza.name == "iq" then
-        local dial = stanza:get_child('dial', 'urn:xmpp:rayo:1');
+        -- the dial element is a direct child of the iq in a request of the client, the checks also apply
+        -- to a dial element deeper in the stanza
+        local dials = find_descendants(stanza, 'dial', 'urn:xmpp:rayo:1');
+        local dial = dials[1];
         if dial then
             local session = event.origin;
             local token = session.auth_token;
@@ -117,10 +126,14 @@ module:hook("pre-iq/full", function(event)
             local room_jid = jid.bare(stanza.attr.to);
             local room_real_jid = room_jid_match_rewrite(room_jid);
             local room = main_muc_service.get_room_from_jid(room_real_jid);
-            local feature = (dial.attr.to and dial.attr.to:lower()) == 'jitsi_meet_transcribe' and 'transcription' or 'outbound-call';
+            -- jicofo and jigasi compare 'to' with this name exactly. Any other value is an address to dial for them.
+            local feature = dial.attr.to == 'jitsi_meet_transcribe' and 'transcription' or 'outbound-call';
             local error_message = nil;
 
-            if not room or room:get_occupant_jid(stanza.attr.from) == nil then
+            if #dials > 1 then
+                -- the checks below cover one dial element
+                error_message = "more than one dial element";
+            elseif not room or room:get_occupant_jid(stanza.attr.from) == nil then
                 error_message = "not in room";
             elseif roomName == nil then
                 error_message = OUT_ROOM_NAME_ATTR_NAME.." header missing";
@@ -137,7 +150,8 @@ module:hook("pre-iq/full", function(event)
             end
 
             if error_message then
-                module:log("warn", "Filtering stanza dial, %s, stanza:%s", error_message, tostring(stanza));
+                module:log("warn", "Filtering stanza dial, %s, from:%s room:%s feature:%s",
+                    error_message, stanza.attr.from, room_jid, feature);
                 session.send(st.error_reply(stanza, "auth", "forbidden"));
                 return true;
             end
@@ -165,7 +179,7 @@ module:hook("pre-iq/full", function(event)
                     or get_concurrent_outgoing_count(user_id, group_id) >= limit_outgoing_calls
                 then
                     module:log("warn",
-                        "Filtering stanza dial, stanza:%s, %s limit reached", tostring(stanza), feature);
+                        "Filtering stanza dial, from:%s room:%s, %s limit reached", stanza.attr.from, room_jid, feature);
                     measure_drop(1);
                     session.send(st.error_reply(stanza, "cancel", "resource-constraint"));
                     return true;

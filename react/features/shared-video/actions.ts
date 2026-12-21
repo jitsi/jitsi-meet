@@ -1,3 +1,5 @@
+import { v4 as uuidv4 } from 'uuid';
+
 import { IStore } from '../app/types';
 import { getCurrentConference } from '../base/conference/functions';
 import { hideDialog, openDialog } from '../base/dialog/actions';
@@ -12,19 +14,22 @@ import {
 import { ShareVideoConfirmDialog, SharedVideoDialog } from './components';
 import { PLAYBACK_START, PLAYBACK_STATUSES } from './constants';
 import { canShareVideo, sendShareVideoCommand } from './functions';
+import { IPendingSharedVideo } from './reducer';
 
 
 /**
  * Marks that user confirmed or not to play video.
  *
  * @param {boolean} value - The value to set.
+ * @param {IPendingSharedVideo} pendingConfirm - The video the participant is asked to play, if any.
  * @returns {{
  *     type: SET_CONFIRM_SHOW_VIDEO,
  * }}
  */
-export function setConfirmShowVideo(value: boolean) {
+export function setConfirmShowVideo(value: boolean, pendingConfirm?: IPendingSharedVideo) {
     return {
         type: SET_CONFIRM_SHOW_VIDEO,
+        pendingConfirm,
         value
     };
 }
@@ -172,20 +177,31 @@ export function setAllowedUrlDomians(allowedUrlDomains: Array<string>) {
  * Shows a confirmation dialog whether to play the external video link.
  *
  * @param {string} actor - The actor's name.
- * @param {Function} onSubmit - The function to execute when confirmed.
+ * @param {Object} video - The video the actor shares.
+ * @param {Function} onSubmit - The function to execute when confirmed, with the video as shared by then.
  *
  * @returns {Function}
  */
-export function showConfirmPlayingDialog(actor: String, onSubmit: Function) {
-    return (dispatch: IStore['dispatch']) => {
+export function showConfirmPlayingDialog(actor: String, video: Omit<IPendingSharedVideo, 'id'>,
+        onSubmit: (video: IPendingSharedVideo) => void) {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const id = uuidv4();
+
         // shows only one dialog at a time
-        dispatch(setConfirmShowVideo(false));
+        dispatch(setConfirmShowVideo(false, { ...video, id }));
 
         dispatch(openDialog('ShareVideoConfirmDialog', ShareVideoConfirmDialog, {
             actorName: actor,
             onSubmit: () => {
-                dispatch(setConfirmShowVideo(true));
-                onSubmit();
+                const { pendingConfirm } = getState()['features/shared-video'];
+
+                // The request may be over: its sharer stopped or left, or the conference changed.
+                if (pendingConfirm?.id === id && pendingConfirm.conference === getCurrentConference(getState())) {
+                    dispatch(setConfirmShowVideo(true));
+                    onSubmit(pendingConfirm);
+                }
+
+                return true; // on mobile this is used to close the dialog
             }
         }));
     };

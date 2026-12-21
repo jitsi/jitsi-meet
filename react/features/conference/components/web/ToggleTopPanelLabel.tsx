@@ -20,6 +20,7 @@ const ToggleTopPanelLabel = () => {
         content = { t('toggleTopPanelLabel') }
         position = { 'bottom' }>
         <Label
+            accessibilityText = { t('toggleTopPanelLabel') }
             icon = { IconArrowDown }
             onClick = { onClick } />
     </Tooltip>) : null;

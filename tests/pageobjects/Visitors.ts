@@ -12,10 +12,10 @@ export default class Visitors extends BasePageObject {
     }
 
     /**
-     * Returns the visitors count shown in the conference info (subject) area.
+     * Returns the visitors count shown in the conference info (subject) area, without the text for screen readers.
      */
     getVisitorsCount() {
-        return this.participant.driver.$('#visitorsCountLabel').getText();
+        return this.participant.driver.$('#visitorsCountLabel > span:not(.sr-only)').getText();
     }
 
     /**

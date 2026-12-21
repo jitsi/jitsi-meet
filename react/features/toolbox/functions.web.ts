@@ -3,6 +3,7 @@ import { hasAvailableDevices } from '../base/devices/functions.web';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { IGUMPendingState } from '../base/media/types';
+import { isPrejoinComputerAudioOff } from '../prejoin/functions.any';
 import { isScreenMediaShared } from '../screen-share/functions';
 import { isWhiteboardVisible } from '../whiteboard/functions';
 
@@ -61,7 +62,8 @@ export function isAudioSettingsButtonDisabled(state: IReduxState) {
 
     return !(hasAvailableDevices(state, 'audioInput')
         || hasAvailableDevices(state, 'audioOutput'))
-        || state['features/base/config'].startSilent;
+        || state['features/base/config'].startSilent
+        || isPrejoinComputerAudioOff(state);
 }
 
 /**

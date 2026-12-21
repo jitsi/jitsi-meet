@@ -2,6 +2,7 @@ import { JitsiConferenceEvents } from '../base/lib-jitsi-meet';
 import { getParticipantById } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { getOwnValue } from '../base/util/helpers';
 import { setMessageDisplayName } from '../chat/actions.any';
 import { MESSAGE_TYPE_REMOTE } from '../chat/constants';
 
@@ -10,15 +11,21 @@ import { moveToRoom } from './actions';
 import logger from './logger';
 import { IRooms } from './types';
 
+const registeredConferences = new WeakSet<object>();
+
 /**
  * Registers a change handler for state['features/base/conference'].conference to
  * set the event listeners needed for the breakout rooms feature to operate.
  */
 StateListenerRegistry.register(
     state => state['features/base/conference'].conference,
-    (conference, { dispatch }, previousConference) => {
-        if (conference && !previousConference) {
+    (conference, { dispatch, getState }) => {
+        if (conference && !registeredConferences.has(conference)) {
+            registeredConferences.add(conference);
             conference.on(JitsiConferenceEvents.BREAKOUT_ROOMS_MOVE_TO_ROOM, (roomId: string) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
                 logger.debug(`Moving to room: ${roomId}`);
                 dispatch(moveToRoom(roomId));
             });
@@ -26,6 +33,9 @@ StateListenerRegistry.register(
             conference.on(JitsiConferenceEvents.BREAKOUT_ROOMS_UPDATED, ({ joinRestricted, rooms, roomCounter }: {
                 joinRestricted?: boolean; roomCounter: number; rooms: IRooms;
             }) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
                 logger.debug('Room list updated');
                 if (typeof APP !== 'undefined') {
                     APP.API.notifyBreakoutRoomsUpdated(rooms);
@@ -79,7 +89,9 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
                     // Try to get userContext from: local, store, cache, or incoming data
                     const userContext = isLocal
                         ? localUserContext
-                        : (storeParticipant?.userContext || newCache[participantId] || participantData.userContext);
+                        : (storeParticipant?.userContext
+                            || getOwnValue(newCache, participantId)
+                            || participantData.userContext);
 
                     // Update cache if we have userContext
                     if (userContext && participantId) {

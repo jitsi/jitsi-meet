@@ -19,7 +19,6 @@ import {
     setVideoMuted,
     setVideoUnmutePermissions
 } from '../base/media/actions';
-import { MEDIA_TYPE } from '../base/media/constants';
 import { PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
 import { updateLocalRecordingStatus } from '../base/participants/actions';
 import { PARTICIPANT_ROLE } from '../base/participants/constants';
@@ -34,9 +33,12 @@ import {
     playSound,
     stopSound
 } from '../base/sounds/actions';
-import { TRACK_ADDED } from '../base/tracks/actionTypes';
+import { TRACK_ADDED, TRACK_REMOVED, TRACK_UPDATED } from '../base/tracks/actionTypes';
+import { SET_NOISE_SUPPRESSION_ENABLED } from '../noise-suppression/actionTypes';
 import { hideNotification, showErrorNotification, showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
+import { SET_SCREENSHARE_TRACKS } from '../screen-share/actionTypes';
+import { SET_AUDIO_SETTINGS } from '../settings/actionTypes';
 import { canAddTranscriber, isRecorderTranscriptionsRunning, isTranscribing } from '../transcribing/functions';
 
 import { RECORDING_SESSION_UPDATED, START_LOCAL_RECORDING, STOP_LOCAL_RECORDING } from './actionTypes';
@@ -483,6 +485,10 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             }
         })
         .catch(err => {
+            if (err.message === 'LocalRecordingAlreadyInProgress') {
+                return;
+            }
+
             logger.error('Capture failed', err);
 
             let descriptionKey = 'recording.error';
@@ -633,14 +639,21 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 
         break;
     }
-    case TRACK_ADDED: {
-        const { track } = action;
 
-        if (LocalRecordingManager.isRecordingLocally()
-                && track.mediaType === MEDIA_TYPE.AUDIO && track.local) {
-            const audioTrack = track.jitsiTrack.track;
-
-            LocalRecordingManager.addAudioTrackToLocalRecording(audioTrack);
+    // The last two swap the media track of the local jitsi track, without replacing the latter.
+    case TRACK_ADDED:
+    case TRACK_REMOVED:
+    case TRACK_UPDATED:
+    case SET_AUDIO_SETTINGS:
+    case SET_NOISE_SUPPRESSION_ENABLED: {
+        if (LocalRecordingManager.isRecordingLocally()) {
+            LocalRecordingManager.updateMicrophone(getState());
+        }
+        break;
+    }
+    case SET_SCREENSHARE_TRACKS: {
+        if (LocalRecordingManager.isRecordingLocally()) {
+            LocalRecordingManager.updateDesktopAudio(getState());
         }
         break;
     }
@@ -650,14 +663,14 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         const localParticipant = getLocalParticipant(state);
 
         if (localParticipant?.id !== id) {
-            return next(action);
+            break;
         }
 
         if (role === PARTICIPANT_ROLE.MODERATOR) {
             dispatch(showStartRecordingNotification());
         }
 
-        return next(action);
+        break;
     }
     }
 

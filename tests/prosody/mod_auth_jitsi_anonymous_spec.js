@@ -1,5 +1,6 @@
 import assert from 'assert';
 
+import { prosodyShell } from './helpers/prosody_shell.js';
 import { getSessionLive } from './helpers/test_observer.js';
 import { createXmppClient } from './helpers/xmpp_client.js';
 
@@ -85,6 +86,28 @@ describe('mod_auth_jitsi-anonymous', () => {
         const session = await getSessionLive(c2.jid);
 
         assert.equal(session.auth_token, undefined, 'a session that was not resumed must not keep the token');
+    });
+
+    /**
+     * Stores a value for a user with util.datamanager on the given host, reads it back and removes it.
+     *
+     * @param {string} host - The host to store the value on.
+     * @returns {Promise<string>} The shell output, "Result: true" when the value was stored.
+     */
+    function storeAndLoad(host) {
+        return prosodyShell('>local dm = require"util.datamanager"; '
+            + `dm.store("user1", "${host}", "jitsi_storage_check", { a = 1 }); `
+            + `local d = dm.load("user1", "${host}", "jitsi_storage_check"); `
+            + `dm.store("user1", "${host}", "jitsi_storage_check", nil); `
+            + 'return d ~= nil');
+    }
+
+    it('does not store data for users of the host', async () => {
+        assert.match(await storeAndLoad('jitsi-anonymous.localhost'), /Result: false/);
+    });
+
+    it('still stores data for users of other hosts', async () => {
+        assert.match(await storeAndLoad('shared-secret.localhost'), /Result: true/);
     });
 
     it('assigns a new username when previd does not match any session', async () => {

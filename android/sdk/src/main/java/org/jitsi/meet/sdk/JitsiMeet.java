@@ -22,6 +22,8 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 
 import com.facebook.react.ReactHost;
+import com.oney.WebRTCModule.videoEffects.ProcessorProvider;
+import com.oney.WebRTCModule.videoEffects.VideoFrameProcessorFactoryInterface;
 
 import com.splashview.SplashView;
 import org.jitsi.meet.sdk.log.JitsiMeetLogger;
@@ -115,6 +117,35 @@ public class JitsiMeet {
             SplashView.INSTANCE.showSplashView(activity);
         } catch (Exception e) {
             JitsiMeetLogger.e(e, "Failed to show splash screen");
+        }
+    }
+
+    /**
+     * Registers a video frame processor under a name. Set the {@code nativeVideoEffect} config to
+     * that name (config override at join, or {@code BroadcastIntentHelper.buildOverwriteConfigIntent}
+     * during the meeting) to apply it to the local front camera track; {@code virtualBackground.disabled}
+     * turns it off. Set {@code nativeVideoEffect} to an empty string to stop the effect.
+     *
+     * Register before you join: the SDK looks up the name only when the track, the camera or the
+     * effect changes, and react-native-webrtc reads the registry with no lock.
+     *
+     * {@code process()} must return a frame it owns ({@code retain()} the input to pass it through)
+     * or {@code null} to send the original camera frame, which also drops the output of earlier
+     * processors in a chain. {@code factory.build()} runs each time the effect is applied. Free each
+     * processor's resources in {@code release()}: it runs once after the last {@code process()}, on the
+     * capture thread, when the effect changes or the track is disposed. A shared processor gets
+     * {@code release()} each time. {@code process()} can still run shortly after {@code CONFERENCE_TERMINATED}.
+     */
+    public static void registerVideoFrameProcessor(String name, VideoFrameProcessorFactoryInterface factory) {
+        ProcessorProvider.addProcessor(name, factory);
+    }
+
+    public static void unregisterVideoFrameProcessor(String name) {
+        try {
+            ProcessorProvider.removeProcessor(name);
+        } catch (RuntimeException e) {
+            // ProcessorProvider throws for a name that is not registered.
+            JitsiMeetLogger.w(e, "No video frame processor registered as " + name);
         }
     }
 }

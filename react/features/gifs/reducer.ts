@@ -27,7 +27,7 @@ ReducerRegistry.register<IGifsState>(
     (state = initialState, action): IGifsState => {
         switch (action.type) {
         case ADD_GIF_FOR_PARTICIPANT: {
-            const newList = state.gifList;
+            const newList = new Map(state.gifList);
 
             newList.set(action.participantId, {
                 gifUrl: action.gifUrl,
@@ -40,7 +40,7 @@ ReducerRegistry.register<IGifsState>(
             };
         }
         case REMOVE_GIF_FOR_PARTICIPANT: {
-            const newList = state.gifList;
+            const newList = new Map(state.gifList);
 
             newList.delete(action.participantId);
 
@@ -50,7 +50,7 @@ ReducerRegistry.register<IGifsState>(
             };
         }
         case HIDE_GIF_FOR_PARTICIPANT: {
-            const newList = state.gifList;
+            const newList = new Map(state.gifList);
             const gif = state.gifList.get(action.participantId);
 
             newList.set(action.participantId, {

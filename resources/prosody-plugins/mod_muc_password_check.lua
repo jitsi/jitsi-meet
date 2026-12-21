@@ -118,7 +118,7 @@ local function validate_and_get_room(request)
     local room_name = urlencode(params.room) or "";
     local subdomain = urlencode(params.prefix) or "";
 
-    if not room_name then
+    if not room_name or room_name == "" then
         module:log("warn", "Missing room param for %s", room_name);
         return 400, nil;
     end

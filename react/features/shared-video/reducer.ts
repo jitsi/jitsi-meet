@@ -1,4 +1,5 @@
 import { CONFERENCE_LEFT, UPDATE_CONFERENCE_METADATA } from '../base/conference/actionTypes';
+import { IJitsiConference } from '../base/conference/reducer';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -13,11 +14,23 @@ const initialState = {
     allowedUrlDomains: DEFAULT_ALLOWED_URL_DOMAINS
 };
 
+/**
+ * A video a remote participant shares, which the local participant is asked to play.
+ */
+export interface IPendingSharedVideo {
+    attributes: { muted: string; state: string; time: string; };
+    conference: IJitsiConference;
+    from: string;
+    id: string;
+    videoUrl: string;
+}
+
 export interface ISharedVideoState {
     allowedUrlDomains: Array<string>;
     confirmShowVideo?: boolean;
     muted?: boolean;
     ownerId?: string;
+    pendingConfirm?: IPendingSharedVideo;
     sharedVideoRestricted?: boolean;
     status?: string;
     time?: number;
@@ -50,7 +63,8 @@ ReducerRegistry.register<ISharedVideoState>('features/shared-video',
     case SET_CONFIRM_SHOW_VIDEO: {
         return {
             ...state,
-            confirmShowVideo: action.value
+            confirmShowVideo: action.value,
+            pendingConfirm: action.pendingConfirm
         };
     }
     case SET_SHARED_VIDEO_STATUS:

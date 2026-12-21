@@ -92,6 +92,11 @@ export default class JitsiStreamBackgroundEffect {
     initPromise: Promise<void> = Promise.resolve();
 
     /**
+     * The background this effect draws, on either engine.
+     */
+    readonly virtualBackground: IVirtualBackground;
+
+    /**
      * Called once when V2 inference fails persistently mid-session.
      *
      * @param {Function} cb - Failure callback, or null to clear.
@@ -138,6 +143,8 @@ export default class JitsiStreamBackgroundEffect {
             model: any,
             virtualBackground: IVirtualBackground,
             v2Init?: IV2EffectInit) {
+        this.virtualBackground = virtualBackground;
+
         // Workaround for FF issue https://bugzilla.mozilla.org/show_bug.cgi?id=1388974
         this._outputCanvasElement = document.createElement('canvas');
         this._outputCanvasElement.getContext('2d');
@@ -282,6 +289,20 @@ export default class JitsiStreamBackgroundEffect {
     }
 
     /**
+     * Stops the effect for good and releases the V2 inference worker and the compositor's WebGL context.
+     *
+     * The track (JitsiLocalTrack) calls it when the effect is removed from it. On mute it only calls
+     * {@link stopEffect}. It can be called more than once.
+     *
+     * @returns {void}
+     */
+    dispose() {
+        this.stopEffect();
+        this._processor?.dispose();
+        this._backend?.stop().catch(() => undefined);
+    }
+
+    /**
      * Pre-initialises the V2 backend. No-op for V1 (model is loaded in the factory).
      *
      * @returns {Promise<void>}
@@ -400,7 +421,7 @@ export default class JitsiStreamBackgroundEffect {
 
         // Smooth out the edges.
         this._outputCanvasCtx.filter = backgroundType === VIRTUAL_BACKGROUND_TYPE.IMAGE ? 'blur(4px)' : 'blur(8px)';
-        this._outputCanvasCtx?.drawImage( // @ts-ignore
+        this._outputCanvasCtx?.drawImage(
             this._segmentationMaskCanvas,
             0,
             0,
@@ -415,7 +436,6 @@ export default class JitsiStreamBackgroundEffect {
         this._outputCanvasCtx.filter = 'none';
 
         // Draw the foreground video.
-        // @ts-ignore
         this._outputCanvasCtx?.drawImage(this._inputVideoElement, 0, 0);
 
         // Draw the background.
@@ -433,7 +453,6 @@ export default class JitsiStreamBackgroundEffect {
         } else {
             this._outputCanvasCtx.filter = `blur(${this._options.virtualBackground.blurValue}px)`;
 
-            // @ts-ignore
             this._outputCanvasCtx?.drawImage(this._inputVideoElement, 0, 0);
         }
     }
@@ -475,7 +494,7 @@ export default class JitsiStreamBackgroundEffect {
      * @returns {void}
      */
     resizeSource() {
-        this._segmentationMaskCtx?.drawImage( // @ts-ignore
+        this._segmentationMaskCtx?.drawImage(
             this._inputVideoElement,
             0,
             0,
