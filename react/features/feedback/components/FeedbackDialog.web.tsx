@@ -63,7 +63,7 @@ const useStyles = makeStyles()(theme => {
                 fill: theme.palette.success01
             },
 
-            '&:focus-within': {
+            '&:has(input:focus-visible)': {
                 outline: `1px solid ${theme.palette.action01}`,
                 borderRadius: '4px'
             }
@@ -310,7 +310,7 @@ const FeedbackDialog = ({ conference, onClose, title }: IProps) => {
                 {title ? <div className = { classes.title }>{t(title)}</div> : null}
                 <div className = { classes.rating }>
                     <div
-                        aria-label = { t('feedback.rateExperience') }
+                        aria-labelledby = 'dialog-title'
                         className = { classes.stars }
                         onMouseLeave = { onScoreContainerMouseLeave }
                         role = 'radiogroup'>
@@ -318,11 +318,6 @@ const FeedbackDialog = ({ conference, onClose, title }: IProps) => {
                     </div>
                     <div
                         className = { classes.ratingLabel } >
-                        {score >= 0 && <p className = 'sr-only'>
-                            {t('feedback.accessibilityLabel.yourChoice', {
-                                rating: t(SCORES[score])
-                            })}
-                        </p>}
                         <p
                             aria-hidden = { true }
                             id = 'starLabel'>

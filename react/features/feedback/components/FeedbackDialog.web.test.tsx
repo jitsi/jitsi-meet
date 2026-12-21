@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { createStore } from 'redux';
@@ -10,10 +9,11 @@ import { IJitsiConference } from '../../base/conference/reducer';
 
 import FeedbackDialog from './FeedbackDialog.web';
 
+// @types/react 17 does not declare React.act.
+const { act } = React as typeof React & { act: (callback: () => void) => void; };
+
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({
-        t: (key: string, options?: { rating: string; }) => options ? `${key}: ${options.rating}` : key
-    })
+    useTranslation: () => ({ t: (key: string) => key })
 }));
 vi.mock('../../analytics/AnalyticsEvents', () => ({ createFeedbackOpenEvent: vi.fn() }));
 vi.mock('../../analytics/functions', () => ({ sendAnalytics: vi.fn() }));
@@ -29,14 +29,16 @@ describe('FeedbackDialog rating', () => {
     let root: Root;
 
     beforeEach(() => {
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
     });
 
     afterEach(() => {
-        root.unmount();
+        act(() => root.unmount());
         container.remove();
+        vi.unstubAllGlobals();
     });
 
     /**
@@ -48,7 +50,7 @@ describe('FeedbackDialog rating', () => {
     function render(score = -1) {
         const store = createStore(() => ({ 'features/feedback': { message: '', score } }));
 
-        flushSync(() => {
+        act(() => {
             root.render(
                 <Provider store = { store }>
                     <FeedbackDialog
@@ -61,21 +63,21 @@ describe('FeedbackDialog rating', () => {
         return container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     }
 
-    it('exposes a single choice and keeps hover previews separate from it', async () => {
+    it('exposes a single choice and keeps hover previews separate from it', () => {
         const ratings = render();
 
-        expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label'))
-            .toBe('feedback.rateExperience');
+        expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-labelledby'))
+            .toBe('dialog-title');
         expect(ratings).toHaveLength(5);
         expect(container.querySelector(':checked')).toBeNull();
-        expect(container.querySelector('.sr-only')).toBeNull();
 
-        flushSync(() => ratings[3].click());
-        ratings[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        act(() => ratings[3].click());
+        act(() => {
+            ratings[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        });
 
-        await expect.poll(() => container.querySelector('#starLabel')?.textContent).toBe('feedback.bad');
-        expect(container.querySelector('.sr-only')?.textContent)
-            .toBe('feedback.accessibilityLabel.yourChoice: feedback.good');
+        expect(container.querySelector('#starLabel')?.textContent).toBe('feedback.bad');
+        expect(container.querySelector('#starLabel')?.getAttribute('aria-hidden')).toBe('true');
         expect(container.querySelector(':checked')).toBe(ratings[3]);
     });
 
@@ -86,7 +88,7 @@ describe('FeedbackDialog rating', () => {
         expect(ratings[2].getAttribute('aria-label')).toBe('feedback.average');
 
         ratings[4].focus();
-        flushSync(() => {
+        act(() => {
             ratings[4].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
         });
 
