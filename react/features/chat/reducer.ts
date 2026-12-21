@@ -30,7 +30,7 @@ import {
     SET_PRIVATE_MESSAGE_RECIPIENT,
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
-import { CHAT_SIZE, ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from './constants';
+import { CHAT_SIZE, ChatTabs, MAX_CHAT_MESSAGES, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from './constants';
 import { addPendingEntry, isChatTabVisible } from './functions';
 import { IMessage, IPendingEditsMap, IPendingModerationsMap } from './types';
 
@@ -152,7 +152,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         }
 
         // React native, unlike web, needs a reverse sorted message list.
-        const messages = navigator.product === 'ReactNative'
+        const rawMessages = navigator.product === 'ReactNative'
             ? [
                 finalMessage,
                 ...state.messages
@@ -161,6 +161,11 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
                 ...state.messages,
                 finalMessage
             ];
+        const messages = rawMessages.length > MAX_CHAT_MESSAGES
+            ? (navigator.product === 'ReactNative'
+                ? rawMessages.slice(0, MAX_CHAT_MESSAGES)
+                : rawMessages.slice(-MAX_CHAT_MESSAGES))
+            : rawMessages;
 
         const pendingEdits = { ...state.pendingEdits };
 
@@ -184,7 +189,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             ...state,
             lastReadMessage: movesReadMarker ? finalMessage : state.lastReadMessage,
             unreadMessagesCount: isCountable && !chatTabVisible
-                ? state.unreadMessagesCount + 1
+                ? Math.min(state.unreadMessagesCount + 1, MAX_CHAT_MESSAGES)
                 : state.unreadMessagesCount,
             messages,
             pendingEdits

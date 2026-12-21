@@ -102,6 +102,11 @@ export const MODERATE_CHAT_MESSAGE = 'MODERATE_CHAT_MESSAGE';
 export const MAX_PENDING_ENTRIES = 200;
 
 /**
+ * Maximum number of chat messages kept in the Redux store.
+ */
+export const MAX_CHAT_MESSAGES = 500;
+
+/**
  * The prefix of the id of a group chat message from a visitor. Such a message has no participant id, so its id
  * is built from the display name of the visitor. The prefix keeps the id apart from participant ids only where
  * mod_muc_resource_validate rejects ':' in a MUC resource, so the chat does not rely on it: for a message with
