@@ -287,22 +287,18 @@ function on_message(event)
                 return false;
             end
 
-            if room.av_moderation then
-                local whitelist = room.av_moderation[mediaType];
-                if not whitelist then
-                    whitelist = array{};
-                    room.av_moderation[mediaType] = whitelist;
-                end
+            local whitelist = room.av_moderation and room.av_moderation[mediaType];
+            if whitelist then
                 whitelist:push(occupant_jid);
 
                 notify_whitelist_change(occupant_to_add.jid, true, room, mediaType, false);
-
-                return true;
             else
                 -- this is a moderator asking the jid to unmute without enabling av moderation
                 -- let's just send the event
                 notify_jid_approved(occupant_to_add.jid, occupant.nick, room, mediaType);
             end
+
+            return true;
         elseif moderation_command.attr.jidToBlacklist then
             local occupant_jid = moderation_command.attr.jidToBlacklist;
             -- check if jid is in the room, if so remove it from the whitelist

@@ -302,4 +302,43 @@ describe('mod_av_moderation_component', () => {
             }
         });
     });
+
+    describe('approve and reject', () => {
+
+        it('notifies the participant without enabling moderation when the media type is not moderated', async () => {
+            const r = nextRoom();
+            const focus = await focusJoin(r);
+            const moderator = await joinModerator(r, 'moderator');
+            const participant = await joinParticipant(r);
+            const participantJid = `${r}/${participant.nick}`;
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { enable: 'true',
+                mediaType: 'desktop' });
+            await waitForWhitelist(focus, 'desktop');
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { jidToWhitelist: participantJid,
+                mediaType: 'audio' });
+            await waitForAvModeration(participant, p => p.approved === true && p.mediaType === 'audio');
+            await assertNoAvModeration(focus, p => p.mediaType === 'audio' && p.whitelists !== undefined);
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { enable: 'true',
+                mediaType: 'audio' });
+            await waitForWhitelist(focus, 'audio');
+        });
+
+        it('whitelists the participant when the media type is moderated', async () => {
+            const r = nextRoom();
+            const focus = await focusJoin(r);
+            const moderator = await joinModerator(r, 'moderator');
+            const participant = await joinParticipant(r);
+            const participantJid = `${r}/${participant.nick}`;
+
+            await enableAll(moderator, focus);
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { jidToWhitelist: participantJid,
+                mediaType: 'audio' });
+            await waitForWhitelist(focus, 'audio', w => w.includes(participantJid));
+            await waitForAvModeration(participant, p => p.approved === true && p.mediaType === 'audio');
+        });
+    });
 });
