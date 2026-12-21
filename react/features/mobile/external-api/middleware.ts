@@ -59,6 +59,7 @@ import { getIsLobbyVisible } from '../../lobby/functions';
 import { hideNotification, showNotification } from '../../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../../notifications/constants';
 import { RECORDING_SESSION_UPDATED } from '../../recording/actionTypes';
+import { setStartRecordingIntent, setStopRecordingIntent, updateRecordingMetadata } from '../../recording/actions.any';
 import { RECORDING_TYPES } from '../../recording/constants';
 import { getActiveSession } from '../../recording/functions';
 import { setRequestingSubtitles } from '../../subtitles/actions.any';
@@ -634,13 +635,27 @@ function _registerForNativeEvents(store: IStore) {
             };
         }
 
+        const wantsRecording = mode === JitsiRecordingConstants.mode.FILE;
+        const recordingRequested = wantsRecording
+            || Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
+        const wantsTranscription = Boolean(transcription);
+
+        if (wantsRecording || wantsTranscription) {
+            store.dispatch(setStartRecordingIntent({
+                recording: wantsRecording,
+                transcription: wantsTranscription
+            }));
+        }
+
         // Start audio / video recording, if requested.
         if (typeof recordingConfig !== 'undefined') {
             conference.startRecording(recordingConfig);
         }
 
-        if (transcription) {
-            store.dispatch(setRequestingSubtitles(true, false, null, true));
+        if (wantsTranscription) {
+            store.dispatch(setRequestingSubtitles(true, false, null, true, recordingRequested));
+        } else if (wantsRecording) {
+            store.dispatch(updateRecordingMetadata({ isRecordingRequested: true }));
         }
     });
 
@@ -654,8 +669,29 @@ function _registerForNativeEvents(store: IStore) {
             return;
         }
 
-        if (transcription) {
-            store.dispatch(setRequestingSubtitles(false, false, null, true));
+        const activeSession = getActiveSession(state, mode);
+        const wantsStopRecording = mode === JitsiRecordingConstants.mode.FILE && Boolean(activeSession);
+        const wantsStopTranscription = Boolean(transcription);
+
+        if (wantsStopRecording || wantsStopTranscription) {
+            store.dispatch(setStopRecordingIntent({
+                recording: wantsStopRecording,
+                transcription: wantsStopTranscription
+            }));
+        }
+
+        const recordingKeepsRunning = wantsStopTranscription && !wantsStopRecording
+            && Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
+
+        if (wantsStopTranscription) {
+            store.dispatch(setRequestingSubtitles(false, false, null, true, false, recordingKeepsRunning));
+        }
+
+        if (wantsStopRecording || recordingKeepsRunning) {
+            store.dispatch(updateRecordingMetadata({
+                ...wantsStopRecording && { isRecordingRequested: false },
+                ...wantsStopTranscription && { isTranscribingEnabled: false }
+            }));
         }
 
         if (![ JitsiRecordingConstants.mode.FILE, JitsiRecordingConstants.mode.STREAM ].includes(mode)) {
@@ -663,8 +699,6 @@ function _registerForNativeEvents(store: IStore) {
 
             return;
         }
-
-        const activeSession = getActiveSession(state, mode);
 
         conference.stopRecording(activeSession?.id);
     });
