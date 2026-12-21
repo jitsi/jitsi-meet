@@ -114,6 +114,10 @@ interface IState {
     previewVideoTrackError: string | null;
 }
 
+interface IPreviewRequest {
+    track?: { dispose: () => Promise<void>; };
+}
+
 const styles = (theme: Theme) => {
     return {
         container: {
@@ -137,15 +141,9 @@ const styles = (theme: Theme) => {
 class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
 
     /**
-     * Whether current component is mounted or not.
-     *
-     * In component did mount we start a Promise to create tracks and
-     * set the tracks in the state, if we unmount the component in the meanwhile
-     * tracks will be created and will never been disposed (dispose tracks is
-     * in componentWillUnmount). When tracks are created and component is
-     * unmounted we dispose the tracks.
+     * The current request owns its camera as soon as it opens, even before React commits the preview.
      */
-    _unMounted: boolean;
+    private _preview?: IPreviewRequest;
 
     /**
      * Initializes a new DeviceSelection instance.
@@ -160,7 +158,6 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
             previewVideoTrack: null,
             previewVideoTrackError: null
         };
-        this._unMounted = true;
 
         this._onFramerateItemSelect = this._onFramerateItemSelect.bind(this);
     }
@@ -171,7 +168,6 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
      * @inheritdoc
      */
     override componentDidMount() {
-        this._unMounted = false;
         Promise.all([
             this._createVideoInputTrack(this.props.selectedVideoInputId)
         ])
@@ -190,16 +186,13 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
      */
     override componentDidUpdate(prevProps: IProps) {
 
-        if (prevProps.selectedVideoInputId
-            !== this.props.selectedVideoInputId) {
-            this._createVideoInputTrack(this.props.selectedVideoInputId);
-        }
-
         if (!prevProps.hasVideoPermission && this.props.hasVideoPermission) {
             this._createVideoInputTrack(this.props.selectedVideoInputId)
                 ?.then(() => {
                     this.props.dispatch(getAvailableDevices());
                 });
+        } else if (prevProps.selectedVideoInputId !== this.props.selectedVideoInputId) {
+            this._createVideoInputTrack(this.props.selectedVideoInputId);
         }
     }
 
@@ -209,8 +202,8 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
      * @inheritdoc
      */
     override componentWillUnmount() {
-        this._unMounted = true;
-        this._disposeVideoInputPreview();
+        this._preview?.track?.dispose();
+        this._preview = undefined;
     }
 
     /**
@@ -265,7 +258,7 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
      *
      * @param {string} deviceId - The id of video device to preview.
      * @private
-     * @returns {void}
+     * @returns {Promise<void> | undefined}
      */
     _createVideoInputTrack(deviceId: string) {
         const { hideVideoInputPreview } = this.props;
@@ -274,42 +267,45 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
             return;
         }
 
-        return this._disposeVideoInputPreview()
-            .then(() => createLocalTrack('video', deviceId, 5000))
+        const previous = this._preview;
+        const request: IPreviewRequest = {};
+
+        this._preview = request;
+        this.setState({ previewVideoTrack: null, previewVideoTrackError: null });
+
+        return Promise.resolve(previous?.track?.dispose())
+            .then(() => {
+                if (this._preview === request) {
+                    return createLocalTrack('video', deviceId, 5000);
+                }
+            })
             .then(jitsiLocalTrack => {
+                // The camera may have changed or Settings closed while getUserMedia was pending.
+                if (this._preview !== request) {
+                    return jitsiLocalTrack?.dispose();
+                }
+
                 if (!jitsiLocalTrack) {
                     return Promise.reject();
                 }
 
-                if (this._unMounted) {
-                    jitsiLocalTrack.dispose();
-
-                    return;
-                }
-
+                request.track = jitsiLocalTrack;
                 this.setState({
                     previewVideoTrack: jitsiLocalTrack,
                     previewVideoTrackError: null
                 });
             })
             .catch(() => {
+                if (this._preview !== request) {
+                    return;
+                }
+
                 this.setState({
                     previewVideoTrack: null,
                     previewVideoTrackError:
                         this.props.t('deviceSelection.previewUnavailable')
                 });
             });
-    }
-
-    /**
-     * Utility function for disposing the current video input preview.
-     *
-     * @private
-     * @returns {Promise}
-     */
-    _disposeVideoInputPreview(): Promise<any> {
-        return this.state.previewVideoTrack
-            ? this.state.previewVideoTrack.dispose() : Promise.resolve();
     }
 
     /**
