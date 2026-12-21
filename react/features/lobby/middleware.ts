@@ -192,7 +192,11 @@ StateListenerRegistry.register(
             conference.on(JitsiConferenceEvents.LOBBY_USER_LEFT, (id: string) => {
                 batch(() => {
                     dispatch(knockingParticipantLeft(id));
-                    dispatch(removeLobbyChatParticipant());
+
+                    if (getState()['features/chat'].lobbyMessageRecipient?.id === id) {
+                        dispatch(removeLobbyChatParticipant());
+                    }
+
                     dispatch(updateLobbyParticipantOnLeave(id));
                 });
             });
