@@ -14,7 +14,7 @@ const _elementsBlacklist = [
     '[role=tab]',
     '[role=option]',
     '[role=switch]',
-    '[role=range]',
+    '[role=slider]',
     '[role=log]'
 ];
 
