@@ -105,9 +105,10 @@ class AudioTrack extends Component<IProps> {
     _reattachCount = 0;
 
     /**
-     * Whether the component was unmounted, e.g. an attach that settles afterwards is for a participant who left.
+     * Changes on every detach, including when recovering the same track. An earlier attach() or play() may still
+     * settle after the element has been reused.
      */
-    _unmounted = false;
+    _attachmentId = 0;
 
     /**
      * Default values for {@code AudioTrack} component's properties.
@@ -171,7 +172,6 @@ class AudioTrack extends Component<IProps> {
      * @returns {void}
      */
     override componentWillUnmount() {
-        this._unmounted = true;
         this._detachTrack(this.props.audioTrack);
         this._unblock();
 
@@ -273,14 +273,24 @@ class AudioTrack extends Component<IProps> {
             return;
         }
 
+        const attachmentId = this._attachmentId;
+
         track.jitsiTrack.attach(this._ref.current)
             .then(() => {
+                if (attachmentId !== this._attachmentId) {
+                    return;
+                }
+
                 if (retryCount !== 0) {
                     logger.info(`Successfully attached audio track on element ${id} after ${retryCount} retries`);
                 }
                 this._play();
             })
             .catch((error: Error) => {
+                if (attachmentId !== this._attachmentId) {
+                    return;
+                }
+
                 logger.error(
                     `Attaching the remote track ${track.jitsiTrack} to audio with id ${id} has failed with `,
                     error);
@@ -291,10 +301,6 @@ class AudioTrack extends Component<IProps> {
                     }, 1000);
                 } else {
                     logger.error(`Failed to attach audio track on element ${id} after ${retryCount} retries`);
-
-                    if (this._unmounted) {
-                        return;
-                    }
 
                     // The attach only fails when the element could not be switched to the selected speaker.
                     const manager = isAudioOutputManagerEnabled();
@@ -321,9 +327,11 @@ class AudioTrack extends Component<IProps> {
      * @returns {void}
      */
     _detachTrack(track?: ITrack) {
+        this._attachmentId++;
+        clearTimeout(this._retryTimeout);
+        this._retryTimeout = undefined;
+
         if (this._ref?.current && track?.jitsiTrack) {
-            clearTimeout(this._retryTimeout);
-            this._retryTimeout = undefined;
             track.jitsiTrack.detach(this._ref.current);
         }
     }
@@ -427,12 +435,14 @@ class AudioTrack extends Component<IProps> {
         }
 
         if (autoPlay) {
+            const attachmentId = this._attachmentId;
+
             // Ensure the audio gets play() called on it. This may be necessary in the
             // case where the local video container was moved and re-attached, in which
             // case the audio may not autoplay.
             this._ref.current.play()
             .then(() => {
-                if (this._unmounted) {
+                if (attachmentId !== this._attachmentId) {
                     return;
                 }
 
@@ -445,7 +455,7 @@ class AudioTrack extends Component<IProps> {
                 this._reattachCount = 0;
                 this._unblock();
             }, e => {
-                if (this._unmounted) {
+                if (attachmentId !== this._attachmentId) {
                     return;
                 }
 
