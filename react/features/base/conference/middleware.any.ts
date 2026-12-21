@@ -73,6 +73,7 @@ import {
 import {
     authStatusChanged,
     conferenceFailed,
+    conferenceLeft,
     conferenceWillLeave,
     createConference,
     setLocalSubject,
@@ -261,7 +262,10 @@ function _conferenceFailed({ dispatch, getState }: IStore, next: Function, actio
             dispatch(conferenceWillLeave(conference));
 
             conference.leave()
-                .catch((err: unknown) => logger.error('Failed to leave conference on max users', err))
+                .catch((err: unknown) => {
+                    logger.warn('JitsiConference.leave() rejected with:', err);
+                    dispatch(conferenceLeft(conference));
+                })
                 .then(() => dispatch(disconnect()));
         }
 
