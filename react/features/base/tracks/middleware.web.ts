@@ -103,7 +103,7 @@ MiddlewareRegistry.register(store => next => action => {
 
     case TRACK_MUTE_UNMUTE_FAILED: {
         const { jitsiTrack } = action.track;
-        const muted = action.wasMuted;
+        const muted = action.wasMuting;
         const isVideoTrack = jitsiTrack.getType() !== MEDIA_TYPE.AUDIO;
 
         if (isVideoTrack && jitsiTrack.getVideoType() === VIDEO_TYPE.DESKTOP) {
