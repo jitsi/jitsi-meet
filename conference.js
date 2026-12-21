@@ -140,11 +140,7 @@ import { getLocalJitsiAudioTrackSettings } from './react/features/base/tracks/fu
 import { downloadJSON } from './react/features/base/util/downloadJSON';
 import { getJitsiMeetGlobalNSConnectionTimes } from './react/features/base/util/helpers';
 import { openLeaveReasonDialog } from './react/features/conference/actions.web';
-import {
-    explainBeforePrompt,
-    ignoreTrackEnd,
-    stopLocalCameraOnMobile
-} from './react/features/device-permissions/actions';
+import { explainBeforePrompt, ignoreTrackEnd } from './react/features/device-permissions/actions';
 import { appendSuffix } from './react/features/display-name/functions';
 import { maybeOpenFeedbackDialog, submitFeedback } from './react/features/feedback/actions';
 import { maybeSetLobbyChatMessageListener } from './react/features/lobby/actions.any';
@@ -1883,12 +1879,11 @@ export default {
      * Handles video device changes.
      *
      * @param {string} cameraDeviceId - The new device id.
-     * @returns {Promise<void>}
+     * @returns {void}
      */
-    async onVideoDeviceChanged(cameraDeviceId) {
-        const state = APP.store.getState();
+    onVideoDeviceChanged(cameraDeviceId) {
         const videoWasMuted = this.isLocalVideoMuted();
-        const localVideoTrack = getLocalJitsiVideoTrack(state);
+        const localVideoTrack = getLocalJitsiVideoTrack(APP.store.getState());
 
         if (localVideoTrack?.getDeviceId() === cameraDeviceId) {
             return;
@@ -1896,25 +1891,30 @@ export default {
 
         sendAnalytics(createDeviceChangedEvent('video', 'input'));
 
-        try {
-            stopLocalCameraOnMobile(state);
-            const [ stream ] = await createLocalTracksF({
-                devices: [ 'video' ],
-                cameraDeviceId
-            });
-
+        createLocalTracksF({
+            devices: [ 'video' ],
+            cameraDeviceId
+        })
+        .then(([ stream ]) => {
             // if we are in audio only mode or video was muted before
             // changing device, then mute
             if (this.isLowBandwidthMode() || videoWasMuted) {
-                await stream.mute();
+                return stream.mute()
+                    .then(() => stream);
             }
 
+            return stream;
+        })
+        .then(stream => {
             logger.info(`Switching the local video device to ${cameraDeviceId}.`);
-            await this.useVideoStream(stream);
-        } catch (error) {
+
+            return this.useVideoStream(stream);
+        })
+        .catch(error => {
             logger.error(`Failed to switch to selected camera:${cameraDeviceId}, error:${error}`);
-            APP.store.dispatch(notifyCameraError(error));
-        }
+
+            return APP.store.dispatch(notifyCameraError(error));
+        });
     },
 
     /**

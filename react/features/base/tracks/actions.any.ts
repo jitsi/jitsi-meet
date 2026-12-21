@@ -16,7 +16,6 @@ import {
     VIDEO_TYPE,
     VideoType
 } from '../media/constants';
-import { isAudioMuted, isVideoMuted } from '../media/functions';
 import { getLocalParticipant } from '../participants/functions';
 
 import {
@@ -356,42 +355,6 @@ export function replaceLocalTrack(oldTrack: any, newTrack: any, conference?: IJi
         }
 
         return dispatch(replaceStoredTracks(oldTrack, newTrack));
-    };
-}
-
-/**
- * Stores a prepared preview replacement while preserving the app's mute state.
- *
- * @param {JitsiLocalTrack|null} oldTrack - The previous preview track.
- * @param {JitsiLocalTrack} newTrack - The prepared replacement.
- * @returns {Function}
- */
-export function replaceLocalPreviewTrack(oldTrack: any, newTrack: any) {
-    return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const mediaType = newTrack.getType();
-        const getMuted = mediaType === MEDIA_TYPE.AUDIO ? isAudioMuted : isVideoMuted;
-
-        // Update the preview before awaiting disposal, so mute actions target the replacement.
-        const removed = oldTrack && dispatch(trackRemoved(oldTrack));
-        const isMuted = newTrack.isMuted();
-
-        sendAnalytics(createTrackMutedEvent(mediaType, 'track.replaced', isMuted));
-        logger.log(`Replace ${mediaType} track - ${isMuted ? 'muted' : 'unmuted'}`);
-
-        const added = dispatch(_addTracks([ newTrack ])).then(async () => {
-            // A mute action during conference replacement may have targeted the previous track.
-            const currentState = getState();
-            const currentMuted = getMuted(currentState);
-            const currentTrack = getLocalTrack(currentState['features/base/tracks'], mediaType)?.jitsiTrack;
-
-            if (currentTrack === newTrack && newTrack.isMuted() !== currentMuted) {
-                await (currentMuted ? newTrack.mute() : newTrack.unmute());
-            }
-        });
-        const disposed = oldTrack && _disposeTracks([ oldTrack ])
-            .catch((error: Error) => logger.warn('Error disposing previous preview track', error));
-
-        await Promise.all([ removed, added, disposed ]);
     };
 }
 
