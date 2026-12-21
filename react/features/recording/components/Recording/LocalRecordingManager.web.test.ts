@@ -731,13 +731,13 @@ describe('LocalRecordingManager', () => {
         expect(() => share(new FakeTrack('audio', 'shared audio'))).not.toThrow();
     });
 
-    it('returns false without throwing when navigator.mediaDevices is undefined', () => {
+    it('isSupported returns false when navigator.mediaDevices is undefined', () => {
         vi.stubGlobal('navigator', {});
 
         expect(LocalRecordingManager.isSupported()).toBe(false);
     });
 
-    it('returns true when all required browser APIs are supported', () => {
+    it('isSupported returns true when all required browser APIs are available', () => {
         expect(LocalRecordingManager.isSupported()).toBe(true);
     });
 });
