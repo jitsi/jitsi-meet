@@ -5,6 +5,7 @@
  */
 const _elementsBlacklist = [
     'input',
+    'select',
     'textarea',
     'button',
     '[role=button]',

@@ -164,6 +164,7 @@ describe('keyboard-shortcuts utils', () => {
 
         it.each([
             '<input>',
+            '<select></select>',
             '<textarea></textarea>',
             '<button></button>',
             ...[ 'button', 'menuitem', 'radio', 'tab', 'option', 'switch', 'range', 'log' ]
