@@ -29,7 +29,8 @@ import { isPrejoinEnabledInConfig, isPrejoinPageVisible, shouldAutoKnock } from 
 
 import {
     KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED,
-    KNOCKING_PARTICIPANT_LEFT
+    KNOCKING_PARTICIPANT_LEFT,
+    SET_LOBBY_PARTICIPANT_CHAT_STATE
 } from './actionTypes';
 import { KNOCKING_PARTICIPANT_SOUND_ID } from './constants';
 import { showLobbyChatButton } from './functions';
@@ -414,6 +415,80 @@ describe('Lobby Middleware Unit Tests', () => {
     });
 
     describe('KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED & KNOCKING_PARTICIPANT_LEFT', () => {
+        const bob = { id: 'bob', name: 'Bob', email: 'bob@example.com' };
+        const avatar = { isUsingCORS: true, src: 'https://example.com/bob.png' };
+
+        it('does not restore a departed participant or replace the remaining lobby notification', async () => {
+            const charlie = { id: 'charlie', name: 'Charlie' };
+            const { store } = createTestStore({
+                'features/lobby': { knockingParticipants: [ charlie ] }
+            });
+
+            vi.mocked(getFirstLoadableAvatarUrl).mockResolvedValueOnce(avatar);
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
+            store.dispatch({ type: KNOCKING_PARTICIPANT_LEFT, id: bob.id });
+            mocks.showNotification.mockClear();
+
+            await Promise.resolve();
+
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ charlie ]);
+            expect(mocks.showNotification).not.toHaveBeenCalled();
+        });
+
+        it('ignores an avatar that resolves after leaving the conference', async () => {
+            const { store } = createTestStore();
+
+            vi.mocked(getFirstLoadableAvatarUrl).mockResolvedValueOnce(avatar);
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
+            store.dispatch({ type: CONFERENCE_LEFT });
+
+            await Promise.resolve();
+
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([]);
+        });
+
+        it('does not apply an old conference avatar to the same lobby ID in another conference', async () => {
+            const { store, updateState } = createTestStore();
+
+            vi.mocked(getFirstLoadableAvatarUrl).mockResolvedValueOnce(avatar);
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
+            updateState({
+                'features/base/conference': { conference: {} as IReduxState['features/base/conference']['conference'] },
+                'features/lobby': { knockingParticipants: [ bob ] }
+            });
+
+            await Promise.resolve();
+
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ bob ]);
+        });
+
+        it('ignores a previous email lookup while applying the new avatar after a chat starts', async () => {
+            const { store } = createTestStore();
+            const updatedBob = { ...bob, email: 'new@example.com' };
+            const newAvatar = 'https://example.com/new.png';
+
+            vi.mocked(getFirstLoadableAvatarUrl)
+                .mockResolvedValueOnce(avatar)
+                .mockResolvedValueOnce({ ...avatar, src: newAvatar });
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: updatedBob });
+            store.dispatch({
+                type: SET_LOBBY_PARTICIPANT_CHAT_STATE,
+                participant: updatedBob,
+                moderator: { id: 'alice' }
+            });
+
+            await Promise.resolve();
+
+            expect(mocks.participantIsKnockingOrUpdated).toHaveBeenCalledTimes(1);
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ {
+                ...updatedBob,
+                chattingWithModerator: 'alice',
+                isUsingCORS: true,
+                loadableAvatarUrl: newAvatar
+            } ]);
+        });
+
         it('updates store first, shows single-participant notification with chat/admit/reject handlers, and resolves avatar', async () => {
             const participant = { id: 'k1', name: 'Alice' } as IKnockingParticipant;
 

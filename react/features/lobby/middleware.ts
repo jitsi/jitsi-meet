@@ -383,22 +383,32 @@ function _conferenceJoined({ dispatch }: IStore, next: Function, action: AnyActi
  */
 function _findLoadableAvatarForKnockingParticipant(store: IStore, { id }: { id: string; }) {
     const { dispatch, getState } = store;
-    const updatedParticipant = getState()['features/lobby'].knockingParticipants.find(p => p.id === id);
-    const { disableThirdPartyRequests } = getState()['features/base/config'];
+    const state = getState();
+    const { conference } = state['features/base/conference'];
+    const { disableThirdPartyRequests } = state['features/base/config'];
+    const updatedParticipant = getKnockingParticipants(state).find(p => p.id === id);
 
     if (!disableThirdPartyRequests && updatedParticipant && !updatedParticipant.loadableAvatarUrl) {
         getFirstLoadableAvatarUrl(updatedParticipant, store).then((result: { isUsingCORS: boolean; src: string; }) => {
-            if (result) {
-                const { isUsingCORS, src } = result;
+            const currentState = getState();
 
-                dispatch(
-                    participantIsKnockingOrUpdated({
-                        loadableAvatarUrl: src,
-                        id,
-                        isUsingCORS
-                    })
-                );
+            if (!result || currentState['features/base/conference'].conference !== conference) {
+                return;
             }
+
+            // The update action also adds new participants. A late avatar must not recreate a lobby entry.
+            const current = getKnockingParticipants(currentState).find(p => p.id === id);
+
+            if (!current || current.loadableAvatarUrl || current.email !== updatedParticipant.email
+                    || current.avatarURL !== updatedParticipant.avatarURL) {
+                return;
+            }
+
+            dispatch(participantIsKnockingOrUpdated({
+                loadableAvatarUrl: result.src,
+                id,
+                isUsingCORS: result.isUsingCORS
+            }));
         });
     }
 }
