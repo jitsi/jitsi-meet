@@ -72,7 +72,6 @@ const SpeakerStatsItem = (props: IProps) => {
 
     return (
         <div
-            key = { props.participantId }
             role = 'listitem'>
             <div className = { rowDisplayClass } >
                 <div className = 'avatar' >

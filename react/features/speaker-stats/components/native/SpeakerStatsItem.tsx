@@ -47,7 +47,6 @@ const SpeakerStatsItem = (props: IProps) => {
 
     return (
         <View
-            key = { participantId }
             style = { style.speakerStatsItemContainer as ViewStyle }>
             <View style = { style.speakerStatsAvatar }>
                 {
