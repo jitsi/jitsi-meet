@@ -85,7 +85,7 @@ function DialInNumber({ conferenceID, phoneNumber, t }: IProps) {
      *
      * @returns {void}
      */
-    function _onCopyTextKeyPress(e: React.KeyboardEvent) {
+    function _onCopyTextKeyDown(e: React.KeyboardEvent) {
         if (e.key === ' ' || e.key === 'Enter') {
             e.stopPropagation();
         }
@@ -129,7 +129,7 @@ function DialInNumber({ conferenceID, phoneNumber, t }: IProps) {
                     // eslint-disable-next-line react/jsx-no-bind
                     onClick = { _onCopyText }
                     // eslint-disable-next-line react/jsx-no-bind
-                    onKeyPress = { _onCopyTextKeyPress }>
+                    onKeyDown = { _onCopyTextKeyDown }>
                     <Icon src = { isClicked ? IconCheck : IconCopy } />
                 </button>
             </Tooltip>
