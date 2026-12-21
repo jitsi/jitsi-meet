@@ -333,6 +333,14 @@ describe('Recording Functions Unit Tests', () => {
             }))).toBe(true);
         });
 
+        it('returns false when the requested recording failed to start', () => {
+            expect(isFileRecordingRequested(createState({
+                'features/recording': {
+                    startRecordingIntent: { recording: true, recordingFailed: true, transcription: true }
+                }
+            }))).toBe(false);
+        });
+
         it('returns false when recording was requested, started, and the session has ended', () => {
             expect(isFileRecordingRequested(createState({
                 'features/recording': {

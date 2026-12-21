@@ -41,10 +41,21 @@ export interface IStartRecordingIntent {
     recording: boolean;
 
     /**
+     * Whether starting the requested file recording failed. Set by the recording middleware;
+     * the start no longer waits for the recording once this is set.
+     */
+    recordingFailed?: boolean;
+
+    /**
      * Whether a file recording session has been seen on since the recording was requested. Set by
      * the recording middleware; tells a recording stopped from one cancelled before it started.
      */
     recordingStarted?: boolean;
+
+    /**
+     * Whether the intent was seeded from the room metadata, i.e. somebody else requested the start.
+     */
+    remote?: boolean;
     transcription: boolean;
 }
 

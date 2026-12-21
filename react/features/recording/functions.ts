@@ -230,7 +230,9 @@ export function isFileRecordingRequested(state: IReduxState) {
     }
 
     return isCloudRecordingRunning(state)
-        || Boolean(startRecordingIntent?.recording && !startRecordingIntent.recordingStarted);
+        || Boolean(startRecordingIntent?.recording
+            && !startRecordingIntent.recordingStarted
+            && !startRecordingIntent.recordingFailed);
 }
 
 /**

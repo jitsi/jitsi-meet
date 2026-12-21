@@ -381,6 +381,59 @@ describe('Recording Middleware Unit Tests', () => {
             );
         });
 
+        it('announces a recording that is on although an earlier one failed', () => {
+            const dispatch = vi.fn();
+            const state = createState({
+                'features/recording': {
+                    sessionDatas: [
+                        { error: 'unknown', id: 's1', mode: 'file', status: 'off' },
+                        { id: 's2', initiator: 'p1', mode: 'file', status: 'on' }
+                    ],
+                    startRecordingIntent: { recording: true, transcription: false }
+                } as unknown as IReduxState['features/recording']
+            });
+
+            maybeNotifyRecordingStart(dispatch, () => state);
+
+            expect(setStartRecordingIntent).toHaveBeenCalledWith(null);
+            expect(playSound).toHaveBeenCalledWith(RECORDING_ON_SOUND_ID);
+            expect(showStartedRecordingNotification).toHaveBeenCalledWith('file', 'p1', 's2', false, undefined);
+        });
+
+        it('keeps waiting for a new recording when only an earlier one failed', () => {
+            const dispatch = vi.fn();
+            const state = createState({
+                'features/recording': {
+                    sessionDatas: [ { error: 'unknown', id: 's1', mode: 'file', status: 'off' } ],
+                    startRecordingIntent: { recording: true, transcription: false }
+                } as unknown as IReduxState['features/recording']
+            });
+
+            maybeNotifyRecordingStart(dispatch, () => state);
+
+            expect(dispatch).not.toHaveBeenCalled();
+        });
+
+        it('announces the transcription alone when the start of the recording failed without a session', () => {
+            vi.mocked(isTranscribing).mockReturnValue(true);
+            const dispatch = vi.fn();
+            const state = createState({
+                'features/recording': {
+                    sessionDatas: [],
+                    startRecordingIntent: { recording: true, recordingFailed: true, transcription: true }
+                } as unknown as IReduxState['features/recording']
+            });
+
+            maybeNotifyRecordingStart(dispatch, () => state);
+
+            expect(setStartRecordingIntent).toHaveBeenCalledWith(null);
+            expect(playSound).toHaveBeenCalledWith(TRANSCRIPTION_ON_SOUND_ID);
+            expect(showNotification).toHaveBeenCalledWith(
+                { descriptionKey: 'transcribing.on', titleKey: 'dialog.recording' },
+                NOTIFICATION_TIMEOUT_TYPE.SHORT
+            );
+        });
+
         it('plays RECORDING_AND_TRANSCRIPTION_ON_SOUND_ID when both resolve', () => {
             vi.mocked(isTranscribing).mockReturnValue(true);
             const dispatch = vi.fn();
@@ -472,6 +525,98 @@ describe('Recording Middleware Unit Tests', () => {
             expect(showRecordingWarning).toHaveBeenCalledWith({
                 descriptionKey: 'recording.policyError',
                 titleKey: 'recording.failedToStart'
+            });
+        });
+
+        describe('when starting the recording fails', () => {
+            const setup = (intent: unknown, metadata: unknown = { isTranscribingEnabled: true }) => {
+                const listeners = new Map<string, (session: unknown) => void>();
+                const conference = {
+                    on: vi.fn((event: string, cb: (session: unknown) => void) => listeners.set(event, cb))
+                };
+                const metadataHandler = {
+                    getMetadata: vi.fn(() => ({ recording: metadata })),
+                    setMetadata: vi.fn()
+                };
+                const { store } = createTestStore({
+                    'features/base/conference': {
+                        conference: { getMetadataHandler: () => metadataHandler }
+                    } as unknown as IReduxState['features/base/conference'],
+                    'features/recording': {
+                        sessionDatas: [],
+                        startRecordingIntent: intent
+                    } as unknown as IReduxState['features/recording']
+                });
+
+                store.dispatch({ conference, type: CONFERENCE_JOIN_IN_PROGRESS });
+
+                return { listener: listeners.get('conference.recorderStateChanged'), metadataHandler };
+            };
+            const failedSession = (error: string, mode = 'file', id?: string) => ({
+                getError: () => error,
+                getID: () => id,
+                getMode: () => mode
+            });
+
+            it('marks the intent as failed and withdraws the request, keeping the transcription', () => {
+                const { listener, metadataHandler } = setup({ recording: true, transcription: true });
+
+                listener?.(failedSession('service-unavailable', 'file', 's1'));
+
+                expect(setStartRecordingIntent).toHaveBeenCalledWith({
+                    recording: true,
+                    recordingFailed: true,
+                    transcription: true
+                });
+                expect(metadataHandler.setMetadata).toHaveBeenCalledWith('recording', {
+                    isRecordingRequested: false,
+                    isTranscribingEnabled: true
+                });
+            });
+
+            it('marks the intent as failed but keeps the request when the session has no id', () => {
+                const { listener, metadataHandler } = setup({ recording: true, transcription: false });
+
+                listener?.(failedSession('service-unavailable'));
+
+                expect(setStartRecordingIntent).toHaveBeenCalledWith({
+                    recording: true,
+                    recordingFailed: true,
+                    transcription: false
+                });
+                expect(metadataHandler.setMetadata).not.toHaveBeenCalled();
+            });
+
+            it('does not withdraw a request made by somebody else', () => {
+                const { listener, metadataHandler } = setup({ recording: true, remote: true, transcription: false });
+
+                listener?.(failedSession('service-unavailable', 'file', 's1'));
+
+                expect(setStartRecordingIntent).toHaveBeenCalledWith({
+                    recording: true,
+                    recordingFailed: true,
+                    remote: true,
+                    transcription: false
+                });
+                expect(metadataHandler.setMetadata).not.toHaveBeenCalled();
+            });
+
+            it('leaves everything alone when a recording was already active', () => {
+                const { listener, metadataHandler } = setup({ recording: true, transcription: false });
+
+                listener?.(failedSession('unexpected-request'));
+
+                expect(setStartRecordingIntent).not.toHaveBeenCalled();
+                expect(metadataHandler.setMetadata).not.toHaveBeenCalled();
+            });
+
+            it('ignores a failed live stream', () => {
+                const { listener, metadataHandler } = setup({ recording: true, transcription: false });
+
+                listener?.(failedSession('service-unavailable', 'stream'));
+
+                expect(setStartRecordingIntent).not.toHaveBeenCalled();
+                expect(metadataHandler.setMetadata).not.toHaveBeenCalled();
             });
         });
 
@@ -796,8 +941,34 @@ describe('Recording Middleware Unit Tests', () => {
 
             expect(setStartRecordingIntent).toHaveBeenCalledWith({
                 recording: true,
+                remote: true,
                 transcription: false
             });
+        });
+
+        it('does not announce a stop when the request is withdrawn after the recording failed to start', () => {
+            const { store, updateState } = createTestStore(
+                {
+                    'features/base/conference': {
+                        metadata: { recording: { isRecordingRequested: true, isTranscribingEnabled: false } }
+                    } as unknown as IReduxState['features/base/conference'],
+                    'features/recording': {
+                        sessionDatas: [ { error: 'unknown', id: 's1', mode: 'file', status: 'off' } ],
+                        startRecordingIntent: null,
+                        stopRecordingIntent: null
+                    } as unknown as IReduxState['features/recording']
+                },
+                true
+            );
+
+            store.dispatch({ type: 'INIT' });
+            updateState({
+                'features/base/conference': {
+                    metadata: { recording: { isRecordingRequested: false, isTranscribingEnabled: false } }
+                } as unknown as IReduxState['features/base/conference']
+            });
+
+            expect(setStopRecordingIntent).not.toHaveBeenCalled();
         });
 
         it('clears cancelled startRecordingIntent when metadata withdraws recording before it started', () => {

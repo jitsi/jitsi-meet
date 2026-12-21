@@ -6,6 +6,7 @@ import { IStore } from '../app/types';
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
 import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
+import { IJitsiConference } from '../base/conference/reducer';
 import { openDialog } from '../base/dialog/actions';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
@@ -64,6 +65,7 @@ import {
     LIVE_STREAMING_ON_SOUND_ID,
     RECORDING_AND_TRANSCRIPTION_OFF_SOUND_ID,
     RECORDING_AND_TRANSCRIPTION_ON_SOUND_ID,
+    RECORDING_METADATA_ID,
     RECORDING_OFF_SOUND_ID,
     RECORDING_ON_SOUND_ID,
     START_RECORDING_NOTIFICATION_ID,
@@ -125,9 +127,9 @@ export function maybeNotifyRecordingStart(dispatch: IStore['dispatch'], getState
 
     // Locate the active FILE recording session (if any) and derive its state.
     const fileSession = sessionDatas.find(sd => sd.mode === modeConstants.FILE
-        && (sd.status === statusConstants.ON || sd.error));
-    const recordingOn = fileSession?.status === statusConstants.ON;
-    const recordingFailed = Boolean(fileSession?.error);
+        && sd.status === statusConstants.ON);
+    const recordingOn = Boolean(fileSession);
+    const recordingFailed = Boolean(intent?.recordingFailed);
     const recordingResolved = !wantsRecording || recordingOn || recordingFailed;
 
     // Derive transcription resolution from existing state.
@@ -346,6 +348,7 @@ StateListenerRegistry.register(
             if (!existing) {
                 dispatch(setStartRecordingIntent({
                     recording: recordingStarting,
+                    remote: true,
                     transcription: transcriptionStarting
                 }));
             }
@@ -389,7 +392,13 @@ StateListenerRegistry.register(
             maybeNotifyRecordingStart(dispatch, getState);
         }
 
-        const recordingReallyStopping = recordingStopping && !recordingStartCancelled;
+        const fileSessions = getState()['features/recording'].sessionDatas
+            .filter(sd => sd.mode === JitsiRecordingConstants.mode.FILE);
+        const recordingStartFailed = recordingStopping
+            && Boolean(fileSessions[fileSessions.length - 1]?.error)
+            && !getActiveSession(getState(), JitsiRecordingConstants.mode.FILE);
+
+        const recordingReallyStopping = recordingStopping && !recordingStartCancelled && !recordingStartFailed;
         const transcriptionReallyStopping = transcriptionStopping && !transcriptionStartFailed;
 
         if (recordingReallyStopping || transcriptionReallyStopping) {
@@ -755,14 +764,44 @@ function _showRecordingErrorNotification(session: any, dispatch: IStore['dispatc
         APP.API.notifyRecordingStatusChanged(false, mode, error, isRecorderTranscriptionsRunning(getState()));
     }
 
-    // Recording failed — re-evaluate. maybeNotifyRecordingStart derives state from
-    // sessionDatas (which now has the error) and will play transcription-only sound
-    // if transcription succeeded.
     const intent = getState()['features/recording'].startRecordingIntent;
 
-    if (intent) {
-        maybeNotifyRecordingStart(dispatch, getState);
+    if (!intent) {
+        return;
     }
+
+    if (mode === JitsiRecordingConstants.mode.FILE
+            && intent.recording
+            && error !== JitsiMeetJS.constants.recording.error.UNEXPECTED_REQUEST) {
+        dispatch(setStartRecordingIntent({
+            ...intent,
+            recordingFailed: true
+        }));
+
+        if (!intent.remote && !intent.recordingStarted && session.getID()) {
+            _withdrawRecordingRequest(getState()['features/base/conference'].conference);
+        }
+    }
+
+    maybeNotifyRecordingStart(dispatch, getState);
+}
+
+/**
+ * Clears the recording request from the room metadata, keeping the rest of it, so the next
+ * recording that is requested is seen by the other participants as a new one.
+ *
+ * @param {JitsiConference|undefined} conference - The current conference.
+ * @private
+ * @returns {void}
+ */
+function _withdrawRecordingRequest(conference?: IJitsiConference) {
+    const metadataHandler = conference?.getMetadataHandler();
+
+    metadataHandler?.setMetadata(RECORDING_METADATA_ID, {
+        isTranscribingEnabled: false,
+        ...metadataHandler.getMetadata()[RECORDING_METADATA_ID],
+        isRecordingRequested: false
+    });
 }
 
 /**
