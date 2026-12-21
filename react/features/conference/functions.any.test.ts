@@ -4,36 +4,35 @@ import { IReduxState } from '../app/types';
 
 import { arePollsDisabled, shouldDisplayNotifications } from './functions.any';
 
+const inviteState = (calleeInfoVisible: boolean) => ({
+    'features/invite': {
+        calleeInfoVisible
+    }
+}) as unknown as IReduxState;
+
+const pollsState = (isSupported: boolean | undefined, disablePolls?: boolean) => ({
+    'features/base/conference': {
+        conference: {
+            getPolls: () => (isSupported === undefined ? undefined : {
+                isSupported: () => isSupported
+            })
+        }
+    },
+    'features/base/config': disablePolls === undefined ? {} : { disablePolls }
+}) as unknown as IReduxState;
+
 describe('features/conference functions.any', () => {
     describe('shouldDisplayNotifications', () => {
         it('returns true when calleeInfoVisible is false', () => {
-            const state = {
-                'features/invite': {
-                    calleeInfoVisible: false
-                }
-            } as unknown as IReduxState;
-
-            expect(shouldDisplayNotifications(state)).toBe(true);
+            expect(shouldDisplayNotifications(inviteState(false))).toBe(true);
         });
 
         it('returns false when calleeInfoVisible is true', () => {
-            const state = {
-                'features/invite': {
-                    calleeInfoVisible: true
-                }
-            } as unknown as IReduxState;
-
-            expect(shouldDisplayNotifications(state)).toBe(false);
+            expect(shouldDisplayNotifications(inviteState(true))).toBe(false);
         });
 
         it('accepts a getState function', () => {
-            const state = {
-                'features/invite': {
-                    calleeInfoVisible: false
-                }
-            } as unknown as IReduxState;
-
-            expect(shouldDisplayNotifications(() => state)).toBe(true);
+            expect(shouldDisplayNotifications(() => inviteState(false))).toBe(true);
         });
     });
 
@@ -41,79 +40,30 @@ describe('features/conference functions.any', () => {
         it('returns true when conference is undefined', () => {
             const state = {
                 'features/base/conference': {},
-                'features/base/config': {
-                    disablePolls: false
-                }
+                'features/base/config': { disablePolls: false }
             } as unknown as IReduxState;
 
             expect(arePollsDisabled(state)).toBe(true);
+        });
+
+        it('returns true when getPolls() returns undefined', () => {
+            expect(arePollsDisabled(pollsState(undefined, false))).toBe(true);
         });
 
         it('returns true when polls are not supported by the conference', () => {
-            const state = {
-                'features/base/conference': {
-                    conference: {
-                        getPolls: () => ({
-                            isSupported: () => false
-                        })
-                    }
-                },
-                'features/base/config': {
-                    disablePolls: false
-                }
-            } as unknown as IReduxState;
-
-            expect(arePollsDisabled(state)).toBe(true);
+            expect(arePollsDisabled(pollsState(false, false))).toBe(true);
         });
 
         it('returns true when disablePolls is true in config', () => {
-            const state = {
-                'features/base/conference': {
-                    conference: {
-                        getPolls: () => ({
-                            isSupported: () => true
-                        })
-                    }
-                },
-                'features/base/config': {
-                    disablePolls: true
-                }
-            } as unknown as IReduxState;
-
-            expect(arePollsDisabled(state)).toBe(true);
+            expect(arePollsDisabled(pollsState(true, true))).toBe(true);
         });
 
         it('returns false when polls are supported and disablePolls is false', () => {
-            const state = {
-                'features/base/conference': {
-                    conference: {
-                        getPolls: () => ({
-                            isSupported: () => true
-                        })
-                    }
-                },
-                'features/base/config': {
-                    disablePolls: false
-                }
-            } as unknown as IReduxState;
-
-            expect(arePollsDisabled(state)).toBe(false);
+            expect(arePollsDisabled(pollsState(true, false))).toBe(false);
         });
 
-        it('returns undefined when polls are supported and disablePolls is not set', () => {
-            const state = {
-                'features/base/conference': {
-                    conference: {
-                        getPolls: () => ({
-                            isSupported: () => true
-                        })
-                    }
-                },
-                'features/base/config': {}
-            } as unknown as IReduxState;
-
-            expect(arePollsDisabled(() => state)).toBeUndefined();
+        it('returns false when polls are supported and disablePolls is not set', () => {
+            expect(arePollsDisabled(() => pollsState(true))).toBe(false);
         });
     });
 });
-
