@@ -86,10 +86,22 @@ describe('AbstractStopRecordingDialog', () => {
         expect(updateRecordingMetadata).toHaveBeenCalledExactlyOnceWith({ isTranscribingEnabled: false });
     });
 
-    it('lets the subtitles write the metadata when stopping the transcription with no recording', () => {
+    it('clears isTranscribingEnabled itself when stopping the transcription with no recording', () => {
         submit({ _transcriptionRunning: true, stopMode: 'transcription' });
 
-        expect(setRequestingSubtitles).toHaveBeenCalledWith(false, false, null, true, false, false);
-        expect(updateRecordingMetadata).not.toHaveBeenCalled();
+        expect(setRequestingSubtitles).toHaveBeenCalledWith(false, false, null, true, false, true);
+        expect(updateRecordingMetadata).toHaveBeenCalledExactlyOnceWith({ isTranscribingEnabled: false });
+    });
+
+    it('clears isTranscribingEnabled when the captions are shown and there is no recording', () => {
+        submit({
+            _displaySubtitles: true,
+            _subtitlesLanguage: 'en',
+            _transcriptionRunning: true,
+            stopMode: 'transcription'
+        });
+
+        expect(setRequestingSubtitles).toHaveBeenCalledWith(true, true, 'en', true, false, true);
+        expect(updateRecordingMetadata).toHaveBeenCalledExactlyOnceWith({ isTranscribingEnabled: false });
     });
 });

@@ -150,11 +150,8 @@ export default class AbstractStopRecordingDialog<P extends IProps>
                 _subtitlesLanguage,
                 true,
                 false,
-                Boolean(_fileRecordingSession)));
-
-            if (_fileRecordingSession) {
-                dispatch(updateRecordingMetadata({ isTranscribingEnabled: false }));
-            }
+                true));
+            dispatch(updateRecordingMetadata({ isTranscribingEnabled: false }));
         }
 
         return true;
