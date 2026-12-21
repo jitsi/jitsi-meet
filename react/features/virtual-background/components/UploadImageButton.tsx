@@ -81,7 +81,7 @@ function UploadImageButton({
                 uploadImageButton.current.click();
             }
         }
-    }, [ uploadImageButton.current ]);
+    }, []);
 
 
     const uploadImage = useCallback(async e => {
