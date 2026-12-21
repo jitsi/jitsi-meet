@@ -41,17 +41,19 @@ describe('Dialog', () => {
      * Renders the dialog.
      *
      * @param {boolean} disableAutoHideOnSubmit - Whether the dialog stays open on submit.
+     * @param {boolean} okDisabled - Whether the OK button is disabled.
      * @returns {void}
      */
-    function render(disableAutoHideOnSubmit: boolean) {
+    function render(disableAutoHideOnSubmit: boolean, okDisabled = false) {
         flushSync(() => {
             root.render(
                 <Provider store = { store }>
                     <Dialog
                         disableAutoHideOnSubmit = { disableAutoHideOnSubmit }
+                        ok = {{ disabled: okDisabled, translationKey: 'dialog.Ok' }}
                         onSubmit = { onSubmit }
                         title = 'Test dialog'>
-                        <p>Content</p>
+                        <input />
                     </Dialog>
                 </Provider>
             );
@@ -74,6 +76,23 @@ describe('Dialog', () => {
     afterEach(() => {
         root.unmount();
         container.remove();
+    });
+
+    it('keeps the dialog open on Enter until the OK button is enabled', () => {
+        render(false, true);
+        const input = container.querySelector('input')!;
+
+        input.focus();
+        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(actions.map(action => action.type)).not.toContain('HIDE_DIALOG_TEST');
+
+        render(false, false);
+        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        expect(actions.map(action => action.type)).toContain('HIDE_DIALOG_TEST');
     });
 
     it('stays open on submit when disableAutoHideOnSubmit is turned on', () => {
