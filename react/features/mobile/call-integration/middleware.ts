@@ -115,7 +115,8 @@ function _appWillMount({ dispatch, getState }: IStore, next: Function, action: A
 
     const delegate = {
         _onPerformSetMutedCallAction,
-        _onPerformEndCallAction
+        _onPerformEndCallAction,
+        _onProviderDidReset
     };
 
     if (isCallIntegrationEnabled(getState)) {
@@ -374,6 +375,24 @@ function _onPerformEndCallAction({ callUUID }: { callUUID: string; }) {
         // We arrive here when a call is ended by the system, for example, when
         // another incoming call is received and the user selects "End &
         // Accept".
+        delete conference.callUUID;
+
+        dispatch(appNavigate(undefined));
+    }
+}
+
+/**
+ * Handles CallKit's event {@code providerDidReset}, which carries no data. The
+ * system has reset so the current call is terminated.
+ *
+ * @returns {void}
+ */
+function _onProviderDidReset() {
+    // @ts-ignore
+    const { dispatch, getState } = this; // eslint-disable-line @typescript-eslint/no-invalid-this
+    const conference = getCurrentConference(getState);
+
+    if (conference?.callUUID) {
         delete conference.callUUID;
 
         dispatch(appNavigate(undefined));
