@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createStore } from 'redux';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
+
+import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 
 const { registeredListeners } = vi.hoisted(() => ({
     registeredListeners: [] as Array<{ listener: Function; selector: Function; }>
@@ -6,9 +10,6 @@ const { registeredListeners } = vi.hoisted(() => ({
 
 vi.mock('../base/conference/functions', () => ({
     getCurrentConference: vi.fn()
-}));
-vi.mock('../base/util/uri', () => ({
-    sanitizeUrl: vi.fn()
 }));
 
 vi.mock('../base/redux/StateListenerRegistry', () => ({
@@ -30,6 +31,48 @@ describe('etherpad middleware', () => {
 
     afterEach(() => {
         delete (globalThis as any).APP;
+    });
+
+    const receiveCommand = (etherpadBase?: string) => {
+        const listeners = new Map<string, (command: { value: string; }) => void>();
+        const conference = { addCommandListener: listeners.set.bind(listeners) };
+        const recordAction = vi.fn();
+        const initEtherpad = vi.fn();
+        const store = createStore(() => ({
+            'features/base/config': { etherpad_base: etherpadBase, openSharedDocumentOnJoin: true }
+        }), MiddlewareRegistry.applyMiddleware(() => next => action => {
+            recordAction(action);
+
+            return next(action);
+        }));
+
+        (globalThis as any).APP = { UI: { initEtherpad } };
+        store.dispatch({ type: CONFERENCE_JOIN_IN_PROGRESS, conference });
+        recordAction.mockClear();
+        const onCommand = listeners.get('etherpad');
+
+        assert.isDefined(onCommand);
+        onCommand({ value: 'meeting-notes' });
+
+        return { dispatch: recordAction, initEtherpad };
+    };
+
+    it('ignores the document command when no Etherpad base is configured', () => {
+        const { dispatch, initEtherpad } = receiveCommand();
+
+        expect(initEtherpad).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it('sets the document URL with configured options before initializing Etherpad', () => {
+        const { dispatch, initEtherpad } = receiveCommand('https://pad.example.com/p/?showChat=false');
+
+        expect(dispatch).toHaveBeenCalledWith({
+            type: SET_DOCUMENT_URL,
+            documentUrl: 'https://pad.example.com/p/meeting-notes?showChat=false'
+        });
+        expect(initEtherpad).toHaveBeenCalledTimes(1);
+        expect(dispatch).toHaveBeenCalledBefore(initEtherpad);
     });
 
     it('resets the shared document and removes the web frame when the conference changes', () => {
