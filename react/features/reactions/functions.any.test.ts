@@ -285,6 +285,26 @@ describe('parseReactionsMenu', () => {
         expect(reactions.boo).toBe(REACTIONS.boo);
     });
 
+    it('reuses the default sound of a built-in reaction, even if the menu gives it another one', () => {
+        const { reactions } = parseReactionsMenu([
+            { name: 'love', sound: 'my-love.mp3' },
+            { name: 'rocket', emoji: '🚀', sound: 'love' }
+        ]);
+
+        expect(reactions.rocket.soundFiles).toBe(REACTIONS.love.soundFiles);
+    });
+
+    it('drops a custom label longer than 64 characters and keeps the reaction', () => {
+        const { menu, reactions } = parseReactionsMenu([
+            { name: 'party', emoji: '🎉', label: 'x'.repeat(64) },
+            { name: 'rocket', emoji: '🚀', label: 'x'.repeat(65) }
+        ]);
+
+        expect(menu).toEqual([ 'party', 'rocket' ]);
+        expect(reactions.party.label).toBe('x'.repeat(64));
+        expect(reactions.rocket.label).toBeUndefined();
+    });
+
     it('gives a custom reaction a sound of its own, only from a built-in name or a plain file name', () => {
         const { reactions } = parseReactionsMenu([
             { name: 'party', emoji: '🎉', sound: 'party-horn.ogg' },
@@ -304,6 +324,26 @@ describe('parseReactionsMenu', () => {
         for (const name of [ 'quiet', 'up', 'remote', 'script' ]) {
             expect(reactions[name].soundId).toBeUndefined();
         }
+    });
+
+    describe('in the mobile apps', () => {
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it('ignores sound file names, which the app does not bundle', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            const { reactions } = parseReactionsMenu([
+                { name: 'like', sound: 'my-like.mp3' },
+                { name: 'party', emoji: '🎉', sound: 'party-horn.ogg' },
+                { name: 'rocket', emoji: '🚀', sound: 'love' }
+            ]);
+
+            expect(reactions.like).toBe(REACTIONS.like);
+            expect(reactions.party.soundId).toBeUndefined();
+            expect(reactions.rocket.soundFiles).toBe(REACTIONS.love.soundFiles);
+        });
     });
 
     it('caps the menu at the number of built-in reactions', () => {

@@ -148,12 +148,15 @@ var config = {
     //     // - the name of a built-in reaction: like, clap, laugh, surprised, boo, silence, love;
     //     // - a built-in reaction with another sound: { name: 'like', sound: 'my-like.mp3' };
     //     // - a custom reaction: a name made of letters, digits, - and _, an emoji, and an optional
-    //     //   label and sound. Custom reactions have no keyboard shortcut, and no sound unless given.
-    //     // A sound is either the name of a built-in reaction, to reuse its sound, or the name of a
-    //     // file (mp3, m4a, ogg, opus or wav) in the sounds folder of the deployment. The mobile apps
-    //     // only play the files bundled with them, so a new file plays on the web only.
+    //     //   label (at most 64 characters) and sound. Custom reactions have no keyboard shortcut,
+    //     //   and no sound unless given.
+    //     // A sound is either the name of a built-in reaction, to reuse the default sound of that
+    //     // reaction, or the name of a file (mp3, m4a, ogg, opus or wav) in the sounds folder of the
+    //     // deployment. The mobile apps ignore file names: there a built-in reaction keeps its default
+    //     // sound, and a custom reaction with a file has no sound.
     //     // A participant shows a custom reaction, and plays a sound, only as their own config
-    //     // defines it, so every client in the meeting needs the same list.
+    //     // defines it, so every client in the meeting needs the same list. The webhook at
+    //     // webhookProxyUrl receives the names of the custom reactions too.
     //     menu: [
     //         'like',
     //         { name: 'clap', sound: 'my-applause.mp3' },

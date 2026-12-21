@@ -57,23 +57,28 @@ import logger from './logger';
 import { RAISE_HAND_SOUND_FILE } from './sounds';
 
 /**
- * Calls the callback with the ID and file of every sound of the reactions, one per threshold.
+ * Returns the sounds of the reactions, one per threshold.
  *
  * @param {IReactions} reactions - The reactions.
- * @param {Function} callback - Called with the sound ID and the sound file.
- * @returns {void}
+ * @returns {Map<string, string>} The sound file of every sound ID.
  */
-function forEachReactionSound(reactions: IReactions, callback: (soundId: string, file: string) => void) {
+function getReactionSounds(reactions: IReactions): Map<string, string> {
+    const sounds = new Map<string, string>();
+
     Object.values(reactions).forEach(({ soundFiles, soundId }) => {
         if (soundId && soundFiles) {
-            SOUNDS_THRESHOLDS.forEach((threshold, i) => callback(`${soundId}${threshold}`, soundFiles[i]));
+            SOUNDS_THRESHOLDS.forEach((threshold, i) => sounds.set(`${soundId}${threshold}`, soundFiles[i]));
         }
     });
+
+    return sounds;
 }
 
 /**
- * Swaps the registered reaction sounds when the configured reactions change after the app mounted.
+ * Updates the registered reaction sounds when the configured reactions change after the app mounted.
  * The first selection is skipped: APP_WILL_MOUNT registers the sounds of the reactions of that time.
+ * Only the sounds that are gone, new or have another file are touched: registering a sound again
+ * drops its loaded audio element, which an unchanged file does not load again.
  */
 StateListenerRegistry.register(
     /* selector */ getReactions,
@@ -82,9 +87,16 @@ StateListenerRegistry.register(
             return;
         }
 
+        const prevSounds = getReactionSounds(prevReactions);
+        const sounds = getReactionSounds(reactions);
+
         batch(() => {
-            forEachReactionSound(prevReactions, soundId => dispatch(unregisterSound(soundId)));
-            forEachReactionSound(reactions, (soundId, file) => dispatch(registerSound(soundId, file)));
+            for (const soundId of prevSounds.keys()) {
+                !sounds.has(soundId) && dispatch(unregisterSound(soundId));
+            }
+            for (const [ soundId, file ] of sounds) {
+                prevSounds.get(soundId) !== file && dispatch(registerSound(soundId, file));
+            }
         });
     }
 );
@@ -102,15 +114,18 @@ MiddlewareRegistry.register((store: IStore) => (next: Function) => (action: AnyA
     switch (action.type) {
     case APP_WILL_MOUNT:
         batch(() => {
-            forEachReactionSound(getReactions(getState()), (soundId, file) =>
-                dispatch(registerSound(soundId, file)));
+            for (const [ soundId, file ] of getReactionSounds(getReactions(getState()))) {
+                dispatch(registerSound(soundId, file));
+            }
             dispatch(registerSound(RAISE_HAND_SOUND_ID, RAISE_HAND_SOUND_FILE));
         });
         break;
 
     case APP_WILL_UNMOUNT:
         batch(() => {
-            forEachReactionSound(getReactions(getState()), soundId => dispatch(unregisterSound(soundId)));
+            for (const soundId of getReactionSounds(getReactions(getState())).keys()) {
+                dispatch(unregisterSound(soundId));
+            }
             dispatch(unregisterSound(RAISE_HAND_SOUND_ID));
         });
         break;

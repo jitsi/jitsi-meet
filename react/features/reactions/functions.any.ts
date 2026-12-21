@@ -30,6 +30,11 @@ const CUSTOM_REACTION_NAME = /^[a-zA-Z0-9_-]{1,32}$/;
 const MAX_EMOJI_LENGTH = 32;
 
 /**
+ * The maximum length of the label of a custom reaction, shown in the tooltip and as the aria label.
+ */
+const MAX_LABEL_LENGTH = 64;
+
+/**
  * The allowed sound file name: a plain file name, so it can only name a file in the sounds folder.
  */
 const SOUND_FILE_NAME = /^[\w-][\w.-]{0,63}\.(mp3|m4a|ogg|opus|wav)$/i;
@@ -68,21 +73,58 @@ export function isKnownReaction(reactions: IReactions, key: string): boolean {
 
 /**
  * Resolves the `sound` of a `reactions.menu` entry to the sound file played at every threshold. A
- * built-in reaction name reuses its sound; a file name plays that file from the sounds folder.
+ * built-in reaction name reuses the default sound of that reaction, even if the menu gives it another
+ * one; a file name plays that file from the sounds folder. The mobile apps play only the files
+ * bundled with them, so they ignore file names.
  *
  * @param {unknown} sound - The configured sound.
- * @returns {string[]|undefined} One file per threshold, undefined if the sound is invalid.
+ * @param {unknown} name - The name of the entry, for the warnings.
+ * @returns {string[]|undefined} One file per threshold, undefined if there is no usable sound.
  */
-function toReactionSoundFiles(sound: unknown): string[] | undefined {
-    if (typeof sound !== 'string') {
+function toReactionSoundFiles(sound: unknown, name: unknown): string[] | undefined {
+    if (sound === undefined) {
         return undefined;
     }
 
-    if (isKnownReaction(REACTIONS, sound)) {
+    if (typeof sound === 'string' && isKnownReaction(REACTIONS, sound)) {
         return REACTIONS[sound].soundFiles;
     }
 
-    return SOUND_FILE_NAME.test(sound) ? SOUNDS_THRESHOLDS.map(() => sound) : undefined;
+    if (typeof sound !== 'string' || !SOUND_FILE_NAME.test(sound)) {
+        logger.warn(`Ignoring the sound of reactions.menu entry ${name}: needs a built-in reaction name or `
+            + 'a file name in the sounds folder', sound);
+
+        return undefined;
+    }
+
+    if (navigator.product === 'ReactNative') {
+        logger.warn(`Ignoring the sound of reactions.menu entry ${name}: the app plays only the sounds `
+            + 'of the built-in reactions', sound);
+
+        return undefined;
+    }
+
+    return SOUNDS_THRESHOLDS.map(() => sound);
+}
+
+/**
+ * Returns the trimmed label of a custom reaction if it is usable.
+ *
+ * @param {unknown} label - The configured label.
+ * @param {string} name - The name of the entry, for the warning.
+ * @returns {string|undefined}
+ */
+function toReactionLabel(label: unknown, name: string): string | undefined {
+    const trimmed = typeof label === 'string' ? label.trim() : '';
+
+    if (trimmed.length > MAX_LABEL_LENGTH) {
+        logger.warn(`Ignoring the label of reactions.menu entry ${name}: longer than ${MAX_LABEL_LENGTH} `
+            + 'characters');
+
+        return undefined;
+    }
+
+    return trimmed || undefined;
 }
 
 /**
@@ -115,12 +157,7 @@ function getMenuEntryFields(entry: unknown): IMenuEntryFields {
  */
 function parseReactionEntry(entry: unknown, reactions: IReactions): IReaction | undefined {
     const { emoji: rawEmoji, label, name, sound } = getMenuEntryFields(entry);
-    const soundFiles = toReactionSoundFiles(sound);
-
-    if (sound !== undefined && !soundFiles) {
-        logger.warn(`Ignoring the sound of reactions.menu entry ${name}: needs a built-in reaction name or `
-            + 'a file name in the sounds folder', sound);
-    }
+    const soundFiles = toReactionSoundFiles(sound, name);
 
     if (typeof name === 'string' && isKnownReaction(REACTIONS, name)) {
         if (rawEmoji !== undefined || label !== undefined) {
@@ -143,7 +180,7 @@ function parseReactionEntry(entry: unknown, reactions: IReactions): IReaction | 
 
     return {
         emoji,
-        label: typeof label === 'string' && label.trim() ? label.trim() : undefined,
+        label: toReactionLabel(label, name),
         message: emoji,
         ...soundFiles ? { soundFiles, soundId: `${REACTION_SOUND}_CUSTOM_${name}_` } : {}
     };
@@ -152,8 +189,8 @@ function parseReactionEntry(entry: unknown, reactions: IReactions): IReaction | 
 /**
  * Builds the reactions from the `reactions.menu` config. An entry is the name of a built-in reaction,
  * a built-in reaction with its own sound `{ name, sound }`, or a custom reaction
- * `{ name, emoji, label?, sound? }`. A sound is a built-in reaction name, whose sound is reused, or
- * the name of a file in the sounds folder. Invalid entries, and entries past
+ * `{ name, emoji, label?, sound? }`. A sound is a built-in reaction name, whose default sound is
+ * reused, or the name of a file in the sounds folder. Invalid entries, and entries past
  * {@link MAX_MENU_REACTIONS}, are dropped. Without a valid entry, the menu holds the built-in reactions.
  *
  * @param {unknown} menu - The `reactions.menu` config.

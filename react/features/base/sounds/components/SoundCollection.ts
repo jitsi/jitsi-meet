@@ -42,27 +42,49 @@ interface IProps {
  */
 class SoundCollection extends Component<IProps> {
     /**
+     * The loaded audio element of every sound ID, as reported by the rendered {@code Audio}.
+     */
+    _audioElements = new Map<string, AudioElement>();
+
+    /**
+     * Attaches a loaded audio element again to its sound when the sound was registered again with
+     * the same file: the {@code Audio} does not load it again, so it does not report the element
+     * again.
+     *
+     * @inheritdoc
+     * @returns {void}
+     */
+    override componentDidUpdate() {
+        for (const [ soundId, { audioElement } ] of this.props._sounds) {
+            const loadedElement = this._audioElements.get(soundId);
+
+            if (loadedElement && !audioElement) {
+                this.props._addAudioElement(soundId, loadedElement);
+            }
+        }
+    }
+
+    /**
      * Implements React's {@link Component#render()}.
      *
      * @inheritdoc
      * @returns {ReactElement}
      */
     override render() {
-        let key = 0;
         const sounds = [];
 
         for (const [ soundId, sound ] of this.props._sounds.entries()) {
             const { options, src } = sound;
 
+            // Keyed by the sound ID, so an element stays with its sound when other sounds come and go.
             sounds.push(
                 React.createElement(
                     Audio, {
-                        key,
+                        key: soundId,
                         setRef: this._setRef.bind(this, soundId),
                         src,
                         loop: options?.loop
                     }));
-            key += 1;
         }
 
         return sounds;
@@ -81,8 +103,10 @@ class SoundCollection extends Component<IProps> {
      */
     _setRef(soundId: string, element?: AudioElement) {
         if (element) {
+            this._audioElements.set(soundId, element);
             this.props._addAudioElement(soundId, element);
         } else {
+            this._audioElements.delete(soundId);
             this.props._removeAudioElement(soundId);
         }
     }
