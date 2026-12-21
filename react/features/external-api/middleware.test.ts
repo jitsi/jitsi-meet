@@ -1,6 +1,7 @@
 import { combineReducers, createStore } from 'redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CONFERENCE_WILL_LEAVE } from '../base/conference/actionTypes';
 import { PARTICIPANT_JOINED, PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 
@@ -26,6 +27,7 @@ interface IParticipant {
     id: string;
 }
 
+const notifyConferenceLeft = vi.fn();
 const notifyUserLeft = vi.fn();
 const conference = {};
 
@@ -55,8 +57,9 @@ function participants(state = new Map<string, IParticipant>(), action: any) {
     return state;
 }
 
-const createTestStore = (...joined: IParticipant[]) => {
+const createTestStore = (joinedConference?: object, ...joined: IParticipant[]) => {
     const store = createStore(combineReducers({
+        'features/base/conference': (state = { conference: joinedConference }) => state,
         'features/base/config': (state = {}) => state,
         'features/base/participants': participants
     }), MiddlewareRegistry.applyMiddleware());
@@ -78,9 +81,12 @@ const left = (participant: IParticipant) => {
 
 describe('external-api middleware', () => {
     beforeEach(() => {
+        notifyConferenceLeft.mockClear();
         notifyUserLeft.mockClear();
         vi.stubGlobal('APP', {
+            conference: { roomName: 'room' },
             API: {
+                notifyConferenceLeft,
                 notifyUserJoined: vi.fn(),
                 notifyUserLeft
             }
@@ -88,7 +94,7 @@ describe('external-api middleware', () => {
     });
 
     it('notifies once when leaving a conference dispatches PARTICIPANT_LEFT twice', () => {
-        const store = createTestStore({ conference, id: 'alice' }, { conference, id: 'bob' });
+        const store = createTestStore(undefined, { conference, id: 'alice' }, { conference, id: 'bob' });
 
         [ 'alice', 'bob', 'alice', 'bob' ].forEach(id => store.dispatch(left({ conference, id })));
 
@@ -96,7 +102,7 @@ describe('external-api middleware', () => {
     });
 
     it('notifies again when the participant has joined again', () => {
-        const store = createTestStore({ conference, id: 'alice' });
+        const store = createTestStore(undefined, { conference, id: 'alice' });
 
         store.dispatch(left({ conference, id: 'alice' }));
         store.dispatch({
@@ -109,7 +115,7 @@ describe('external-api middleware', () => {
     });
 
     it('does not notify for a participant who stays because the action is for another conference', () => {
-        const store = createTestStore({ conference, id: 'alice' });
+        const store = createTestStore(undefined, { conference, id: 'alice' });
 
         store.dispatch(left({ conference: {}, id: 'alice' }));
 
@@ -117,10 +123,50 @@ describe('external-api middleware', () => {
     });
 
     it('does not notify for a fake participant when the action does not have the flag', () => {
-        const store = createTestStore({ conference, fakeParticipant: 'RemoteScreenShare', id: 'alice-v1' });
+        const store = createTestStore(undefined, { conference, fakeParticipant: 'RemoteScreenShare', id: 'alice-v1' });
 
         store.dispatch(left({ conference, id: 'alice-v1' }));
 
         expect(notifyUserLeft).not.toHaveBeenCalled();
+    });
+
+    describe('CONFERENCE_WILL_LEAVE', () => {
+        const willLeave = (isRedirect?: boolean, target: object = conference) => ({
+            conference: target,
+            isRedirect,
+            type: CONFERENCE_WILL_LEAVE
+        });
+
+        it('notifies once when a joined conference is left for a redirect', () => {
+            const store = createTestStore(conference);
+
+            store.dispatch(willLeave(true));
+
+            expect(notifyConferenceLeft.mock.calls).toEqual([ [ 'room' ] ]);
+        });
+
+        it('does not notify for a redirect before the conference was joined', () => {
+            const store = createTestStore();
+
+            store.dispatch(willLeave(true));
+
+            expect(notifyConferenceLeft).not.toHaveBeenCalled();
+        });
+
+        it('does not notify for a redirect of another conference', () => {
+            const store = createTestStore(conference);
+
+            store.dispatch(willLeave(true, {}));
+
+            expect(notifyConferenceLeft).not.toHaveBeenCalled();
+        });
+
+        it('does not notify when it is not a redirect', () => {
+            const store = createTestStore(conference);
+
+            store.dispatch(willLeave());
+
+            expect(notifyConferenceLeft).not.toHaveBeenCalled();
+        });
     });
 });
