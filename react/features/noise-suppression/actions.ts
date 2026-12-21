@@ -32,7 +32,8 @@ export function setNoiseSuppressionEnabledState(enabled: boolean): any {
 let pendingChange: Promise<void> = Promise.resolve();
 
 /**
- * The maximum time, in milliseconds, a queued noise suppression change is waited for before moving on to the next one.
+ * The maximum time, in milliseconds, a caller waits for a queued noise suppression change. The change itself continues
+ * running, and the next queued change starts only after it finishes.
  */
 const CHANGE_TIMEOUT = 10_000;
 
@@ -56,7 +57,7 @@ function queueChange(change: () => Promise<void>): Promise<void> {
             throw error;
         }
 
-        logger.error(`Noise suppression change did not complete within ${CHANGE_TIMEOUT}ms, moving on`);
+        logger.error(`Noise suppression change did not complete within ${CHANGE_TIMEOUT}ms, not waiting for it any longer`);
     });
 }
 

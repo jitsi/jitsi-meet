@@ -2,6 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { toggleNoiseSuppression } from './actions';
 
+type TestState = {
+    'features/base/config': { noiseSuppression: Record<string, never>; };
+    'features/noise-suppression': { enabled: boolean; };
+};
+
+type TestAction = { enabled?: boolean; type: string; } | TestThunk;
+type TestDispatch = (action: TestAction) => unknown;
+type TestThunk = (dispatch: TestDispatch, getState: () => TestState) => unknown;
+
 const mocks = vi.hoisted(() => ({
     getLocalJitsiAudioTrack: vi.fn(),
     showErrorNotification: vi.fn(() => ({ type: 'SHOW_ERROR_NOTIFICATION' }))
@@ -18,7 +27,7 @@ vi.mock('../stream-effects/noise-suppression/NoiseSuppressionEffect', () => ({
 }));
 vi.mock('./functions', () => ({
     canEnableNoiseSuppression: () => true,
-    isNoiseSuppressionEnabled: (state: any) => state['features/noise-suppression'].enabled
+    isNoiseSuppressionEnabled: (state: TestState) => state['features/noise-suppression'].enabled
 }));
 vi.mock('./logger', () => ({ default: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 
@@ -30,16 +39,16 @@ vi.mock('./logger', () => ({ default: { error: vi.fn(), info: vi.fn(), warn: vi.
  */
 function makeStore(track: object) {
     let enabled = false;
-    const getState = () => ({
+    const getState = (): TestState => ({
         'features/base/config': { noiseSuppression: {} },
         'features/noise-suppression': { enabled }
     });
-    const dispatch: any = (action: any) => {
+    const dispatch: TestDispatch = action => {
         if (typeof action === 'function') {
             return action(dispatch, getState);
         }
         if (action.type === 'SET_NOISE_SUPPRESSION_ENABLED') {
-            enabled = action.enabled;
+            enabled = action.enabled ?? false;
         }
 
         return action;
@@ -89,8 +98,7 @@ describe('noise-suppression actions', () => {
         const firstToggle = store.dispatch(toggleNoiseSuppression());
 
         // Let the first queued change start and wait for its setEffect promise.
-        await Promise.resolve();
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
         expect(track.setEffect).toHaveBeenCalledTimes(1);
 
         // The queue times out, but the underlying setEffect call remains pending.
@@ -101,8 +109,7 @@ describe('noise-suppression actions', () => {
         // It must not call setEffect while the original track operation is still pending.
         const secondToggle = store.dispatch(toggleNoiseSuppression());
 
-        await Promise.resolve();
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
         expect(track.setEffect).toHaveBeenCalledTimes(1);
 
         // Once the first operation completes, the queued toggle runs against the updated state and disables it.
