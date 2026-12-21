@@ -142,6 +142,17 @@ describe('features/salesforce functions', () => {
             await expect(searchSalesforce(baseUrl, jwt, 'Acme')).rejects.toEqual({ error: 'Unauthorized' });
         });
 
+        it('searchSalesforce rejects with parse error when non-ok response is not JSON', async () => {
+            const parseError = new SyntaxError('Unexpected token < in JSON');
+
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+                ok: false,
+                json: () => Promise.reject(parseError)
+            } as Response));
+
+            await expect(searchSalesforce(baseUrl, jwt, 'Acme')).rejects.toBe(parseError);
+        });
+
         it('linkSession sends POST to link endpoint', async () => {
             const account: IAccountMatch = {
                 accountId: 'acc-1',
