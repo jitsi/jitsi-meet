@@ -2,7 +2,9 @@ import { Reducer } from 'redux';
 import { describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { getScreenshareParticipantIds } from '../base/participants/functions';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
+import { LAYOUTS } from '../video-layout/constants';
 
 import {
     CLEAR_STAGE_PARTICIPANTS,
@@ -10,11 +12,12 @@ import {
     SET_FILMSTRIP_VISIBLE,
     SET_STAGE_PARTICIPANTS
 } from './actionTypes';
-import { getPinnedActiveParticipants } from './functions.web';
+import { FILMSTRIP_TYPE } from './constants';
+import { getPinnedActiveParticipants, shouldDisplayThumbnailTint } from './functions.web';
 import './reducer';
 
 // functions.web imports these for its other selectors; the real modules need the whole app (i18next, interfaceConfig).
-vi.mock('../base/participants/functions', () => ({}));
+vi.mock('../base/participants/functions', () => ({ getScreenshareParticipantIds: vi.fn(() => []) }));
 vi.mock('../base/tracks/functions', () => ({}));
 vi.mock('../connection-indicator/functions', () => ({}));
 vi.mock('../shared-video/functions', () => ({}));
@@ -65,6 +68,30 @@ function reduce(state: IReduxState, action: { [key: string]: unknown; type: stri
         'features/filmstrip': reducer(state['features/filmstrip'], action)
     };
 }
+
+describe('shouldDisplayThumbnailTint', () => {
+    const state = { 'features/base/config': {} } as IReduxState;
+    const layout = LAYOUTS.STAGE_FILMSTRIP_VIEW;
+    const { MAIN, STAGE, SCREENSHARE } = FILMSTRIP_TYPE;
+
+    it('skips the track scan when the thumbnail cannot be tinted', () => {
+        const disabled = { 'features/base/config': { disableCameraTintForeground: true } } as IReduxState;
+
+        vi.mocked(getScreenshareParticipantIds).mockClear();
+        expect(shouldDisplayThumbnailTint(state, 'a', LAYOUTS.TILE_VIEW, MAIN, true)).toBe(false);
+        expect(shouldDisplayThumbnailTint(state, 'a', layout, STAGE, true)).toBe(false);
+        expect(shouldDisplayThumbnailTint(state, 'a', layout, SCREENSHARE, true)).toBe(false);
+        expect(shouldDisplayThumbnailTint(state, 'a', layout, MAIN, false)).toBe(false);
+        expect(shouldDisplayThumbnailTint(disabled, 'a', layout, MAIN, true)).toBe(false);
+        expect(getScreenshareParticipantIds).not.toHaveBeenCalled();
+    });
+
+    it('keeps a screen share owner visible while sharing', () => {
+        vi.mocked(getScreenshareParticipantIds).mockReturnValueOnce([ 'a' ]);
+        expect(shouldDisplayThumbnailTint(state, 'a', layout, MAIN, true)).toBe(false);
+        expect(shouldDisplayThumbnailTint(state, 'a', layout, MAIN, true)).toBe(true);
+    });
+});
 
 describe('getPinnedActiveParticipants', () => {
     it('returns the pinned active participants in stage order', () => {

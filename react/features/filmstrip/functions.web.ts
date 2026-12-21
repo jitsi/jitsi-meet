@@ -11,6 +11,7 @@ import {
     getParticipantCount,
     getParticipantCountWithFake,
     getPinnedParticipant,
+    getScreenshareParticipantIds,
     isScreenShareParticipant
 } from '../base/participants/functions';
 import { toState } from '../base/redux/functions';
@@ -784,6 +785,31 @@ export function isFilmstripDisabled(state: IReduxState) {
     const { filmstrip } = state['features/base/config'];
 
     return Boolean(filmstrip?.disabled);
+}
+
+/**
+ * Determines whether to tint a participant's camera thumbnail.
+ *
+ * @param {IReduxState} state - Redux state.
+ * @param {string} participantId - The thumbnail participant.
+ * @param {string} currentLayout - Current app layout.
+ * @param {string} filmstripType - The filmstrip containing the thumbnail.
+ * @param {boolean} isOnStage - Whether the participant is active on stage or on large video.
+ * @returns {boolean}
+ */
+export function shouldDisplayThumbnailTint(
+        state: IReduxState,
+        participantId: string,
+        currentLayout: string,
+        filmstripType: string,
+        isOnStage: boolean) {
+    return !state['features/base/config'].disableCameraTintForeground
+        && currentLayout !== LAYOUTS.TILE_VIEW
+        && filmstripType === FILMSTRIP_TYPE.MAIN
+        && isOnStage
+
+        // Only scan the tracks for screen share owners if the thumbnail would otherwise be tinted.
+        && !getScreenshareParticipantIds(state).includes(participantId);
 }
 
 /**
