@@ -4,7 +4,7 @@ import { isAdvancedAudioSettingsEnabled } from '../config/functions.any';
 import { isMobileBrowser } from '../environment/utils';
 import JitsiMeetJS, { JitsiTrackErrors, browser } from '../lib-jitsi-meet';
 import { gumPending, setAudioMuted } from '../media/actions';
-import { MEDIA_TYPE } from '../media/constants';
+import { CAMERA_FACING_MODE, MEDIA_TYPE } from '../media/constants';
 import { getStartWithAudioMuted } from '../media/functions';
 import { IGUMPendingState } from '../media/types';
 import { toState } from '../redux/functions';
@@ -211,6 +211,17 @@ export function isToggleCameraEnabled(stateful: IStateful) {
     const { videoInput } = state['features/base/devices'].availableDevices;
 
     return isMobileBrowser() && Number(videoInput?.length) > 1;
+}
+
+/**
+ * Determines whether a local camera video should be displayed mirrored.
+ *
+ * @param {boolean|undefined} localFlipX - The user's flip setting.
+ * @param {Object} [track] - The local video track being displayed.
+ * @returns {boolean}
+ */
+export function shouldMirrorLocalVideo(localFlipX?: boolean, track?: { getCameraFacingMode?: () => string | undefined; }) {
+    return Boolean(localFlipX) && track?.getCameraFacingMode?.() !== CAMERA_FACING_MODE.ENVIRONMENT;
 }
 /**
  * Applies audio constraints to the local Jitsi audio track.

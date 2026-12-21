@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { IStore } from '../../app/types';
 
-import { createLocalTracksF } from './functions.web';
+import { createLocalTracksF, shouldMirrorLocalVideo } from './functions.web';
 
 const mocks = vi.hoisted(() => {
     return {
@@ -51,5 +51,25 @@ describe('createLocalTracksF', () => {
             .rejects.toThrow('gum.permission_denied');
 
         expect(background.dispose).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('shouldMirrorLocalVideo', () => {
+    it('mirrors the front camera when the setting is on', () => {
+        expect(shouldMirrorLocalVideo(true, { getCameraFacingMode: () => 'user' })).toBe(true);
+    });
+
+    it('mirrors when the facing mode is unknown', () => {
+        expect(shouldMirrorLocalVideo(true, { getCameraFacingMode: () => undefined })).toBe(true);
+        expect(shouldMirrorLocalVideo(true)).toBe(true);
+    });
+
+    it('does not mirror the back camera', () => {
+        expect(shouldMirrorLocalVideo(true, { getCameraFacingMode: () => 'environment' })).toBe(false);
+    });
+
+    it('never mirrors when the setting is off', () => {
+        expect(shouldMirrorLocalVideo(false, { getCameraFacingMode: () => 'user' })).toBe(false);
+        expect(shouldMirrorLocalVideo(undefined)).toBe(false);
     });
 });

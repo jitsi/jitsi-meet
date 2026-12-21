@@ -2,6 +2,7 @@ import React from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import { Video } from '../../base/media/components/index';
+import { shouldMirrorLocalVideo } from '../../base/tracks/functions.web';
 
 /**
  * The type of the React {@code Component} props of {@link VideoInputPreview}.
@@ -58,7 +59,7 @@ const VideoInputPreview = ({ error, localFlipX, track }: IProps) => {
     return (
         <div className = { classes.container }>
             <Video
-                className = { cx(classes.video, localFlipX && 'flipVideoX') }
+                className = { cx(classes.video, shouldMirrorLocalVideo(localFlipX, track) && 'flipVideoX') }
                 id = 'settings_video_input_preview'
                 playsinline = { true }
                 videoTrack = {{ jitsiTrack: track }} />
