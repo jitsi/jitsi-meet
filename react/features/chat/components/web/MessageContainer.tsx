@@ -3,7 +3,7 @@ import React, { Component, RefObject } from 'react';
 import { scrollIntoView } from 'seamless-scroll-polyfill';
 
 import { groupMessagesBySender } from '../../../base/util/messageGrouping';
-import { MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../../constants';
+import { CHAT_HEADER_ID, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../../constants';
 import { IMessage } from '../../types';
 
 
@@ -138,7 +138,7 @@ export default class MessageContainer extends Component<IProps, IState> {
         return (
             <div id = 'chat-conversation-container'>
                 <div
-                    aria-labelledby = 'chat-header'
+                    aria-labelledby = { CHAT_HEADER_ID }
                     id = 'chatconversation'
                     onScroll = { this._onChatScroll }
                     ref = { this._messageListRef }

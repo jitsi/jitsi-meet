@@ -26,9 +26,9 @@ interface IProps {
     dialOutNumber: string;
 
     /**
-     * Handler used when user presses 'Enter'.
+     * Handler used when user presses 'Enter'. Not needed in a dialog, whose own Enter handling submits it.
      */
-    onSubmit: Function;
+    onSubmit?: Function;
 
     /**
      * Sets the dial out country.
@@ -64,6 +64,7 @@ const useStyles = makeStyles()(theme => {
 
 const CountryPicker = (props: IProps) => {
     const [ isOpen, setIsOpen ] = useState(false);
+    const [ focusLockActive, setFocusLockActive ] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const { classes } = useStyles();
 
@@ -92,11 +93,18 @@ const CountryPicker = (props: IProps) => {
     };
 
     const onCountrySelectorClick = () => {
-        setIsOpen(open => !open);
+        setIsOpen(open => {
+            if (open) {
+                setFocusLockActive(false);
+            }
+
+            return !open;
+        });
     };
 
     const onDropdownClose = () => {
         setIsOpen(false);
+        setFocusLockActive(false);
     };
 
     const onEntryClick = (country: { code: string; dialCode: string; name: string; }) => {
@@ -105,16 +113,21 @@ const CountryPicker = (props: IProps) => {
     };
 
     const onKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === ' ' || e.key === 'Enter') {
+        if (e.key === 'Enter') {
             e.preventDefault();
-            props.onSubmit();
+            props.onSubmit?.();
         }
     };
 
     return (
         /* eslint-disable react/jsx-no-bind */
         <Popover
-            content = { <CountryDropDown onEntryClick = { onEntryClick } /> }
+            content = { <CountryDropDown
+                focusActive = { focusLockActive }
+                onEntryClick = { onEntryClick }
+                selectedCode = { props.dialOutCountry.code } /> }
+            hasFocusableTrigger = { true }
+            onFocusLockActivation = { () => setFocusLockActive(true) }
             onPopoverClose = { onDropdownClose }
             position = 'bottom'
             trigger = 'click'
@@ -122,6 +135,7 @@ const CountryPicker = (props: IProps) => {
             <div className = { classes.container }>
                 <CountrySelector
                     country = { props.dialOutCountry }
+                    expanded = { isOpen }
                     onClick = { onCountrySelectorClick } />
                 <input
                     className = { classes.input }

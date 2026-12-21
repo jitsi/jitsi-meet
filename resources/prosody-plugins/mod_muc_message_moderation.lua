@@ -85,6 +85,8 @@ local st = require 'util.stanza';
 local id = require 'util.id';
 local jid = require 'util.jid';
 local datetime = require 'util.datetime';
+local b64encode = require 'util.encodings'.base64.encode;
+local hmac_sha256 = require 'util.hashes'.hmac_sha256;
 
 local ends_with = module:require 'util'.ends_with;
 
@@ -97,6 +99,7 @@ local MODERATE_NS = 'urn:xmpp:message-moderate:1';
 local RETRACT_NS = 'urn:xmpp:message-retract:1';
 local CORRECT_NS = 'urn:xmpp:message-correct:0';
 local HINTS_NS = 'urn:xmpp:hints';
+local OCCUPANT_ID_NS = 'urn:xmpp:occupant-id:0';
 
 -- Returns the id of the message the stanza asks to moderate and the optional
 -- reason, or nil when the stanza is not a moderation request.
@@ -279,6 +282,36 @@ function handle_moderation(origin, room, stanza, occupant, target_id, reason)
     return true;
 end
 
+-- The XEP-0421 occupant id of an occupant, computed the way the room does it in
+-- prosody's muc/occupant_id.lib.lua. Returns nil when the room has no salt yet.
+local function get_occupant_id(room, occupant)
+    if occupant.stable_id then
+        return occupant.stable_id;
+    end
+
+    local salt = room._data.occupant_id_salt;
+
+    return salt and b64encode(hmac_sha256(occupant.bare_jid, salt));
+end
+
+-- Whether the occupant is the author of a history entry. The nick alone does not
+-- tell: once the author has left, another occupant can join with the same nick.
+-- The room stamps every message with the XEP-0421 occupant id of its sender, so
+-- when the entry has one it has to be the id of the occupant as well.
+function is_author(room, entry, occupant)
+    if not occupant or entry.stanza.attr.from ~= occupant.nick then
+        return false;
+    end
+
+    local entry_occupant_id = entry.stanza:get_child('occupant-id', OCCUPANT_ID_NS);
+    if not entry_occupant_id then
+        return true;
+    end
+
+    local stored_id = entry_occupant_id.attr.id;
+    return stored_id ~= nil and stored_id == get_occupant_id(room, occupant);
+end
+
 function handle_correction(origin, room, stanza, occupant, target_id, body)
     local entry = find_history_entry(room, target_id);
 
@@ -296,7 +329,7 @@ function handle_correction(origin, room, stanza, occupant, target_id, body)
         return;
     end
 
-    if not occupant or entry.stanza.attr.from ~= occupant.nick then
+    if not is_author(room, entry, occupant) then
         module:log('warn', 'Rejected correction of %s from %s, authored by %s',
             target_id, occupant and occupant.nick, entry.stanza.attr.from);
         origin.send(st.error_reply(stanza, 'auth', 'forbidden', 'Only the author can correct a message'));
@@ -326,7 +359,7 @@ function handle_retraction(origin, room, stanza, occupant, target_id)
     -- With no entry the message has aged out of the room's history window, so
     -- there is nothing to remove and no author to check it against.
     if entry then
-        if not occupant or entry.stanza.attr.from ~= occupant.nick then
+        if not is_author(room, entry, occupant) then
             module:log('warn', 'Rejected retraction of %s from %s, authored by %s',
                 target_id, occupant and occupant.nick, entry.stanza.attr.from);
             origin.send(st.error_reply(stanza, 'auth', 'forbidden', 'Only the author can retract a message'));

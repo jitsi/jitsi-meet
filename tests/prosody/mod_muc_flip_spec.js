@@ -1,7 +1,7 @@
 import { xml } from '@xmpp/client';
 import assert from 'assert';
 
-
+import { prosodyShell } from './helpers/prosody_shell.js';
 import {
     enableLobby, getRoomParticipants, setAffiliation, setRoomMaxOccupants, setSessionContext
 } from './helpers/test_observer.js';
@@ -384,5 +384,62 @@ describe('mod_muc_flip', () => {
         });
 
     }); // lobby interactions
+
+    // -------------------------------------------------------------------------
+    // Join with a nick that is already taken
+    // -------------------------------------------------------------------------
+    describe('join with a taken nick', () => {
+
+        // With anonymous_strict, mod_muc_resource_validate lets a client join only with its own jid
+        // prefix as the nick, so it is unloaded here to let the join ask for the nick of another occupant.
+        before(() => prosodyShell('module:unload("muc_resource_validate", "conference.localhost")'));
+        after(() => prosodyShell('module:load("muc_resource_validate", "conference.localhost")'));
+
+        it('a flip join with the nick of another occupant leaves that occupant as it is', async () => {
+            const r = room();
+
+            await focusJoin(r);
+            await setRoomMaxOccupants(r, 10);
+
+            const moderator = await connect();
+
+            await setAffiliation(r, moderator.jid.split('/')[0], 'owner');
+            await moderator.joinRoom(r);
+
+            const device1 = await connect();
+
+            await setSessionContext(device1.jid, USER_A_ID, { flip: true });
+            await device1.joinRoom(r);
+
+            // Prosody runs the pre-join hooks for this join with the occupant that already holds the nick
+            // (the moderator) and rejects the join only afterwards.
+            const device2 = await connect();
+
+            await setSessionContext(device2.jid, USER_A_ID, { flip: true });
+
+            const conflict = await device2.joinRoom(r, moderator.nick, { extensions: [ xml('flip_device') ] });
+
+            assert.equal(conflict.attrs.type, 'error', 'joining with a taken nick must fail');
+            assert.ok(conflict.getChild('error')?.getChild('conflict'),
+                'joining with a taken nick must fail with conflict');
+
+            // The stored role shows in the next presence broadcast of the moderator.
+            const ownJid = `${r}/${moderator.nick}`;
+
+            await moderator.sendPresence(ownJid, [ xml('status', {}, 'after-conflict') ]);
+
+            const update = await moderator.waitForPresence(
+                s => s.attrs.from === ownJid && s.getChildText('status') === 'after-conflict');
+            const item = update.getChild('x', 'http://jabber.org/protocol/muc#user')?.getChild('item');
+
+            assert.equal(item?.attrs.role, 'moderator', 'nick holder must stay moderator');
+            assert.equal(item?.attrs.affiliation, 'owner', 'nick holder must stay owner');
+
+            const state = await getRoomParticipants(r);
+
+            assert.ok(!state.flip_participant_nick, 'no flip must be pending');
+            assert.ok(!state.kicked_participant_nick, 'no participant must be marked to be kicked');
+        });
+    }); // join with a taken nick
 
 });

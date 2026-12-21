@@ -118,6 +118,16 @@ export const SET_TOOLBAR_BUTTONS = 'SET_TOOLBAR_BUTTONS';
 export const SET_TOOLBAR_HOVERED = 'SET_TOOLBAR_HOVERED';
 
 /**
+ * The type of the action which keeps the Toolbox visible, separate from the hover state.
+ *
+ * {
+ *     type: SET_TOOLBOX_PINNED,
+ *     pinned: boolean
+ * }
+ */
+export const SET_TOOLBOX_PINNED = 'SET_TOOLBOX_PINNED';
+
+/**
  * The type of the (redux) action which enables/disables the Toolbox.
  *
  * {

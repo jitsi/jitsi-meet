@@ -6,7 +6,8 @@ import Avatar from '../../../base/avatar/components/Avatar';
 import { IParticipant } from '../../../base/participants/types';
 import ContextMenu from '../../../base/ui/components/web/ContextMenu';
 import ContextMenuItemGroup from '../../../base/ui/components/web/ContextMenuItemGroup';
-import { setVolume } from '../../../filmstrip/actions.web';
+import { getOwnValue } from '../../../base/util/helpers';
+import { setVolume, setVolumeMuted } from '../../../filmstrip/actions.web';
 import { showOverflowDrawer } from '../../../toolbox/functions.web';
 import { hasVoiceAgentMenuItems } from '../../functions.web';
 
@@ -87,12 +88,16 @@ const VoiceAgentContextMenu = ({
     const dispatch = useDispatch();
     const _overflowDrawer: boolean = useSelector(showOverflowDrawer);
     const { participantsVolume } = useSelector((state: IReduxState) => state['features/filmstrip']);
-    const _volume = participantsVolume[participant.id] ?? 1;
+    const _volume = getOwnValue(participantsVolume, participant.id) ?? 1;
 
     const clickHandler = useCallback(() => onSelect(true), [ onSelect ]);
 
     const _onVolumeChange = useCallback((value: number) => {
         dispatch(setVolume(participant.id, value));
+    }, [ participant.id, dispatch ]);
+
+    const _onVolumeMutedChange = useCallback((muted: boolean) => {
+        dispatch(setVolumeMuted(participant.id, muted));
     }, [ participant.id, dispatch ]);
 
     const hasItems = useSelector((state: IReduxState) => hasVoiceAgentMenuItems(state, Boolean(thumbnailMenu)));
@@ -124,9 +129,10 @@ const VoiceAgentContextMenu = ({
             {showVolumeSlider && (
                 <ContextMenuItemGroup>
                     <VolumeSlider
-                        initialValue = { _volume }
                         key = 'volume-slider'
-                        onChange = { _onVolumeChange } />
+                        onChange = { _onVolumeChange }
+                        onMutedChange = { _onVolumeMutedChange }
+                        value = { _volume } />
                 </ContextMenuItemGroup>
             )}
         </ContextMenu>

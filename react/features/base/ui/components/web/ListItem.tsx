@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useEffect, useRef } from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import { ACTION_TRIGGER } from '../../../../participants-pane/constants';
@@ -11,6 +11,16 @@ interface IProps {
      * List item actions.
      */
     actions: ReactNode;
+
+    /**
+     * 1-based position of this item in a virtualized list.
+     */
+    ariaPosinset?: number;
+
+    /**
+     * Total number of items in a virtualized list.
+     */
+    ariaSetsize?: number;
 
     /**
      * List item container class name.
@@ -83,14 +93,16 @@ const useStyles = makeStyles()(theme => {
     return {
         container: {
             alignItems: 'center',
+            boxSizing: 'border-box',
             color: theme.palette.listItemText,
             display: 'flex',
             ...theme.typography.bodyShortBold,
+            height: '56px',
             margin: `0 -${participantsPaneTheme.panePadding}px`,
+            overflow: 'hidden',
             padding: `${theme.spacing(2)} ${participantsPaneTheme.panePadding}px`,
             position: 'relative',
             boxShadow: 'inset 0px -1px 0px rgba(255, 255, 255, 0.15)',
-            minHeight: '40px',
 
             '&:hover, &:focus-within': {
                 backgroundColor: theme.palette.listItemHover,
@@ -110,6 +122,7 @@ const useStyles = makeStyles()(theme => {
 
             [`@media(max-width: ${participantsPaneTheme.MD_BREAKPOINT})`]: {
                 ...theme.typography.bodyShortBoldLarge,
+                height: '72px',
                 padding: `${theme.spacing(3)} ${participantsPaneTheme.panePadding}px`
             }
         },
@@ -190,6 +203,8 @@ const useStyles = makeStyles()(theme => {
 
 const ListItem = ({
     actions,
+    ariaPosinset,
+    ariaSetsize,
     className,
     defaultName,
     icon,
@@ -206,7 +221,10 @@ const ListItem = ({
 }: IProps) => {
     const { classes, cx } = useStyles();
     const isMobile = isMobileBrowser();
-    let timeoutHandler: number;
+
+    const timeoutHandler = useRef<number>();
+
+    useEffect(() => () => clearTimeout(timeoutHandler.current), []);
 
     /**
      * Set calling long press handler after x milliseconds.
@@ -217,7 +235,8 @@ const ListItem = ({
     function _onTouchStart(e: React.TouchEvent) {
         const target = e.touches[0].target;
 
-        timeoutHandler = window.setTimeout(() => onLongPress?.(target), 600);
+        clearTimeout(timeoutHandler.current);
+        timeoutHandler.current = window.setTimeout(() => onLongPress?.(target), 600);
     }
 
     /**
@@ -227,7 +246,7 @@ const ListItem = ({
      * @returns {void}
      */
     function _onTouchMove() {
-        clearTimeout(timeoutHandler);
+        clearTimeout(timeoutHandler.current);
     }
 
     /**
@@ -237,12 +256,14 @@ const ListItem = ({
      * @returns {void}
      */
     function _onTouchEnd() {
-        clearTimeout(timeoutHandler);
+        clearTimeout(timeoutHandler.current);
     }
 
     return (
         <div
             aria-label = { defaultName }
+            aria-posinset = { ariaPosinset }
+            aria-setsize = { ariaSetsize }
             className = { cx('list-item-container',
                 classes.container,
                 isHighlighted && classes.highlighted,

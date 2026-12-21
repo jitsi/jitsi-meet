@@ -104,17 +104,25 @@ const SpeakerEntry = (props: IProps) => {
     }
 
     /**
-     * Key pressed handler for the entry.
+     * KeyDown handler for the entry.
      *
      * @param {Object} e - The event.
      * @private
      *
      * @returns {void}
      */
-    function _onKeyPress(e: React.KeyboardEvent) {
+    function _onKeyDown(e: React.KeyboardEvent) {
+        // Let the Test button handle its own keys.
+        if (e.target !== e.currentTarget) {
+            return;
+        }
+
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            props.onClick(props.deviceId);
+
+            if (!e.repeat) {
+                props.onClick(props.deviceId);
+            }
         }
     }
 
@@ -125,7 +133,7 @@ const SpeakerEntry = (props: IProps) => {
      * @param {Object} e - The synthetic event.
      * @returns {void}
      */
-    async function _onTestButtonClick(e: React.KeyboardEvent | React.MouseEvent) {
+    async function _onTestButtonClick(e: React.MouseEvent) {
         e.stopPropagation();
 
         try {
@@ -148,7 +156,7 @@ const SpeakerEntry = (props: IProps) => {
             aria-setsize = { length }
             className = { classes.container }
             onClick = { _onClick }
-            onKeyPress = { _onKeyPress }
+            onKeyDown = { _onKeyDown }
             role = 'menuitemradio'
             tabIndex = { 0 }>
             <ContextMenuItem
@@ -166,7 +174,6 @@ const SpeakerEntry = (props: IProps) => {
                 className = { cx(classes.testButton, 'testButton') }
                 label = { testLabel }
                 onClick = { _onTestButtonClick }
-                onKeyPress = { _onTestButtonClick }
                 type = { BUTTON_TYPES.SECONDARY } />
         </li>
     );

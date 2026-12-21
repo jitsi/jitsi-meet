@@ -1,5 +1,6 @@
 import createCache, { EmotionCache } from '@emotion/cache';
 
+import { getName } from '../app/functions';
 import { IReduxState, IStore } from '../app/types';
 import { getURLWithoutParams } from '../base/connection/utils';
 import { MEDIA_TYPE, VIDEO_TYPE } from '../base/media/constants';
@@ -807,7 +808,7 @@ function awaitSecondScreenLoad(win: Window): Promise<SecondScreenLoadResult> {
 function buildWindow(win: Window): HTMLElement {
     const doc = win.document;
 
-    doc.title = 'Jitsi Meet';
+    doc.title = getName();
     Object.assign(doc.documentElement.style, { height: '100%' });
 
     // The popup does not load the app's global stylesheet, so set the base

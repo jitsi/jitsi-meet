@@ -3,7 +3,7 @@ import assert from 'assert';
 
 import { mintAsapToken } from './helpers/jwt.js';
 import { prosodyShell } from './helpers/prosody_shell.js';
-import { disableLobby, enableLobby, setAffiliation } from './helpers/test_observer.js';
+import { disableLobby, enableLobby, setAffiliation, setRoomMaxOccupants } from './helpers/test_observer.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
 const CONFERENCE = 'conference.localhost';
@@ -186,6 +186,53 @@ describe('mod_muc_lobby_rooms', () => {
             const presence = await c.joinRoom(r); // no displayName needed for whitelisted
 
             assert.notEqual(presence.attrs.type, 'error', 'whitelisted domain must bypass lobby');
+        });
+
+        it('a password join with a taken nick leaves the nick holder\'s role unchanged', async () => {
+            const r = room();
+            const focus = await focusJoin(r);
+
+            const moderator = await connect();
+
+            await setAffiliation(r, moderator.jid.split('/')[0], 'owner');
+
+            const joined = await moderator.joinRoom(r, undefined, { displayName: 'Moderator' });
+
+            assert.equal(getRoleAndAffiliation(joined).role, 'moderator', 'owner must join as moderator');
+
+            await focus.setRoomPassword(r, 'testpass');
+            await enableLobby(r);
+
+            // The transcriber account is not on an anonymous domain, so mod_muc_resource_validate lets it
+            // ask for a nick other than its own jid prefix.
+            const other = await connect({
+                domain: 'recorder.localhost',
+                username: 'transcriber',
+                password: 'transcribersecret'
+            });
+
+            // Prosody runs the pre-join hooks for this join with the occupant that already holds the nick
+            // (the moderator) and rejects the join only afterwards.
+            const conflict = await other.joinRoom(r, moderator.nick, {
+                password: 'testpass',
+                displayName: 'Other'
+            });
+
+            assert.equal(conflict.attrs.type, 'error', 'joining with a taken nick must fail');
+            assert.ok(conflict.getChild('error')?.getChild('conflict'),
+                'joining with a taken nick must fail with conflict');
+
+            // The stored role shows in the next presence broadcast of the moderator.
+            const ownJid = `${r}/${moderator.nick}`;
+
+            await moderator.sendPresence(ownJid, [ xml('status', {}, 'after-conflict') ]);
+
+            const update = await moderator.waitForPresence(
+                s => s.attrs.from === ownJid && s.getChildText('status') === 'after-conflict');
+            const { role, affiliation } = getRoleAndAffiliation(update);
+
+            assert.equal(role, 'moderator', 'nick holder must stay moderator');
+            assert.equal(affiliation, 'owner', 'nick holder must stay owner');
         });
     });
 
@@ -448,6 +495,234 @@ describe('mod_muc_lobby_rooms', () => {
     });
 
     // -------------------------------------------------------------------------
+    // muc#admin set — several items in one query
+    // -------------------------------------------------------------------------
+    //
+    // When the lobby is enabled the client sends one query with an item for
+    // every participant, so that it does not hit the rate limits in a big room.
+    describe('admin-set with several items', () => {
+
+        const ADMIN_NS = 'http://jabber.org/protocol/muc#admin';
+
+        /**
+         * Returns the bare JID of a client.
+         * @param {object} c
+         * @returns {string}
+         */
+        const bareJid = c => c.jid.split('/')[0];
+
+        /**
+         * Returns `count` items which grant membership to different users.
+         * @param {number} count
+         * @returns {Array<object>}
+         */
+        const memberItems = count => Array.from({ length: count }, (_, i) => {
+            return { jid: `user-${i}@localhost`,
+                affiliation: 'member' };
+        });
+
+        /**
+         * Joins a client as an owner to a new room.
+         * @returns {Promise<{ r: string, focus: object, owner: object }>}
+         */
+        async function roomWithOwner() {
+            const r = room();
+            const focus = await focusJoin(r);
+            const owner = await connect();
+
+            await owner.joinRoom(r, undefined, { displayName: 'Owner' });
+            await setAffiliation(r, bareJid(owner), 'owner');
+
+            return { r,
+                focus,
+                owner };
+        }
+
+        /**
+         * Returns the JIDs of the members of a room, as listed for an owner.
+         * @param {object} owner
+         * @param {string} roomJid
+         * @returns {Promise<Array<string>>}
+         */
+        async function getMembers(owner, roomJid) {
+            const id = `members-${roomJid}`;
+
+            await owner.sendRaw(xml('iq', { type: 'get',
+                to: roomJid,
+                id },
+                xml('query', { xmlns: ADMIN_NS }, xml('item', { affiliation: 'member' }))));
+
+            const list = await owner.waitForIq(s => s.attrs.id === id);
+
+            assert.equal(list.attrs.type, 'result', 'an owner must be able to list the members');
+
+            return list.getChild('query', ADMIN_NS).getChildren('item')
+                .map(i => i.attrs.jid);
+        }
+
+        /**
+         * Checks that no reply follows the one that the query already got.
+         * @param {object} c
+         * @param {object} reply The reply to the query.
+         * @returns {Promise<void>}
+         */
+        async function expectNoMoreReplies(c, reply) {
+            const another = await c.waitForIq(s => s.attrs.id === reply.attrs.id, 500)
+                .then(() => true, () => false);
+
+            assert.strictEqual(another, false, 'there must be one reply for the whole query');
+        }
+
+        /**
+         * Checks the condition of an error reply.
+         * @param {object} reply
+         * @param {string} condition
+         * @returns {void}
+         */
+        function assertError(reply, condition) {
+            assert.equal(reply.attrs.type, 'error', 'the reply must be an error');
+            assert.ok(reply.getChild('error')?.getChild(condition), `error condition must be ${condition}`);
+        }
+
+        /**
+         * Returns the text of an error reply.
+         * @param {object} reply
+         * @returns {string|undefined}
+         */
+        const errorText = reply => reply.getChild('error')?.getChildText('text') ?? undefined;
+
+        it('applies all the items of a big query and replies once', async () => {
+            const { r, owner } = await roomWithOwner();
+            const items = memberItems(500);
+            const reply = await owner.sendMucAdminItems(r, items);
+
+            assert.equal(reply.attrs.type, 'result', 'the query must succeed');
+            await expectNoMoreReplies(owner, reply);
+
+            assert.deepEqual((await getMembers(owner, r)).sort(), items.map(i => i.jid).sort(),
+                'every item must be applied');
+        });
+
+        it('applies the rest of the items when some fail and replies once with the first error', async () => {
+            const { r, owner } = await roomWithOwner();
+            const [ first, second, third ] = memberItems(3);
+            const reply = await owner.sendMucAdminItems(r, [
+                first,
+                { nick: 'nobody',
+                    role: 'none' },
+                second,
+                {},
+                third
+            ]);
+
+            assert.equal(reply.attrs.type, 'error', 'the reply must be an error');
+            assert.ok(!reply.getChild('error').getChild('bad-request'), 'the error must be the one of the first item');
+            assert.match(errorText(reply), /^nobody/, 'the error must name the item');
+            await expectNoMoreReplies(owner, reply);
+
+            assert.deepEqual((await getMembers(owner, r)).sort(), [ first.jid, second.jid, third.jid ].sort(),
+                'the valid items must be applied');
+        });
+
+        for (const [ description, malformed, text ] of [
+            [ 'an empty address', { jid: '',
+                affiliation: 'member' }, undefined ],
+            [ 'an address with a resource', { jid: 'user@localhost/resource',
+                affiliation: 'member' }, 'user@localhost/resource: Bare JID expected, got full JID' ],
+            [ 'a nick with a character that is not allowed', { nick: 'user\u0085',
+                role: 'none' }, 'user\u0085: invalid nickname' ]
+        ]) {
+            it(`stops at ${description} and replies once`, async () => {
+                const { r, owner } = await roomWithOwner();
+                const [ first, second ] = memberItems(2);
+                const reply = await owner.sendMucAdminItems(r, [ first, malformed, second, malformed ]);
+
+                assertError(reply, 'jid-malformed');
+                assert.strictEqual(errorText(reply), text, 'the error must name the item');
+                await expectNoMoreReplies(owner, reply);
+
+                assert.deepEqual(await getMembers(owner, r), [ first.jid ],
+                    'only the items before the malformed one must be applied');
+            });
+        }
+
+        it('shortens a long address in the error', async () => {
+            const { r, owner } = await roomWithOwner();
+            const reply = await owner.sendMucAdminItems(r, [ { jid: `${'a'.repeat(300)}@localhost/resource`,
+                affiliation: 'member' } ]);
+
+            assertError(reply, 'jid-malformed');
+            assert.ok(errorText(reply).startsWith(`${'a'.repeat(100)}...: `), `unexpected text: ${errorText(reply)}`);
+        });
+
+        it('replies once when no item is valid', async () => {
+            const { r, owner } = await roomWithOwner();
+            const reply = await owner.sendMucAdminItems(r, Array(50).fill({}));
+
+            assertError(reply, 'bad-request');
+            await expectNoMoreReplies(owner, reply);
+        });
+
+        it('replies with bad-request to a query without items', async () => {
+            const { r, owner } = await roomWithOwner();
+
+            assertError(await owner.sendMucAdminItems(r, []), 'bad-request');
+        });
+
+        it('replies once with forbidden to a user who is not in the room', async () => {
+            const { r, owner } = await roomWithOwner();
+            const other = await connect();
+            const reply = await other.sendMucAdminItems(r, [ {}, ...memberItems(50) ]);
+
+            assertError(reply, 'forbidden');
+            await expectNoMoreReplies(other, reply);
+            assert.deepEqual(await getMembers(owner, r), [], 'no item must be applied');
+        });
+
+        it('replies once with forbidden to a participant', async () => {
+            const { r, owner } = await roomWithOwner();
+            const guest = await connect();
+
+            await guest.joinRoom(r, undefined, { displayName: 'Guest' });
+
+            const reply = await guest.sendMucAdminItems(r, memberItems(50));
+
+            assertError(reply, 'forbidden');
+            await expectNoMoreReplies(guest, reply);
+            assert.deepEqual(await getMembers(owner, r), [], 'no item must be applied');
+        });
+
+        it('lets a moderator without an affiliation change the roles of several participants', async () => {
+            const r = room();
+            const focus = await focusJoin(r);
+            const [ host, guest1, guest2 ] = [ await connect(), await connect(), await connect() ];
+            const nickOf = c => c.jid.split('@')[0].slice(0, 8);
+
+            // The test server allows only two occupants by default.
+            await setRoomMaxOccupants(r, 10);
+
+            for (const c of [ host, guest1, guest2 ]) {
+                const presence = await c.joinRoom(r, undefined, { displayName: 'Participant' });
+
+                assert.notEqual(presence.attrs.type, 'error', `join must succeed: ${presence}`);
+            }
+            await focus.grantModerator(r, nickOf(host));
+
+            const reply = await host.sendMucAdminItems(r, [ guest1, guest2 ].map(c => {
+                return { nick: nickOf(c),
+                    role: 'none' };
+            }));
+
+            assert.equal(reply.attrs.type, 'result', 'the query must succeed');
+            await expectNoMoreReplies(host, reply);
+
+            for (const c of [ guest1, guest2 ]) {
+                await c.waitForPresenceFrom(`${r}/${nickOf(c)}`, { type: 'unavailable' });
+            }
+        });
+    });
+
+    // -------------------------------------------------------------------------
     // mediated invites (XEP-0045 §7.8.2)
     // -------------------------------------------------------------------------
     describe('mediated invite', () => {
@@ -556,6 +831,52 @@ describe('mod_muc_lobby_rooms', () => {
                 `unexpected children: ${childNames.join(', ')}`);
             assert.notEqual(received.getChildText('body'), 'text from host',
                 'the sender body must not be copied');
+        });
+
+        it('relays all the invites of one message, each with its own id', async () => {
+            const { r, host, guest } = await roomWithHostAndGuest();
+            const second = await connect();
+
+            await host.sendRaw(xml('message', { to: r,
+                id: 'several-invites' },
+                xml('x', { xmlns: MUC_NS },
+                    xml('invite', { to: guest.jid }),
+                    xml('invite', { to: second.jid }))));
+
+            const ids = [
+                (await guest.waitForMessage(isInvite)).attrs.id,
+                (await second.waitForMessage(isInvite)).attrs.id
+            ];
+
+            assert.ok(ids.every(Boolean), 'every invite must have an id');
+            assert.equal(new Set([ ...ids, 'several-invites' ]).size, 3, 'the ids must be different');
+        });
+
+        it('stops at an invite with a malformed address and replies once', async () => {
+            const { r, host, guest } = await roomWithHostAndGuest();
+            const second = await connect();
+            const isError = s => s.attrs.type === 'error' && s.attrs.from === r;
+
+            await host.sendRaw(xml('message', { to: r },
+                xml('x', { xmlns: MUC_NS },
+                    xml('invite', { to: guest.jid }),
+                    xml('invite', { to: '' }),
+                    xml('invite', { to: second.jid }),
+                    xml('invite', { to: '' }))));
+
+            await guest.waitForMessage(isInvite);
+
+            const error = await host.waitForMessage(isError);
+
+            assert.ok(error.getChild('error')?.getChild('jid-malformed'), 'error condition must be jid-malformed');
+
+            const another = await host.waitForMessage(isError, 500).then(() => true, () => false);
+
+            assert.strictEqual(another, false, 'there must be one error for the whole message');
+
+            const relayed = await second.waitForMessage(isInvite, 500).then(() => true, () => false);
+
+            assert.strictEqual(relayed, false, 'the invites after the malformed one must not be relayed');
         });
 
         it('rejects an invite from a participant', async () => {

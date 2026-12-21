@@ -16,10 +16,11 @@ import { IParticipant } from '../../../base/participants/types';
 import { isParticipantAudioMuted } from '../../../base/tracks/functions.any';
 import ContextMenu from '../../../base/ui/components/web/ContextMenu';
 import ContextMenuItemGroup from '../../../base/ui/components/web/ContextMenuItemGroup';
+import { getOwnValue } from '../../../base/util/helpers';
 import { getBreakoutRooms, getCurrentRoomId, isInBreakoutRoom } from '../../../breakout-rooms/functions';
 import { IRoom } from '../../../breakout-rooms/types';
 import { displayVerification } from '../../../e2ee/functions';
-import { setVolume } from '../../../filmstrip/actions.web';
+import { setVolume, setVolumeMuted } from '../../../filmstrip/actions.web';
 import { isStageFilmstripAvailable } from '../../../filmstrip/functions.web';
 import SendToSecondScreenButton from '../../../multi-screen/components/SendToSecondScreenButton';
 import { ISecondScreenSource } from '../../../multi-screen/types';
@@ -153,7 +154,7 @@ const ParticipantContextMenu = ({
     const { disableDemote, disableKick, disableGrantModerator } = remoteVideoMenu;
     const { participantsVolume } = useSelector((state: IReduxState) => state['features/filmstrip']);
     const _volume = (participant?.local ?? true ? undefined
-        : participant?.id ? participantsVolume[participant?.id] : undefined) ?? 1;
+        : getOwnValue(participantsVolume, participant?.id)) ?? 1;
     const isBreakoutRoom = useSelector(isInBreakoutRoom);
     const isModerationSupported = useSelector((state: IReduxState) => isAvModerationSupported()(state));
     const raisedHands = hasRaisedHand(participant);
@@ -167,7 +168,11 @@ const ParticipantContextMenu = ({
 
     const _onVolumeChange = useCallback(value => {
         dispatch(setVolume(participant.id, value));
-    }, [ setVolume, dispatch ]);
+    }, [ participant.id, dispatch ]);
+
+    const _onVolumeMutedChange = useCallback((muted: boolean) => {
+        dispatch(setVolumeMuted(participant.id, muted));
+    }, [ participant.id, dispatch ]);
 
     const _getCurrentParticipantId = useCallback(() => {
         const drawer = _overflowDrawer && !thumbnailMenu;
@@ -397,9 +402,10 @@ const ParticipantContextMenu = ({
             {showVolumeSlider && (
                 <ContextMenuItemGroup>
                     <VolumeSlider
-                        initialValue = { _volume }
                         key = 'volume-slider'
-                        onChange = { _onVolumeChange } />
+                        onChange = { _onVolumeChange }
+                        onMutedChange = { _onVolumeMutedChange }
+                        value = { _volume } />
                 </ContextMenuItemGroup>
             )}
             {breakoutRoomsButtons.length > 0 && (

@@ -29,12 +29,9 @@ export default abstract class PreMeetingScreen extends BasePageObject {
 
         await displayNameInput.click();
 
-        // element.clear does not always work, make sure we delete the content
-        await displayNameInput.clearValue();
-
-        // The WebDriver "clear" command unfocuses the element afterwards. Chromedriver skips that step but
-        // geckodriver follows it, so without this click the keys below would go to the page body in Firefox.
-        await displayNameInput.click();
+        // Select the current name, so that the keys below replace it. Do not use the WebDriver "clear" command: it
+        // empties the element without React noticing, and the next render of the screen puts the old name back.
+        await this.participant.execute(() => (document.activeElement as HTMLInputElement).select());
 
         await this.participant.driver.keys(displayName);
     }

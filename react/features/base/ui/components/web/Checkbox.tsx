@@ -76,6 +76,7 @@ const useStyles = makeStyles()(theme => {
             marginRight: '15px',
             position: 'relative',
             cursor: 'pointer',
+            flexShrink: 0,
 
             '& input[type="checkbox"], & input[type="radio"]': {
                 appearance: 'none',

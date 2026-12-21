@@ -168,6 +168,23 @@ describe('mod_filter_iq_rayo (feature-based authorization)', () => {
 
             assert.strictEqual(iqs.length, 0);
         });
+
+        // jicofo and jigasi compare the name exactly. A dial to the name in
+        // another case is a dial to an address for them, so it needs outbound-call.
+        for (const dialTo of [ 'JITSI_MEET_TRANSCRIBE', 'Jitsi_Meet_Transcribe' ]) {
+
+            it(`gates a dial to ${dialTo} by outbound-call`, async () => {
+                const blocked = await setup({ context: { features: { transcription: true } } });
+
+                assert.strictEqual((await sendAndCollect(blocked.client, blocked.room, { dialTo })).length, 0);
+
+                const allowed = await setup({ context: { features: { 'outbound-call': true } } });
+                const iqs = await sendAndCollect(allowed.client, allowed.room, { dialTo });
+
+                assert.strictEqual(iqs.length, 1);
+                assert.strictEqual(iqs[0].dial_to, dialTo);
+            });
+        }
     });
 
     // ─── JvbRoomName header validation ──────────────────────────────────────

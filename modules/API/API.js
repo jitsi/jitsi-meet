@@ -5,14 +5,19 @@ import { createApiEvent } from '../../react/features/analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../react/features/analytics/functions';
 import {
     approveParticipantAudio,
+    approveParticipantDesktop,
     approveParticipantVideo,
     rejectParticipantAudio,
+    rejectParticipantDesktop,
     rejectParticipantVideo,
     requestDisableAudioModeration,
+    requestDisableDesktopModeration,
     requestDisableVideoModeration,
     requestEnableAudioModeration,
+    requestEnableDesktopModeration,
     requestEnableVideoModeration
 } from '../../react/features/av-moderation/actions';
+import { MEDIA_TYPE as AV_MODERATION_MEDIA_TYPE } from '../../react/features/av-moderation/constants';
 import { isEnabledFromState, isForceMuted } from '../../react/features/av-moderation/functions';
 import {
     endConference,
@@ -78,7 +83,9 @@ import {
     setPrivateMessageRecipient,
     toggleChat
 } from '../../react/features/chat/actions';
-import { openChat } from '../../react/features/chat/actions.web';
+import { openChat, openChatTab } from '../../react/features/chat/actions.web';
+import { ChatTabs } from '../../react/features/chat/constants';
+import { getFocusedTab } from '../../react/features/chat/functions';
 import { showDesktopPicker } from '../../react/features/desktop-picker/actions';
 import {
     processExternalDeviceRequest
@@ -151,6 +158,12 @@ import { muteAllParticipants, muteRemote } from '../../react/features/video-menu
 import { setVideoQuality } from '../../react/features/video-quality/actions';
 import { toggleBackgroundEffect, toggleBlurredBackgroundEffect } from '../../react/features/virtual-background/actions';
 import { VIRTUAL_BACKGROUND_TYPE } from '../../react/features/virtual-background/constants';
+import { approveRequest, demoteRequest, denyRequest } from '../../react/features/visitors/actions';
+import {
+    getPromotionRequests,
+    iAmVisitor,
+    isVisitorsSupported
+} from '../../react/features/visitors/functions';
 import { allowVoiceAgent, declineVoiceAgent } from '../../react/features/voice-agents/actions';
 import { toggleWhiteboard } from '../../react/features/whiteboard/actions.web';
 import { getJitsiMeetTransport } from '../transport';
@@ -161,6 +174,14 @@ import {
 } from './constants';
 
 const logger = Logger.getLogger('api:core');
+
+const chatTabsByName = new Map([
+    [ 'chat', ChatTabs.CHAT ],
+    [ 'polls', ChatTabs.POLLS ],
+    [ 'captions', ChatTabs.CLOSED_CAPTIONS ],
+    [ 'files', ChatTabs.FILE_SHARING ]
+]);
+const chatTabNames = new Map(Array.from(chatTabsByName, ([ name, tab ]) => [ tab, name ]));
 
 /**
  * List of the available commands.
@@ -204,6 +225,34 @@ function requestError(message) {
 }
 
 /**
+ * Answers the request of a visitor to join the main room. The visitors component can only answer a request it
+ * knows about, so a request that is not pending is ignored.
+ *
+ * @param {string} id - The ID of the visitor, as in the visitorPromotionRequested event.
+ * @param {boolean} approved - Whether the visitor may join the main room.
+ * @returns {void}
+ */
+function answerVisitorPromotionRequest(id, approved) {
+    const state = APP.store.getState();
+
+    if (!isLocalParticipantModerator(state)) {
+        logger.error('Missing moderator rights to answer a visitor request to join');
+
+        return;
+    }
+
+    const request = getPromotionRequests(state).find(r => r.from === id);
+
+    if (!request) {
+        logger.error(`No pending request to join from visitor ${id}`);
+
+        return;
+    }
+
+    APP.store.dispatch(approved ? approveRequest(request) : denyRequest(request));
+}
+
+/**
  * Initializes supported commands.
  *
  * @returns {void}
@@ -221,6 +270,13 @@ function initCommands() {
         'answer-knocking-participant': (id, approved) => {
             APP.store.dispatch(answerKnockingParticipant(id, approved));
         },
+        'approve-desktop': participantId => {
+            if (!isLocalParticipantModerator(APP.store.getState())) {
+                return;
+            }
+
+            APP.store.dispatch(approveParticipantDesktop(participantId));
+        },
         'approve-video': participantId => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
                 return;
@@ -234,6 +290,29 @@ function initCommands() {
             }
 
             APP.store.dispatch(approveParticipantAudio(participantId));
+        },
+        'approve-visitor': id => {
+            answerVisitorPromotionRequest(id, true);
+        },
+        'demote-to-visitor': participantId => {
+            const state = APP.store.getState();
+            const localId = getLocalParticipant(state)?.id;
+            const id = participantId || localId;
+
+            if (!id || iAmVisitor(state) || !isVisitorsSupported(state)) {
+                logger.error('Cannot demote to visitor: not in the main room or visitors are not supported');
+
+                return;
+            }
+
+            // Every participant can leave the main room, only a moderator can move another participant.
+            if (id !== localId && !isLocalParticipantModerator(state)) {
+                logger.error('Missing moderator rights to demote another participant to visitor');
+
+                return;
+            }
+
+            APP.store.dispatch(demoteRequest(id));
         },
         'auto-assign-to-breakout-rooms': () => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
@@ -316,6 +395,18 @@ function initCommands() {
         'toggle-lobby': enabled => {
             APP.store.dispatch(toggleLobbyMode(enabled));
         },
+        'open-chat-tab': name => {
+            const tab = chatTabsByName.get(name);
+
+            if (!tab) {
+                logger.warn(`Ignoring openChatTab command for an unknown tab: ${name}`);
+
+                return;
+            }
+
+            sendAnalytics(createApiEvent('chat.tab.opened', { tab: name }));
+            APP.store.dispatch(openChatTab(tab));
+        },
         'password': password => {
             const { conference, passwordRequired }
                 = APP.store.getState()['features/base/conference'];
@@ -395,9 +486,23 @@ function initCommands() {
                 return;
             }
 
-            const reject = mediaType === MEDIA_TYPE.VIDEO ? rejectParticipantVideo : rejectParticipantAudio;
+            const type = mediaType || AV_MODERATION_MEDIA_TYPE.AUDIO;
+            const reject = {
+                [AV_MODERATION_MEDIA_TYPE.AUDIO]: rejectParticipantAudio,
+                [AV_MODERATION_MEDIA_TYPE.DESKTOP]: rejectParticipantDesktop,
+                [AV_MODERATION_MEDIA_TYPE.VIDEO]: rejectParticipantVideo
+            }[type];
+
+            if (!reject) {
+                logger.error(`reject-participant: unsupported media type ${type}`);
+
+                return;
+            }
 
             APP.store.dispatch(reject(participantId));
+        },
+        'reject-visitor': id => {
+            answerVisitorPromotionRequest(id, false);
         },
         'remove-breakout-room': breakoutRoomJid => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
@@ -532,16 +637,22 @@ function initCommands() {
                 return;
             }
 
-            const enable = mediaType === MEDIA_TYPE.VIDEO
-                ? requestEnableVideoModeration : requestEnableAudioModeration;
-            const disable = mediaType === MEDIA_TYPE.VIDEO
-                ? requestDisableVideoModeration : requestDisableAudioModeration;
+            const type = mediaType || AV_MODERATION_MEDIA_TYPE.AUDIO;
+            const actions = {
+                [AV_MODERATION_MEDIA_TYPE.AUDIO]: [ requestEnableAudioModeration, requestDisableAudioModeration ],
+                [AV_MODERATION_MEDIA_TYPE.DESKTOP]: [ requestEnableDesktopModeration, requestDisableDesktopModeration ],
+                [AV_MODERATION_MEDIA_TYPE.VIDEO]: [ requestEnableVideoModeration, requestDisableVideoModeration ]
+            }[type];
 
-            if (enabled) {
-                APP.store.dispatch(enable());
-            } else {
-                APP.store.dispatch(disable());
+            if (!actions) {
+                logger.error(`toggle-moderation: unsupported media type ${type}`);
+
+                return;
             }
+
+            const [ enable, disable ] = actions;
+
+            APP.store.dispatch(enabled ? enable() : disable());
         },
         'toggle-participants-pane': enabled => {
             const toggleParticipantsPane = enabled
@@ -1212,6 +1323,14 @@ function initCommands() {
         case 'is-start-silent':
             callback(Boolean(APP.store.getState()['features/base/config'].startSilent));
             break;
+        case 'get-visitor-promotion-requests':
+            callback(getPromotionRequests(APP.store.getState()).map(({ from, nick }) => {
+                return {
+                    displayName: nick,
+                    id: from
+                };
+            }));
+            break;
         case 'get-content-sharing-participants': {
             const sharingParticipantIds = getScreenshareParticipantIds(APP.store.getState());
 
@@ -1500,10 +1619,13 @@ class API {
      * @returns {void}
      */
     notifyChatUpdated(unreadCount, isOpen) {
+        const focusedTab = isOpen ? getFocusedTab(APP.store.getState()) : undefined;
+
         this._sendEvent({
             name: 'chat-updated',
             unreadCount,
-            isOpen
+            isOpen,
+            tab: chatTabNames.get(focusedTab) ?? null
         });
     }
 
@@ -1616,6 +1738,35 @@ class API {
             name: 'moderation-participant-rejected',
             id: participantId,
             mediaType
+        });
+    }
+
+    /**
+     * Notify the external application that a visitor asked to join the main room. Only moderators receive it.
+     *
+     * @param {string} id - The ID of the visitor, to pass to the approveVisitor and rejectVisitor commands.
+     * @param {string} displayName - The display name of the visitor.
+     * @returns {void}
+     */
+    notifyVisitorPromotionRequested(id, displayName) {
+        this._sendEvent({
+            name: 'visitor-promotion-requested',
+            id,
+            displayName
+        });
+    }
+
+    /**
+     * Notify the external application that a request of a visitor to join the main room is no longer pending: the
+     * visitor lowered the hand or a moderator answered the request from this client.
+     *
+     * @param {string} id - The ID of the visitor.
+     * @returns {void}
+     */
+    notifyVisitorPromotionRequestCleared(id) {
+        this._sendEvent({
+            name: 'visitor-promotion-request-cleared',
+            id
         });
     }
 

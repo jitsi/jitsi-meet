@@ -27,6 +27,7 @@ import {
     SET_USER_IS_RESIZING,
     SET_VERTICAL_VIEW_DIMENSIONS,
     SET_VOLUME,
+    SET_VOLUME_MUTED,
     TOGGLE_PIN_STAGE_PARTICIPANT
 } from './actionTypes';
 import {
@@ -390,6 +391,26 @@ export function setVolume(participantId: string, volume: number) {
         type: SET_VOLUME,
         participantId,
         volume
+    };
+}
+
+/**
+ * Mutes a thumbnail's audio for the local participant, or unmutes it back to
+ * the volume it had before it was muted.
+ *
+ * @param {string} participantId - The participant ID associated with the audio.
+ * @param {boolean} muted - Whether to mute or unmute the audio.
+ * @returns {{
+ *     type: SET_VOLUME_MUTED,
+ *     muted: boolean,
+ *     participantId: string
+ * }}
+ */
+export function setVolumeMuted(participantId: string, muted: boolean) {
+    return {
+        type: SET_VOLUME_MUTED,
+        muted,
+        participantId
     };
 }
 

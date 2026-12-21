@@ -52,6 +52,10 @@ const useStyles = makeStyles()(theme => {
             color: theme.palette.dialogText
         },
         showSharing: {
+            background: 'none',
+            border: 0,
+            padding: 0,
+            fontFamily: 'inherit',
             fontStyle: 'normal',
             fontWeight: 600,
             fontSize: '0.875rem',
@@ -88,10 +92,10 @@ const ScreenSharePlaceholder: React.FC<WithTranslation> = ({ t }) => {
                 <div className = { classes.laptop } />
                 <div className = { classes.laptopStand } />
                 <span className = { classes.sharingMessage }>{ t('largeVideo.screenIsShared') }</span>
-                <span
+                <button
                     className = { classes.showSharing }
                     onClick = { updateShowMeWhatImSharing }
-                    role = 'button'>{ t('largeVideo.showMeWhatImSharing') }</span>
+                    type = 'button'>{ t('largeVideo.showMeWhatImSharing') }</button>
             </div>
         </div>
     );

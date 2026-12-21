@@ -11,7 +11,7 @@ import {
 import { getDeviceLabelById } from '../base/devices/functions';
 import { updateSettings } from '../base/settings/actions';
 import { toggleUpdateAudioSettings } from '../base/tracks/actions.web';
-import { getLocalJitsiAudioTrack } from '../base/tracks/functions.any';
+import { getAudioSettingsOverrides, getLocalJitsiAudioTrack } from '../base/tracks/functions.any';
 import { toggleNoiseSuppression } from '../noise-suppression/actions';
 import { setScreenshareFramerate } from '../screen-share/actions.web';
 import { setAudioSettings } from '../settings/actions.web';
@@ -33,6 +33,17 @@ export function submitAudioDeviceSelectionTab(newState: any, isDisplayedOnWelcom
         const currentState = getAudioDeviceSelectionDialogProps(getState(), isDisplayedOnWelcomePage);
         const isSelectedAudioInputIdChanged = newState.selectedAudioInputId
             && newState.selectedAudioInputId !== currentState.selectedAudioInputId;
+        const isAudioSettingsChanged = !isEqual(newState.audioSettings, currentState.audioSettings);
+        const isNoiseSuppressionChanged = newState.noiseSuppressionEnabled !== currentState.noiseSuppressionEnabled;
+
+        // What the user changed is kept for the next meetings, unless it's what the config asks for, so that the config
+        // still applies otherwise.
+        if (isAudioSettingsChanged) {
+            dispatch(updateSettings({
+                userSelectedAudioSettings:
+                    getAudioSettingsOverrides(getState(), currentState.audioSettings, newState.audioSettings)
+            }));
+        }
 
         if (isSelectedAudioInputIdChanged) {
             dispatch(updateSettings({
@@ -55,25 +66,43 @@ export function submitAudioDeviceSelectionTab(newState: any, isDisplayedOnWelcom
             dispatch(setAudioOutputDevice(newState.selectedAudioOutputId));
         }
 
-        if (newState.noiseSuppressionEnabled !== currentState.noiseSuppressionEnabled) {
-            dispatch(toggleNoiseSuppression());
+        // The browser's audio processing can't change while the extra noise suppression is on, and that can be turned
+        // on only once the processing is off.
+        if (isNoiseSuppressionChanged && !newState.noiseSuppressionEnabled) {
+            await dispatch(toggleNoiseSuppression());
         }
 
-        if (!isEqual(newState.audioSettings, currentState.audioSettings) && !isSelectedAudioInputIdChanged && !newState.noiseSuppressionEnabled) {
-            const state = getState();
-            const jitsiTrack = getLocalJitsiAudioTrack(state);
-
-            if (!jitsiTrack) {
+        if (isAudioSettingsChanged && !isSelectedAudioInputIdChanged) {
+            if (getLocalJitsiAudioTrack(getState())) {
+                await disposePreviewAudioTrack(getState());
+                await dispatch(toggleUpdateAudioSettings(newState.audioSettings));
+            } else {
                 logger.debug('No local audio track found');
                 dispatch(setAudioSettings(newState.audioSettings));
-
-                return;
             }
+        }
 
-            await disposePreviewAudioTrack(getState());
-            dispatch(toggleUpdateAudioSettings(newState.audioSettings));
+        if (isNoiseSuppressionChanged && newState.noiseSuppressionEnabled) {
+            dispatch(toggleNoiseSuppression());
         }
     };
+}
+
+/**
+ * Saves the devices chosen in the audio test, the same way as the audio settings.
+ *
+ * @param {string} [micId] - The microphone.
+ * @param {string} [speakerId] - The speakers.
+ * @param {boolean} isDisplayedOnWelcomePage - Whether the test was opened on the welcome page.
+ * @returns {Function}
+ */
+export function submitAudioTestDevices(micId: string | undefined, speakerId: string | undefined,
+        isDisplayedOnWelcomePage: boolean) {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => dispatch(submitAudioDeviceSelectionTab({
+        ...getAudioDeviceSelectionDialogProps(getState(), isDisplayedOnWelcomePage),
+        selectedAudioInputId: micId,
+        selectedAudioOutputId: speakerId
+    }, isDisplayedOnWelcomePage));
 }
 
 /**

@@ -60,6 +60,7 @@ const AudioTranslationLanguageItem = ({ code, label, onSelect, selected }: IProp
 
     return (
         <button
+            aria-pressed = { selected }
             className = { cx(styles.item, selected && styles.selected) }
             onClick = { onClick }
             type = 'button'>

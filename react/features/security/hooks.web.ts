@@ -23,7 +23,9 @@ const security = {
  */
 export function useSecurityDialogButton() {
     const conference = useSelector((state: IReduxState) => state['features/base/conference'].conference);
-    const securityUIConfig = useSelector(getSecurityUiConfig);
+    // Select only the flag: getSecurityUiConfig returns a new object when securityUi is not configured, which would
+    // re-render the toolbox on every redux action.
+    const hideLobbyButton = useSelector((state: IReduxState) => getSecurityUiConfig(state).hideLobbyButton);
     const isModerator = useSelector(isLocalParticipantModerator);
     const enabledLobbyModeFlag
         = useSelector((state: IReduxState) => getFeatureFlag(state, LOBBY_MODE_ENABLED, true));
@@ -34,7 +36,7 @@ export function useSecurityDialogButton() {
 
     if (isSecurityDialogButtonVisible({
         conference,
-        securityUIConfig,
+        securityUIConfig: { hideLobbyButton },
         isModerator,
         enabledLobbyModeFlag,
         enabledSecurityOptionsFlag,
