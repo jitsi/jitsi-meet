@@ -460,8 +460,8 @@ function replaceInputTrackById(deviceId: string, mediaType: 'audio' | 'video') {
             && !state['features/base/conference'].leaving
             && getLocalVideoTrack(state['features/base/tracks'])?.jitsiTrack === queue.stoppedCamera.jitsiTrack);
         const useInputTrack = async (state: IReduxState, oldTrack: any, newTrack: any) => {
-            if (state['features/base/conference'].conference) {
-                return isAudio ? APP.conference.useAudioStream(newTrack) : APP.conference.useVideoStream(newTrack);
+            if (state['features/base/conference'].conference && isStoppedCameraCurrent(state)) {
+                return APP.conference.useVideoStream(newTrack);
             }
 
             const conference = getCurrentConference(state);
