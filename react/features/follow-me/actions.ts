@@ -2,10 +2,27 @@ import { IStore } from '../app/types';
 
 import {
     SET_FOLLOW_ME,
+    SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS,
     SET_FOLLOW_ME_MODERATOR,
     SET_FOLLOW_ME_RECORDER,
     SET_FOLLOW_ME_STATE
 } from './actionTypes';
+
+/**
+ * Sets or clears the temporary Follow Me maximum stage participants override.
+ *
+ * @param {?number} maxStageParticipants - The maximum number of stage participants, or undefined to clear.
+ * @returns {{
+ *     type: SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS,
+ *     maxStageParticipants: ?number
+ * }}
+ */
+export function setFollowMeMaxStageParticipants(maxStageParticipants?: number) {
+    return {
+        type: SET_FOLLOW_ME_MAX_STAGE_PARTICIPANTS,
+        maxStageParticipants
+    };
+}
 
 /**
  * Sets the current moderator id or clears it.

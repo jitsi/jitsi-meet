@@ -8,7 +8,6 @@ import participantsPaneTheme from '../../../base/components/themes/participantsP
 import { getParticipantById, isScreenShareParticipant } from '../../../base/participants/functions';
 import Input from '../../../base/ui/components/web/Input';
 import useContextMenu from '../../../base/ui/hooks/useContextMenu.web';
-import { normalizeAccents } from '../../../base/util/strings.web';
 import { getBreakoutRooms, getCurrentRoomId, isInBreakoutRoom } from '../../../breakout-rooms/functions';
 import { isButtonEnabled, showOverflowDrawer } from '../../../toolbox/functions.web';
 import { iAmVisitor } from '../../../visitors/functions';
@@ -267,12 +266,10 @@ function _mapStateToProps(state: IReduxState, ownProps: Pick<IProps, 'searchStri
     const { searchString } = ownProps;
 
     if (searchString) {
-        const normalizedSearch = normalizeAccents(searchString);
-
         sortedParticipantIds = sortedParticipantIds.filter((id: string) => {
             const participant = getParticipantById(state, id);
 
-            return participantMatchesSearch(participant, normalizedSearch);
+            return participantMatchesSearch(participant, searchString);
         });
     }
 

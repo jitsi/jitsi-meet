@@ -13,17 +13,13 @@ import {
 } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
 
-import {
-    SIP_GW_AVAILABILITY_CHANGED,
-    SIP_GW_INVITE_ROOMS
-} from './actionTypes';
+import { SIP_GW_INVITE_ROOMS } from './actionTypes';
 import logger from './logger';
 import { ISipRoom, ISipSessionChangedEvent } from './types';
 
 /**
- * Middleware that captures conference video sip gw events and stores
- * the global sip gw availability in redux or show appropriate notification
- * for sip gw sessions.
+ * Middleware that captures conference video sip gw session events and shows
+ * the appropriate notification for them.
  * Captures invitation actions that create sip gw sessions or display
  * appropriate error/warning notifications.
  *
@@ -37,9 +33,6 @@ MiddlewareRegistry.register(({ dispatch }) => next => action => {
     case CONFERENCE_JOIN_IN_PROGRESS: {
         const { conference } = action;
 
-        conference.on(
-            JitsiConferenceEvents.VIDEO_SIP_GW_AVAILABILITY_CHANGED,
-            (status: string) => dispatch(_availabilityChanged(status)));
         conference.on(
             JitsiConferenceEvents.VIDEO_SIP_GW_SESSION_STATE_CHANGED,
             (event: ISipSessionChangedEvent) => {
@@ -60,23 +53,6 @@ MiddlewareRegistry.register(({ dispatch }) => next => action => {
 
     return result;
 });
-
-/**
- * Signals that sip gw availability had changed.
- *
- * @param {string} status - The new status of the service.
- * @returns {{
- *     type: SIP_GW_AVAILABILITY_CHANGED,
- *     status: string
- * }}
- * @private
- */
-function _availabilityChanged(status: string) {
-    return {
-        type: SIP_GW_AVAILABILITY_CHANGED,
-        status
-    };
-}
 
 /**
  * Processes the action from the actionType {@code SIP_GW_INVITE_ROOMS} by

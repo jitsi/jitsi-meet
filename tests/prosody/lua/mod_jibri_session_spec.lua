@@ -35,6 +35,12 @@ local util_stub = {
         mock.last_room_jid = jid
         return mock.room_from_jid
     end,
+    -- the real functions are tested in util_spec.lua
+    remove_invalid_xml_chars = function(str) return str end,
+    -- the stanzas of this spec have the jibri element as a direct child only
+    find_descendants = function(stanza, name, xmlns)
+        return { stanza:get_child(name, xmlns) }
+    end,
 }
 
 -- Capture the hook function installed by the module at load time.

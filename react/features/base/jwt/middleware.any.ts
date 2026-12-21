@@ -156,6 +156,24 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
 
     if (!Object.keys(actionPayload).length) {
         const state = store.getState();
+        const { jwt: previousJwt, user: previousUser } = state['features/base/jwt'];
+
+        if (typeof APP === 'undefined' && previousJwt && previousJwt !== jwt) {
+            // The logic of restoring JWT overrides make sense only on mobile.
+            // On Web it should eventually be restored from storage, but there's
+            // no such use case yet.
+
+            _undoOverwriteLocalParticipant(store, previousUser || {});
+            store.dispatch(setDelayedLoadOfAvatarUrl());
+        }
+
+        // The reducer merges the action into the state, so these have to be reset explicitly.
+        action.callee = undefined;
+        action.group = undefined;
+        action.issuer = undefined;
+        action.server = undefined;
+        action.tenant = undefined;
+        action.user = undefined;
 
         if (jwt) {
             let jwtPayload;
@@ -227,16 +245,6 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
                 }
             }
         } else {
-            if (typeof APP === 'undefined') {
-                // The logic of restoring JWT overrides make sense only on mobile.
-                // On Web it should eventually be restored from storage, but there's
-                // no such use case yet.
-
-                const { user } = state['features/base/jwt'];
-
-                user && _undoOverwriteLocalParticipant(store, user);
-            }
-
             // clears authLogin
             store.dispatch(authStatusChanged(true));
         }
@@ -248,7 +256,8 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
 /**
  * Undoes/resets the values overwritten by {@link _overwriteLocalParticipant}
  * by either clearing them or setting to default values. Only the values that
- * have not changed since the overwrite happened will be restored.
+ * have not changed since the overwrite happened will be restored. The features
+ * and the {@code jwtId} are always cleared.
  *
  * NOTE Once it is possible to edit and save participant properties, this
  * function should restore values from the storage instead.
@@ -262,10 +271,9 @@ function _setJWT(store: IStore, next: Function, action: AnyAction) {
 function _undoOverwriteLocalParticipant(
         { dispatch, getState }: IStore,
         { avatarURL, name, email }: { avatarURL?: string; email?: string; name?: string; }) {
-    let localParticipant;
+    const localParticipant = getLocalParticipant(getState);
 
-    if ((avatarURL || name || email)
-            && (localParticipant = getLocalParticipant(getState))) {
+    if (localParticipant) {
         const newProperties: IParticipant = {
             id: localParticipant.id,
             local: true
@@ -281,6 +289,7 @@ function _undoOverwriteLocalParticipant(
             newProperties.name = undefined;
         }
         newProperties.features = undefined;
+        newProperties.jwtId = undefined;
 
         dispatch(participantUpdated(newProperties));
     }

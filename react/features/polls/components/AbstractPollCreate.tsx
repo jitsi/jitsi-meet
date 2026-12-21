@@ -11,7 +11,7 @@ import { isServerFeatureSupported } from '../../base/connection/functions';
 import { getLocalParticipant } from '../../base/participants/functions';
 import { savePoll } from '../actions';
 import { ANSWERS_LIMIT, POLLS_SINGLE_ANSWER_FEATURE } from '../constants';
-import { hasIdenticalAnswers } from '../functions';
+import { getPollAnswersToSend, hasIdenticalAnswers } from '../functions';
 import { IAnswerData, IPollData } from '../types';
 
 /**
@@ -155,7 +155,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
             return;
         }
 
-        const filteredAnswers = answers.filter(answer => answer.name.trim().length > 0);
+        const filteredAnswers = getPollAnswersToSend(answers);
 
         dispatch(savePoll({
             changingVote: false,

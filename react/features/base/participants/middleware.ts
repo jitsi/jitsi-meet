@@ -43,6 +43,7 @@ import { VIDEO_TYPE } from '../media/constants';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import StateListenerRegistry from '../redux/StateListenerRegistry';
 import { playSound, registerSound, unregisterSound } from '../sounds/actions';
+import { getOwnValue } from '../util/helpers';
 import { isImageDataURL } from '../util/uri';
 
 import {
@@ -175,6 +176,12 @@ MiddlewareRegistry.register(store => next => action => {
         const _iAmVisitor = iAmVisitor(store.getState());
         const isHandRaised = hasRaisedHand(localParticipant);
 
+        // A repeated request must not change the participant's place in the queue.
+        if (raisedHandTimestamp && isHandRaised
+                && getRaiseHandsQueue(store.getState()).some(({ id }) => id === localId)) {
+            break;
+        }
+
         store.dispatch(participantUpdated({
             // XXX Only the local participant is allowed to update without
             // stating the JitsiConference instance (i.e. participant property
@@ -290,11 +297,13 @@ MiddlewareRegistry.register(store => next => action => {
         let queue = getRaiseHandsQueue(store.getState());
 
         if (participant.raisedHandTimestamp) {
-            queue = [ ...queue, { id: participant.id,
-                raisedHandTimestamp: participant.raisedHandTimestamp } ];
+            if (!queue.some(({ id }) => id === participant.id)) {
+                queue = [ ...queue, { id: participant.id,
+                    raisedHandTimestamp: participant.raisedHandTimestamp } ];
 
-            // sort the queue before adding to store.
-            queue = queue.sort(({ raisedHandTimestamp: a }, { raisedHandTimestamp: b }) => a - b);
+                // sort the queue before adding to store.
+                queue = queue.sort(({ raisedHandTimestamp: a }, { raisedHandTimestamp: b }) => a - b);
+            }
         } else {
             // no need to sort on remove value.
             queue = queue.filter(({ id }) => id !== participant.id);
@@ -734,8 +743,10 @@ function _participantJoinedOrUpdated(store: IStore, next: Function, action: AnyA
         }
     }
 
-    if (overwrittenNameList[id]) {
-        action.participant.name = overwrittenNameList[id];
+    const overwrittenName = getOwnValue(overwrittenNameList, id);
+
+    if (overwrittenName) {
+        action.participant.name = overwrittenName;
     }
 
     // Send an external update of the local participant's local recording state

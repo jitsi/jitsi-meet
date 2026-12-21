@@ -49,7 +49,7 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
     }
 
     /**
-     * Handles 'Enter' and Space key on the button to trigger onClick for accessibility.
+     * Handles 'Enter' key on the button to trigger onClick for accessibility.
      *
      * @param {Object} event - The key event.
      * @private
@@ -96,7 +96,7 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
             className: className + (disabled ? ' disabled' : ''),
             onClick: disabled ? undefined : onClick,
             onKeyDown: disabled ? undefined : onKeyDown,
-            onKeyPress: this._onKeyPress,
+            onKeyPress: disabled ? undefined : this._onKeyPress,
             tabIndex: 0,
             role: 'button'
         };

@@ -30,6 +30,7 @@ const ALWAYS_ON_TOP_FILENAMES = [
 const commands = {
     addBreakoutRoom: 'add-breakout-room',
     answerKnockingParticipant: 'answer-knocking-participant',
+    approveDesktop: 'approve-desktop',
     approveVideo: 'approve-video',
     approveVisitor: 'approve-visitor',
     askToUnmute: 'ask-to-unmute',
@@ -357,7 +358,9 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
         this._largeVideoVisible = false;
         this._prejoinVideoVisible = false;
         this._numberOfParticipants = 0;
-        this._participants = {};
+
+        // Keyed by participant ID. Without a prototype, an ID such as "constructor" does not find an inherited member.
+        this._participants = Object.create(null);
         this._myUserID = undefined;
         this._onStageParticipant = undefined;
         this._iAmvisitor = undefined;
@@ -918,7 +921,9 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {@code incomingMessage} - receives event notifications about incoming
      * messages. The listener will receive object with the following structure:
      * {{
-     *  'from': from,//JID of the user that sent the message
+     *  'from': from,//JID of the user that sent the message. For a group
+     *  //message from a visitor, which has no participant ID, it is
+     *  //'visitor:' followed by the display name of the visitor
      *  'nick': nick,//the nickname of the user that sent the message
      *  'message': txt,//the text of the message
      *  'privateMessage': privateMessage,//whether the message is private

@@ -17,6 +17,7 @@ import {
     getTrackState
 } from '../../../base/tracks/functions.native';
 import BaseTheme from '../../../base/ui/components/BaseTheme.native';
+import { getOwnValue } from '../../../base/util/helpers';
 import { setVolume } from '../../../participants-pane/actions.native';
 import { NATIVE_VOLUME_SLIDER_SCALE } from '../../constants';
 
@@ -171,7 +172,7 @@ function mapStateToProps(state: IReduxState, ownProps: IProps) {
     return {
         _startSilent: Boolean(startSilent),
         _track: getTrackByMediaTypeAndParticipant(tracks, MEDIA_TYPE.AUDIO, participantID),
-        _volume: participantID && participantsVolume[participantID]
+        _volume: getOwnValue(participantsVolume, participantID)
     };
 }
 

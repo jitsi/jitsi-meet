@@ -52,43 +52,19 @@ const AudioInputPreview = (props: IProps) => {
     const [ audioLevel, setAudioLevel ] = useState(0);
     const { classes, cx } = useStyles();
 
-    /**
-     * Starts listening for audio level updates from the library.
-     *
-     * @param {JitsiLocalTrack} track - The track to listen to for audio level
-     * updates.
-     * @private
-     * @returns {void}
-     */
-    function _listenForAudioUpdates(track: any) {
-        _stopListeningForAudioUpdates();
+    useEffect(() => {
+        const { track } = props;
 
+        setAudioLevel(0);
         track?.on(
             JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED,
             setAudioLevel);
-    }
 
-    /**
-     * Stops listening to further updates from the current track.
-     *
-     * @private
-     * @returns {void}
-     */
-    function _stopListeningForAudioUpdates() {
-        props.track?.off(
-            JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED,
-            setAudioLevel);
-    }
-
-    useEffect(() => {
-        _listenForAudioUpdates(props.track);
-
-        return _stopListeningForAudioUpdates;
-    }, []);
-
-    useEffect(() => {
-        _listenForAudioUpdates(props.track);
-        setAudioLevel(0);
+        return () => {
+            track?.off(
+                JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED,
+                setAudioLevel);
+        };
     }, [ props.track ]);
 
     const audioMeterFill = Math.ceil(Math.floor(audioLevel * 100) / (100 / sections));

@@ -58,13 +58,6 @@ export function toggleScreensharing(
         audioOnly = false,
         shareOptions: IShareOptions = {}) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        // check for A/V Moderation when trying to start screen sharing
-        if ((enabled || enabled === undefined) && shouldShowModeratedNotification(AVM_MEDIA_TYPE.DESKTOP, getState())) {
-            dispatch(showModeratedNotification(AVM_MEDIA_TYPE.DESKTOP));
-
-            return Promise.resolve();
-        }
-
         return _toggleScreenSharing({
             enabled,
             audioOnly,
@@ -131,9 +124,6 @@ async function _toggleScreenSharing(
     const state = getState();
     const audioOnlySharing = isAudioOnlySharing(state);
     const screenSharing = isScreenVideoShared(state);
-    const conference = getCurrentConference(state);
-    const localAudio = getLocalJitsiAudioTrack(state);
-    const localScreenshare = getLocalDesktopTrack(state['features/base/tracks']);
 
     // Toggle screenshare or audio-only share if the new state is not passed. Happens in the following two cases.
     // 1. ShareAudioDialog passes undefined when the user hits continue in the share audio demo modal.
@@ -141,6 +131,17 @@ async function _toggleScreenSharing(
     const enable = audioOnly
         ? enabled ?? !audioOnlySharing
         : enabled ?? !screenSharing;
+
+    // Only starting a share requires moderator approval, including when the request is an implicit toggle.
+    if (enable && shouldShowModeratedNotification(AVM_MEDIA_TYPE.DESKTOP, state)) {
+        dispatch(showModeratedNotification(AVM_MEDIA_TYPE.DESKTOP));
+
+        return;
+    }
+
+    const conference = getCurrentConference(state);
+    const localAudio = getLocalJitsiAudioTrack(state);
+    const localScreenshare = getLocalDesktopTrack(state['features/base/tracks']);
     const screensharingDetails: { sourceType?: string; } = {};
 
     if (enable) {

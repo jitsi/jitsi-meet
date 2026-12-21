@@ -1,115 +1,130 @@
 import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
-import { IReduxState } from '../app/types';
 import { CONFERENCE_PROPERTIES_CHANGED, CONFERENCE_WILL_JOIN } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
-import { TRANSCRIBER_JOINED, TRANSCRIBER_LEFT } from './actionTypes';
+import { transcriberJoined, transcriberLeft } from './actions';
 import './reducer';
+// eslint-disable-next-line no-duplicate-imports
+import type { ITranscribingState } from './reducer';
 
-type ITranscribingState = IReduxState['features/transcribing'];
+describe('features/transcribing reducer', () => {
+    const reducer: Reducer<ITranscribingState>
+        = ReducerRegistry._elements['features/transcribing'];
 
-describe('Transcribing Reducer Unit Tests', () => {
-    const reducer: Reducer<ITranscribingState> = ReducerRegistry._elements['features/transcribing'];
-
-    it('is registered in ReducerRegistry', () => {
-        expect(reducer).toBeDefined();
-    });
-
-    it('returns initial state and ignores unknown actions', () => {
-        const initial = reducer(undefined, { type: 'UNKNOWN_ACTION' });
-
-        expect(initial).toEqual({
+    it('returns the default state', () => {
+        expect(reducer(undefined, { type: 'UNKNOWN_ACTION' })).toEqual({
             isTranscribing: false,
             transcriberJID: null
         });
-        expect(reducer(Object.freeze(initial), { type: 'UNKNOWN_ACTION' })).toBe(initial);
+    });
+
+    it('returns the current state for an unknown action', () => {
+        const state: ITranscribingState = {
+            isTranscribing: true,
+            transcriberJID: 'transcriber-1'
+        };
+
+        expect(reducer(state, { type: 'UNKNOWN_ACTION' })).toBe(state);
+    });
+
+    it('handles CONFERENCE_PROPERTIES_CHANGED when audio-recording-enabled changes', () => {
+        const state: ITranscribingState = {
+            isTranscribing: false,
+            transcriberJID: 'transcriber-1'
+        };
+        const enabledState = reducer(state, {
+            type: CONFERENCE_PROPERTIES_CHANGED,
+            properties: {
+                'audio-recording-enabled': 'true'
+            }
+        });
+
+        expect(enabledState).not.toBe(state);
+        expect(enabledState).toEqual({
+            isTranscribing: true,
+            transcriberJID: 'transcriber-1'
+        });
+
+        const disabledState = reducer(enabledState, {
+            type: CONFERENCE_PROPERTIES_CHANGED,
+            properties: {
+                'audio-recording-enabled': 'false'
+            }
+        });
+
+        expect(disabledState).not.toBe(enabledState);
+        expect(disabledState).toEqual({
+            isTranscribing: false,
+            transcriberJID: 'transcriber-1'
+        });
+    });
+
+    it('ignores CONFERENCE_PROPERTIES_CHANGED when value is unchanged, undefined, or properties are absent', () => {
+        const state: ITranscribingState = {
+            isTranscribing: true,
+            transcriberJID: 'transcriber-1'
+        };
+
+        expect(reducer(state, {
+            type: CONFERENCE_PROPERTIES_CHANGED,
+            properties: {
+                'audio-recording-enabled': 'true'
+            }
+        })).toBe(state);
+
+        expect(reducer(state, {
+            type: CONFERENCE_PROPERTIES_CHANGED,
+            properties: {}
+        })).toBe(state);
+
+        expect(reducer(state, {
+            type: CONFERENCE_PROPERTIES_CHANGED
+        })).toBe(state);
+    });
+
+    it('handles CONFERENCE_WILL_JOIN by resetting to initial state', () => {
+        const state: ITranscribingState = {
+            isTranscribing: true,
+            transcriberJID: 'transcriber-1'
+        };
+        const nextState = reducer(state, {
+            type: CONFERENCE_WILL_JOIN
+        });
+
+        expect(nextState).not.toBe(state);
+        expect(nextState).toEqual({
+            isTranscribing: false,
+            transcriberJID: null
+        });
     });
 
     it('handles TRANSCRIBER_JOINED', () => {
-        const initial: ITranscribingState = Object.freeze({
+        const state: ITranscribingState = {
             isTranscribing: false,
             transcriberJID: null
-        });
-        const state = reducer(initial, {
-            type: TRANSCRIBER_JOINED,
-            transcriberJID: 'transcriber@example.com'
-        });
+        };
+        const nextState = reducer(state, transcriberJoined('transcriber@muc.example.com'));
 
-        expect(state).toEqual({
+        expect(nextState).not.toBe(state);
+        expect(nextState).toEqual({
             isTranscribing: true,
-            transcriberJID: 'transcriber@example.com'
+            transcriberJID: 'transcriber@muc.example.com'
         });
     });
 
     it('handles TRANSCRIBER_LEFT', () => {
-        const activeState: ITranscribingState = Object.freeze({
+        const state: ITranscribingState = {
             isTranscribing: true,
-            transcriberJID: 'transcriber@example.com'
-        });
-        const state = reducer(activeState, {
-            type: TRANSCRIBER_LEFT,
-            transcriberJID: 'transcriber@example.com'
-        });
+            transcriberJID: 'transcriber@muc.example.com'
+        };
+        const nextState = reducer(state, transcriberLeft('transcriber@muc.example.com', false));
 
-        expect(state).toEqual({
+        expect(nextState).not.toBe(state);
+        expect(nextState).toStrictEqual({
             isTranscribing: false,
             transcriberJID: undefined
-        });
-    });
-
-    it('resets to initial state on CONFERENCE_WILL_JOIN', () => {
-        const activeState: ITranscribingState = Object.freeze({
-            isTranscribing: true,
-            transcriberJID: 'transcriber@example.com'
-        });
-        const state = reducer(activeState, { type: CONFERENCE_WILL_JOIN });
-
-        expect(state).toEqual({
-            isTranscribing: false,
-            transcriberJID: null
-        });
-    });
-
-    it('updates isTranscribing on CONFERENCE_PROPERTIES_CHANGED when audio-recording-enabled changes', () => {
-        const initial: ITranscribingState = Object.freeze({
-            isTranscribing: false,
-            transcriberJID: null
-        });
-
-        const unchanged = reducer(initial, {
-            type: CONFERENCE_PROPERTIES_CHANGED,
-            properties: {}
-        });
-
-        expect(unchanged).toBe(initial);
-
-        const enabled = reducer(initial, {
-            type: CONFERENCE_PROPERTIES_CHANGED,
-            properties: { 'audio-recording-enabled': 'true' }
-        });
-
-        expect(enabled).toEqual({
-            isTranscribing: true,
-            transcriberJID: null
-        });
-
-        const sameAgain = reducer(Object.freeze(enabled), {
-            type: CONFERENCE_PROPERTIES_CHANGED,
-            properties: { 'audio-recording-enabled': 'true' }
-        });
-
-        expect(sameAgain).toBe(enabled);
-
-        const disabled = reducer(Object.freeze(enabled), {
-            type: CONFERENCE_PROPERTIES_CHANGED,
-            properties: { 'audio-recording-enabled': 'false' }
-        });
-
-        expect(disabled).toEqual({
-            isTranscribing: false,
-            transcriberJID: null
         });
     });
 });
