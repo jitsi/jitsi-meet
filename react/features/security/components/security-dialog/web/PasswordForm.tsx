@@ -57,7 +57,7 @@ export default function PasswordForm({
 }: IProps) {
     const { t } = useTranslation();
     const [ enteredPassword, setEnteredPassword ] = useState('');
-    const onKeyPress = useCallback(event => {
+    const onKeyDown = useCallback(event => {
         if (event.key === 'Enter') {
             event.preventDefault();
             event.stopPropagation();
@@ -104,7 +104,7 @@ export default function PasswordForm({
                         maxLength = { passwordNumberOfDigits }
                         mode = { passwordNumberOfDigits ? 'numeric' : undefined }
                         onChange = { setEnteredPassword }
-                        onKeyPress = { onKeyPress }
+                        onKeyDown = { onKeyDown }
                         placeholder = { placeHolderText }
                         type = 'password'
                         value = { enteredPassword } />
