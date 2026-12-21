@@ -62,11 +62,26 @@ StateListenerRegistry.register(
     });
 
 /**
- * Subscribes to changes to the tile view setting in the user interface of the
- * local participant.
+ * Subscribes to changes to the displayed layout (tile view or not) in the user
+ * interface of the local participant.
  */
 StateListenerRegistry.register(
-    /* selector */ state => state['features/video-layout'].tileViewEnabled,
+    /* selector */ shouldDisplayTileView,
+    /* listener */ _sendFollowMeCommand);
+
+/**
+ * Subscribes to changes of the current conference, so that the state is sent again after the local participant
+ * returns to the conference, for example from a breakout room.
+ */
+StateListenerRegistry.register(
+    /* selector */ getCurrentConference,
+    /* listener */ _sendFollowMeCommand);
+
+/**
+ * Subscribes to changes of the moderator role of the local participant.
+ */
+StateListenerRegistry.register(
+    /* selector */ isLocalParticipantModerator,
     /* listener */ _sendFollowMeCommand);
 
 /**
