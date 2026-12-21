@@ -13,6 +13,22 @@ import './reducer';
 // eslint-disable-next-line no-duplicate-imports
 import type { IMultiScreenState } from './reducer';
 
+/**
+ * Recursively freezes an object and its nested properties so any in-place
+ * mutation throws in strict mode.
+ *
+ * @param {T} obj - The object to freeze.
+ * @returns {T} The frozen object.
+ */
+function deepFreeze<T>(obj: T): T {
+    if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
+        Object.freeze(obj);
+        Object.values(obj).forEach(deepFreeze);
+    }
+
+    return obj;
+}
+
 describe('features/multi-screen reducer', () => {
     const reducer: Reducer<IMultiScreenState>
         = ReducerRegistry._elements['features/multi-screen'];
@@ -28,7 +44,7 @@ describe('features/multi-screen reducer', () => {
     });
 
     it('returns the current state for an unknown action', () => {
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {
                 'win-1': {
                     source: { role: 'stage' }
@@ -40,7 +56,7 @@ describe('features/multi-screen reducer', () => {
     });
 
     it('handles SET_SECOND_SCREEN when adding a new screen', () => {
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {}
         });
         const nextState = reducer(state, {
@@ -63,9 +79,33 @@ describe('features/multi-screen reducer', () => {
         });
     });
 
+    it('handles SET_SECOND_SCREEN when adding a new screen without screenId', () => {
+        const state = deepFreeze<IMultiScreenState>({
+            screens: {}
+        });
+        const nextState = reducer(state, {
+            type: SET_SECOND_SCREEN,
+            id: 'win-1',
+            source: { role: 'stage' },
+            setAt: 1000
+        });
+
+        expect(nextState).not.toBe(state);
+        expect(nextState.screens['win-1'].screenId).toBeUndefined();
+        expect(nextState).toEqual({
+            screens: {
+                'win-1': {
+                    source: { role: 'stage' },
+                    screenId: undefined,
+                    setAt: 1000
+                }
+            }
+        });
+    });
+
     it('handles SET_SECOND_SCREEN when updating an existing screen and preserves handle', () => {
         const fakeHandle = { close: () => undefined };
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {
                 'win-1': {
                     source: { role: 'stage' },
@@ -103,7 +143,7 @@ describe('features/multi-screen reducer', () => {
 
     it('handles SET_SECOND_SCREEN when updating an existing screen with a new screenId', () => {
         const fakeHandle = { close: () => undefined };
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {
                 'win-1': {
                     source: { role: 'stage' },
@@ -136,7 +176,7 @@ describe('features/multi-screen reducer', () => {
 
     it('handles SET_SECOND_SCREEN_WINDOW for an existing entry', () => {
         const fakeHandle = { close: () => undefined };
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {
                 'win-1': {
                     source: { role: 'stage' },
@@ -163,7 +203,7 @@ describe('features/multi-screen reducer', () => {
     });
 
     it('ignores SET_SECOND_SCREEN_WINDOW when the entry does not exist', () => {
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {
                 'win-1': {
                     source: { role: 'stage' }
@@ -180,7 +220,7 @@ describe('features/multi-screen reducer', () => {
     });
 
     it('handles REMOVE_SECOND_SCREEN without dropping other screens', () => {
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {
                 'win-1': { source: { role: 'stage' } },
                 'win-2': { source: { participant: 'p1' } }
@@ -199,8 +239,22 @@ describe('features/multi-screen reducer', () => {
         });
     });
 
+    it('handles REMOVE_SECOND_SCREEN when the id is not in state', () => {
+        const state = deepFreeze<IMultiScreenState>({
+            screens: {
+                'win-1': { source: { role: 'stage' } }
+            }
+        });
+        const nextState = reducer(state, {
+            type: REMOVE_SECOND_SCREEN,
+            id: 'missing'
+        });
+
+        expect(nextState).toEqual(state);
+    });
+
     it('handles RESET_SECOND_SCREENS', () => {
-        const state: IMultiScreenState = Object.freeze<IMultiScreenState>({
+        const state = deepFreeze<IMultiScreenState>({
             screens: {
                 'win-1': { source: { role: 'stage' } },
                 'win-2': { source: { participant: 'p1' } }
