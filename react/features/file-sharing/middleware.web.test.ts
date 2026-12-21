@@ -1,16 +1,21 @@
 // @vitest-environment jsdom
+import EventEmitter from 'events';
 import { AnyAction, applyMiddleware, createStore } from 'redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { JitsiConferenceEvents } from '../base/lib-jitsi-meet';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
-import { ADD_MESSAGE } from '../chat/actionTypes';
+import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { ADD_MESSAGE, OPEN_CHAT } from '../chat/actionTypes';
+import { closeChat, setFocusedTab } from '../chat/actions.any';
 import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
 import { getUnreadCount } from '../chat/functions';
 import { IMessage } from '../chat/types';
+import { showNotification } from '../notifications/actions';
 
-import { ADD_FILE } from './actionTypes';
+import { ADD_FILE, _FILE_LIST_RECEIVED } from './actionTypes';
 import { IFileMetadata } from './types';
 
 vi.mock('../../../modules/UI/videolayout/LargeVideoManager', () => ({}));
@@ -32,7 +37,11 @@ vi.mock('../base/jwt/functions', () => ({
     isJwtFeatureEnabled: vi.fn(() => false)
 }));
 vi.mock('../base/lib-jitsi-meet', () => ({
-    JitsiConferenceEvents: {}
+    JitsiConferenceEvents: {
+        FILE_SHARING_FILE_ADDED: 'file-added',
+        FILE_SHARING_FILE_REMOVED: 'file-removed',
+        FILE_SHARING_FILES_RECEIVED: 'files-received'
+    }
 }));
 vi.mock('../base/conference/functions', () => ({
     getCurrentConference: () => undefined
@@ -74,7 +83,7 @@ vi.mock('./utils', () => ({
 }));
 vi.mock('../notifications/actions', () => ({
     showErrorNotification: vi.fn(),
-    showNotification: vi.fn(),
+    showNotification: vi.fn(() => ({ type: 'SHOW_NOTIFICATION' })),
     showSuccessNotification: vi.fn()
 }));
 vi.mock('../notifications/constants', () => ({
@@ -114,7 +123,7 @@ vi.mock('../reactions/functions.any', () => ({
     getReactionMessageFromBuffer: () => '',
     isReactionsEnabled: () => false
 }));
-vi.mock('../toolbox/actions', () => ({ showToolbox: vi.fn() }));
+vi.mock('../toolbox/actions', () => ({ showToolbox: () => ({ type: 'SHOW_TOOLBOX' }) }));
 vi.mock('../visitors/functions', () => ({
     getDisplayName: (_state: IReduxState, fallback?: string) => fallback ?? 'Visitor'
 }));
@@ -158,12 +167,13 @@ const createFile = (overrides: Partial<IFileMetadata> = {}): IFileMetadata => ({
  *
  * @param {Object} chatOverrides - Chat state for the scenario.
  * @param {string} localParticipantId - Local participant id used to detect a local file.
- * @returns {Object} The store and the chatUpdated listener.
+ * @returns {Object} The store, conference, recorded actions and chatUpdated listener.
  */
 function createStoreForFiles(chatOverrides: Partial<IReduxState['features/chat']>, localParticipantId = 'local-1') {
     const chatReducer = ReducerRegistry._elements['features/chat'];
     const fileReducer = ReducerRegistry._elements['features/file-sharing'];
     const baseChat = chatReducer(undefined, { type: '@@INIT' });
+    const conference = new EventEmitter();
     const notifyChatUpdated = vi.fn();
 
     vi.stubGlobal('APP', {
@@ -175,6 +185,7 @@ function createStoreForFiles(chatOverrides: Partial<IReduxState['features/chat']
     });
 
     const initialState = {
+        'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
         'features/base/config': {},
         'features/base/participants': {
             local: { id: localParticipantId, local: true, name: 'Local' }
@@ -202,21 +213,87 @@ function createStoreForFiles(chatOverrides: Partial<IReduxState['features/chat']
         return next(action);
     };
 
-    return {
-        notifyChatUpdated,
-        seen,
-        store: createStore(
-            reducer,
-            initialState,
-            applyMiddleware(...MiddlewareRegistry._elements, recordActions)
-        )
-    };
+    const store = createStore(reducer, initialState, applyMiddleware(...MiddlewareRegistry._elements, recordActions));
+
+    StateListenerRegistry.subscribe(store);
+    store.dispatch({ type: '@@INIT' });
+
+    return { conference, notifyChatUpdated, seen, store };
 }
 
 describe('file-sharing middleware chat messages', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.unstubAllGlobals();
+    });
+
+    it('counts only new remote files after the user reads the list and closes the panel', () => {
+        const { conference, seen, store } = createStoreForFiles({ unreadMessagesCount: 3 });
+        const files = {
+            'file-1': createFile(),
+            'file-2': createFile({ fileId: 'file-2' })
+        };
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+
+        store.dispatch(setFocusedTab(ChatTabs.FILE_SHARING));
+        store.dispatch({ type: OPEN_CHAT });
+        expect(store.getState()['features/chat']).toMatchObject({ isOpen: true, unreadFilesCount: 0 });
+
+        store.dispatch(closeChat());
+        expect(store.getState()['features/chat'].isOpen).toBe(false);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(0);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, {
+            ...files,
+            'file-3': createFile({ fileId: 'file-3' })
+        });
+
+        const lists = seen.filter(action => action.type === _FILE_LIST_RECEIVED);
+
+        expect(lists.map(action => action.newRemoteFilesCount)).toEqual([ 2, 0, 1 ]);
+        expect(store.getState()['features/chat']).toMatchObject({ unreadFilesCount: 1, unreadMessagesCount: 3 });
+    });
+
+    it('remembers files received while Files is visible when the list is sent again', () => {
+        const { conference, store } = createStoreForFiles({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true });
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-1': createFile() });
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(0);
+
+        store.dispatch(closeChat());
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-1': createFile() });
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(0);
+    });
+
+    it('excludes local files and preserves unread files on repeated lists while Chat is visible', () => {
+        const { conference, store } = createStoreForFiles({ focusedTab: ChatTabs.CHAT, isOpen: true });
+        const files = {
+            'file-1': createFile(),
+            'file-2': createFile({ fileId: 'file-2' }),
+            'local': createFile({ authorParticipantId: 'local-1', fileId: 'local' })
+        };
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+    });
+
+    it.each([ true, false ])('only notifies about local file removal when Files is hidden (isOpen=%s)', isOpen => {
+        const { conference, store } = createStoreForFiles({ focusedTab: ChatTabs.FILE_SHARING, isOpen });
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, {
+            'file-1': createFile({ authorParticipantId: 'local-1' })
+        });
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, 'file-1');
+
+        expect(store.getState()['features/file-sharing'].files.has('file-1')).toBe(false);
+        expect(showNotification).toHaveBeenCalledTimes(isOpen ? 0 : 1);
     });
 
     it('marks a remote file read when the chat tab is visible', () => {
@@ -250,22 +327,18 @@ describe('file-sharing middleware chat messages', () => {
     });
 
     it.each([
-        { focusedTab: ChatTabs.POLLS, isOpen: true, label: 'the polls tab is open' },
-        { focusedTab: ChatTabs.FILE_SHARING, isOpen: true, label: 'the files tab is open' },
-        { focusedTab: ChatTabs.CHAT, isOpen: false, label: 'the panel is closed' }
-    ])('counts a remote file as unread when $label', ({ focusedTab, isOpen }) => {
-        const { notifyChatUpdated, seen, store } = createStoreForFiles({
+        { focusedTab: ChatTabs.POLLS, isOpen: true, label: 'the polls tab is open', unreadFiles: 1 },
+        { focusedTab: ChatTabs.FILE_SHARING, isOpen: true, label: 'the files tab is open', unreadFiles: 0 },
+        { focusedTab: ChatTabs.CHAT, isOpen: false, label: 'the panel is closed', unreadFiles: 1 }
+    ])('counts a remote file as an unread chat message when $label', ({ focusedTab, isOpen, unreadFiles }) => {
+        const { conference, notifyChatUpdated, seen, store } = createStoreForFiles({
             focusedTab,
             isOpen,
             messages: [],
             unreadMessagesCount: 0
         });
 
-        store.dispatch({
-            file: createFile(),
-            shouldIncrementUnread: !isOpen || focusedTab !== ChatTabs.FILE_SHARING,
-            type: ADD_FILE
-        });
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
 
         const chatState = store.getState()['features/chat'];
 
@@ -277,6 +350,8 @@ describe('file-sharing middleware chat messages', () => {
         }));
         expect(chatState.messages[0].messageType).toBe(MESSAGE_TYPE_REMOTE);
         expect(chatState.lastReadMessage).toBeUndefined();
+        expect(chatState.unreadFilesCount).toBe(unreadFiles);
+        expect(showNotification).toHaveBeenCalledTimes(unreadFiles);
         expect(chatState.unreadMessagesCount).toBe(1);
         expect(getUnreadCount(store.getState())).toBe(1);
         expect(notifyChatUpdated).toHaveBeenLastCalledWith(1, isOpen);

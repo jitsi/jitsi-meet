@@ -1199,36 +1199,22 @@ describe('Chat Reducer Unit Tests', () => {
             { expected: 2, isOpen: false, tab: ChatTabs.FILE_SHARING },
             { expected: 2, isOpen: true, tab: ChatTabs.CHAT }
         ])('counts a file list with tab $tab and isOpen=$isOpen', ({ expected, isOpen, tab }) => {
-            const list = {
-                files: {
-                    local: { authorParticipantId: 'local-1' },
-                    remote1: { authorParticipantId: 'remote-1' },
-                    remote2: { authorParticipantId: 'remote-2' }
-                },
-                localParticipantId: 'local-1',
-                type: _FILE_LIST_RECEIVED
-            };
             const state = createState({ focusedTab: tab, isOpen, unreadMessagesCount: 3 });
-            const received = reducer(state, list);
-            const repeated = reducer(received, list);
+            const received = reducer(state, { newRemoteFilesCount: 2, type: _FILE_LIST_RECEIVED });
+            const repeated = reducer(received, { newRemoteFilesCount: 0, type: _FILE_LIST_RECEIVED });
 
             expect(received.unreadFilesCount).toBe(expected);
             expect(repeated.unreadFilesCount).toBe(expected);
             expect(repeated.unreadMessagesCount).toBe(3);
         });
 
-        it('counts only non-local files on _FILE_LIST_RECEIVED', () => {
-            const state = reducer(createState(), {
-                files: {
-                    f1: { authorParticipantId: 'local-1' },
-                    f2: { authorParticipantId: 'remote-1' },
-                    f3: { authorParticipantId: 'remote-2' }
-                },
-                localParticipantId: 'local-1',
+        it('adds new remote files to the existing unread count on _FILE_LIST_RECEIVED', () => {
+            const state = reducer(createState({ unreadFilesCount: 3 }), {
+                newRemoteFilesCount: 2,
                 type: _FILE_LIST_RECEIVED
             });
 
-            expect(state.unreadFilesCount).toBe(2);
+            expect(state.unreadFilesCount).toBe(5);
         });
 
         it('marks matching file message deleted on _FILE_REMOVED and ignores already deleted files', () => {
