@@ -605,6 +605,10 @@ function _conferenceLeftOrWillLeave(state: IConferenceState, { conference, type 
         }
     }
 
+    if (type === CONFERENCE_LEFT && !nextState.conference && !nextState.joining) {
+        nextState.dataChannelOpen = undefined;
+    }
+
     if (type === CONFERENCE_WILL_LEAVE) {
         // A CONFERENCE_WILL_LEAVE is of further consequence only if it is
         // expected i.e. if the specified conference is joining or joined.
