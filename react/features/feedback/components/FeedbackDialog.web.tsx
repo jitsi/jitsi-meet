@@ -42,8 +42,18 @@ const useStyles = makeStyles()(theme => {
 
         starBtn: {
             display: 'inline-block',
-            cursor: 'pointer',
+            position: 'relative',
             marginRight: theme.spacing(3),
+
+            '& input': {
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                margin: 0,
+                opacity: 0,
+                cursor: 'pointer'
+            },
 
             '&:last-of-type': {
                 marginRight: 0
@@ -53,7 +63,7 @@ const useStyles = makeStyles()(theme => {
                 fill: theme.palette.success01
             },
 
-            '&:focus': {
+            '&:focus-within': {
                 outline: `1px solid ${theme.palette.action01}`,
                 borderRadius: '4px'
             }
@@ -142,18 +152,21 @@ const FeedbackDialog = ({ conference, onClose, title }: IProps) => {
     const [ score, setScore ] = useState(_score > -1 ? _score - 1 : _score);
 
     /**
-     * An array of objects with click handlers for each of the scores listed in
+     * An array of objects with event handlers for each of the scores listed in
      * the constant SCORES. This pattern is used for binding event handlers only
      * once for each score selection icon.
      */
-    const scoreClickConfigurations = useRef(SCORES.map((textKey, index) => {
+    const scoreHandlers = useRef(SCORES.map((textKey, index) => {
         return {
-            _onClick: () => onScoreSelect(index),
+            _onChange: () => onScoreSelect(index),
             _onKeyDown: (e: React.KeyboardEvent) => {
-                if (e.key === ' ' || e.key === 'Enter') {
+                // Radios handle Space and the arrow keys natively. Keep Enter as an additional shortcut.
+                if (e.key === 'Enter') {
                     e.stopPropagation();
                     e.preventDefault();
-                    onScoreSelect(index);
+                    if (!e.repeat) {
+                        onScoreSelect(index);
+                    }
                 }
             },
             _onMouseOver: () => onScoreMouseOver(index)
@@ -207,6 +220,7 @@ const FeedbackDialog = ({ conference, onClose, title }: IProps) => {
      * @returns {void}
      */
     function onScoreSelect(newScore: number) {
+        setMousedOverScore(-1);
         setScore(newScore);
     }
 
@@ -251,7 +265,7 @@ const FeedbackDialog = ({ conference, onClose, title }: IProps) => {
     const scoreToDisplayAsSelected
         = mousedOverScore > -1 ? mousedOverScore : score;
 
-    const scoreIcons = scoreClickConfigurations.current.map(
+    const scoreIcons = scoreHandlers.current.map(
         (config, index) => {
             const isFilled = index <= scoreToDisplayAsSelected;
             const activeClass = isFilled ? 'active' : '';
@@ -260,16 +274,16 @@ const FeedbackDialog = ({ conference, onClose, title }: IProps) => {
 
             return (
                 <span
-                    aria-label = { t(SCORES[index]) }
                     className = { className }
-                    key = { index }
-                    onClick = { config._onClick }
-                    onKeyDown = { config._onKeyDown }
-                    role = 'button'
-                    tabIndex = { 0 }
-                    { ...(isMobileBrowser() ? {} : {
-                        onMouseOver: config._onMouseOver
-                    }) }>
+                    key = { index }>
+                    <input
+                        aria-label = { t(SCORES[index]) }
+                        checked = { score === index }
+                        name = 'feedback-rating'
+                        onChange = { config._onChange }
+                        onKeyDown = { config._onKeyDown }
+                        onMouseOver = { isMobileBrowser() ? undefined : config._onMouseOver }
+                        type = 'radio' />
                     {isFilled
                         ? <Icon
                             size = { ICON_SIZE }
@@ -296,21 +310,23 @@ const FeedbackDialog = ({ conference, onClose, title }: IProps) => {
                 {title ? <div className = { classes.title }>{t(title)}</div> : null}
                 <div className = { classes.rating }>
                     <div
+                        aria-label = { t('feedback.rateExperience') }
                         className = { classes.stars }
-                        onMouseLeave = { onScoreContainerMouseLeave }>
+                        onMouseLeave = { onScoreContainerMouseLeave }
+                        role = 'radiogroup'>
                         {scoreIcons}
                     </div>
                     <div
                         className = { classes.ratingLabel } >
-                        <p className = 'sr-only'>
+                        {score >= 0 && <p className = 'sr-only'>
                             {t('feedback.accessibilityLabel.yourChoice', {
-                                rating: t(SCORES[scoreToDisplayAsSelected])
+                                rating: t(SCORES[score])
                             })}
-                        </p>
+                        </p>}
                         <p
                             aria-hidden = { true }
                             id = 'starLabel'>
-                            {t(SCORES[scoreToDisplayAsSelected])}
+                            {scoreToDisplayAsSelected >= 0 && t(SCORES[scoreToDisplayAsSelected])}
                         </p>
                     </div>
                 </div>
