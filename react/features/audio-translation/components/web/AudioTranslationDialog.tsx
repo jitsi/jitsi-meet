@@ -6,6 +6,7 @@ import { IReduxState } from '../../../app/types';
 import { hideDialog } from '../../../base/dialog/actions';
 import { translate } from '../../../base/i18n/functions';
 import Dialog from '../../../base/ui/components/web/Dialog';
+import { getOwnValue } from '../../../base/util/helpers';
 import { setAudioTranslationLanguage, setParticipantAudioTranslationLanguage } from '../../actions';
 import { getAudioTranslationLanguageLabel, orderAudioTranslationLanguages } from '../../functions';
 
@@ -50,9 +51,8 @@ const AudioTranslationDialog = ({ participantId, t }: IProps) => {
 
     // Highlight the effective language for the target: the per-participant override if one is set, else the
     // default. (For the conference-wide dialog there is no participantId, so this is just the default.)
-    const language = participantId && participantId in participantLanguages
-        ? participantLanguages[participantId]
-        : defaultLanguage;
+    const participantLanguage = getOwnValue(participantLanguages, participantId);
+    const language = participantLanguage === undefined ? defaultLanguage : participantLanguage;
 
     // Recomputed only when the config block or the active language changes, not on every store update.
     const languages = useMemo(

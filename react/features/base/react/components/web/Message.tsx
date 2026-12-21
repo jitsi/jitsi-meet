@@ -50,56 +50,6 @@ export class Message extends Component<IProps> {
     }
 
     /**
-     * Wraps case-insensitive matches of query inside token in <mark>. Intended for plain-text
-     * tokens only — callers must skip URL/mention tokens so links stay intact.
-     *
-     * @param {string} token - The text to search within.
-     * @param {string} query - The search query.
-     * @returns {Array<string | ReactNode>}
-     */
-    _highlightMatches(token: string, query: string) {
-        const lowerToken = token.toLowerCase();
-        const lowerQuery = query.trim().toLowerCase();
-
-        if (!lowerQuery || !lowerToken.includes(lowerQuery)) {
-            return [ token ];
-        }
-
-        const parts: (string | ReactNode)[] = [];
-        let remaining = token;
-        let remainingLower = lowerToken;
-        let offset = 0;
-
-        // eslint-disable-next-line no-constant-condition
-        while (true) {
-            const matchIndex = remainingLower.indexOf(lowerQuery);
-
-            if (matchIndex === -1) {
-                parts.push(remaining);
-                break;
-            }
-
-            if (matchIndex > 0) {
-                parts.push(remaining.slice(0, matchIndex));
-            }
-
-            const matchEnd = matchIndex + lowerQuery.length;
-
-            parts.push(
-                <mark key = { `match-${offset}` }>
-                    { remaining.slice(matchIndex, matchEnd) }
-                </mark>
-            );
-
-            remaining = remaining.slice(matchEnd);
-            remainingLower = remainingLower.slice(matchEnd);
-            offset += matchEnd;
-        }
-
-        return parts;
-    }
-
-    /**
      * Parses and builds the message tokens to include emojis and urls.
      *
      * @returns {Array<string|ReactElement>}
@@ -163,11 +113,15 @@ export class Message extends Component<IProps> {
 
         segments.forEach(({ isLinkOrMention, value }, index) => {
             if (typeof value === 'string' && value.trim() !== '') {
-                const children = (trimmedQuery && !isLinkOrMention)
-                    ? this._highlightMatches(value, trimmedQuery)
-                    : value;
+                const isMention = isLinkOrMention && value.startsWith('@');
 
-                message.push(<Linkify key = { `${value}-${index}` }>{ children }</Linkify>);
+                message.push(
+                    <Linkify
+                        highlightQuery = { isMention ? undefined : trimmedQuery }
+                        key = { `${value}-${index}` }>
+                        { value }
+                    </Linkify>
+                );
             } else {
                 message.push(value);
             }

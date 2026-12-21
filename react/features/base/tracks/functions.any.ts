@@ -209,6 +209,20 @@ export function getLocalJitsiAudioTrack(state: IReduxState) {
 }
 
 /**
+ * Returns the media track which carries only the local microphone. While the desktop audio is shared, the local jitsi
+ * track has a mix of both instead.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {MediaStreamTrack|undefined}
+ */
+export function getLocalMicrophoneTrack(state: IReduxState) {
+    const jitsiTrack = getLocalJitsiAudioTrack(state);
+    const hasAudioMixerEffect = Boolean(typeof jitsiTrack?._streamEffect?.setMuted === 'function' && jitsiTrack._streamEffect._originalTrack);
+
+    return hasAudioMixerEffect ? jitsiTrack._streamEffect._originalTrack : jitsiTrack?.getTrack();
+}
+
+/**
  * Returns the audio settings to keep for the next meetings: the ones kept already, with the ones the user changed, and
  * without the ones set back to what the config asks for.
  *
@@ -270,19 +284,15 @@ export function getConfigAudioSettings(state: IReduxState): IAudioSettings {
  * @returns {IAudioSettings} The extracted audio settings.
  */
 export function getLocalJitsiAudioTrackSettings(state: IReduxState) {
-    const jitsiTrack = getLocalJitsiAudioTrack(state);
+    const track = getLocalMicrophoneTrack(state);
 
     // Without a microphone yet, the ones the user chose in the audio settings apply over the config.
-    if (!jitsiTrack) {
+    if (!track) {
         return {
             ...getConfigAudioSettings(state),
             ...state['features/base/settings'].userSelectedAudioSettings
         };
     }
-
-    const hasAudioMixerEffect = Boolean(typeof jitsiTrack._streamEffect?.setMuted === 'function' && jitsiTrack._streamEffect?._originalTrack);
-
-    const track = hasAudioMixerEffect ? jitsiTrack._streamEffect._originalTrack : jitsiTrack.getTrack();
 
     const { autoGainControl, channelCount, echoCancellation, noiseSuppression } = track.getSettings();
 

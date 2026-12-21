@@ -121,6 +121,7 @@
     "bandwidthSettings": {
         "assumedBandwidthBps": "p. ex. 10000000 per a 10 Mbps",
         "assumedBandwidthBpsWarning": "Els valors més alts poden causar problemes de xarxa.",
+        "assumedBandwidthInfo": "Mostra la informació d'amplada de banda assumida",
         "customValue": "valor personalitzat",
         "customValueEffect": "per a establir el valor real de bps",
         "leaveEmpty": "deixeu en blanc",
@@ -233,6 +234,7 @@
             "titleWithPollsAndCCAndFileSharing": "Introduïu un sobrenom per a usar al xat, enquestes, subtítols i fitxers"
         },
         "noMessagesMessage": "Encara no hi ha cap missatge en aquesta reunió. Comenceu una conversa aquí!",
+        "openEmojiPicker": "Obre el selector d'emojis",
         "privateMessage": "Missatge privat",
         "privateNotice": "Missatge privat per a {{recipient}}",
         "reactions": {
@@ -365,6 +367,8 @@
         "launchWebButton": "Inicia al web",
         "noDesktopApp": "No teniu l'aplicació?",
         "noMobileApp": "No teniu l'aplicació?",
+        "noMobileAppDescription": "Useu {{app}} a l'escriptori per a unir-vos a les trucades.",
+        "noMobileAppTitle": "El xat de vídeo no està disponible al mòbil.",
         "or": "O",
         "termsAndConditions": "En continuar accepteu les nostres <0>condicions i termes.</0>",
         "title": "S'està iniciant la reunió en {{app}}….",
@@ -503,6 +507,8 @@
         "loginOnResume": "La vostra sessió d'autenticació ha caducat. Heu de tornar a iniciar la sessió per a continuar la reunió.",
         "loginPopupBlocked": "El navegador ha bloquejat la finestra emergent d'inici de sessió.",
         "loginQuestion": "Esteu segur que voleu iniciar la sessió i sortir de la conferència?",
+        "logoutFailed": "S'ha produït un error en tancar la sessió.",
+        "logoutFailedDescription": "No hem pogut confirmar que hàgiu tancat la sessió. Torneu-ho a provar.",
         "logoutQuestion": "Esteu segur de voler tancar la sessió i aturar la conferència?",
         "logoutTitle": "Tanca la sessió",
         "maxUsersLimitReached": "S'ha assolit el nombre màxim de participants. La conferència és plena. Contacteu amb el propietari de la reunió o torneu-ho a intentar més tard!",
@@ -578,6 +584,7 @@
         "remoteControlStopMessage": "La sessió de control remot ha finalitzat!",
         "remoteControlTitle": "Control d'escriptori remot",
         "remoteUserControls": "Controls remots d'usuari de {{username}}",
+        "removeItem": "Elimina {{name}}",
         "removePassword": "Elimina la $t(lockRoomPassword)",
         "removeSharedVideoMsg": "Esteu segur que voleu eliminar el vídeo compartit?",
         "removeSharedVideoTitle": "Elimina aquest vídeo compartit",
@@ -648,6 +655,7 @@
         "streamKey": "Clau de transmissió en directe",
         "suggestedAccounts": "Comptes suggerits",
         "suggestedDeals": "Detalls suggerits",
+        "suggestions": "Suggeriments",
         "thankYou": "Gràcies per usar {{appName}}!",
         "token": "identificador",
         "tokenAuthFailed": "No esteu autoritzat a afegir-vos a aquesta trucada.",
@@ -732,7 +740,8 @@
         "uploadDisabled": "No es permet pujar fitxers. Demaneu al moderador els permisos per a aquesta operació.",
         "uploadFailedDescription": "Torneu-ho a provar.",
         "uploadFailedTitle": "Ha fallat la pujada",
-        "uploadFile": "Comparteix el fitxer"
+        "uploadFile": "Comparteix el fitxer",
+        "uploadFileFailedTitle": "Ha fallat la pujada de «{{ fileName }}»"
     },
     "filmstrip": {
         "accessibilityLabel": {
@@ -1218,7 +1227,7 @@
             "moreModerationActions": "Més opcions de moderació",
             "moreModerationControls": "Més controls de moderació",
             "moreParticipantOptions": "Més opcions dels participants",
-            "mute": "Silenciar",
+            "mute": "Silencia",
             "muteAll": "Silencia tothom",
             "muteEveryoneElse": "Silenciar tothom",
             "reject": "Rebuja",
@@ -1307,6 +1316,12 @@
     },
     "poweredby": "funciona amb",
     "prejoin": {
+        "audioChoice": {
+            "callMe": "Truca'm a",
+            "dialIn": "Faré trucada",
+            "dialInHint": "Rebreu un número i un PIN on trucar després d'entrar-hi.",
+            "recommended": "Millor per a la vostra xarxa"
+        },
         "audioDeviceProblem": "Hi ha un problema amb el vostre aparell d'àudio",
         "audioTrackError": "No s'ha pogut crear la pista d'àudio.",
         "callMe": "Truca'm",
@@ -1317,6 +1332,7 @@
         "connection": {
             "blocked": {
                 "description": "No hem pogut arribar als nostres servidors. Un tallafoc, VPN o servidor intermediari pot estar blocant-los. Proveu amb una altra xarxa, o demaneu ajuda al vostre equip informàtic.",
+                "descriptionComputer": "L'àudio de l'ordinador no es pot connectar. L'àudio del telèfon és més fiable.",
                 "title": "La vostra xarxa pot estar blocant les trucades"
             },
             "checkAgain": "Torna a comprovar-ho",
@@ -1328,6 +1344,8 @@
             }
         },
         "copyAndShare": "Copia i comparteix l'enllaç de la reunió",
+        "countryCode": "Codi de país +{{dialCode}}",
+        "countryList": "Llista de països",
         "devicesError": "No s'ha pogut accedir al micròfon ni a la càmera",
         "dialInMeeting": "Marca la reunió",
         "dialInPin": "Marqueu la trucada i introduïu el codi PIN:",
@@ -1345,6 +1363,7 @@
         "errorValidation": "La validació del número ha fallat",
         "iWantToDialIn": "Vull marcar-lo",
         "initiated": "S'ha iniciat la trucada",
+        "joinAndCallMe": "Entra i truca'm",
         "joinAudioByPhone": "Entra amb àudio de telèfon",
         "joinMeeting": "Entra a la reunió",
         "joinMeetingInLowBandwidthMode": "Entra-hi en mode de poca amplada de banda",
@@ -1354,6 +1373,30 @@
         "linkCopied": "L'enllaç s'ha copiat al porta-retalls",
         "lookGood": "El micròfon funciona correctament",
         "or": "o",
+        "phoneAudio": {
+            "callFailed": "La reunió no us pot trucar al telèfon",
+            "calling": "Us estem trucant per telèfon",
+            "callingDescription": "Respongueu per a escoltar la reunió.",
+            "description": "El vostre telèfon porta l'àudio de la reunió. El micròfon i els altaveus d'aquest ordinador estan desactivats.",
+            "dialInDescription": "Truqueu a aquest número i, a continuació, introduïu el PIN seguit de #.",
+            "dialInInstead": "Trucada amb el número i el PIN.",
+            "dialInOption": "Trucada",
+            "dialInTitle": "Connecteu l'àudio per telèfon",
+            "joinDescription": "El vostre telèfon porta l'àudio de la reunió, i el micròfon i els altaveus d'aquest ordinador s'apaguen. El vídeo i el xat es mantenen en aquest ordinador.",
+            "lateDescription": "L'àudio i el vídeo no s'han pogut connectar. Podeu escoltar la reunió i parlar per telèfon.",
+            "mainRoom": "El vostre telèfon encara és a la sala principal",
+            "mainRoomDescription": "Porta l'àudio de la sala principal, de manera que la gent d'aquesta sala no pot escoltar-vos.",
+            "notNow": "Ara no",
+            "number": "Número",
+            "pin": "PIN",
+            "showNumber": "Mostra el número",
+            "switchDescription": "El vostre telèfon porta l'àudio de la reunió. Aquest ordinador deixa d'intentar connectar àudio i vídeo, i es queda a la reunió per xat i la llista de participants. Per tornar-los a provar, torna a entrar a la reunió.",
+            "switchTitle": "Canvia a l'àudio del telèfon",
+            "title": "Esteu a l'àudio del telèfon",
+            "unavailable": "L'àudio del telèfon no està disponible en aquesta reunió",
+            "unavailableDescription": "El micròfon i els altaveus d'aquest ordinador estan desactivats. Torneu a entrar a la reunió per a usar-los.",
+            "use": "Usa l'àudio del telèfon"
+        },
         "premeeting": "Prereunió",
         "proceedAnyway": "Continua igualment",
         "recordingWarning": "Altres participants poden estar enregistrant aquesta trucada",
@@ -1586,10 +1629,12 @@
         "fearful": "Temor",
         "happy": "Felicitat",
         "hours": "{{count}}h",
+        "labelAccessibilityText": "Nombre de participants",
         "labelTooltip": "Nombre de participants: {{count}}",
         "minutes": "{{count}}m",
         "name": "Nom",
         "neutral": "Neutral",
+        "participantsList": "Participants",
         "sad": "Tristesa",
         "search": "Cerca",
         "searchDescription": "Comenceu a escriure per a filtrar els participants",
@@ -1975,6 +2020,7 @@
             "title": "S'està unint a la reunió",
             "wishToSpeak": "Si voleu parlar aixequeu la mà a sota i espereu l'aprovació del moderador."
         },
+        "labelAccessibilityText": "Nombre d'espectadors",
         "labelTooltip": "Nombre d'espectadors: {{count}}",
         "notification": {
             "demoteDescription": "Enviat aquí per {{actor}}, aixequeu la mà per a participar",

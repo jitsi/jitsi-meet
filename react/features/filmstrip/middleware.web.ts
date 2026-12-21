@@ -41,7 +41,8 @@ import {
     setFilmstripHeight,
     setFilmstripWidth,
     setScreenshareFilmstripParticipant,
-    setStageParticipants
+    setStageParticipants,
+    setUserFilmstripWidth
 } from './actions.web';
 import {
     ACTIVE_PARTICIPANT_TIMEOUT,
@@ -207,7 +208,7 @@ MiddlewareRegistry.register(store => next => action => {
     case RESIZE_FILMSTRIP: {
         const { width = 0 } = action;
 
-        store.dispatch(setFilmstripWidth(width));
+        store.dispatch(setUserFilmstripWidth(width));
 
         break;
     }

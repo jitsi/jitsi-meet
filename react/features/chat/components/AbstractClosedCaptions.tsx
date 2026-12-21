@@ -2,11 +2,10 @@ import React, { ComponentType, useCallback, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { IReduxState } from '../../app/types';
-import { openDialog } from '../../base/dialog/actions';
 import { MEET_FEATURES } from '../../base/jwt/constants';
 import { IMessageGroup, groupMessagesBySender } from '../../base/util/messageGrouping';
 import { maybeShowPremiumFeatureDialog } from '../../jaas/actions';
-import { RecordingTranscriptionDialog } from '../../recording/components/Recording';
+import { openRecordingTranscriptionDialog } from '../../recording/actions';
 import { setRequestingSubtitles } from '../../subtitles/actions.any';
 import { canStartSubtitles } from '../../subtitles/functions.any';
 import { ISubtitle } from '../../subtitles/types';
@@ -71,9 +70,7 @@ const AbstractClosedCaptions = (Component: ComponentType<AbstractProps>) => () =
         }
 
         if (isAsyncTranscriptionEnabled) {
-            dispatch(openDialog('RecordingTranscriptionDialog', RecordingTranscriptionDialog, {
-                recordAudioAndVideo: false
-            }));
+            dispatch(openRecordingTranscriptionDialog({ recordAudioAndVideo: false }));
         } else if (!isButtonPressed) {
             dispatch(setRequestingSubtitles(true, false, null));
         }

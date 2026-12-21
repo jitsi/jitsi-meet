@@ -12,6 +12,7 @@ import {
     IconSearch
 } from '../../../base/icons/svg';
 import Input from '../../../base/ui/components/web/Input';
+import { onActivationKey } from '../../../base/ui/functions.web';
 import { isFileSharingEnabled } from '../../../file-sharing/functions.any';
 import {
     clearChatSearch,
@@ -19,7 +20,7 @@ import {
     setChatSearchQuery,
     toggleChat
 } from '../../actions.web';
-import { ChatTabs } from '../../constants';
+import { CHAT_HEADER_ID, ChatTabs } from '../../constants';
 import {
     getChatSearchMatchIndex,
     getChatSearchMatches,
@@ -155,13 +156,6 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
         }
     }, [ onCancelProp ]);
 
-    const onKeyPressHandler = useCallback(e => {
-        if (onCancel && (e.key === ' ' || e.key === 'Enter')) {
-            e.preventDefault();
-            onCancel();
-        }
-    }, []);
-
     const onSearchToggle = useCallback(() => {
         setIsSearchOpen(open => !open);
     }, []);
@@ -252,6 +246,11 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                 <div
                     className = { classes.searchContainer }
                     onKeyDown = { onSearchKeyDown }>
+                    <span
+                        className = 'sr-only'
+                        id = { CHAT_HEADER_ID }>
+                        { t(title) }
+                    </span>
                     <div className = { classes.inputWrapper }>
                         <Input
                             autoFocus = { true }
@@ -298,6 +297,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
             ) : (
                 <span
                     aria-level = { 1 }
+                    id = { CHAT_HEADER_ID }
                     role = 'heading'>
                     { t(title) }
                 </span>
@@ -314,7 +314,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                 <Icon
                     ariaLabel = { t('toolbar.closeChat') }
                     onClick = { onCancel }
-                    onKeyPress = { onKeyPressHandler }
+                    onKeyDown = { onActivationKey(onCancel) }
                     role = 'button'
                     src = { IconCloseLarge }
                     tabIndex = { 0 } />

@@ -13,11 +13,27 @@ interface IProps {
      * Entry click handler.
      */
     onEntryClick: Function;
+
+    /**
+     * Whether this is the country the picker currently holds.
+     */
+    selected: boolean;
+
+    /**
+     * Tab index of the row. Only the active row of the listbox is in the tab order.
+     */
+    tabIndex: number;
 }
 
 const useStyles = makeStyles()(theme => {
     return {
         container: {
+            border: 0,
+            borderRadius: 0,
+            font: 'inherit',
+            textAlign: 'left',
+            width: '100%',
+            cursor: 'pointer',
             display: 'flex',
             padding: '10px',
             alignItems: 'center',
@@ -43,7 +59,7 @@ const useStyles = makeStyles()(theme => {
     };
 });
 
-const CountryRow = ({ country, onEntryClick }: IProps) => {
+const CountryRow = ({ country, onEntryClick, selected, tabIndex }: IProps) => {
     const { classes, cx } = useStyles();
 
     const _onClick = () => {
@@ -51,15 +67,19 @@ const CountryRow = ({ country, onEntryClick }: IProps) => {
     };
 
     return (
-        <div
+        <button
+            aria-selected = { selected }
             className = { classes.container }
             // eslint-disable-next-line react/jsx-no-bind
-            onClick = { _onClick }>
-            <div className = { cx(classes.flag, 'iti-flag', country.code) } />
-            <div className = { classes.text }>
+            onClick = { _onClick }
+            role = 'option'
+            tabIndex = { tabIndex }
+            type = 'button'>
+            <span className = { cx(classes.flag, 'iti-flag', country.code) } />
+            <span className = { classes.text }>
                 {`${country.name} (+${country.dialCode})`}
-            </div>
-        </div>
+            </span>
+        </button>
     );
 };
 

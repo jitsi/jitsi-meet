@@ -20,7 +20,7 @@ vi.mock('../../../base/icons/svg', () => ({ IconSubtitles: () => null }));
 vi.mock('../../../base/tooltip/components/Tooltip', () => ({ default: () => null }));
 vi.mock('../../../e2ee/functions', () => ({ isE2EEOnInMeeting: () => false }));
 vi.mock('../../../jaas/actions', () => ({ maybeShowPremiumFeatureDialog: () => () => false }));
-vi.mock('../../../recording/components/Recording', () => ({ RecordingTranscriptionDialog: () => null }));
+vi.mock('../../../recording/actions', () => ({ openRecordingTranscriptionDialog: vi.fn() }));
 vi.mock('../../../subtitles/components/web/LanguageSelector', () => ({ default: () => null }));
 vi.mock('../../../subtitles/functions.any', () => ({ canStartSubtitles: () => true }));
 vi.mock('../../../transcribing/functions', () => ({ isTranscribing: () => false }));

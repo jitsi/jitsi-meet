@@ -168,6 +168,29 @@ export default class EtherpadManager {
     }
 
     /**
+     * Removes the Etherpad frame, so that the next open builds a new one with
+     * the shared document URL of the current conference.
+     *
+     * @returns {void}
+     */
+    dispose() {
+        const { etherpad } = this;
+
+        if (!etherpad) {
+            return;
+        }
+
+        this.etherpad = null;
+
+        const hidden = this.isVisible()
+            ? VideoLayout.showLargeVideoContainer(ETHERPAD_CONTAINER_TYPE, false)
+            : Promise.resolve();
+
+        VideoLayout.removeLargeVideoContainer(ETHERPAD_CONTAINER_TYPE);
+        hidden.catch(() => undefined).then(() => etherpad.iframe.remove());
+    }
+
+    /**
      * Toggle Etherpad frame visibility.
      * Open new Etherpad frame if there is no Etherpad frame yet.
      */

@@ -51,6 +51,7 @@ import {
     getUnreadCount,
     getUnreadFilesCount,
     isChatDisabled,
+    isChatTabVisible,
     isFileMessage,
     isGroupChatRestricted,
     isSendGroupChatDisabled,
@@ -267,6 +268,117 @@ describe('Chat Functions Unit Tests', () => {
 
             expect(getUnreadCount(state)).toBe(2);
         });
+
+        it('skips local messages after lastReadMessage on web', () => {
+            const read = createMessage({ messageId: 'read' });
+            const local = createMessage({ messageId: 'local', messageType: MESSAGE_TYPE_LOCAL });
+            const remote = createMessage({ messageId: 'remote' });
+
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: read,
+                    messages: [ read, local, remote ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(1);
+        });
+
+        it('skips local messages when lastReadMessage is undefined on web', () => {
+            const local = createMessage({ messageId: 'local', messageType: MESSAGE_TYPE_LOCAL });
+            const remote = createMessage({ messageId: 'remote' });
+            const reaction = createMessage({ isReaction: true, messageId: 'reaction' });
+
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: undefined,
+                    messages: [ local, reaction, remote ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(1);
+        });
+
+        it('skips local messages before lastReadMessage on ReactNative', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            const read = createMessage({ messageId: 'read' });
+            const local = createMessage({ messageId: 'local', messageType: MESSAGE_TYPE_LOCAL });
+            const remote = createMessage({ messageId: 'remote' });
+
+            // Newest first: the local message and the unread remote come before the read marker.
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: read,
+                    messages: [ local, remote, read ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(1);
+        });
+
+        it('skips local messages when lastReadMessage is undefined on ReactNative', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            const local = createMessage({ messageId: 'local', messageType: MESSAGE_TYPE_LOCAL });
+            const remote = createMessage({ messageId: 'remote' });
+
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: undefined,
+                    messages: [ local, remote ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(1);
+        });
+
+        it('skips chat errors after lastReadMessage on web', () => {
+            const first = createMessage({ messageId: 'm1' });
+            const second = createMessage({ messageId: 'm2' });
+            const error = createMessage({ messageId: 'error', messageType: MESSAGE_TYPE_ERROR });
+
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: undefined,
+                    messages: [ first, second, error ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(2);
+        });
+
+        it('skips chat errors before lastReadMessage on ReactNative', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            const read = createMessage({ messageId: 'read' });
+            const error = createMessage({ messageId: 'error', messageType: MESSAGE_TYPE_ERROR });
+            const remote = createMessage({ messageId: 'remote' });
+
+            const state = createState({
+                'features/chat': {
+                    lastReadMessage: read,
+                    messages: [ error, remote, read ]
+                }
+            });
+
+            expect(getUnreadCount(state)).toBe(1);
+        });
+    });
+
+    describe('isChatTabVisible', () => {
+        it('is true on web only when the panel is open on the chat tab', () => {
+            expect(isChatTabVisible({ focusedTab: ChatTabs.CHAT, isOpen: false })).toBe(false);
+            expect(isChatTabVisible({ focusedTab: ChatTabs.POLLS, isOpen: true })).toBe(false);
+            expect(isChatTabVisible({ focusedTab: ChatTabs.CHAT, isOpen: true })).toBe(true);
+        });
+
+        it('follows the focused tab on ReactNative even when the panel flag is closed', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            expect(isChatTabVisible({ focusedTab: ChatTabs.CHAT, isOpen: false })).toBe(true);
+            expect(isChatTabVisible({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true })).toBe(false);
+        });
     });
 
     describe('getUnreadFilesCount', () => {
@@ -438,6 +550,19 @@ describe('Chat Functions Unit Tests', () => {
                 { match: false, text: ' to ' },
                 { match: true, text: 'HI' },
                 { match: false, text: ' there' }
+            ]);
+        });
+
+        it('ignores leading and trailing whitespace in the query', () => {
+            expect(getHighlightSegments('Say hello', 'hello ')).toEqual([
+                { match: false, text: 'Say ' },
+                { match: true, text: 'hello' }
+            ]);
+        });
+
+        it('returns a single unhighlighted segment when query is whitespace only', () => {
+            expect(getHighlightSegments('Say hello', ' ')).toEqual([
+                { match: false, text: 'Say hello' }
             ]);
         });
     });

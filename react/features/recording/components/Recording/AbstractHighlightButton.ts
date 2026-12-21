@@ -2,12 +2,12 @@ import { Component } from 'react';
 import { WithTranslation } from 'react-i18next';
 
 import { IReduxState, IStore } from '../../../app/types';
-import { openDialog } from '../../../base/dialog/actions';
 import { MEET_FEATURES } from '../../../base/jwt/constants';
 import { maybeShowPremiumFeatureDialog } from '../../../jaas/actions';
 import { hideNotification, showNotification } from '../../../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../../../notifications/constants';
 import { iAmVisitor } from '../../../visitors/functions';
+import { openRecordingTranscriptionDialog } from '../../actions';
 import { highlightMeetingMoment } from '../../actions.any';
 import { PROMPT_RECORDING_NOTIFICATION_ID } from '../../constants';
 import {
@@ -15,8 +15,6 @@ import {
     isCloudRecordingRunning,
     isHighlightMeetingMomentDisabled
 } from '../../functions';
-
-import { RecordingTranscriptionDialog } from './index';
 
 export interface IProps extends WithTranslation {
 
@@ -82,7 +80,7 @@ export default class AbstractHighlightButton<P extends IProps, S={}> extends Com
                     const dialogShown = dispatch(maybeShowPremiumFeatureDialog(MEET_FEATURES.RECORDING));
 
                     if (!dialogShown) {
-                        dispatch(openDialog('RecordingTranscriptionDialog', RecordingTranscriptionDialog));
+                        dispatch(openRecordingTranscriptionDialog());
                     }
                 } ],
                 appearance: NOTIFICATION_TYPE.NORMAL

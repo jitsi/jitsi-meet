@@ -626,7 +626,9 @@ function _mapStateToProps(state: IReduxState, { message }: IProps) {
         ? { id: message.participantId, name: message.displayName, isVisitor: true as const }
         : participant;
 
-    const enablePrivateChat = (!message.isFromVisitor || message.privateMessage)
+    // Visitors and lobby senders are not in the main participant list. Anyone else who is missing has left.
+    const enablePrivateChat = (Boolean(participant) || message.isFromVisitor || message.lobbyChat)
+        && (!message.isFromVisitor || message.privateMessage)
         && isPrivateChatEnabled(participantForCheck, state);
 
     // Only the local messages appear on the right side of the chat therefore only for them the menu has to be on the

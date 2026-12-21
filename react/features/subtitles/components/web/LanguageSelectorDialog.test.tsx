@@ -8,9 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LanguageSelectorDialog from './LanguageSelectorDialog';
 
-const { dispatch } = vi.hoisted(() => {
+const { dispatch, props } = vi.hoisted(() => {
     return {
-        dispatch: vi.fn()
+        dispatch: vi.fn(),
+        props: {
+            onLanguageSelected: vi.fn(),
+            startWithRecordingDialog: false
+        }
     };
 });
 
@@ -79,7 +83,8 @@ vi.mock('../AbstractLanguageSelectorDialog', () => {
                 dispatch,
                 language: 'en',
                 listItems: [],
-                onLanguageSelected: () => undefined,
+                onLanguageSelected: props.onLanguageSelected,
+                startWithRecordingDialog: props.startWithRecordingDialog,
                 subtitles: 'transcribing.subtitlesOff',
                 t
             })
@@ -87,7 +92,11 @@ vi.mock('../AbstractLanguageSelectorDialog', () => {
 });
 vi.mock('./LanguageList', () => {
     return {
-        default: () => null
+        default: ({ onLanguageSelected }: { onLanguageSelected: (lang: string) => void; }) =>
+            React.createElement('button', {
+                id: 'pick-language',
+                onClick: () => onLanguageSelected('translation-languages:de')
+            })
     };
 });
 
@@ -106,9 +115,20 @@ describe('LanguageSelectorDialog', () => {
             .find(element => element.textContent?.includes('transcribing.sourceLanguageHere')) as HTMLElement;
     }
 
+    /**
+     * Picks a language in the list.
+     *
+     * @returns {void}
+     */
+    function pickLanguage() {
+        flushSync(() => (container.querySelector('#pick-language') as HTMLElement).click());
+    }
+
     beforeEach(() => {
         actions = [];
         dispatch.mockClear();
+        props.onLanguageSelected.mockClear();
+        props.startWithRecordingDialog = false;
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
@@ -169,5 +189,32 @@ describe('LanguageSelectorDialog', () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
         expect(actions.map(action => action.type)).not.toContain('HIDE_DIALOG_TEST');
+    });
+
+    it('closes the language dialog before opening the recording dialog', () => {
+        props.startWithRecordingDialog = true;
+        flushSync(() => {
+            root.render(
+                <Provider store = { createStore(() => ({})) }>
+                    <LanguageSelectorDialog />
+                </Provider>
+            );
+        });
+        pickLanguage();
+
+        expect(dispatch.mock.calls.map(([ action ]) => action.type)).toEqual([
+            'TOGGLE_LANGUAGE_SELECTOR_DIALOG_TEST',
+            'OPEN_DIALOG_TEST'
+        ]);
+        expect(props.onLanguageSelected).not.toHaveBeenCalled();
+    });
+
+    it('selects the language and closes the dialog when no recording dialog is needed', () => {
+        pickLanguage();
+
+        expect(props.onLanguageSelected).toHaveBeenCalledWith('translation-languages:de');
+        expect(dispatch.mock.calls.map(([ action ]) => action.type)).toEqual([
+            'TOGGLE_LANGUAGE_SELECTOR_DIALOG_TEST'
+        ]);
     });
 });

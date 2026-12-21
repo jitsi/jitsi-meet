@@ -38,7 +38,27 @@ export const getMainRoom = (stateful: IStateful) => {
 };
 
 /**
- * Returns the rooms info.
+ * Returns the part of the room info of a participant that only the conference knows.
+ *
+ * @param {IJitsiParticipant} participant - The participant.
+ * @param {boolean} iAmRecorder - Whether the local participant is a recorder.
+ * @returns {Object}
+ */
+const getConferenceParticipantInfo = (participant: IJitsiParticipant, iAmRecorder?: boolean) => {
+    return {
+        isJigasi: participant.getProperty('features_jigasi') === true,
+
+        // A participant can be hidden because it's a transcriber or Jibri using
+        // the hidden domain, or it can be a user hidden from the recorder.
+        isHidden: participant.isHidden() || (iAmRecorder && participant.isHiddenFromRecorder()),
+        audioMuted: participant.isAudioMuted(),
+        videoMuted: participant.isVideoMuted()
+    };
+};
+
+/**
+ * Returns the rooms info. The mute state and the isHidden and isJigasi flags are known only for the remote participants
+ * in the same room as the local participant.
  *
  * @param {IStateful} stateful - The redux store, the redux.
  * @param {boolean} includeHidden - Whether to include hidden participants
@@ -101,12 +121,7 @@ export const getRoomsInfo = (stateful: IStateful, includeHidden = false) => {
                                 avatarUrl: storeParticipant?.loadableAvatarUrl,
                                 id: participantItem.getId(),
                                 userContext: storeParticipant?.userContext,
-                                isJigasi: participantItem.getProperty('features_jigasi') === true,
-                                // A participant can be hidden because it's a transcriber or Jibri using
-                                // the hidden domain, or it can be a user hidden from the recorder.
-                                isHidden: participantItem.isHidden() || (iAmRecorder && participantItem.isHiddenFromRecorder()),
-                                audioMuted: participantItem.isAudioMuted(),
-                                videoMuted: participantItem.isVideoMuted()
+                                ...getConferenceParticipantInfo(participantItem, iAmRecorder)
                             } as IRoomInfoParticipant;
                         }) ]
                     : [ localParticipantInfo ]
@@ -123,27 +138,36 @@ export const getRoomsInfo = (stateful: IStateful, includeHidden = false) => {
                 isMainRoom: Boolean(breakoutRoomItem.isMainRoom),
                 id: breakoutRoomItem.id,
                 jid: breakoutRoomItem.jid,
-                participants: breakoutRoomItem.participants && Object.keys(breakoutRoomItem.participants).length
-                    ? Object.keys(breakoutRoomItem.participants).map(participantLongId => {
-                        const participantItem = breakoutRoomItem.participants[participantLongId];
-                        const ids = participantLongId.split('/');
-                        const storeParticipant = getParticipantById(stateful,
-                            ids.length > 1 ? ids[1] : participantItem.jid);
+                participants: Object.keys(breakoutRoomItem.participants ?? {}).flatMap(participantLongId => {
+                    const participantItem = breakoutRoomItem.participants[participantLongId];
+                    const ids = participantLongId.split('/');
+                    const participantId = ids.length > 1 ? ids[1] : participantItem.jid;
+                    const storeParticipant = getParticipantById(stateful, participantId);
 
-                        // Check if this is the local participant
-                        const isLocal = storeParticipant?.id === localParticipant?.id;
-                        const userContext = isLocal ? localUserContext : (storeParticipant?.userContext || participantItem.userContext);
+                    // The list of the rooms comes from the server and has every participant. The conference has only the
+                    // remote ones in the current room.
+                    const conferenceParticipant: IJitsiParticipant | undefined
+                        = conference?.getParticipantById(participantId);
 
-                        return {
-                            jid: participantItem?.jid,
-                            role: participantItem?.role,
-                            displayName: participantItem?.displayName,
-                            avatarUrl: storeParticipant?.loadableAvatarUrl,
-                            id: storeParticipant ? storeParticipant.id
-                                : participantLongId,
-                            userContext
-                        } as IRoomInfoParticipant;
-                    }) : []
+                    if (!includeHidden && conferenceParticipant?.isHidden()) {
+                        return [];
+                    }
+
+                    // Check if this is the local participant
+                    const isLocal = storeParticipant?.id === localParticipant?.id;
+                    const userContext = isLocal ? localUserContext : (storeParticipant?.userContext || participantItem.userContext);
+
+                    return [ {
+                        jid: participantItem?.jid,
+                        role: participantItem?.role,
+                        displayName: participantItem?.displayName,
+                        avatarUrl: storeParticipant?.loadableAvatarUrl,
+                        id: storeParticipant ? storeParticipant.id
+                            : participantLongId,
+                        userContext,
+                        ...conferenceParticipant && getConferenceParticipantInfo(conferenceParticipant, iAmRecorder)
+                    } as IRoomInfoParticipant ];
+                })
             } as IRoomInfo;
         })
     } as IRoomsInfo;

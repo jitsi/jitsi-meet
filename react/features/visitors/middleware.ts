@@ -236,11 +236,27 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         break;
     }
     case PARTICIPANT_UPDATED: {
-        const { metadata } = getState()['features/base/conference'];
+        const wasModerator = isLocalParticipantModerator(getState);
+        const result = next(action);
+        const isModerator = isLocalParticipantModerator(getState);
 
-        _handleQueueAndNotification(dispatch, getState, metadata);
+        if (isModerator) {
+            const { metadata } = getState()['features/base/conference'];
+            const isQueueClosed = metadata?.visitors?.live === false && !WebsocketClient.getInstance().isActive();
 
-        break;
+            // The client gives up after several connection errors, so subscribe again if it is closed.
+            if (!wasModerator || isQueueClosed) {
+                _handleQueueAndNotification(dispatch, getState, metadata);
+            }
+        } else if (wasModerator) {
+            dispatch(hideNotification(VISITORS_NOT_LIVE_NOTIFICATION_ID));
+
+            if (!getState()['features/visitors'].inQueue) {
+                WebsocketClient.getInstance().disconnect();
+            }
+        }
+
+        return result;
     }
     case UPDATE_CONFERENCE_METADATA: {
         const { metadata } = action;

@@ -107,6 +107,8 @@ function _insertNotificationByPriority(notifications: INotification[], notificat
         return copyOfNotifications;
     }
 
+    insertAtLocation = copyOfNotifications.length;
+
     const newNotificationPriority
         = NOTIFICATION_TYPE_PRIORITIES[notification.props.appearance ?? ''] || 0;
 

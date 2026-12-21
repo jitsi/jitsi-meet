@@ -8,6 +8,7 @@ import Input from '../../../base/ui/components/web/Input';
 import { BUTTON_TYPES } from '../../../base/ui/constants.web';
 import { editPoll } from '../../actions';
 import { ANSWERS_LIMIT, CHAR_LIMIT } from '../../constants';
+import { isIdenticalToPreviousAnswer } from '../../functions';
 import AbstractPollCreate, { AbstractProps } from '../AbstractPollCreate';
 
 const useStyles = makeStyles()(theme => {
@@ -252,10 +253,7 @@ const PollCreate = ({
             <ol className = { classes.answerList }>
                 {answers.map((answer, i: number) => {
 
-                    const isIdenticalAnswer = answers.slice(0, i).length === 0 ? false
-                        : answers.slice(0, i).some(prevAnswer =>
-                            prevAnswer.name === answer.name
-                            && prevAnswer.name !== '' && answer.name !== '');
+                    const isIdenticalAnswer = isIdenticalToPreviousAnswer(answers, i);
 
                     return (<li
                         className = { classes.answer }

@@ -24,7 +24,7 @@ import {
     getAudioDeviceSelectionDialogProps,
     getVideoDeviceSelectionDialogProps
 } from '../../../device-selection/functions.web';
-import { checkBlurSupport, checkVirtualBackgroundEnabled } from '../../../virtual-background/functions';
+import { checkVirtualBackgroundEnabled, isVirtualBackgroundSupported } from '../../../virtual-background/functions';
 import { iAmVisitor } from '../../../visitors/functions';
 import {
     submitExperimentalTab,
@@ -146,7 +146,7 @@ function _mapStateToProps(state: IReduxState, ownProps: any) {
     const showSoundsSettings = configuredTabs.includes('sounds');
     const enabledNotifications = getNotificationsMap(state);
     const showNotificationsSettings = Object.keys(enabledNotifications).length > 0;
-    const virtualBackgroundSupported = checkBlurSupport();
+    const virtualBackgroundSupported = isVirtualBackgroundSupported(state);
     const enableVirtualBackground = checkVirtualBackgroundEnabled(state);
     const experimentalTabProps = getExperimentalTabProps(state);
 

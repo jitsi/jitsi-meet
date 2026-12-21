@@ -1,7 +1,6 @@
-import { IStore } from '../../../app/types';
+import { IReduxState, IStore } from '../../../app/types';
 
 interface ILocalRecordingManager {
-    addAudioTrackToLocalRecording: (track: any) => void;
     isRecordingLocally: () => boolean;
     isSupported: () => boolean;
     selfRecording: {
@@ -10,6 +9,8 @@ interface ILocalRecordingManager {
     };
     startLocalRecording: (store: IStore, onlySelf: boolean) => Promise<void>;
     stopLocalRecording: () => void;
+    updateDesktopAudio: (state: IReduxState) => void;
+    updateMicrophone: (state: IReduxState) => void;
 }
 
 const LocalRecordingManager: ILocalRecordingManager = {
@@ -17,14 +18,6 @@ const LocalRecordingManager: ILocalRecordingManager = {
         on: false,
         withVideo: false
     },
-
-    /**
-     * Adds audio track to the recording stream.
-     *
-     * @param {any} track - Track to be added,.
-     * @returns {void}
-     */
-    addAudioTrackToLocalRecording() { }, // eslint-disable-line @typescript-eslint/no-empty-function
 
     /**
      * Stops local recording.
@@ -57,7 +50,21 @@ const LocalRecordingManager: ILocalRecordingManager = {
      */
     isRecordingLocally() {
         return false;
-    }
+    },
+
+    /**
+     * Updates the shared desktop audio which is recorded.
+     *
+     * @returns {void}
+     */
+    updateDesktopAudio() { }, // eslint-disable-line @typescript-eslint/no-empty-function
+
+    /**
+     * Updates the microphone which is recorded.
+     *
+     * @returns {void}
+     */
+    updateMicrophone() { } // eslint-disable-line @typescript-eslint/no-empty-function
 
 };
 

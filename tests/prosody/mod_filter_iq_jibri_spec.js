@@ -5,6 +5,8 @@ import http from 'http';
 import { mintAsapToken } from './helpers/jwt.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
+const JIBRI_XMLNS = 'http://jitsi.org/protocol/jibri';
+
 let _roomCounter = 0;
 const nextRoom = () => `jibri-test-${++_roomCounter}@conference.localhost`;
 
@@ -88,6 +90,31 @@ function show(value) {
 
 // ─── Test setup ──────────────────────────────────────────────────────────────
 
+/**
+ * Joins the room as the focus, with a jibri-recording-status element in its presence, as jicofo
+ * publishes it for a session of a jibri.
+ *
+ * @param {string} room - The room.
+ * @param {string} mode - The recording mode of the session.
+ * @returns {Promise<object>}
+ */
+async function joinFocusWithStatus(room, mode) {
+    const c = await createXmppClient({
+        domain: 'auth.localhost',
+        username: 'focus',
+        password: 'focussecret'
+    });
+
+    await c.joinRoom(room, 'focus', { extensions: [ xml('jibri-recording-status', { xmlns: JIBRI_XMLNS,
+        status: 'on',
+        // eslint-disable-next-line camelcase
+        recording_mode: mode,
+        // eslint-disable-next-line camelcase
+        session_id: 'session-1' }) ] });
+
+    return c;
+}
+
 describe('mod_filter_iq_jibri (feature-based authorization)', () => {
 
     const clients = [];
@@ -102,14 +129,16 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
      * (focus joins first to unlock the jicofo lock), and returns { client, focus, room }.
      *
      * @param {object} [overrides] JWT payload overrides merged into the token.
+     * @param {string} [active] The recording mode ('file' or 'stream') of the jibri session that the focus
+     * reports in its presence.
      * @returns {Promise<{client: object, focus: object, room: string}>}
      */
-    async function setup(overrides = {}) {
+    async function setup(overrides = {}, active = undefined) {
         const room = nextRoom();
         const roomName = room.split('@')[0];
         const token = mintAsapToken({ room: roomName,
             ...overrides });
-        const focus = await joinWithFocus(room);
+        const focus = active === undefined ? await joinWithFocus(room) : await joinFocusWithStatus(room, active);
 
         clients.push(focus);
 
@@ -130,7 +159,8 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
         for (const action of [ 'start', 'stop' ]) {
 
             it(`passes ${action} IQ when features.recording = true`, async () => {
-                const { client: c, room } = await setup({ context: { features: { recording: true } } });
+                const { client: c, room } = await setup({ context: { features: { recording: true } } },
+                    action === 'stop' ? 'file' : undefined);
                 const iqs = await sendAndCollect(c, room, action, 'file');
 
                 assert.strictEqual(iqs.length, 1, 'IQ should reach the MUC');
@@ -179,7 +209,8 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
         for (const action of [ 'start', 'stop' ]) {
 
             it(`passes ${action} IQ when features.livestreaming = true`, async () => {
-                const { client: c, room } = await setup({ context: { features: { livestreaming: true } } });
+                const { client: c, room } = await setup({ context: { features: { livestreaming: true } } },
+                    action === 'stop' ? 'stream' : undefined);
                 const iqs = await sendAndCollect(c, room, action, 'stream');
 
                 assert.strictEqual(iqs.length, 1);
@@ -555,7 +586,7 @@ describe('mod_filter_iq_jibri (feature-based authorization)', () => {
         });
 
         it('passes Stop (recording_mode=Stream) when features.livestreaming = true', async () => {
-            const { client: c, room } = await setup({ context: { features: { livestreaming: true } } });
+            const { client: c, room } = await setup({ context: { features: { livestreaming: true } } }, 'stream');
             const iqs = await sendAndCollect(c, room, 'Stop', 'Stream');
 
             assert.strictEqual(iqs.length, 1);
