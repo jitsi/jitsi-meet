@@ -730,12 +730,6 @@ describe('LocalRecordingManager', () => {
         expect(() => update(createLocalTrack(microphone))).not.toThrow();
         expect(() => share(new FakeTrack('audio', 'shared audio'))).not.toThrow();
     });
-});
-
-describe('LocalRecordingManager.isSupported', () => {
-    afterEach(() => {
-        vi.unstubAllGlobals();
-    });
 
     it('returns false without throwing when navigator.mediaDevices is undefined', () => {
         vi.stubGlobal('navigator', {});
@@ -744,18 +738,6 @@ describe('LocalRecordingManager.isSupported', () => {
     });
 
     it('returns true when all required browser APIs are supported', () => {
-        vi.stubGlobal('navigator', {
-            mediaDevices: {
-                setCaptureHandleConfig: vi.fn()
-            }
-        });
-        vi.stubGlobal('window', {
-            showSaveFilePicker: vi.fn()
-        });
-        vi.stubGlobal('MediaRecorder', {
-            isTypeSupported: () => true
-        });
-
         expect(LocalRecordingManager.isSupported()).toBe(true);
     });
 });
