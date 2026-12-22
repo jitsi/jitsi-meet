@@ -157,14 +157,28 @@ export default class EtherpadManager {
     }
 
     /**
-     * Create new Etherpad frame.
+     * Ensure a shared document is available before showing the frame.
+     *
+     * @returns {boolean} Whether the frame can be shown.
      */
     openEtherpad() {
-        this.etherpad = new Etherpad(getSharedDocumentUrl(APP.store.getState));
+        const url = getSharedDocumentUrl(APP.store.getState);
+
+        if (!url) {
+            return false;
+        }
+
+        if (this.isOpen) {
+            return true;
+        }
+
+        this.etherpad = new Etherpad(url);
         VideoLayout.addLargeVideoContainer(
             ETHERPAD_CONTAINER_TYPE,
             this.etherpad
         );
+
+        return true;
     }
 
     /**
@@ -195,11 +209,11 @@ export default class EtherpadManager {
      * Open new Etherpad frame if there is no Etherpad frame yet.
      */
     toggleEtherpad() {
-        if (!this.isOpen) {
-            this.openEtherpad();
-        }
-
         const isVisible = this.isVisible();
+
+        if (!isVisible && !this.openEtherpad()) {
+            return;
+        }
 
         VideoLayout.showLargeVideoContainer(
             ETHERPAD_CONTAINER_TYPE, !isVisible);

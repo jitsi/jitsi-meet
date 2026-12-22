@@ -91,10 +91,15 @@ import EtherpadManager from '../../../modules/UI/etherpad/Etherpad';
 // @ts-expect-error
 import VideoLayout from '../../../modules/UI/videolayout/VideoLayout';
 
+import { SET_DOCUMENT_EDITING_STATUS } from './actionTypes';
+
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-describe('EtherpadManager.dispose', () => {
+describe('EtherpadManager', () => {
+    let documentUrl: string | undefined;
+
     beforeEach(() => {
+        documentUrl = 'https://pad.example.com/p/main';
         $.fx.off = true;
         document.body.innerHTML = '<div id="etherpad"></div>';
         (globalThis as any).APP = {
@@ -103,7 +108,7 @@ describe('EtherpadManager.dispose', () => {
                 getState: () => {
                     return {
                         'features/base/settings': {},
-                        'features/etherpad': { documentUrl: 'https://pad.example.com/p/main' }
+                        'features/etherpad': { documentUrl }
                     };
                 }
             }
@@ -130,6 +135,63 @@ describe('EtherpadManager.dispose', () => {
         expect(document.querySelector('#etherpadIFrame')).toBeNull();
         expect(manager.isOpen).toBe(false);
         expect(VideoLayout.isLargeContainerTypeVisible('camera')).toBe(true);
+    });
+
+    it('does not open a frame without a shared document URL', () => {
+        const manager = new EtherpadManager();
+
+        documentUrl = undefined;
+        manager.toggleEtherpad();
+
+        expect(document.querySelector('#etherpadIFrame')).toBeNull();
+        expect(manager.isOpen).toBe(false);
+        expect(VideoLayout.isLargeContainerTypeVisible('camera')).toBe(true);
+        expect((globalThis as any).APP.store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('reuses the same frame when the document is hidden and shown again', async () => {
+        const manager = new EtherpadManager();
+
+        manager.toggleEtherpad();
+        await flush();
+        const frame = document.querySelector('#etherpadIFrame');
+
+        expect(frame).not.toBeNull();
+        manager.toggleEtherpad();
+        await flush();
+        expect(manager.isVisible()).toBe(false);
+
+        manager.toggleEtherpad();
+        await flush();
+        expect(manager.isVisible()).toBe(true);
+        expect(document.querySelector('#etherpadIFrame')).toBe(frame);
+    });
+
+    it('can hide a frame but cannot show it again after the document URL is cleared', async () => {
+        const manager = new EtherpadManager();
+
+        manager.toggleEtherpad();
+        await flush();
+        expect(manager.isVisible()).toBe(true);
+
+        documentUrl = undefined;
+        manager.toggleEtherpad();
+        await flush();
+
+        expect(VideoLayout.isLargeContainerTypeVisible('camera')).toBe(true);
+        expect((globalThis as any).APP.store.dispatch).toHaveBeenLastCalledWith({
+            type: SET_DOCUMENT_EDITING_STATUS,
+            editing: false
+        });
+
+        const dispatch = (globalThis as any).APP.store.dispatch;
+
+        dispatch.mockClear();
+        manager.toggleEtherpad();
+        await flush();
+
+        expect(VideoLayout.isLargeContainerTypeVisible('camera')).toBe(true);
+        expect(dispatch).not.toHaveBeenCalled();
     });
 
     it('removes the frame when the pinned participant has no video track', async () => {
