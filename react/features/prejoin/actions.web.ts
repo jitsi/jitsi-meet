@@ -308,7 +308,7 @@ export function joinWithAudioChoice(audio: PrejoinAudio) {
         const state = getState();
         const phone = audio === PrejoinAudio.CALL_ME || audio === PrejoinAudio.DIAL_IN;
 
-        // E.g. Enter in the name while joining, which mustn't change the audio of that join.
+        // A second request from the phone audio dialog must not change the audio of a join in progress.
         if (state['features/prejoin'].joiningInProgress) {
             logger.info(`Not joining with ${audio} audio: already joining.`);
 

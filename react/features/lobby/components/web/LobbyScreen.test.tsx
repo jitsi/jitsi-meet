@@ -4,6 +4,8 @@ import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { IProps } from '../AbstractLobbyScreen';
+
 import LobbyScreen from './LobbyScreen';
 
 // The screen and its base class are rendered for real. Only the modules that need the app (redux, conference, chat)
@@ -26,9 +28,6 @@ vi.mock('../../../base/premeeting/components/web/PreMeetingScreen', () => {
     return { default: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div> };
 });
 vi.mock('../../../base/react/components/web/LoadingIndicator', () => {
-    return { default: () => <span /> };
-});
-vi.mock('../../../base/ui/components/web/Button', () => {
     return { default: () => <span /> };
 });
 vi.mock('../../../base/ui/components/web/Input', () => {
@@ -121,21 +120,30 @@ function fireKey(type: string, init: KeyboardEventInit) {
     return event;
 }
 
-beforeEach(() => {
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-
+/**
+ * Renders the lobby with the supplied participant and lobby state.
+ *
+ * @param {Object} overrides - The props to override.
+ * @returns {void}
+ */
+function renderLobby(overrides: Partial<IProps>) {
     const props: any = {
         _isLobbyChatActive: true,
         _knocking: true,
         _lobbyChatMessages: [],
         _lobbyMessageRecipient: 'Moderator',
         _participantName: 'Guest',
-        dispatch: vi.fn()
+        dispatch: vi.fn(),
+        ...overrides
     };
 
     flushSync(() => root.render(<LobbyScreen { ...props } />));
+}
+
+beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
 });
 
 afterEach(() => {
@@ -143,7 +151,25 @@ afterEach(() => {
     container.remove();
 });
 
+describe('LobbyScreen display name', () => {
+    it.each([
+        { name: '', disabled: true },
+        { name: '   ', disabled: true },
+        { name: ' Ada ', disabled: false }
+    ])('checks the required name "$name" before knocking', ({ name, disabled }) => {
+        renderLobby({ _isDisplayNameRequiredActive: true, _knocking: false, _participantName: name });
+
+        const knock = container.querySelector<HTMLButtonElement>('[data-testid="lobby.knockButton"]')!;
+        const error = container.querySelector('[data-testid="lobby.errorMessage"]');
+
+        expect(knock.disabled).toBe(disabled);
+        expect(Boolean(error)).toBe(disabled);
+    });
+});
+
 describe('LobbyScreen chat close icon', () => {
+    beforeEach(() => renderLobby({}));
+
     it('is a focusable button with an accessible name', () => {
         const closeChat = getCloseChat();
 
