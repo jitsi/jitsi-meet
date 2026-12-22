@@ -110,6 +110,7 @@ VirtualHost 'vX.meet.jitsi'
       'conference_duration';
       'features_identity';
       'filter_iq_jibri';
+      'filter_direct_messages';
     }
     main_muc = 'conference.vX.meet.jitsi';
 

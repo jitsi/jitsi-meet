@@ -48,6 +48,9 @@ s2sout_override = {
 VirtualHost "v0.meet.jitsi"
     authentication = "jitsi-anonymous"
     main_muc = "conference.v0.meet.jitsi"
+    modules_enabled = {
+        "filter_direct_messages";
+    }
 
 Component "conference.v0.meet.jitsi" "muc"
     restrict_room_creation = true
