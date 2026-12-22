@@ -67,6 +67,7 @@
         "@sayem314/react-native-keep-awake": "0.0.0",
         "react-native": "0.0.0",
         "react": "0.0.0",
+        "react-dom": "0.0.0",
         "react-native-background-timer": "0.0.0",
         "react-native-calendar-events": "0.0.0",
         "react-native-default-preference": "0.0.0",

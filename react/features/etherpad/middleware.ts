@@ -5,7 +5,7 @@ import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { sanitizeUrl } from '../base/util/uri';
 
 import { TOGGLE_DOCUMENT_EDITING } from './actionTypes';
-import { setDocumentUrl } from './actions';
+import { setDocumentEditingState, setDocumentUrl } from './actions';
 import logger from './logger';
 
 const ETHERPAD_COMMAND = 'etherpad';
@@ -84,14 +84,19 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 });
 
 /**
- * Set up state change listener to perform maintenance tasks when the conference
- * is left or failed, e.g. Clear messages or close the chat modal if it's left
- * open.
+ * Set up state change listener to reset the shared document when the conference
+ * changes, e.g. after a move to a breakout room, so that the new conference's
+ * document is used instead of the previous one.
  */
 StateListenerRegistry.register(
     state => getCurrentConference(state),
     (conference, { dispatch }, previousConference) => {
         if (previousConference) {
             dispatch(setDocumentUrl(undefined));
+            dispatch(setDocumentEditingState(false));
+
+            if (typeof APP !== 'undefined') {
+                APP.UI.disposeEtherpad();
+            }
         }
     });

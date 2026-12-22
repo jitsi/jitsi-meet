@@ -1,3 +1,5 @@
+import { Key } from 'webdriverio';
+
 import BasePageObject from './BasePageObject';
 
 /**
@@ -33,7 +35,39 @@ export default class ChatPanel extends BasePageObject {
         const inputField = this.participant.driver.$('#chat-input');
 
         await inputField.click();
-        await this.participant.driver.keys(`${message}\n`);
+        await this.participant.driver.keys(message);
+
+        // A typed '\n' sends the message in Chrome only. Firefox needs the Return key.
+        await this.participant.driver.keys(Key.Return);
+    }
+
+    /**
+     * Opens the message menu for a message and chooses Edit.
+     * The menu button is only clickable while the pointer is over the message.
+     *
+     * @param {string} messageId - The id of the message to edit.
+     * @returns {Promise<void>}
+     */
+    async startEditing(messageId: string) {
+        const message = this.participant.driver.$(`[id="${messageId}"]`);
+
+        await message.moveTo();
+
+        const menuButton = message.$('[aria-label="Show more options"]');
+
+        await menuButton.waitForClickable({
+            timeout: 3000,
+            timeoutMsg: 'Message menu button did not become clickable'
+        });
+        await menuButton.click();
+
+        const editButton = this.participant.driver.$('button=Edit');
+
+        await editButton.waitForClickable({
+            timeout: 3000,
+            timeoutMsg: 'Edit action did not appear'
+        });
+        await editButton.click();
     }
 
     /**

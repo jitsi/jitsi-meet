@@ -1,9 +1,9 @@
 /* eslint-disable react/no-multi-comp */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import AutoSizer from 'react-virtualized-auto-sizer';
-import { FixedSizeList } from 'react-window';
+import { FixedSizeList, ListChildComponentProps } from 'react-window';
 import { makeStyles } from 'tss-react/mui';
 
 import { IReduxState } from '../../../app/types';
@@ -19,9 +19,67 @@ import {
     isVisitorsListSubscribed,
     shouldDisplayCurrentVisitorsList
 } from '../../../visitors/functions';
+import { IVisitorListParticipant } from '../../../visitors/types';
 import { ACTION_TRIGGER, MEDIA_STATE } from '../../constants';
 
 import ParticipantItem from './ParticipantItem';
+
+/**
+ * ListItem height is 56px including padding so the item size
+ * for virtualization needs to match it exactly to avoid clipping.
+ */
+const ITEM_SIZE = 56;
+
+const LIST_STYLE = {
+    overflowX: 'hidden' as const,
+    overflowY: 'auto' as const
+};
+
+/**
+ * The data the list passes to each row.
+ */
+interface IRowData {
+
+    /**
+     * The name shown for a visitor without a name.
+     */
+    defaultName: string;
+
+    /**
+     * The visitors shown in the list.
+     */
+    visitors: IVisitorListParticipant[];
+}
+
+/**
+ * A row of the visitors list. It is defined once, outside {@code CurrentVisitorsList}, so the list keeps its rows
+ * mounted when the component renders again, and it is memoized so a row only renders when its own data changes.
+ */
+const VisitorRow = React.memo(({ data, index, style }: ListChildComponentProps<IRowData>) => {
+    const visitor = data.visitors[index];
+
+    return (
+        <div style = { style }>
+            <ParticipantItem
+                actionsTrigger = { ACTION_TRIGGER.HOVER }
+                audioMediaState = { MEDIA_STATE.NONE }
+                displayName = { visitor.name || data.defaultName }
+                participantID = { visitor.id }
+                videoMediaState = { MEDIA_STATE.NONE } />
+        </div>
+    );
+});
+
+VisitorRow.displayName = 'VisitorRow';
+
+/**
+ * Returns the key of a row: the visitor's id, so a row stays with its visitor when the list changes.
+ *
+ * @param {number} index - The index of the row.
+ * @param {IRowData} data - The list data.
+ * @returns {string}
+ */
+const getVisitorKey = (index: number, data: IRowData) => data.visitors[index].id;
 
 /**
  * Props for the {@code CurrentVisitorsList} component.
@@ -36,6 +94,7 @@ const useStyles = makeStyles()(theme => {
             marginTop: theme.spacing(3),
             display: 'flex',
             flexDirection: 'column',
+            flexShrink: 0,
             minHeight: 0,
             flexGrow: 1
         },
@@ -107,38 +166,21 @@ export default function CurrentVisitorsList({ searchString }: IProps) {
         }
     }, [ searchString, dispatch, isSubscribed, featureEnabled ]);
 
+    const itemData: IRowData = useMemo(() => {
+        const defaultName = defaultRemoteDisplayName || 'Fellow Jitster';
+        const normalizedSearch = normalizeAccents(searchString).toLowerCase();
+
+        return {
+            defaultName,
+            visitors: visitors.filter(v =>
+                normalizeAccents(v.name || defaultName).toLowerCase()
+                    .includes(normalizedSearch))
+        };
+    }, [ defaultRemoteDisplayName, searchString, visitors ]);
+
     if (!shouldDisplayList) {
         return null;
     }
-
-    const filtered = visitors.filter(v => {
-        const displayName = v.name || defaultRemoteDisplayName || 'Fellow Jitster';
-
-        return normalizeAccents(displayName).toLowerCase().includes(normalizeAccents(searchString).toLowerCase());
-    });
-
-    // ListItem height is 56px including padding so the item size
-    // for virtualization needs to match it exactly to avoid clipping.
-    const itemSize = 56;
-
-    const Row = ({ index, style }: { index: number; style: any; }) => {
-        const v = filtered[index];
-
-        return (
-            <div style = { style }>
-                <ParticipantItem
-                    actionsTrigger = { ACTION_TRIGGER.HOVER }
-                    audioMediaState = { MEDIA_STATE.NONE }
-                    displayName = { v.name || defaultRemoteDisplayName || 'Fellow Jitster' }
-                    participantID = { v.id }
-                    videoMediaState = { MEDIA_STATE.NONE } />
-            </div>
-        );
-    };
-    const styles = {
-        overflowX: 'hidden' as const,
-        overflowY: 'auto' as const,
-    };
 
     return (
         <div className = { classes.container }>
@@ -162,11 +204,13 @@ export default function CurrentVisitorsList({ searchString }: IProps) {
                         { ({ height, width }) => (
                             <FixedSizeList
                                 height = { Math.max(height, 200) }
-                                itemCount = { filtered.length }
-                                itemSize = { itemSize }
-                                style = { styles }
+                                itemCount = { itemData.visitors.length }
+                                itemData = { itemData }
+                                itemKey = { getVisitorKey }
+                                itemSize = { ITEM_SIZE }
+                                style = { LIST_STYLE }
                                 width = { width }>
-                                { Row }
+                                { VisitorRow }
                             </FixedSizeList>
                         )}
                     </AutoSizer>

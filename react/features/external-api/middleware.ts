@@ -8,7 +8,12 @@ import {
     KICKED_OUT
 } from '../base/conference/actionTypes';
 import { SET_CONFIG } from '../base/config/actionTypes';
-import { NOTIFY_CAMERA_ERROR, NOTIFY_MIC_ERROR } from '../base/devices/actionTypes';
+import { getPageUnloadEventName } from '../base/config/functions.any';
+import {
+    DEVICE_PERMISSION_STATUS_CHANGED,
+    NOTIFY_CAMERA_ERROR,
+    NOTIFY_MIC_ERROR
+} from '../base/devices/actionTypes';
 import { JitsiConferenceErrors } from '../base/lib-jitsi-meet';
 import {
     DOMINANT_SPEAKER_CHANGED,
@@ -34,6 +39,14 @@ import { iAmVisitor } from '../visitors/functions';
 
 import './subscriber';
 
+let pageUnloadEventType: 'beforeunload' | 'pagehide' | undefined;
+
+function onPageUnload() {
+    APP.API.notifyConferenceLeft(APP.conference.roomName);
+    APP.API.dispose();
+    getJitsiMeetTransport().dispose();
+}
+
 /**
  * The middleware of the feature {@code external-api}.
  *
@@ -54,6 +67,22 @@ MiddlewareRegistry.register(store => next => action => {
         }
 
         break;
+    }
+    case PARTICIPANT_LEFT: {
+        const { id } = action.participant;
+        const participant = getParticipantById(store.getState(), id);
+
+        const result = next(action);
+
+        // Leaving a conference dispatches this action twice for every remote participant: when the conference starts to
+        // leave and when lib-jitsi-meet reports the user as left. Notify only when the participant is really removed,
+        // otherwise the participants count of the external API gets too low. The fake participants are checked in the
+        // state, because the action does not always have the flag.
+        if (participant && !participant.fakeParticipant && !getParticipantById(store.getState(), id)) {
+            APP.API.notifyUserLeft(id);
+        }
+
+        return result;
     }
     case SET_LOADABLE_AVATAR_URL: {
         const { id, loadableAvatarUrl } = action.participant;
@@ -161,6 +190,10 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
 
+    case DEVICE_PERMISSION_STATUS_CHANGED:
+        APP.API.notifyDevicePermissionsChanged(action.permissionStatus);
+        break;
+
     case NOTIFY_CAMERA_ERROR:
         if (action.error) {
             APP.API.notifyOnCameraError(
@@ -197,18 +230,6 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
 
-    case PARTICIPANT_LEFT: {
-        const { participant } = action;
-        const { fakeParticipant } = participant;
-
-        // Skip sending participant left event for fake participants.
-        if (fakeParticipant) {
-            break;
-        }
-
-        APP.API.notifyUserLeft(action.participant.id);
-        break;
-    }
     case PARTICIPANT_JOINED: {
         const state = store.getState();
         const { defaultRemoteDisplayName } = state['features/base/config'];
@@ -239,17 +260,19 @@ MiddlewareRegistry.register(store => next => action => {
         break;
 
     case SET_CONFIG: {
-        const state = store.getState();
-        const { disableBeforeUnloadHandlers = false } = state['features/base/config'];
+        const eventType = getPageUnloadEventName(store.getState());
 
-        /**
-         * Disposing the API when the user closes the page.
-         */
-        window.addEventListener(disableBeforeUnloadHandlers ? 'unload' : 'beforeunload', () => {
-            APP.API.notifyConferenceLeft(APP.conference.roomName);
-            APP.API.dispose();
-            getJitsiMeetTransport().dispose();
-        });
+        if (eventType !== pageUnloadEventType) {
+            if (pageUnloadEventType) {
+                window.removeEventListener(pageUnloadEventType, onPageUnload);
+            }
+
+            /**
+             * Disposing the API when the user closes the page.
+             */
+            window.addEventListener(eventType, onPageUnload);
+            pageUnloadEventType = eventType;
+        }
 
         break;
     }

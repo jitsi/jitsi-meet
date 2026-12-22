@@ -1,11 +1,6 @@
-import PersistenceRegistry from '../base/redux/PersistenceRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import { SET_SCREENSHOT_CAPTURE } from './actionTypes';
-
-PersistenceRegistry.register('features/screnshot-capture', true, {
-    capturesEnabled: false
-});
 
 const DEFAULT_STATE = {
     capturesEnabled: false

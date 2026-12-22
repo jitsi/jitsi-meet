@@ -1,5 +1,6 @@
 import PersistenceRegistry from '../base/redux/PersistenceRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
+import { isPermissionDenied } from '../device-permissions/functions';
 
 import {
     PREJOIN_JOINING_IN_PROGRESS,
@@ -8,12 +9,18 @@ import {
     SET_DIALOUT_NUMBER,
     SET_DIALOUT_STATUS,
     SET_JOIN_BY_PHONE_DIALOG_VISIBLITY,
+    SET_PHONE_AUDIO_ACTIVE,
+    SET_PHONE_AUDIO_OFFER,
+    SET_PHONE_AUDIO_PENDING,
+    SET_PREJOIN_AUDIO_CHOICE,
     SET_PREJOIN_DEVICE_ERRORS,
     SET_PREJOIN_PAGE_VISIBILITY,
     SET_SKIP_PREJOIN_RELOAD
 } from './actionTypes';
+import { PhoneAudio, PhoneAudioOffer, PrejoinAudio } from './constants';
 
 const DEFAULT_STATE = {
+    audioChoice: PrejoinAudio.COMPUTER,
     country: '',
     deviceStatusText: 'prejoin.configuringDevices',
     deviceStatusType: 'pending',
@@ -32,6 +39,7 @@ const DEFAULT_STATE = {
 };
 
 export interface IPrejoinState {
+    audioChoice: PrejoinAudio;
     country: string;
     deviceStatusText: string;
     deviceStatusType: string;
@@ -44,6 +52,9 @@ export interface IPrejoinState {
     dialOutStatus: string;
     joiningInProgress?: boolean;
     name: string;
+    phoneAudioActive?: boolean;
+    phoneAudioOffer?: PhoneAudioOffer;
+    phoneAudioPending?: PhoneAudio;
     rawError: string;
     showJoinByPhoneDialog: boolean;
     showPrejoin: boolean;
@@ -128,6 +139,34 @@ ReducerRegistry.register<IPrejoinState>(
             };
         }
 
+        case SET_PHONE_AUDIO_ACTIVE: {
+            return {
+                ...state,
+                phoneAudioActive: action.value
+            };
+        }
+
+        case SET_PHONE_AUDIO_OFFER: {
+            return {
+                ...state,
+                phoneAudioOffer: action.value
+            };
+        }
+
+        case SET_PHONE_AUDIO_PENDING: {
+            return {
+                ...state,
+                phoneAudioPending: action.value
+            };
+        }
+
+        case SET_PREJOIN_AUDIO_CHOICE: {
+            return {
+                ...state,
+                audioChoice: action.value
+            };
+        }
+
         default:
             return state;
         }
@@ -141,16 +180,17 @@ ReducerRegistry.register<IPrejoinState>(
  * @returns {Object}
  */
 function getStatusFromErrors(errors: {
-    audioAndVideoError?: { message: string; };
-    audioOnlyError?: { message: string; };
-    videoOnlyError?: { message: string; }; }
+    audioAndVideoError?: { message: string; name?: string; };
+    audioOnlyError?: { message: string; name?: string; };
+    videoOnlyError?: { message: string; name?: string; }; }
 ) {
     const { audioOnlyError, videoOnlyError, audioAndVideoError } = errors;
 
     if (audioAndVideoError) {
         return {
             deviceStatusType: 'warning',
-            deviceStatusText: 'prejoin.audioAndVideoError',
+            deviceStatusText: isPermissionDenied(audioOnlyError) && isPermissionDenied(videoOnlyError)
+                ? 'prejoin.errorNoPermissions' : 'prejoin.devicesError',
             rawError: audioAndVideoError.message
         };
     }
@@ -158,7 +198,8 @@ function getStatusFromErrors(errors: {
     if (audioOnlyError) {
         return {
             deviceStatusType: 'warning',
-            deviceStatusText: 'prejoin.audioOnlyError',
+            deviceStatusText: isPermissionDenied(audioOnlyError)
+                ? 'prejoin.errorNoMicPermission' : 'deviceError.microphoneError',
             rawError: audioOnlyError.message
         };
     }
@@ -166,7 +207,8 @@ function getStatusFromErrors(errors: {
     if (videoOnlyError) {
         return {
             deviceStatusType: 'warning',
-            deviceStatusText: 'prejoin.videoOnlyError',
+            deviceStatusText: isPermissionDenied(videoOnlyError)
+                ? 'prejoin.errorNoCameraPermission' : 'deviceError.cameraError',
             rawError: videoOnlyError.message
         };
     }

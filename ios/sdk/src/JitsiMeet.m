@@ -25,6 +25,7 @@
 #import "ScheenshareEventEmiter.h"
 
 #import <react-native-webrtc/WebRTCModuleOptions.h>
+#import <react-native-webrtc/ProcessorProvider.h>
 #import <RCTReactNativeFactory.h>
 #import <ReactAppDependencyProvider/RCTAppDependencyProvider.h>
 #import <React/RCTBundleURLProvider.h>
@@ -245,6 +246,17 @@
     } else {
         NSLog(@"SplashView module not found");
     }
+}
+
+#pragma mark - Video effects
+
+- (void)registerVideoFrameProcessor:(id<JitsiVideoFrameProcessor>)processor forName:(NSString *)name {
+    // Same selector as VideoFrameProcessorDelegate, so react-native-webrtc can call it directly.
+    [ProcessorProvider addProcessor:(NSObject<VideoFrameProcessorDelegate> *)processor forName:name];
+}
+
+- (void)unregisterVideoFrameProcessorForName:(NSString *)name {
+    [ProcessorProvider removeProcessor:name];
 }
 
 #pragma mark - Property getter / setters

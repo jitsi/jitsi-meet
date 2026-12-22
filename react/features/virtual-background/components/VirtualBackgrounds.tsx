@@ -19,7 +19,7 @@ import {
     type Image,
     VIRTUAL_BACKGROUND_TYPE
 } from '../constants';
-import { toDataURL } from '../functions';
+import { isBackgroundTypeSupported, toDataURL } from '../functions';
 import logger from '../logger';
 import { IVirtualBackground } from '../reducer';
 
@@ -28,6 +28,11 @@ import VirtualBackgroundPreview from './VirtualBackgroundPreview';
 /* eslint-enable lines-around-comment */
 
 interface IProps extends WithTranslation {
+
+    /**
+     * Whether this browser can draw a blurred background.
+     */
+    _blurSupported: boolean;
 
     /**
      * The list of Images to choose from.
@@ -184,6 +189,7 @@ const useStyles = makeStyles()(theme => {
  * @returns {ReactElement}
  */
 function VirtualBackgrounds({
+    _blurSupported,
     _images,
     _showUploadButton,
     onOptionsChange,
@@ -201,8 +207,8 @@ function VirtualBackgrounds({
     const deleteStoredImage = useCallback(e => {
         const imageId = e.currentTarget.getAttribute('data-imageid');
 
-        setStoredImages(storedImages.filter(item => item.id !== imageId));
-    }, [ storedImages ]);
+        setStoredImages(images => images.filter(item => item.id !== imageId));
+    }, []);
 
     const deleteStoredImageKeyPress = useCallback(e => {
         if (e.key === ' ' || e.key === 'Enter') {
@@ -215,19 +221,24 @@ function VirtualBackgrounds({
      * Updates stored images on local storage.
      */
     useEffect(() => {
+        let removeOldest = false;
+
         try {
             jitsiLocalStorage.setItem('virtualBackgrounds', JSON.stringify(storedImages));
         } catch (err) {
             // Preventing localStorage QUOTA_EXCEEDED_ERR
-            err && setStoredImages(storedImages.slice(1));
+            removeOldest = Boolean(err);
         }
         if (storedImages.length === BACKGROUNDS_LIMIT) {
             dispatch(showWarningNotification({
                 descriptionKey: 'virtualBackground.oldestBackgroundRemoved',
                 titleKey: 'virtualBackground.backgroundLimitReached'
             }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
-            setStoredImages(storedImages.slice(1));
+            removeOldest = true;
         }
+
+        // Use the latest list so an image added after this render is not dropped.
+        removeOldest && setStoredImages(images => images.slice(1));
     }, [ storedImages, dispatch ]);
 
     const enableBlur = useCallback(async () => {
@@ -384,8 +395,7 @@ function VirtualBackgrounds({
                         setLoading = { setLoading }
                         setOptions = { onOptionsChange }
                         setStoredImages = { setStoredImages }
-                        showLabel = { previewIsLoaded }
-                        storedImages = { storedImages } />}
+                        showLabel = { previewIsLoaded } />}
                     <div
                         aria-describedby = 'virtual-background-current-info'
                         aria-label = { t('virtualBackground.accessibilityLabel.selectBackground') }
@@ -407,36 +417,38 @@ function VirtualBackgrounds({
                                 {t('virtualBackground.none')}
                             </div>
                         </Tooltip>
-                        <Tooltip
-                            content = { t('virtualBackground.slightBlur') }
-                            position = { 'top' }>
-                            <div
-                                aria-checked = { isThumbnailSelected('slight-blur') }
-                                aria-label = { t('virtualBackground.slightBlur') }
-                                className = { cx(classes.thumbnail, classes.slightBlur,
-                                    getSelectedThumbnailClass('slight-blur')) }
-                                onClick = { enableSlideBlur }
-                                onKeyPress = { enableSlideBlurKeyPress }
-                                role = 'radio'
-                                tabIndex = { 0 }>
-                                {t('virtualBackground.slightBlur')}
-                            </div>
-                        </Tooltip>
-                        <Tooltip
-                            content = { t('virtualBackground.blur') }
-                            position = { 'top' }>
-                            <div
-                                aria-checked = { isThumbnailSelected('blur') }
-                                aria-label = { t('virtualBackground.blur') }
-                                className = { cx(classes.thumbnail, classes.blur,
-                                    getSelectedThumbnailClass('blur')) }
-                                onClick = { enableBlur }
-                                onKeyPress = { enableBlurKeyPress }
-                                role = 'radio'
-                                tabIndex = { 0 }>
-                                {t('virtualBackground.blur')}
-                            </div>
-                        </Tooltip>
+                        {_blurSupported && <>
+                            <Tooltip
+                                content = { t('virtualBackground.slightBlur') }
+                                position = { 'top' }>
+                                <div
+                                    aria-checked = { isThumbnailSelected('slight-blur') }
+                                    aria-label = { t('virtualBackground.slightBlur') }
+                                    className = { cx(classes.thumbnail, classes.slightBlur,
+                                        getSelectedThumbnailClass('slight-blur')) }
+                                    onClick = { enableSlideBlur }
+                                    onKeyPress = { enableSlideBlurKeyPress }
+                                    role = 'radio'
+                                    tabIndex = { 0 }>
+                                    {t('virtualBackground.slightBlur')}
+                                </div>
+                            </Tooltip>
+                            <Tooltip
+                                content = { t('virtualBackground.blur') }
+                                position = { 'top' }>
+                                <div
+                                    aria-checked = { isThumbnailSelected('blur') }
+                                    aria-label = { t('virtualBackground.blur') }
+                                    className = { cx(classes.thumbnail, classes.blur,
+                                        getSelectedThumbnailClass('blur')) }
+                                    onClick = { enableBlur }
+                                    onKeyPress = { enableBlurKeyPress }
+                                    role = 'radio'
+                                    tabIndex = { 0 }>
+                                    {t('virtualBackground.blur')}
+                                </div>
+                            </Tooltip>
+                        </>}
                         {_images.map(image => (
                             <Tooltip
                                 content = { (image.tooltip && t(`virtualBackground.${image.tooltip}`)) ?? '' }
@@ -506,6 +518,7 @@ function _mapStateToProps(state: IReduxState) {
     const hasBrandingImages = Boolean(dynamicBrandingImages.length);
 
     return {
+        _blurSupported: isBackgroundTypeSupported(state, VIRTUAL_BACKGROUND_TYPE.BLUR),
         _images: (hasBrandingImages && dynamicBrandingImages) || IMAGES,
         _showUploadButton: !config.virtualBackground?.disableAddingImages
     };

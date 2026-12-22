@@ -2,11 +2,14 @@ import { xml } from '@xmpp/client';
 import assert from 'assert';
 
 import { mintAsapToken } from './helpers/jwt.js';
+import { getServerFeatures } from './helpers/server_features.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
 const CONFERENCE = 'conference.localhost';
 const METADATA_COMPONENT = 'metadata.localhost';
 const JITMEET_NS = 'http://jitsi.org/jitmeet';
+const CHAT_PERMISSIONS_FEATURE = 'http://jitsi.org/protocol/filter_messages#chat_permissions';
+const SHARED_VIDEO_PERMISSIONS_FEATURE = 'http://jitsi.org/protocol/filter_messages#shared_video_permissions';
 
 let _counter = 0;
 const nextRoom = () => `filter-msg-${++_counter}@${CONFERENCE}`;
@@ -309,6 +312,21 @@ describe('mod_filter_messages', () => {
 
         assert.notEqual(reply.attrs.type, 'error',
             'body-less message must pass through even when chat is restricted');
+    });
+
+    // ── feature advertised to clients ─────────────────────────────────────────
+
+    it('advertises the chat and shared video permissions features on the main virtual host', async () => {
+        const c = await createXmppClient();
+
+        clients.push(c);
+
+        const { disco, jiconop } = await getServerFeatures(c);
+
+        for (const feature of [ CHAT_PERMISSIONS_FEATURE, SHARED_VIDEO_PERMISSIONS_FEATURE ]) {
+            assert.ok(jiconop.includes(feature), `jiconop must contain ${feature}`);
+            assert.ok(disco.includes(feature), `disco#info must contain ${feature}`);
+        }
     });
 });
 
@@ -657,6 +675,39 @@ describe('mod_filter_messages shared video', () => {
             const received = await mod.waitForPresenceFrom(`${r}/${sender.nick}`);
 
             assert.ok(!received.getChild('shared-video'), 'shared-video must be removed from the join presence');
+        });
+
+        it('shared video in the join presence is removed after the features of another meeting', async () => {
+            const r = nextRoom();
+            const other = nextRoom();
+
+            clients.push(await joinWithFocus(r), await joinWithFocus(other));
+
+            const mod = await connectModerator(r);
+
+            clients.push(mod);
+            await mod.joinRoom(r);
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            // A moderator of the other room grants owner to the sender there, which gives
+            // the sender the features of that moderator, share-video included.
+            const granter = await connect(other, { contextUser: { moderator: true },
+                features: { 'share-video': true } });
+            const sender = await createXmppClient();
+
+            clients.push(granter, sender);
+            await granter.joinRoom(other);
+            await sender.joinRoom(other);
+            await granter.sendMucAdmin(other, { jid: sender.jid.split('/')[0],
+                affiliation: 'owner' });
+            await sender.leaveRoom(other);
+
+            await sender.joinRoom(r, undefined, { extensions: [ sharedVideoEl() ] });
+
+            const received = await mod.waitForPresenceFrom(`${r}/${sender.nick}`);
+
+            assert.ok(!received.getChild('shared-video'),
+                'the features of the other room must not apply to the join presence in this room');
         });
 
         it('a participant that joins later does not get a removed shared video', async () => {

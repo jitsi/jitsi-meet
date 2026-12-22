@@ -3,6 +3,7 @@ import {
     Animated,
     BackHandler,
     Dimensions,
+    NativeEventSubscription,
     TouchableWithoutFeedback,
     View,
     ViewStyle
@@ -33,6 +34,11 @@ interface IProps {
      * Later).
      */
     position: string;
+
+    /**
+     * Content drawn above the backdrop and below the sliding view.
+     */
+    renderOverlay?: () => ReactNode;
 
     /**
      * Whether the {@code SlidingView} is to be displayed/rendered/shown or not.
@@ -73,7 +79,7 @@ export default class SlidingView extends PureComponent<IProps, IState> {
     /**
      * Initializes hardwareBackPress subscription.
      */
-    _hardwareBackPressSubscription: any;
+    _hardwareBackPressSubscription?: NativeEventSubscription;
 
     /**
      * True if the component is mounted.
@@ -175,6 +181,7 @@ export default class SlidingView extends PureComponent<IProps, IState> {
                     onPress = { this._onHide } >
                     <View style = { styles.sliderViewShadow } />
                 </TouchableWithoutFeedback>
+                { this.props.renderOverlay?.() }
                 <Animated.View
                     pointerEvents = 'box-none'
                     style = { this._getContentStyle() as ViewStyle }>

@@ -12,8 +12,11 @@ echo "Releasing Jitsi Meet SDK ${SDK_VERSION}"
 
 pushd ${RELEASE_REPO}
 
-# Generate podspec file
-cat JitsiMeetSDK.podspec.tpl | sed -e s/VERSION/${SDK_VERSION}/g > JitsiMeetSDK.podspec
+# Update the releases repo if upstream has new commits
+git fetch
+if [[ -n $(git rev-list HEAD..@{u}) ]]; then
+    git pull --ff-only
+fi
 
 # Cleanup
 rm -rf Frameworks/*
@@ -64,4 +67,3 @@ git tag "${SDK_VERSION}"
 popd
 
 echo "Finished! Don't forget to push the tags and releases repo artifacts."
-echo "The new pod can be pushed to CocoaPods by doing: pod trunk push JitsiMeetSDK.podspec"

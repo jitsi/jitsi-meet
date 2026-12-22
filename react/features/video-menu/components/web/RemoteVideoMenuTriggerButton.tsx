@@ -208,6 +208,7 @@ const RemoteVideoMenuTriggerButton = ({
     return (
         <Popover
             content = { content }
+            hasFocusableTrigger = { true }
             headingLabel = { t('dialog.remoteUserControls', { username }) }
             id = 'remote-video-menu-trigger'
             onPopoverClose = { _onPopoverClose }

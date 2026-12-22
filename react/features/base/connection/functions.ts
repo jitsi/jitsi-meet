@@ -1,32 +1,7 @@
 import { IStateful } from '../app/types';
 import { toState } from '../redux/functions';
-import { toURLString } from '../util/uri';
 
 import { getURLWithoutParams } from './utils';
-
-/**
- * Figures out what's the current conference URL which is supposed to indicate what conference is currently active.
- * When not currently in any conference and not trying to join any then 'undefined' is returned.
- *
- * @param {Object|Function} stateful - Either the whole Redux state object or the Redux store's {@code getState} method.
- * @returns {string|undefined}
- * @private
- */
-export function getCurrentConferenceUrl(stateful: IStateful) {
-    const state = toState(stateful);
-    let currentUrl;
-
-    if (isInviteURLReady(state)) {
-        currentUrl = toURLString(getInviteURL(state));
-    }
-
-    // Check if the URL doesn't end with a slash
-    if (currentUrl && currentUrl.substr(-1) === '/') {
-        currentUrl = undefined;
-    }
-
-    return currentUrl ? currentUrl : undefined;
-}
 
 /**
  * Retrieves a simplified version of the conference/location URL stripped of URL params (i.e. Query/search and hash)
@@ -78,6 +53,18 @@ export function isInviteURLReady(stateOrGetState: IStateful): boolean {
     const state = toState(stateOrGetState);
 
     return Boolean(state['features/base/connection'].locationURL || state['features/base/config'].locationURL);
+}
+
+/**
+ * Checks whether the server of the current connection advertised the given feature. Prosody modules advertise their
+ * features with the 'jitsi-add-feature' event; nothing is advertised with an older Prosody or lib-jitsi-meet.
+ *
+ * @param {Function|Object} stateful - Either the whole Redux state object or the Redux store's {@code getState} method.
+ * @param {string} feature - The feature to check, e.g. 'http://jitsi.org/protocol/filter_messages#chat_permissions'.
+ * @returns {boolean}
+ */
+export function isServerFeatureSupported(stateful: IStateful, feature: string): boolean {
+    return Boolean(toState(stateful)['features/base/connection'].serverFeatures?.includes(feature));
 }
 
 /**

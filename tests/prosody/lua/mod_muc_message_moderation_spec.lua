@@ -1,6 +1,6 @@
 -- Unit tests for mod_muc_message_moderation.lua
 -- Run with busted from resources/prosody-plugins/:
---   busted spec/lua/
+--   busted ../../tests/prosody/lua/mod_muc_message_moderation_spec.lua
 --
 -- Stubs every Prosody dependency so no Prosody installation is needed. The
 -- util.stanza stub is a small but faithful implementation of the builder API the
@@ -156,6 +156,10 @@ local FIXED_STAMP = '2026-08-31T12:00:00Z';
 package.preload['util.stanza'] = function() return st end
 package.preload['util.id'] = function() return { medium = function() return 'generated-id' end } end
 package.preload['util.datetime'] = function() return { datetime = function() return FIXED_STAMP end } end
+dofile('../../tests/prosody/encodings_stub.lua');
+package.preload['util.hashes'] = function()
+    return { hmac_sha256 = function(key, data) return key .. ':' .. data end };
+end
 
 local hooks = {};
 local logs = {};
@@ -212,17 +216,9 @@ end
 -- Load the module under test
 -- ---------------------------------------------------------------------------
 
-local ok, err = pcall(dofile, 'mod_muc_message_moderation.lua');
+dofile('mod_muc_message_moderation.lua');
 
-if not ok then
-    describe('mod_muc_message_moderation', function()
-        it('skipped — failed to load', function()
-            pending(tostring(err):match('([^\n]+)') or tostring(err));
-        end)
-    end)
-    return
-end
-
+local is_author = assert(_G.is_author);
 local parse_moderation_request = assert(_G.parse_moderation_request);
 local parse_correction = assert(_G.parse_correction);
 local find_history_entry = assert(_G.find_history_entry);
@@ -240,6 +236,7 @@ local MODERATE_NS = 'urn:xmpp:message-moderate:1';
 local RETRACT_NS = 'urn:xmpp:message-retract:1';
 local CORRECT_NS = 'urn:xmpp:message-correct:0';
 local HINTS_NS = 'urn:xmpp:hints';
+local OCCUPANT_ID_NS = 'urn:xmpp:occupant-id:0';
 
 local ROOM_JID = 'room@conference.example.com';
 
@@ -253,7 +250,7 @@ local MODERATOR = {
 };
 local AUTHOR = {
     jid = 'author@example.com/device2',
-    occupant = { nick = ROOM_JID .. '/author-nick', role = 'participant' }
+    occupant = { nick = ROOM_JID .. '/author-nick', role = 'participant', stable_id = 'author-id' }
 };
 local OTHER = {
     jid = 'other@example.com/device3',
@@ -295,10 +292,13 @@ local function retraction_request(actor, target_id)
         :tag('store', { xmlns = HINTS_NS }):up();
 end
 
-local function history_message(actor, message_id, body)
+local function history_message(actor, message_id, body, occupant_id)
     local msg = st.message({ from = actor.occupant.nick, to = '', type = 'groupchat', id = message_id });
 
     msg:add_child(st.stanza('body'):text(body));
+    if occupant_id then
+        msg:add_child(st.stanza('occupant-id', { xmlns = OCCUPANT_ID_NS, id = occupant_id }));
+    end
 
     return { stanza = msg, timestamp = 1000 };
 end
@@ -328,6 +328,7 @@ end
 local function make_room(history, occupants)
     return {
         jid = ROOM_JID,
+        _data = {},
         _history = history,
         broadcasts = {},
         routed = {},
@@ -1032,6 +1033,67 @@ describe('mod_muc_message_moderation', function()
     end)
 
     -- -----------------------------------------------------------------------
+    describe('author checks on history entries with occupant ids', function()
+        local entry, room, occupant;
+
+        before_each(function()
+            entry = history_message(AUTHOR, 'msg-1', 'original', 'stored-id');
+            room = make_room({ entry });
+            occupant = { nick = AUTHOR.occupant.nick, bare_jid = 'author@example.com' };
+        end)
+
+        it('prefers the stable id and still requires the nick to match', function()
+            room._data.occupant_id_salt = 'room-salt';
+            occupant.stable_id = 'stored-id';
+            assert.is_true(is_author(room, entry, occupant));
+            occupant.nick = OTHER.occupant.nick;
+            assert.is_false(is_author(room, entry, occupant));
+        end)
+
+        it('derives the id from the bare JID and room salt when the stable id is absent', function()
+            local encoded = require('util.encodings').base64.encode('author@example.com:room-salt');
+            entry = history_message(AUTHOR, 'msg-1', 'original', encoded);
+            room._data.occupant_id_salt = 'room-salt';
+            assert.is_true(is_author(room, entry, occupant));
+            room._data.occupant_id_salt = 'other-salt';
+            assert.is_false(is_author(room, entry, occupant));
+        end)
+
+        it('refuses a stamped entry when the sender id cannot be determined', function()
+            assert.is_false(is_author(room, entry, occupant));
+        end)
+
+        it('refuses an occupant-id element with no id attribute', function()
+            entry.stanza:get_child('occupant-id', OCCUPANT_ID_NS).attr.id = nil;
+            assert.is_false(is_author(room, entry, occupant));
+        end)
+
+        it('checks only the nick when the history entry has no occupant-id element', function()
+            entry = history_message(AUTHOR, 'msg-1', 'original');
+            room._data.occupant_id_salt = 'room-salt';
+            assert.is_true(is_author(room, entry, { nick = AUTHOR.occupant.nick }));
+            assert.is_false(is_author(room, entry, { nick = OTHER.occupant.nick }));
+        end)
+
+        for _, operation in ipairs({
+            { name = 'correction', request = correction_request },
+            { name = 'retraction', request = retraction_request }
+        }) do
+            it('rejects a ' .. operation.name .. ' from the same nick with a different id', function()
+                local origin = make_origin();
+                occupant.stable_id = 'different-id';
+                local handled = handle_groupchat({
+                    origin = origin, room = room, occupant = occupant,
+                    stanza = operation.request(AUTHOR, 'msg-1', 'edited')
+                });
+                assert.is_true(handled);
+                assert.equal('forbidden', origin.sent[1].condition);
+                assert.equal(entry, room._history[1]);
+                assert.equal('original', entry.stanza:get_child_text('body'));
+            end)
+        end
+    end)
+
     describe('correction author checks', function()
 
         it('rejects a correction from someone who is not the author', function()
@@ -1189,7 +1251,7 @@ describe('mod_muc_message_moderation', function()
         local entry, room, origin, request, handled;
 
         before_each(function()
-            entry = history_message(AUTHOR, 'msg-1', 'original');
+            entry = history_message(AUTHOR, 'msg-1', 'original', AUTHOR.occupant.stable_id);
             room = make_room({ entry });
             origin = make_origin();
             request = correction_request(AUTHOR, 'msg-1', 'corrected text');
@@ -1268,7 +1330,7 @@ describe('mod_muc_message_moderation', function()
     describe('retraction', function()
 
         it('removes the history entry for the author', function()
-            local entry = history_message(AUTHOR, 'msg-1', 'original');
+            local entry = history_message(AUTHOR, 'msg-1', 'original', AUTHOR.occupant.stable_id);
             local room = make_room({ entry });
             local origin = make_origin();
             local request = retraction_request(AUTHOR, 'msg-1');

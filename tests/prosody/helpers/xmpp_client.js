@@ -325,6 +325,33 @@ export async function createXmppClient({ host = 'localhost', port = 5280, domain
         },
 
         /**
+         * Submits the members-only field of the room configuration form. Resolves when the server acknowledges it.
+         *
+         * @param {string} roomJid  e.g. 'room@conference.localhost'
+         * @param {boolean} enabled
+         * @returns {Promise<object>}
+         */
+        setMembersOnly(roomJid, enabled) {
+            return sendIq(xmpp, pendingIqs,
+                xml('iq', { type: 'set',
+                    to: roomJid,
+                    id: `cfg-${++_counter}` },
+                    xml('query', { xmlns: 'http://jabber.org/protocol/muc#owner' },
+                        xml('x', { xmlns: 'jabber:x:data',
+                            type: 'submit' },
+                            xml('field', { var: 'FORM_TYPE' },
+                                xml('value', {}, 'http://jabber.org/protocol/muc#roomconfig')
+                            ),
+                            xml('field', { var: 'muc#roomconfig_membersonly' },
+                                xml('value', {}, String(enabled))
+                            )
+                        )
+                    )
+                )
+            );
+        },
+
+        /**
          * Sends a Jibri IQ (http://jitsi.org/protocol/jibri) to the focus
          * occupant of the given room. Fire-and-forget — does NOT wait for a
          * response, because mod_filter_iq_jibri may block it before it reaches

@@ -1,4 +1,4 @@
-import { batch } from 'react-redux';
+import { batch, shallowEqual } from 'react-redux';
 
 import { IStore } from '../app/types';
 import { silentLogout } from '../authentication/actions.web';
@@ -25,6 +25,7 @@ import {
     enableKeyboardShortcuts,
     setCtrlAltReactionShortcutsEnabled
 } from '../keyboard-shortcuts/actions';
+import { hideNotification, showErrorNotification } from '../notifications/actions';
 import { toggleBackgroundEffect } from '../virtual-background/actions';
 import virtualBackgroundLogger from '../virtual-background/logger';
 
@@ -36,6 +37,7 @@ import {
 } from './actionTypes';
 import LogoutDialog from './components/web/LogoutDialog';
 import SettingsDialog from './components/web/SettingsDialog';
+import { SETTINGS_TABS } from './constants';
 import {
     getExperimentalTabProps,
     getModeratorTabProps,
@@ -46,6 +48,13 @@ import {
 } from './functions.web';
 import logger from './logger';
 import { IConfigOptionValues, IExperimentalTabState } from './types';
+
+const LOGOUT_FAILED_NOTIFICATION_ID = 'LOGOUT_FAILED_NOTIFICATION_ID';
+
+/**
+ * The last silent logout whose outcome {@code openLogoutDialog} handles.
+ */
+let handledSilentLogout: Promise<void> | undefined;
 
 /**
  * Opens {@code LogoutDialog}.
@@ -69,11 +78,30 @@ export function openLogoutDialog() {
                 url += `${logoutUrl.indexOf('?') === -1 ? '?' : '&'}id_token_hint=${idToken}`;
             }
 
-            silentLogout(url)
+            const logout = silentLogout(url);
+
+            // A click while a logout is in progress gets that logout back, whose outcome is handled already.
+            if (logout === handledSilentLogout) {
+                return;
+            }
+
+            handledSilentLogout = logout;
+
+            // A new attempt (e.g. a retry) replaces the notice of an earlier failure.
+            dispatch(hideNotification(LOGOUT_FAILED_NOTIFICATION_ID));
+
+            logout
                 .then(() => {
                     dispatch(setJWT());
                 })
-                .catch(() => logger.error('logout failed'));
+                .catch((error: Error) => {
+                    logger.error('logout failed', error);
+                    dispatch(showErrorNotification({
+                        descriptionKey: 'dialog.logoutFailedDescription',
+                        titleKey: 'dialog.logoutFailed',
+                        uid: LOGOUT_FAILED_NOTIFICATION_ID
+                    }));
+                });
 
             return;
         }
@@ -116,6 +144,15 @@ export function openSettingsDialog(defaultTab?: string, isDisplayedOnWelcomePage
 }
 
 /**
+ * Opens the settings tab that holds the self view toggle.
+ *
+ * @returns {Function}
+ */
+export function openSelfViewSettings() {
+    return openSettingsDialog(SETTINGS_TABS.MORE);
+}
+
+/**
  * Sets the visibility of the audio settings.
  *
  * @param {boolean} value - The new value.
@@ -134,7 +171,7 @@ function setAudioSettingsVisibility(value: boolean) {
  * @param {boolean} value - The new value.
  * @returns {Function}
  */
-function setVideoSettingsVisibility(value: boolean) {
+export function setVideoSettingsVisibility(value: boolean) {
     return {
         type: SET_VIDEO_SETTINGS_VISIBILITY,
         value
@@ -403,19 +440,27 @@ export function submitVirtualBackgroundTab(newState: any, isCancel = false) {
         const track = getLocalVideoTrack(state['features/base/tracks'])?.jitsiTrack;
         const { localFlipX } = state['features/base/settings'];
 
+        if (isCancel) {
+            const initial = newState.options ?? {};
+
+            if (!shallowEqual(initial, state['features/virtual-background'])) {
+                await dispatch(toggleBackgroundEffect(initial, track));
+            }
+
+            return;
+        }
+
         if (newState.options?.selectedThumbnail) {
             await dispatch(toggleBackgroundEffect(newState.options, track));
 
-            if (!isCancel) {
-                // Set x scale to default value.
-                dispatch(updateSettings({
-                    localFlipX
-                }));
+            // Set x scale to default value.
+            dispatch(updateSettings({
+                localFlipX
+            }));
 
-                virtualBackgroundLogger.info(`Virtual background type: '${
-                    typeof newState.options.backgroundType === 'undefined'
-                        ? 'none' : newState.options.backgroundType}' applied!`);
-            }
+            virtualBackgroundLogger.info(`Virtual background type: '${
+                typeof newState.options.backgroundType === 'undefined'
+                    ? 'none' : newState.options.backgroundType}' applied!`);
         }
     };
 }

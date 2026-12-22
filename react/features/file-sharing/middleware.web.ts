@@ -8,6 +8,7 @@ import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { addMessage } from '../chat/actions.any';
 import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
+import { isChatTabVisible } from '../chat/functions';
 import { showErrorNotification, showNotification, showSuccessNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../notifications/constants';
 import { I_AM_VISITOR_MODE } from '../visitors/actionTypes';
@@ -21,7 +22,7 @@ import {
     _FILE_LIST_RECEIVED,
     _FILE_REMOVED
 } from './actionTypes';
-import { addFile, removeFile, updateFileProgress } from './actions';
+import { addFile, updateFileProgress } from './actions';
 import { getFileExtension } from './functions.any';
 import logger from './logger';
 import { IFileMetadata } from './types';
@@ -123,14 +124,12 @@ MiddlewareRegistry.register(store => next => action => {
                 uploadFile(file, store, token);
             }
         })
-        .catch((error: any) => {
-            logger.warn('Could not get the credentials to upload files:', error);
-
+        .catch((err: unknown) => {
+            logger.error('Failed to get short-term credentials for file upload', err);
             store.dispatch(showErrorNotification({
                 titleKey: 'fileSharing.uploadFailedTitle',
-                descriptionKey: 'fileSharing.uploadFailedDescription',
-                appearance: NOTIFICATION_TYPE.ERROR
-            }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
+                descriptionKey: 'fileSharing.uploadFailedDescription'
+            }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
         });
 
         return next(action);
@@ -159,7 +158,7 @@ MiddlewareRegistry.register(store => next => action => {
             store.dispatch(addMessage({
                 displayName: file.authorParticipantName,
                 fileMetadata: file,
-                hasRead: isLocalFile,
+                hasRead: isLocalFile || isChatTabVisible(state['features/chat']),
                 isReaction: false,
                 lobbyChat: false,
                 message: '', // Empty message as the file metadata contains all info
@@ -318,9 +317,15 @@ function uploadFile(file: File, store: IStore, token: string): void {
     const handleError = () => {
         logger.warn('Could not upload file:', xhr.statusText);
 
-        store.dispatch(removeFile(fileId));
+        store.dispatch({
+            type: _FILE_REMOVED,
+            fileId
+        });
         store.dispatch(showErrorNotification({
-            titleKey: 'fileSharing.uploadFailedTitle',
+            titleKey: 'fileSharing.uploadFileFailedTitle',
+            titleArguments: {
+                fileName: file.name
+            },
             descriptionKey: 'fileSharing.uploadFailedDescription',
             appearance: NOTIFICATION_TYPE.ERROR
         }, NOTIFICATION_TIMEOUT_TYPE.STICKY));

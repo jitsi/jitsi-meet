@@ -54,6 +54,32 @@ export default class Filmstrip extends BasePageObject {
     }
 
     /**
+     * Waits until the remote display name for an endpoint is the expected one. A name change reaches the other
+     * participants with a presence update, so it is not shown at once.
+     *
+     * @param endpointId The endpoint id.
+     * @param expectedName The display name to wait for.
+     * @param timeout The time to wait, in milliseconds.
+     */
+    async waitForRemoteDisplayName(endpointId: string, expectedName: string, timeout = 5_000) {
+        let lastName: string | undefined;
+
+        try {
+            await this.participant.driver.waitUntil(
+                async () => {
+                    lastName = await this.getRemoteDisplayName(endpointId);
+
+                    return lastName === expectedName;
+                },
+                { timeout }
+            );
+        } catch (e) {
+            throw new Error(`${this.participant.name} did not show "${expectedName}" as the display name of `
+                + `${endpointId} within ${timeout}ms (last seen: "${lastName}"): ${(e as Error).message}`);
+        }
+    }
+
+    /**
      * Returns the remote video id of a participant with endpointID.
      * @param endpointId
      */

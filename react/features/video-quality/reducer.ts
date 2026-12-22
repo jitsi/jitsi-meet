@@ -27,7 +27,7 @@ const DEFAULT_STATE = {
 };
 
 
-Object.values(VIDEO_QUALITY_LEVELS).sort()
+Object.values(VIDEO_QUALITY_LEVELS).sort((a, b) => a - b)
     .forEach(value => {
         if (value > VIDEO_QUALITY_LEVELS.NONE) {
             DEFAULT_STATE.minHeightForQualityLvl.set(value, value);

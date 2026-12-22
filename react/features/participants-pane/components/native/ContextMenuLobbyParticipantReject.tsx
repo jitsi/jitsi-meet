@@ -40,7 +40,9 @@ const ContextMenuLobbyParticipantReject = ({ participant: p }: IProps) => {
             <Avatar
                 participantId = { p.id }
                 size = { 24 } />
-            <Text style = { styles.contextMenuItemName }>
+            <Text
+                accessibilityRole = 'header'
+                style = { styles.contextMenuItemName }>
                 { displayName }
             </Text>
         </View>
@@ -48,7 +50,6 @@ const ContextMenuLobbyParticipantReject = ({ participant: p }: IProps) => {
 
     return (
         <BottomSheet
-            addScrollViewPadding = { false }
             /* eslint-disable-next-line react/jsx-no-bind */
             renderHeader = { renderMenuHeader }
             showSlidingView = { Boolean(knockParticipantIsAvailable) }>

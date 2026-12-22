@@ -6,7 +6,7 @@ import { toState } from '../base/redux/functions';
 
 /**
  * A short string to represent the number of visitors.
- * Over 1000 we show numbers like 1.0 K or 9.5 K.
+ * Over 1000 we show numbers like 1 K or 9.5 K.
  *
  * @param {number} visitorsCount - The number of visitors to shorten.
  *

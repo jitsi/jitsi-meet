@@ -1,6 +1,8 @@
 import { IStore } from '../app/types';
 import { overwriteConfig } from '../base/config/actions';
 import { isMobileBrowser } from '../base/environment/utils';
+import { getPopoverTrigger } from '../base/popover/functions.web';
+import { isKeyboardNavigation } from '../base/util/keyboardNavigation.web';
 import { isLayoutTileView } from '../video-layout/functions.any';
 
 import {
@@ -11,6 +13,7 @@ import {
     SET_OVERFLOW_DRAWER,
     SET_OVERFLOW_MENU_VISIBLE,
     SET_TOOLBAR_HOVERED,
+    SET_TOOLBOX_PINNED,
     SET_TOOLBOX_TIMEOUT
 } from './actionTypes';
 import { setToolboxVisible } from './actions.web';
@@ -76,7 +79,7 @@ export function hideToolbox(force = false) {
         const { toolbarConfig } = state['features/base/config'];
         const alwaysVisible = toolbarConfig?.alwaysVisible;
         const autoHideWhileChatIsOpen = toolbarConfig?.autoHideWhileChatIsOpen;
-        const { hovered } = state['features/toolbox'];
+        const { hovered, pinned } = state['features/toolbox'];
         const toolbarTimeout = getToolbarTimeout(state);
 
         if (alwaysVisible) {
@@ -90,11 +93,21 @@ export function hideToolbox(force = false) {
             : '.filmstrip:hover,.remotevideomenu:hover';
         const hoveredElem = document.querySelector(hoverSelector);
 
+        // Keep the top bar and the toolbar visible while a keyboard user has focus in one of them,
+        // or in a popover they opened (popovers render in a portal outside the toolbars).
+        const toolbarsSelector = '.details-container, .new-toolbox';
+        const focusedElem = document.activeElement;
+        const keyboardFocusInside = isKeyboardNavigation()
+            && Boolean(focusedElem?.closest(toolbarsSelector)
+                || getPopoverTrigger(focusedElem)?.closest(toolbarsSelector));
+
         if (!force
                 && (hovered
+                    || pinned
                     || state['features/invite'].calleeInfoVisible
                     || (state['features/chat'].isOpen && !autoHideWhileChatIsOpen)
-                    || hoveredElem)) {
+                    || hoveredElem
+                    || keyboardFocusInside)) {
             dispatch(
                 setToolboxTimeout(
                     () => dispatch(hideToolbox()),
@@ -236,6 +249,22 @@ export function setToolbarHovered(hovered: boolean) {
     return {
         type: SET_TOOLBAR_HOVERED,
         hovered
+    };
+}
+
+/**
+ * Keeps the Toolbox visible while pinned. Does not touch the hover state, which the toolbar owns.
+ *
+ * @param {boolean} pinned - Whether the Toolbox should stay visible.
+ * @returns {{
+ *     type: SET_TOOLBOX_PINNED,
+ *     pinned: boolean
+ * }}
+ */
+export function setToolboxPinned(pinned: boolean) {
+    return {
+        type: SET_TOOLBOX_PINNED,
+        pinned
     };
 }
 

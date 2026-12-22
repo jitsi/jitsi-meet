@@ -22,6 +22,18 @@ export function assignIfDefined(target: Object, source: Object) {
     return to;
 }
 
+/**
+ * Returns the value of an own property of an object that is used as a map. A plain lookup also finds the members that
+ * the object inherits, so a key such as "constructor", which a participant can have as its ID, returns a function.
+ *
+ * @param {Object} map - The object to look in.
+ * @param {string|undefined} key - The key to look for.
+ * @returns {*} The value, or undefined if the object has no own property with this key.
+ */
+export function getOwnValue<T>(map: { [key: string]: T; }, key?: string): T | undefined {
+    return key !== undefined && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
 const MATCH_OPERATOR_REGEXP = /[|\\{}()[\]^$+*?.-]/g;
 
 /**

@@ -10,7 +10,11 @@ import { getLocalizedDateFormatter } from '../base/i18n/dateUtil';
 import i18next from '../base/i18n/i18next';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
-import { getParticipantById, isPrivateChatEnabled } from '../base/participants/functions';
+import {
+    getParticipantById,
+    isLocalParticipantModerator,
+    isPrivateChatEnabled
+} from '../base/participants/functions';
 import { IParticipant } from '../base/participants/types';
 import { escapeRegexp } from '../base/util/helpers';
 import { arePollsDisabled } from '../conference/functions.any';
@@ -21,7 +25,14 @@ import { isCCTabEnabled } from '../subtitles/functions.any';
 import { VIDEO_SPACE_MIN_SIZE } from '../video-layout/constants';
 import { IVisitorChatParticipant } from '../visitors/types';
 
-import { ChatTabs, MAX_PENDING_ENTRIES, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL, TIMESTAMP_FORMAT } from './constants';
+import {
+    ChatTabs,
+    MAX_PENDING_ENTRIES,
+    MESSAGE_TYPE_ERROR,
+    MESSAGE_TYPE_LOCAL,
+    MESSAGE_TYPE_REMOTE,
+    TIMESTAMP_FORMAT
+} from './constants';
 import { IMessage, IPendingMap } from './types';
 
 /**
@@ -96,6 +107,39 @@ export function replaceNonUnicodeEmojis(message: string): string {
 }
 
 /**
+ * Whether the Chat tab is the one currently on screen.
+ *
+ * On web the side panel has to be open and focused on Chat. On mobile the Chat
+ * tab is on screen whenever it is focused.
+ *
+ * @param {Object} chatState - The chat state.
+ * @param {ChatTabs} [chatState.focusedTab] - The focused side-panel tab.
+ * @param {boolean} chatState.isOpen - Whether the side panel is open.
+ * @returns {boolean}
+ */
+export function isChatTabVisible(chatState: { focusedTab?: ChatTabs; isOpen: boolean; }): boolean {
+    const { focusedTab, isOpen } = chatState;
+
+    if (navigator.product === 'ReactNative') {
+        return focusedTab === ChatTabs.CHAT;
+    }
+
+    return isOpen && focusedTab === ChatTabs.CHAT;
+}
+
+/**
+ * Reactions, messages sent by the local user, and chat errors are not unread.
+ *
+ * @param {IMessage} message - The message to test.
+ * @returns {boolean}
+ */
+function _isSkippedByUnreadCount(message: IMessage): boolean {
+    return Boolean(message.isReaction)
+        || message.messageType === MESSAGE_TYPE_LOCAL
+        || message.messageType === MESSAGE_TYPE_ERROR;
+}
+
+/**
  * Selector for calculating the number of unread chat messages.
  *
  * @param {IReduxState} state - The redux state.
@@ -109,31 +153,35 @@ export function getUnreadCount(state: IReduxState): number {
         return 0;
     }
 
-    let reactionMessages = 0;
+    let skippedMessages = 0;
     let lastReadIndex: number;
 
     if (navigator.product === 'ReactNative') {
         // React native stores the messages in a reversed order.
         lastReadIndex = messages.indexOf(<IMessage>lastReadMessage);
 
+        if (lastReadIndex === -1) {
+            return messages.filter(message => !_isSkippedByUnreadCount(message)).length;
+        }
+
         for (let i = 0; i < lastReadIndex; i++) {
-            if (messages[i].isReaction) {
-                reactionMessages++;
+            if (_isSkippedByUnreadCount(messages[i])) {
+                skippedMessages++;
             }
         }
 
-        return lastReadIndex - reactionMessages;
+        return lastReadIndex - skippedMessages;
     }
 
     lastReadIndex = messages.lastIndexOf(<IMessage>lastReadMessage);
 
     for (let i = lastReadIndex + 1; i < messagesCount; i++) {
-        if (messages[i].isReaction) {
-            reactionMessages++;
+        if (_isSkippedByUnreadCount(messages[i])) {
+            skippedMessages++;
         }
     }
 
-    return messagesCount - (lastReadIndex + 1) - reactionMessages;
+    return messagesCount - (lastReadIndex + 1) - skippedMessages;
 }
 
 /**
@@ -169,6 +217,28 @@ export function isChatDisabled(state: IReduxState): boolean {
 }
 
 /**
+ * Returns whether the specified side-panel tab is available.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {ChatTabs} tab - The side-panel tab.
+ * @returns {boolean}
+ */
+export function isChatTabEnabled(state: IReduxState, tab: ChatTabs): boolean {
+    switch (tab) {
+    case ChatTabs.CHAT:
+        return !isChatDisabled(state);
+    case ChatTabs.POLLS:
+        return !arePollsDisabled(state);
+    case ChatTabs.FILE_SHARING:
+        return isFileSharingEnabled(state);
+    case ChatTabs.CLOSED_CAPTIONS:
+        return isCCTabEnabled(state);
+    default:
+        return false;
+    }
+}
+
+/**
  * Gets the default focused tab based on what features are enabled.
  * Returns the first available tab in priority order: CHAT -> POLLS -> FILE_SHARING -> CLOSED_CAPTIONS.
  *
@@ -176,23 +246,8 @@ export function isChatDisabled(state: IReduxState): boolean {
  * @returns {ChatTabs | undefined} The default focused tab.
  */
 export function getDefaultFocusedTab(state: IReduxState): ChatTabs | undefined {
-    if (!isChatDisabled(state)) {
-        return ChatTabs.CHAT;
-    }
-
-    if (!arePollsDisabled(state)) {
-        return ChatTabs.POLLS;
-    }
-
-    if (isFileSharingEnabled(state)) {
-        return ChatTabs.FILE_SHARING;
-    }
-
-    if (isCCTabEnabled(state)) {
-        return ChatTabs.CLOSED_CAPTIONS;
-    }
-
-    return undefined;
+    return [ ChatTabs.CHAT, ChatTabs.POLLS, ChatTabs.FILE_SHARING, ChatTabs.CLOSED_CAPTIONS ]
+        .find(tab => isChatTabEnabled(state, tab));
 }
 
 /**
@@ -243,25 +298,29 @@ export function escapeSearchRegExp(value: string): string {
 /**
  * Splits message text into segments, flagging which ones match the search
  * query (case-insensitive), so callers can render matches with a highlight
- * style. Shared between web and native so both wrap matches identically.
+ * style. The query is trimmed first. Only used on native, as web does its own
+ * highlighting in the Message component.
  *
  * @param {string} text - The message text.
  * @param {string} query - The search query.
  * @returns {Array<Object>}
  */
 export function getHighlightSegments(text: string, query: string): Array<{ match: boolean; text: string; }> {
-    if (!query) {
+    // Messages are matched against the trimmed query (see getChatSearchMatches), so highlight with it too.
+    const trimmedQuery = query?.trim();
+
+    if (!trimmedQuery) {
         return [ { match: false,
             text } ];
     }
 
-    const regexp = new RegExp(`(${escapeSearchRegExp(query)})`, 'gi');
+    const regexp = new RegExp(`(${escapeSearchRegExp(trimmedQuery)})`, 'gi');
 
     return text
         .split(regexp)
         .filter(part => part.length > 0)
         .map(part => ({
-            match: part.toLowerCase() === query.toLowerCase(),
+            match: part.toLowerCase() === trimmedQuery.toLowerCase(),
             text: part
         }));
 }
@@ -295,6 +354,97 @@ export function getCanReplyToMessage(state: IReduxState, message: IMessage): boo
 
     // For non-visitor messages, use the regular participant
     return isPrivateChatEnabled(participant, state);
+}
+
+/**
+ * Returns the current chat message with the given id, if it is still in state.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {string} messageId - The message id.
+ * @returns {IMessage | undefined}
+ */
+export function getChatMessageById(state: IReduxState, messageId: string): IMessage | undefined {
+    return state['features/chat'].messages.find(m => m.messageId === messageId);
+}
+
+/**
+ * Whether the local participant can retract (delete) their own message. The server applies it.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canRetractMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_LOCAL
+        && !message.isDeleted
+        && !message.isModerated
+        && state['features/chat'].messageModerationSupported;
+}
+
+/**
+ * Whether the local participant can still send to the target of a message: its private recipient, or the group.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+function canSendToMessageTarget(state: IReduxState, message: IMessage): boolean {
+    return message.privateMessage ? !isSendPrivateChatDisabled(state) : !isSendGroupChatDisabled(state);
+}
+
+/**
+ * Whether the local participant can edit their own text message. The server applies the edit,
+ * and the participant must still be allowed to send to the message target.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canEditMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_LOCAL
+        && !message.lobbyChat
+        && !message.isReaction
+        && !message.isFromVisitor
+        && !message.isDeleted
+        && !message.isModerated
+        && !isFileMessage(message)
+        && state['features/chat'].messageModerationSupported
+        && canSendToMessageTarget(state, message);
+}
+
+/**
+ * Whether the local participant can react to a message: a group message of another participant,
+ * not lobby, deleted or moderated, in a room where the participant can send to the group.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canReactToMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_REMOTE
+        && !message.privateMessage
+        && !message.lobbyChat
+        && !message.isReaction
+        && !message.isDeleted
+        && !message.isModerated
+        && !isSendGroupChatDisabled(state);
+}
+
+/**
+ * Whether the local participant can moderate (remove) a message of another participant.
+ * Only remote messages with a server id: system, reaction and error bubbles have a local id.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canModerateMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_REMOTE
+        && !message.hasLocalId
+        && !message.isDeleted
+        && !message.isModerated
+        && state['features/chat'].messageModerationSupported
+        && isLocalParticipantModerator(state);
 }
 
 /**

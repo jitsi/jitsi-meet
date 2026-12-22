@@ -35,7 +35,7 @@ interface IProps {
 /**
  * Renders the content of a chat message.
  */
-class Message extends Component<IProps> {
+export class Message extends Component<IProps> {
     /**
      * Initializes a new {@code Message} instance.
      *
@@ -50,56 +50,6 @@ class Message extends Component<IProps> {
     }
 
     /**
-     * Wraps case-insensitive matches of query inside token in <mark>. Intended for plain-text
-     * tokens only — callers must skip URL/mention tokens so links stay intact.
-     *
-     * @param {string} token - The text to search within.
-     * @param {string} query - The search query.
-     * @returns {Array<string | ReactNode>}
-     */
-    _highlightMatches(token: string, query: string) {
-        const lowerToken = token.toLowerCase();
-        const lowerQuery = query.toLowerCase();
-
-        if (!lowerQuery || !lowerToken.includes(lowerQuery)) {
-            return [ token ];
-        }
-
-        const parts: (string | ReactNode)[] = [];
-        let remaining = token;
-        let remainingLower = lowerToken;
-        let offset = 0;
-
-        // eslint-disable-next-line no-constant-condition
-        while (true) {
-            const matchIndex = remainingLower.indexOf(lowerQuery);
-
-            if (matchIndex === -1) {
-                parts.push(remaining);
-                break;
-            }
-
-            if (matchIndex > 0) {
-                parts.push(remaining.slice(0, matchIndex));
-            }
-
-            const matchEnd = matchIndex + lowerQuery.length;
-
-            parts.push(
-                <mark key = { `match-${offset}` }>
-                    { remaining.slice(matchIndex, matchEnd) }
-                </mark>
-            );
-
-            remaining = remaining.slice(matchEnd);
-            remainingLower = remainingLower.slice(matchEnd);
-            offset += matchEnd;
-        }
-
-        return parts;
-    }
-
-    /**
      * Parses and builds the message tokens to include emojis and urls.
      *
      * @returns {Array<string|ReactElement>}
@@ -110,45 +60,70 @@ class Message extends Component<IProps> {
 
         // Tokenize the text in order to avoid emoji substitution for URLs
         const tokens = text ? text.split(' ') : [];
-        const content: any[] = [];
+        const segments: Array<{ isLinkOrMention?: boolean; value: any; }> = [];
         const { gifEnabled } = this.props;
+
+        // Merge consecutive plain-text tokens and spaces so multi-word highlight queries can match across words.
+        const appendPlainText = (str: string) => {
+            const last = segments[segments.length - 1];
+
+            if (last && typeof last.value === 'string' && !last.isLinkOrMention) {
+                last.value += str;
+            } else {
+                segments.push({ value: str });
+            }
+        };
 
         // Check if the message is a GIF
         if (gifEnabled && isGifMessage(text)) {
             const url = extractGifURL(text);
 
-            content.push(<GifMessage
-                key = { url }
-                url = { url } />);
+            segments.push({
+                value: <GifMessage
+                    key = { url }
+                    url = { url } />
+            });
         } else {
             for (const token of tokens) {
 
                 if (token.includes('://') || token.startsWith('@')) {
 
                     // Bypass the emojification when urls or matrix ids are involved
-                    content.push(token);
+                    segments.push({
+                        isLinkOrMention: true,
+                        value: token
+                    });
                 } else {
                     const emojified = [ ...toArray(token, { className: 'smiley' }) ];
 
-                    content.push(
-                        ...emojified.some(item => typeof item === 'string') ? [ token ] : emojified
-                    );
+                    if (emojified.some(item => typeof item === 'string')) {
+                        appendPlainText(token);
+                    } else {
+                        for (const item of emojified) {
+                            segments.push({ value: item });
+                        }
+                    }
                 }
 
-                content.push(' ');
+                appendPlainText(' ');
             }
         }
 
-        content.forEach((token, index) => {
-            if (typeof token === 'string' && token !== ' ') {
-                const isLinkOrMention = token.includes('://') || token.startsWith('@');
-                const children = (highlightQuery && !isLinkOrMention)
-                    ? this._highlightMatches(token, highlightQuery)
-                    : token;
+        const trimmedQuery = highlightQuery?.trim();
 
-                message.push(<Linkify key = { `${token}-${index}` }>{ children }</Linkify>);
+        segments.forEach(({ isLinkOrMention, value }, index) => {
+            if (typeof value === 'string' && value.trim() !== '') {
+                const isMention = isLinkOrMention && value.startsWith('@');
+
+                message.push(
+                    <Linkify
+                        highlightQuery = { isMention ? undefined : trimmedQuery }
+                        key = { `${value}-${index}` }>
+                        { value }
+                    </Linkify>
+                );
             } else {
-                message.push(token);
+                message.push(value);
             }
         });
 

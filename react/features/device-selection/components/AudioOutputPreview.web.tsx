@@ -74,19 +74,6 @@ const AudioOutputPreview = ({ className, deviceId }: IProps) => {
         audioElement.current?.play();
     }, []);
 
-    /**
-     * KeyPress handler for accessibility.
-     *
-     * @param {Object} e - The key event to handle.
-     * @returns {void}
-     */
-    const _onKeyPress = useCallback((e: React.KeyboardEvent) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            _onClick();
-        }
-    }, [ _onClick ]);
-
     return (
         <>
             <Button
@@ -94,7 +81,6 @@ const AudioOutputPreview = ({ className, deviceId }: IProps) => {
                 className = { className }
                 labelKey = 'deviceSelection.testAudio'
                 onClick = { _onClick }
-                onKeyPress = { _onKeyPress }
                 type = { BUTTON_TYPES.SECONDARY } />
             <Audio
                 setRef = { _audioElementReady }
