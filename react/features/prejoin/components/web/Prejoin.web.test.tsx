@@ -10,21 +10,16 @@ import { joinConference } from '../../actions.web';
 
 import Prejoin from './Prejoin';
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('tss-react/mui', () => ({ makeStyles: () => () => () => ({ classes: {}, cx: () => '' }) }));
 vi.mock('../../../base/avatar/components/Avatar', () => ({ default: () => null }));
 vi.mock('../../../base/config/functions.web', () => ({ isNameReadOnly: () => false }));
 vi.mock('../../../base/config/functions.any', () => ({ getDialOutUrl: () => undefined }));
 vi.mock('../../../base/conference/functions', () => ({}));
-vi.mock('../../../base/dialog/actions', () => ({}));
 vi.mock('../../../base/dialog/functions', () => ({ isAnyDialogOpen: () => false }));
-vi.mock('../../../base/flags/functions', () => ({}));
-vi.mock('../../../base/icons/components/Icon', () => ({ default: () => null }));
-vi.mock('../../../base/icons/svg', () => ({
-    IconArrowDown: 'down',
-    IconPhoneRinging: 'phone',
-    IconVolumeOff: 'mute'
-}));
+vi.mock('../../../base/icons/svg', () => {
+    const Icon = () => <svg />;
+
+    return { IconArrowDown: Icon, IconPhoneRinging: Icon, IconVolumeOff: Icon };
+});
 vi.mock('../../../base/media/functions', () => ({ isVideoMutedByUser: () => true }));
 vi.mock('../../../base/participants/functions', () => ({ getLocalParticipant: () => undefined }));
 vi.mock('../../../base/popover/components/Popover.web', () => ({
@@ -34,19 +29,14 @@ vi.mock('../../../base/premeeting/components/web/ConnectionStatus', () => ({ def
 vi.mock('../../../base/premeeting/components/web/PreMeetingScreen', () => ({
     default: ({ children }: { children: React.ReactNode; }) => children
 }));
-vi.mock('../../../base/premeeting/functions', () => ({ isPreCallTestEnabled: () => false }));
 vi.mock('../../../base/settings/functions.web', () => ({
     getDisplayName: (state: { name: string; }) => state.name
 }));
 vi.mock('../../../base/tracks/functions.web', () => ({ getLocalJitsiVideoTrack: () => undefined }));
-vi.mock('../../../base/ui/components/web/ContextMenu', () => ({ default: () => null }));
-vi.mock('../../../base/ui/components/web/ContextMenuItem', () => ({ default: () => null }));
-vi.mock('../../../base/util/isInsecureRoomName', () => ({ default: () => false }));
 vi.mock('../../../device-selection/components/AudioTest.web', () => ({ default: () => null }));
 vi.mock('../../../device-selection/functions.web', () => ({ shouldShowAudioTestOnPrejoin: () => false }));
 vi.mock('../../../display-name/actions', () => ({}));
 vi.mock('../../../invite/actions.web', () => ({}));
-vi.mock('../../../lobby/functions', () => ({}));
 vi.mock('../../../toolbox/functions.web', () => ({ showOverflowDrawer: () => false }));
 vi.mock('../../actions.web', () => ({
     joinConference: vi.fn(() => ({ type: 'JOIN' })),
@@ -58,7 +48,6 @@ vi.mock('../../functions', async () => ({
     isDeviceStatusVisible: () => false,
     isPrejoinPhoneAudioAvailable: () => false
 }));
-vi.mock('../../logger', () => ({ default: { info: vi.fn() } }));
 vi.mock('./dialogs/JoinByPhoneDialog', () => ({ default: () => null }));
 vi.mock('./dialogs/PhoneAudioDialog', () => ({ default: () => null }));
 
