@@ -12,6 +12,7 @@ import { bootstrapCalendarIntegration, clearCalendarIntegration, signIn } from '
 import MicrosoftSignInButton from '../../../calendar-sync/components/MicrosoftSignInButton';
 import { CALENDAR_TYPE } from '../../../calendar-sync/constants';
 import { isCalendarEnabled } from '../../../calendar-sync/functions';
+import { MicrosoftPopupBlockedError } from '../../../calendar-sync/web/microsoftCalendar';
 import GoogleSignInButton from '../../../google-api/components/GoogleSignInButton';
 import logger from '../../logger';
 
@@ -71,6 +72,9 @@ interface IState {
      * Whether or not any third party APIs are being loaded.
      */
     loading: boolean;
+
+    /** Whether a Microsoft sign-in popup was blocked. */
+    microsoftPopupBlocked: boolean;
 }
 
 const styles = (theme: Theme) => {
@@ -108,7 +112,8 @@ class CalendarTab extends Component<IProps, IState> {
         super(props);
 
         this.state = {
-            loading: true
+            loading: true,
+            microsoftPopupBlocked: false
         };
 
         // Bind event handlers so they are only bound once for every instance.
@@ -163,9 +168,11 @@ class CalendarTab extends Component<IProps, IState> {
      * @returns {void}
      */
     _attemptSignIn(type: string) {
+        this.setState({ microsoftPopupBlocked: false });
         this.props.dispatch(signIn(type))
-            .catch(() => {
+            .catch((error: unknown) => {
                 // The error is already logged by signIn.
+                this.setState({ microsoftPopupBlocked: error instanceof MicrosoftPopupBlockedError });
             });
     }
 
@@ -236,6 +243,8 @@ class CalendarTab extends Component<IProps, IState> {
 
         return (
             <>
+                { this.state.microsoftPopupBlocked
+                    && <p role = 'alert'>{ t('calendarSync.error.popupBlocked') }</p> }
                 <p>
                     { t('settings.calendar.about',
                         { appName: _appName || '' }) }
