@@ -231,6 +231,7 @@ describe('av-moderation middleware', () => {
             };
 
             notificationProps.customActionHandler[0]();
+            expect(mockHasRaisedHand).toHaveBeenCalledWith({ id: 'local-1' });
             expect(dispatch).not.toHaveBeenCalledWith(mockRaiseHand(true));
             expect(dispatch).toHaveBeenCalledWith(mockHideNotification(AUDIO_MODERATION_NOTIFICATION_ID));
         });
@@ -264,11 +265,17 @@ describe('av-moderation middleware', () => {
 
         it.each([
             [ ENABLE_MODERATION, { mediaType: MEDIA_TYPE.AUDIO }, 'notifyModerationChanged', [ MEDIA_TYPE.AUDIO, true ] ],
+            [ ENABLE_MODERATION, { mediaType: MEDIA_TYPE.VIDEO }, 'notifyModerationChanged', [ MEDIA_TYPE.VIDEO, true ] ],
             [ DISABLE_MODERATION, { mediaType: MEDIA_TYPE.VIDEO }, 'notifyModerationChanged', [ MEDIA_TYPE.VIDEO, false ] ],
+            [ DISABLE_MODERATION, { mediaType: MEDIA_TYPE.DESKTOP }, 'notifyModerationChanged', [ MEDIA_TYPE.DESKTOP, false ] ],
             [ LOCAL_PARTICIPANT_APPROVED, { mediaType: MEDIA_TYPE.AUDIO }, 'notifyParticipantApproved', [ 'local-1', MEDIA_TYPE.AUDIO ] ],
+            [ LOCAL_PARTICIPANT_APPROVED, { mediaType: MEDIA_TYPE.DESKTOP }, 'notifyParticipantApproved', [ 'local-1', MEDIA_TYPE.DESKTOP ] ],
             [ PARTICIPANT_APPROVED, { id: 'p-1', mediaType: MEDIA_TYPE.VIDEO }, 'notifyParticipantApproved', [ 'p-1', MEDIA_TYPE.VIDEO ] ],
+            [ PARTICIPANT_APPROVED, { id: 'p-1', mediaType: MEDIA_TYPE.AUDIO }, 'notifyParticipantApproved', [ 'p-1', MEDIA_TYPE.AUDIO ] ],
             [ LOCAL_PARTICIPANT_REJECTED, { mediaType: MEDIA_TYPE.DESKTOP }, 'notifyParticipantRejected', [ 'local-1', MEDIA_TYPE.DESKTOP ] ],
-            [ PARTICIPANT_REJECTED, { id: 'p-2', mediaType: MEDIA_TYPE.DESKTOP }, 'notifyParticipantRejected', [ 'p-2', MEDIA_TYPE.DESKTOP ] ]
+            [ LOCAL_PARTICIPANT_REJECTED, { mediaType: MEDIA_TYPE.AUDIO }, 'notifyParticipantRejected', [ 'local-1', MEDIA_TYPE.AUDIO ] ],
+            [ PARTICIPANT_REJECTED, { id: 'p-2', mediaType: MEDIA_TYPE.DESKTOP }, 'notifyParticipantRejected', [ 'p-2', MEDIA_TYPE.DESKTOP ] ],
+            [ PARTICIPANT_REJECTED, { id: 'p-2', mediaType: MEDIA_TYPE.VIDEO }, 'notifyParticipantRejected', [ 'p-2', MEDIA_TYPE.VIDEO ] ]
         ] as const)('notifies APP.API.%s for %s when APP is defined', (type, payload, method, expectedArgs) => {
             const mockAPI = {
                 notifyModerationChanged: vi.fn(),
@@ -282,17 +289,19 @@ describe('av-moderation middleware', () => {
             expect(mockAPI[method]).toHaveBeenCalledWith(...expectedArgs);
         });
 
-        it('does not throw for APP.API actions when APP is undefined and still calls next', () => {
+        it.each([
+            [ ENABLE_MODERATION, { mediaType: MEDIA_TYPE.AUDIO } ],
+            [ DISABLE_MODERATION, { mediaType: MEDIA_TYPE.VIDEO } ],
+            [ LOCAL_PARTICIPANT_APPROVED, { mediaType: MEDIA_TYPE.AUDIO } ],
+            [ PARTICIPANT_APPROVED, { id: 'p-1', mediaType: MEDIA_TYPE.VIDEO } ],
+            [ LOCAL_PARTICIPANT_REJECTED, { mediaType: MEDIA_TYPE.DESKTOP } ],
+            [ PARTICIPANT_REJECTED, { id: 'p-2', mediaType: MEDIA_TYPE.DESKTOP } ]
+        ] as const)('does not throw for %s when APP is undefined and still calls next', (type, payload) => {
             vi.stubGlobal('APP', undefined);
-            const enableAction = { type: ENABLE_MODERATION, mediaType: MEDIA_TYPE.AUDIO };
-            const rejectAction = { type: PARTICIPANT_REJECTED, id: 'p-2', mediaType: MEDIA_TYPE.DESKTOP };
+            const action = { type, ...payload };
 
-            expect(() => {
-                invokeMiddleware(enableAction);
-                invokeMiddleware(rejectAction);
-            }).not.toThrow();
-            expect(next).toHaveBeenCalledWith(enableAction);
-            expect(next).toHaveBeenCalledWith(rejectAction);
+            expect(() => invokeMiddleware(action)).not.toThrow();
+            expect(next).toHaveBeenCalledWith(action);
         });
 
         it('passes action to next and returns its result', () => {
@@ -325,10 +334,14 @@ describe('av-moderation middleware', () => {
             expect(mockConference.on).not.toHaveBeenCalled();
         });
 
-        it('omits unmute actions when media is already unmuted', () => {
+        it.each([
+            MEDIA_TYPE.AUDIO,
+            MEDIA_TYPE.VIDEO,
+            MEDIA_TYPE.DESKTOP
+        ])('omits unmute actions when %s is already unmuted', mediaType => {
             const handlers = registerConferenceListeners();
 
-            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType: MEDIA_TYPE.AUDIO });
+            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType });
 
             expect(dispatch).toHaveBeenCalledWith(
                 expect.objectContaining({
@@ -342,40 +355,71 @@ describe('av-moderation middleware', () => {
             );
         });
 
-        it('also offers audio unmute when audio was approved earlier and is muted', () => {
+        it.each([
+            [ MEDIA_TYPE.VIDEO, 'audioUnmuteApproved', () => mockIsAudioMuted.mockReturnValue(true), () => mockIsVideoMuted.mockReturnValue(true), [ 'notify.unmute', 'notify.unmuteVideo' ] ],
+            [ MEDIA_TYPE.AUDIO, 'videoUnmuteApproved', () => mockIsVideoMuted.mockReturnValue(true), () => mockIsAudioMuted.mockReturnValue(true), [ 'notify.unmute', 'notify.unmuteVideo' ] ],
+            [ MEDIA_TYPE.AUDIO, 'desktopUnmuteApproved', () => mockIsScreenshareMuted.mockReturnValue(true), () => mockIsAudioMuted.mockReturnValue(true), [ 'notify.unmute', 'notify.unmuteScreen' ] ]
+        ] as const)('on %s approval also offers unmute for the type flagged by %s', (approvedType, flag, muteOther, muteCurrent, expectedKeys) => {
             const handlers = registerConferenceListeners();
 
-            (state['features/av-moderation'] as Record<string, boolean>).audioUnmuteApproved = true;
-            mockIsAudioMuted.mockReturnValue(true);
-            mockIsVideoMuted.mockReturnValue(true);
+            (state['features/av-moderation'] as Record<string, boolean>)[flag] = true;
+            muteOther();
+            muteCurrent();
 
-            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType: MEDIA_TYPE.VIDEO });
+            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType: approvedType });
 
             expect(dispatch).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: 'SHOW_NOTIFICATION',
                     props: expect.objectContaining({
-                        customActionNameKey: [ 'notify.unmute', 'notify.unmuteVideo' ]
+                        customActionNameKey: [ ...expectedKeys ]
                     }),
                     timeout: NOTIFICATION_TIMEOUT_TYPE.STICKY
                 })
             );
         });
 
-        it('handles AV_MODERATION_APPROVED for audio when muted', () => {
-            mockIsAudioMuted.mockReturnValue(true);
+        it.each([
+            [ MEDIA_TYPE.VIDEO, 'audio', () => mockIsAudioMuted.mockReturnValue(true), () => mockIsVideoMuted.mockReturnValue(true), 'notify.unmuteVideo' ],
+            [ MEDIA_TYPE.AUDIO, 'video', () => mockIsVideoMuted.mockReturnValue(true), () => mockIsAudioMuted.mockReturnValue(true), 'notify.unmute' ],
+            [ MEDIA_TYPE.AUDIO, 'screen', () => mockIsScreenshareMuted.mockReturnValue(true), () => mockIsAudioMuted.mockReturnValue(true), 'notify.unmute' ]
+        ] as const)('on %s approval does not offer unmute for muted but unapproved %s', (approvedType, _otherLabel, muteOther, muteCurrent, expectedKey) => {
             const handlers = registerConferenceListeners();
 
-            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType: MEDIA_TYPE.AUDIO });
+            muteOther();
+            muteCurrent();
 
-            expect(dispatch).toHaveBeenCalledWith(localParticipantApproved(MEDIA_TYPE.AUDIO));
+            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType: approvedType });
+
+            expect(dispatch).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    type: 'SHOW_NOTIFICATION',
+                    props: expect.objectContaining({
+                        customActionNameKey: [ expectedKey ]
+                    }),
+                    timeout: NOTIFICATION_TIMEOUT_TYPE.STICKY
+                })
+            );
+        });
+
+        it.each([
+            [ MEDIA_TYPE.AUDIO, () => mockIsAudioMuted.mockReturnValue(true), 'notify.unmute', TRACK_MEDIA_TYPE.AUDIO, false ],
+            [ MEDIA_TYPE.DESKTOP, () => mockIsScreenshareMuted.mockReturnValue(true), 'notify.unmuteScreen', TRACK_MEDIA_TYPE.SCREENSHARE, true ],
+            [ MEDIA_TYPE.VIDEO, () => mockIsVideoMuted.mockReturnValue(true), 'notify.unmuteVideo', TRACK_MEDIA_TYPE.VIDEO, true ]
+        ] as const)('handles AV_MODERATION_APPROVED for %s when only that type is muted', (mediaType, muteOnlyThis, actionKey, trackMediaType, shouldLowerHand) => {
+            muteOnlyThis();
+            const handlers = registerConferenceListeners();
+
+            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType });
+
+            expect(dispatch).toHaveBeenCalledWith(localParticipantApproved(mediaType));
             expect(dispatch).toHaveBeenCalledWith(mockPlaySound(ASKED_TO_UNMUTE_SOUND_ID));
             expect(dispatch).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: 'SHOW_NOTIFICATION',
                     props: expect.objectContaining({
                         titleKey: 'notify.hostAskedUnmute',
-                        customActionNameKey: [ 'notify.unmute' ],
+                        customActionNameKey: [ actionKey ],
                         uid: ASKED_TO_UNMUTE_NOTIFICATION_ID
                     }),
                     timeout: NOTIFICATION_TIMEOUT_TYPE.STICKY
@@ -387,57 +431,24 @@ describe('av-moderation middleware', () => {
             };
 
             props.customActionHandler[0]();
-            expect(dispatch).toHaveBeenCalledWith(mockMuteLocal(false, TRACK_MEDIA_TYPE.AUDIO));
+            expect(dispatch).toHaveBeenCalledWith(mockMuteLocal(false, trackMediaType));
             expect(dispatch).toHaveBeenCalledWith(mockHideNotification(ASKED_TO_UNMUTE_NOTIFICATION_ID));
-            expect(dispatch).not.toHaveBeenCalledWith(mockRaiseHand(false));
+
+            if (shouldLowerHand) {
+                expect(dispatch).toHaveBeenCalledWith(mockRaiseHand(false));
+            } else {
+                expect(dispatch).not.toHaveBeenCalledWith(mockRaiseHand(false));
+            }
         });
 
-        it('handles AV_MODERATION_APPROVED for desktop and video when muted and lowers raised hand', () => {
-            mockIsScreenshareMuted.mockReturnValue(true);
-            mockIsVideoMuted.mockReturnValue(true);
-            const handlers = registerConferenceListeners();
-
-            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType: MEDIA_TYPE.DESKTOP });
-
-            expect(dispatch).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: 'SHOW_NOTIFICATION',
-                    props: expect.objectContaining({
-                        customActionNameKey: [ 'notify.unmuteScreen' ]
-                    }),
-                    timeout: NOTIFICATION_TIMEOUT_TYPE.STICKY
-                })
-            );
-
-            const desktopProps = mockShowNotification.mock.calls[0][0] as {
-                customActionHandler: Array<() => void>;
-            };
-
-            desktopProps.customActionHandler[0]();
-            expect(dispatch).toHaveBeenCalledWith(mockMuteLocal(false, TRACK_MEDIA_TYPE.SCREENSHARE));
-            expect(dispatch).toHaveBeenCalledWith(mockHideNotification(ASKED_TO_UNMUTE_NOTIFICATION_ID));
-            expect(dispatch).toHaveBeenCalledWith(mockRaiseHand(false));
-
-            vi.clearAllMocks();
-
-            handlers[JitsiConferenceEvents.AV_MODERATION_APPROVED]({ mediaType: MEDIA_TYPE.VIDEO });
-
-            const videoProps = mockShowNotification.mock.calls[0][0] as {
-                customActionHandler: Array<() => void>;
-            };
-
-            videoProps.customActionHandler[0]();
-            expect(dispatch).toHaveBeenCalledWith(mockMuteLocal(false, TRACK_MEDIA_TYPE.VIDEO));
-            expect(dispatch).toHaveBeenCalledWith(mockHideNotification(ASKED_TO_UNMUTE_NOTIFICATION_ID));
-            expect(dispatch).toHaveBeenCalledWith(mockRaiseHand(false));
-        });
-
-        it('handles AV_MODERATION_REJECTED, AV_MODERATION_CHANGED, and participant events', () => {
+        it('handles AV_MODERATION_REJECTED, AV_MODERATION_CHANGED, and participant events across media types', () => {
             const handlers = registerConferenceListeners();
             const actor = { id: 'mod-1' };
 
             handlers[JitsiConferenceEvents.AV_MODERATION_REJECTED]({ mediaType: MEDIA_TYPE.AUDIO });
             expect(dispatch).toHaveBeenCalledWith(localParticipantRejected(MEDIA_TYPE.AUDIO));
+            handlers[JitsiConferenceEvents.AV_MODERATION_REJECTED]({ mediaType: MEDIA_TYPE.VIDEO });
+            expect(dispatch).toHaveBeenCalledWith(localParticipantRejected(MEDIA_TYPE.VIDEO));
 
             handlers[JitsiConferenceEvents.AV_MODERATION_CHANGED]({
                 enabled: true,
@@ -445,7 +456,18 @@ describe('av-moderation middleware', () => {
                 actor
             });
             expect(dispatch).toHaveBeenCalledWith(enableModeration(MEDIA_TYPE.VIDEO, actor));
-
+            handlers[JitsiConferenceEvents.AV_MODERATION_CHANGED]({
+                enabled: true,
+                mediaType: MEDIA_TYPE.AUDIO,
+                actor
+            });
+            expect(dispatch).toHaveBeenCalledWith(enableModeration(MEDIA_TYPE.AUDIO, actor));
+            handlers[JitsiConferenceEvents.AV_MODERATION_CHANGED]({
+                enabled: false,
+                mediaType: MEDIA_TYPE.DESKTOP,
+                actor
+            });
+            expect(dispatch).toHaveBeenCalledWith(disableModeration(MEDIA_TYPE.DESKTOP, actor));
             handlers[JitsiConferenceEvents.AV_MODERATION_CHANGED]({
                 enabled: false,
                 mediaType: MEDIA_TYPE.VIDEO,
@@ -458,12 +480,22 @@ describe('av-moderation middleware', () => {
                 mediaType: MEDIA_TYPE.AUDIO
             });
             expect(dispatch).toHaveBeenCalledWith(participantApproved('p-1', MEDIA_TYPE.AUDIO));
+            handlers[JitsiConferenceEvents.AV_MODERATION_PARTICIPANT_APPROVED]({
+                participant: { _id: 'p-1' },
+                mediaType: MEDIA_TYPE.DESKTOP
+            });
+            expect(dispatch).toHaveBeenCalledWith(participantApproved('p-1', MEDIA_TYPE.DESKTOP));
 
             handlers[JitsiConferenceEvents.AV_MODERATION_PARTICIPANT_REJECTED]({
                 participant: { _id: 'p-2' },
                 mediaType: MEDIA_TYPE.DESKTOP
             });
             expect(dispatch).toHaveBeenCalledWith(participantRejected('p-2', MEDIA_TYPE.DESKTOP));
+            handlers[JitsiConferenceEvents.AV_MODERATION_PARTICIPANT_REJECTED]({
+                participant: { _id: 'p-2' },
+                mediaType: MEDIA_TYPE.AUDIO
+            });
+            expect(dispatch).toHaveBeenCalledWith(participantRejected('p-2', MEDIA_TYPE.AUDIO));
         });
     });
 });
