@@ -2063,6 +2063,11 @@ if breakout_rooms_component_host then
     process_host_module(breakout_rooms_component_host, hook_muc_host);
 end
 
+-- Streams outlive a reload of the instance that had the keepalive timer.
+if next(streams) ~= nil or next(chat_streams) ~= nil then
+    arm_keepalive();
+end
+
 -- Prosody cancels this instance's timers on unload; the shared flag must not keep claiming a keepalive that is gone.
 function module.unload()
     if keepalive_here then
