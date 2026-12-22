@@ -15,6 +15,16 @@ import logger from './logger';
 export * from './functions.any';
 
 /**
+ * Error thrown when a calendar event no longer exists on the device.
+ */
+export class CalendarEventNotFoundError extends Error {
+    constructor() {
+        super('Calendar event no longer exists.');
+        this.name = 'CalendarEventNotFoundError';
+    }
+}
+
+/**
  * Adds a Jitsi link to a calendar entry.
  *
  * @param {Object} state - The Redux state.
@@ -24,9 +34,13 @@ export * from './functions.any';
  */
 export function addLinkToCalendarEntry(
         state: IReduxState, id: string, link: string): Promise<any> {
-    return new Promise((resolve, reject) => {
-        getShareInfoText(state, link, true).then((shareInfoText: string) => {
-            RNCalendarEvents.findEventById(id).then((event: any) => {
+    return getShareInfoText(state, link, true)
+        .then((shareInfoText: string) => RNCalendarEvents.findEventById(id)
+            .then((event: any) => {
+                if (!event) {
+                    throw new CalendarEventNotFoundError();
+                }
+
                 const updateText
                     = event.description
                         ? `${event.description}\n\n${shareInfoText}`
@@ -44,11 +58,8 @@ export function addLinkToCalendarEntry(
                 };
 
                 // @ts-ignore
-                RNCalendarEvents.saveEvent(event.title, updateObject)
-                .then(resolve, reject);
-            }, reject);
-        }, reject);
-    });
+                return RNCalendarEvents.saveEvent(event.title, updateObject);
+            }));
 }
 
 /**
