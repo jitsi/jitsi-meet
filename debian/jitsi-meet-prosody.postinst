@@ -213,6 +213,17 @@ case "$1" in
             PROSODY_CONFIG_PRESENT="false"
         fi
 
+        # A component is its own host, so jicofo is an admin there only if the component lists it in admins
+        for COMPONENT in "speakerstats" "avmoderation" "filesharing" "metadata"; do
+            COMPONENT_PATTERN="Component \"$COMPONENT.$JVB_HOSTNAME\""
+            COMPONENT_RANGE="/^${COMPONENT_PATTERN}/,/^\(Component\|VirtualHost\) /"
+            if grep -q -- "^${COMPONENT_PATTERN}" $PROSODY_HOST_CONFIG \
+                && ! sed -n "${COMPONENT_RANGE}p" $PROSODY_HOST_CONFIG | grep -q "^ *admins = " ;then
+                sed -i "s/^\(${COMPONENT_PATTERN}.*\)$/\1\n    admins = { \"$JICOFO_AUTH_USER@$JICOFO_AUTH_DOMAIN\" }/" $PROSODY_HOST_CONFIG
+                PROSODY_CONFIG_PRESENT="false"
+            fi
+        done
+
         JAAS_HOST_CONFIG="/etc/prosody/conf.avail/jaas.cfg.lua"
         if [ "${JAAS_INPUT}" = "true" ] && [ ! -f $JAAS_HOST_CONFIG ]; then
             sed -i "s/enabled = false -- Jitsi meet components/enabled = true -- Jitsi meet components/g" $PROSODY_HOST_CONFIG
