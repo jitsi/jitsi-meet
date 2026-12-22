@@ -22,7 +22,12 @@ import {
     setFollowMeState
 } from './actions';
 import { FOLLOW_ME_COMMAND } from './constants';
-import { isFollowMeActive, parseMaxStageParticipants } from './functions';
+import {
+    IPinnedStageParticipant,
+    isFollowMeActive,
+    parseMaxStageParticipants,
+    parsePinnedStageParticipants
+} from './functions';
 import logger from './logger';
 
 import './subscriber';
@@ -163,8 +168,23 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
     }
 
     const oldState = state['features/follow-me'].state || {};
+    let stageParticipants;
+    let nextState = attributes;
 
-    store.dispatch(setFollowMeState(attributes));
+    if (attributes.pinnedStageParticipants !== undefined) {
+        stageParticipants = parsePinnedStageParticipants(attributes.pinnedStageParticipants);
+
+        if (stageParticipants === undefined) {
+            logger.warn('Received invalid pinnedStageParticipants in follow-me command',
+                attributes.pinnedStageParticipants);
+            nextState = {
+                ...attributes,
+                pinnedStageParticipants: oldState.pinnedStageParticipants
+            };
+        }
+    }
+
+    store.dispatch(setFollowMeState(nextState));
 
     // XMPP will translate all booleans to strings, so explicitly check against
     // the string form of the boolean {@code true}.
@@ -216,13 +236,8 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
         store.dispatch(setFollowMeMaxStageParticipants(undefined));
     }
 
-    if (attributes.pinnedStageParticipants !== undefined) {
-        const stageParticipants = JSON.parse(attributes.pinnedStageParticipants);
-        let oldStageParticipants = [];
-
-        if (oldState.pinnedStageParticipants !== undefined) {
-            oldStageParticipants = JSON.parse(oldState.pinnedStageParticipants);
-        }
+    if (stageParticipants !== undefined) {
+        const oldStageParticipants = parsePinnedStageParticipants(oldState.pinnedStageParticipants) ?? [];
 
         if (!isEqual(stageParticipants, oldStageParticipants)) {
             const toRemove = differenceWith(oldStageParticipants, stageParticipants, isEqual);
@@ -230,17 +245,16 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
 
             // Take the participants off the stage as the moderator did: unpinning keeps the active speaker on the
             // stage, unpinned, until it stops speaking.
-            toRemove.forEach(({ participantId }: { participantId: string; }) => {
+            toRemove.forEach(({ participantId }) => {
                 const pinnedLocally = getPinnedActiveParticipants(store.getState())
-                    .some((p: { participantId: string; }) => p.participantId === participantId);
+                    .some((p: IPinnedStageParticipant) => p.participantId === participantId);
 
                 // An already unpinned participant is managed by the local stage timer.
                 if (pinnedLocally) {
                     store.dispatch(togglePinStageParticipant(participantId));
                 }
             });
-            toAdd.forEach((p: { participantId: string; }) =>
-                store.dispatch(addStageParticipant(p.participantId, true)));
+            toAdd.forEach(p => store.dispatch(addStageParticipant(p.participantId, true)));
         }
     }
 }
