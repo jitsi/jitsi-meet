@@ -73,6 +73,16 @@ const MS_API_CONFIGURATION = {
 let popupAuthWindow: Window | null = null;
 
 /**
+ * Error thrown when the browser blocks the Microsoft sign-in popup.
+ */
+export class MicrosoftPopupBlockedError extends Error {
+    constructor() {
+        super('Unable to open the Microsoft sign-in window.');
+        this.name = 'MicrosoftPopupBlockedError';
+    }
+}
+
+/**
  * A stateless collection of action creators that implements the expected
  * interface for interacting with the Microsoft API in order to get calendar
  * data.
@@ -152,8 +162,6 @@ export const microsoftCalendarApi = {
                 authNonce: uuidV4()
             };
 
-            dispatch(setCalendarAPIAuthState(guids));
-
             const { microsoftApiApplicationClientID }
                 = getState()['features/base/config'];
             const authUrl = getAuthUrl(
@@ -171,10 +179,10 @@ export const microsoftCalendarApi = {
                     (screen.width / 2) - (w / 2)}`);
 
             if (!popupAuthWindow) {
-                dispatch(setCalendarAPIAuthState(undefined));
-
-                return Promise.reject(new Error('Unable to open the Microsoft sign-in window.'));
+                return Promise.reject(new MicrosoftPopupBlockedError());
             }
+
+            dispatch(setCalendarAPIAuthState(guids));
 
             const windowCloseCheck = setInterval(() => {
                 if (popupAuthWindow?.closed) {

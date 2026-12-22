@@ -15,6 +15,7 @@ import { openSettingsDialog } from '../../settings/actions.web';
 import { SETTINGS_TABS } from '../../settings/constants';
 import { refreshCalendar, signIn } from '../actions.web';
 import { ERRORS } from '../constants';
+import { MicrosoftPopupBlockedError } from '../web/microsoftCalendar';
 
 import CalendarListContent from './CalendarListContent.web';
 
@@ -54,6 +55,10 @@ interface IProps extends WithTranslation {
  * Component to display a list of events from the user's calendar.
  */
 class CalendarList extends AbstractPage<IProps> {
+    override state = {
+        microsoftPopupBlocked: false
+    };
+
     /**
      * Initializes a new {@code CalendarList} instance.
      *
@@ -79,12 +84,21 @@ class CalendarList extends AbstractPage<IProps> {
         const { disabled } = this.props;
 
         return (
-            CalendarListContent
-                ? <CalendarListContent
-                    disabled = { Boolean(disabled) }
-                    listEmptyComponent
-                        = { this._getRenderListEmptyComponent() } />
-                : null
+            <>
+                { this.state.microsoftPopupBlocked
+                    && <div
+                        className = 'meetings-list-empty'
+                        role = 'alert'>
+                        <p className = 'description'>
+                            { this.props.t('calendarSync.error.popupBlocked') }
+                        </p>
+                    </div> }
+                { CalendarListContent
+                    && <CalendarListContent
+                        disabled = { Boolean(disabled) }
+                        listEmptyComponent
+                            = { this._getRenderListEmptyComponent() } /> }
+            </>
         );
     }
 
@@ -264,9 +278,11 @@ class CalendarList extends AbstractPage<IProps> {
     _onSignIn() {
         const { _integrationType, dispatch } = this.props;
 
+        this.setState({ microsoftPopupBlocked: false });
         _integrationType && dispatch(signIn(_integrationType))
-            .catch(() => {
+            .catch((error: unknown) => {
                 // The error is already logged by signIn.
+                this.setState({ microsoftPopupBlocked: error instanceof MicrosoftPopupBlockedError });
             });
     }
 }

@@ -163,6 +163,7 @@
         "error": {
             "appConfiguration": "Calendar integration is not properly configured.",
             "generic": "An error has occurred. Please check your calendar settings or try refreshing the calendar.",
+            "popupBlocked": "The Microsoft sign-in popup was blocked. Allow popups for this site and try again.",
             "notSignedIn": "An error occurred while authenticating to see calendar events. Please check your calendar settings and try logging in again."
         },
         "join": "Join",
