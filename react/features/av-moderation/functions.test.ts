@@ -173,15 +173,21 @@ describe('av-moderation functions', () => {
             [ MEDIA_TYPE.AUDIO, 'audioWhitelist' ],
             [ MEDIA_TYPE.VIDEO, 'videoWhitelist' ],
             [ MEDIA_TYPE.DESKTOP, 'desktopWhitelist' ]
-        ] as const)('returns true when participant is in %s whitelist', (mediaType, whitelistKey) => {
-            const state = createState({
+        ] as const)('checks %s whitelist for approved, missing, and rejected participants', (mediaType, whitelistKey) => {
+            const approvedState = createState({
                 avModeration: {
                     [whitelistKey]: { 'p-1': true }
                 }
             });
+            const rejectedState = createState({
+                avModeration: {
+                    [whitelistKey]: { 'p-1': false }
+                }
+            });
 
-            expect(isParticipantApproved('p-1', mediaType)(state)).toBe(true);
-            expect(isParticipantApproved('p-2', mediaType)(state)).toBe(false);
+            expect(isParticipantApproved('p-1', mediaType)(approvedState)).toBe(true);
+            expect(isParticipantApproved('p-2', mediaType)(approvedState)).toBe(false);
+            expect(isParticipantApproved('p-1', mediaType)(rejectedState)).toBe(false);
         });
 
         it('returns false for inherited Object.prototype keys like toString', () => {
@@ -196,142 +202,197 @@ describe('av-moderation functions', () => {
     });
 
     describe('shouldShowModeratedNotification', () => {
-        it('returns true when moderation is enabled and local participant is not approved', () => {
-            const state = createState({
-                avModeration: {
-                    audioModerationEnabled: true,
-                    audioUnmuteApproved: false
-                }
-            });
+        const mediaCases = [
+            [ MEDIA_TYPE.AUDIO, 'audioModerationEnabled', 'audioUnmuteApproved' ],
+            [ MEDIA_TYPE.VIDEO, 'videoModerationEnabled', 'videoUnmuteApproved' ],
+            [ MEDIA_TYPE.DESKTOP, 'desktopModerationEnabled', 'desktopUnmuteApproved' ]
+        ] as const;
 
-            expect(shouldShowModeratedNotification(MEDIA_TYPE.AUDIO, state)).toBe(true);
-        });
+        it.each(mediaCases)(
+            'returns true for %s when moderation is enabled and local participant is not approved',
+            (mediaType, enabledKey, approvedKey) => {
+                const state = createState({
+                    avModeration: {
+                        [enabledKey]: true,
+                        [approvedKey]: false
+                    }
+                });
 
-        it('returns false when moderation is disabled', () => {
-            const state = createState({
-                avModeration: {
-                    audioModerationEnabled: false,
-                    audioUnmuteApproved: false
-                }
-            });
+                expect(shouldShowModeratedNotification(mediaType, state)).toBe(true);
+            }
+        );
 
-            expect(shouldShowModeratedNotification(MEDIA_TYPE.AUDIO, state)).toBe(false);
-        });
+        it.each(mediaCases)(
+            'returns false for %s when moderation is disabled',
+            (mediaType, enabledKey, approvedKey) => {
+                const state = createState({
+                    avModeration: {
+                        [enabledKey]: false,
+                        [approvedKey]: false
+                    }
+                });
 
-        it('returns false when moderation is enabled and local participant is approved', () => {
-            const state = createState({
-                avModeration: {
-                    audioModerationEnabled: true,
-                    audioUnmuteApproved: true
-                }
-            });
+                expect(shouldShowModeratedNotification(mediaType, state)).toBe(false);
+            }
+        );
 
-            expect(shouldShowModeratedNotification(MEDIA_TYPE.AUDIO, state)).toBe(false);
-        });
+        it.each(mediaCases)(
+            'returns false for %s when moderation is enabled and local participant is approved',
+            (mediaType, enabledKey, approvedKey) => {
+                const state = createState({
+                    avModeration: {
+                        [enabledKey]: true,
+                        [approvedKey]: true
+                    }
+                });
+
+                expect(shouldShowModeratedNotification(mediaType, state)).toBe(false);
+            }
+        );
     });
 
     describe('isForceMuted', () => {
         const localParticipant = { id: 'local-1', local: true, role: PARTICIPANT_ROLE.NONE } as IParticipant;
         const localModerator = { id: 'local-1', local: true, role: PARTICIPANT_ROLE.MODERATOR } as IParticipant;
+        const mediaCases = [
+            [ MEDIA_TYPE.AUDIO, 'audioModerationEnabled', 'audioUnmuteApproved', 'audioWhitelist' ],
+            [ MEDIA_TYPE.VIDEO, 'videoModerationEnabled', 'videoUnmuteApproved', 'videoWhitelist' ],
+            [ MEDIA_TYPE.DESKTOP, 'desktopModerationEnabled', 'desktopUnmuteApproved', 'desktopWhitelist' ]
+        ] as const;
 
-        it('returns false when moderation is disabled', () => {
+        it.each(mediaCases)('returns false for %s when moderation is disabled', (mediaType, enabledKey) => {
             const state = createState({
-                avModeration: { audioModerationEnabled: false }
+                avModeration: { [enabledKey]: false }
             });
 
-            expect(isForceMuted(remoteParticipant, MEDIA_TYPE.AUDIO, state)).toBe(false);
+            expect(isForceMuted(remoteParticipant, mediaType, state)).toBe(false);
         });
 
-        it('returns false for a local moderator even when not approved', () => {
+        it.each(mediaCases)(
+            'returns false for %s for a local moderator even when not approved',
+            (mediaType, enabledKey, approvedKey) => {
+                const state = createState({
+                    avModeration: { [enabledKey]: true, [approvedKey]: false },
+                    localRole: PARTICIPANT_ROLE.MODERATOR
+                });
+
+                expect(isForceMuted(localModerator, mediaType, state)).toBe(false);
+            }
+        );
+
+        it.each(mediaCases)(
+            'checks local participant approval for %s when participant is local',
+            (mediaType, enabledKey, approvedKey) => {
+                const unapprovedState = createState({
+                    avModeration: { [enabledKey]: true, [approvedKey]: false }
+                });
+                const approvedState = createState({
+                    avModeration: { [enabledKey]: true, [approvedKey]: true }
+                });
+
+                expect(isForceMuted(localParticipant, mediaType, unapprovedState)).toBe(true);
+                expect(isForceMuted(localParticipant, mediaType, approvedState)).toBe(false);
+            }
+        );
+
+        it.each(mediaCases)('returns false for %s for a remote moderator', (mediaType, enabledKey) => {
             const state = createState({
-                avModeration: { audioModerationEnabled: true, audioUnmuteApproved: false },
-                localRole: PARTICIPANT_ROLE.MODERATOR
+                avModeration: { [enabledKey]: true }
             });
 
-            expect(isForceMuted(localModerator, MEDIA_TYPE.AUDIO, state)).toBe(false);
+            expect(isForceMuted(remoteModerator, mediaType, state)).toBe(false);
         });
 
-        it('checks local participant approval when participant is local', () => {
-            const unapprovedState = createState({
-                avModeration: { audioModerationEnabled: true, audioUnmuteApproved: false }
-            });
-            const approvedState = createState({
-                avModeration: { audioModerationEnabled: true, audioUnmuteApproved: true }
-            });
+        it.each(mediaCases)(
+            'checks %s whitelist for a remote non-moderator participant',
+            (mediaType, enabledKey, _approvedKey, whitelistKey) => {
+                const state = createState({
+                    avModeration: {
+                        [enabledKey]: true,
+                        [whitelistKey]: { 'p-1': true }
+                    }
+                });
 
-            expect(isForceMuted(localParticipant, MEDIA_TYPE.AUDIO, unapprovedState)).toBe(true);
-            expect(isForceMuted(localParticipant, MEDIA_TYPE.AUDIO, approvedState)).toBe(false);
-        });
+                expect(isForceMuted(remoteParticipant, mediaType, state)).toBe(false);
+                expect(isForceMuted({ ...remoteParticipant, id: 'p-2' }, mediaType, state)).toBe(true);
+            }
+        );
 
-        it('returns false for a remote moderator', () => {
-            const state = createState({
-                avModeration: { audioModerationEnabled: true }
-            });
+        it.each(mediaCases)(
+            'treats an undefined participant as not approved and returns true for %s when moderation is enabled',
+            (mediaType, enabledKey) => {
+                const state = createState({
+                    avModeration: { [enabledKey]: true }
+                });
 
-            expect(isForceMuted(remoteModerator, MEDIA_TYPE.AUDIO, state)).toBe(false);
-        });
-
-        it('checks whitelist for a remote non-moderator participant', () => {
-            const state = createState({
-                avModeration: {
-                    audioModerationEnabled: true,
-                    audioWhitelist: { 'p-1': true }
-                }
-            });
-
-            expect(isForceMuted(remoteParticipant, MEDIA_TYPE.AUDIO, state)).toBe(false);
-            expect(isForceMuted({ ...remoteParticipant, id: 'p-2' }, MEDIA_TYPE.AUDIO, state)).toBe(true);
-        });
-
-        it('returns true for an undefined participant when moderation is enabled', () => {
-            const state = createState({
-                avModeration: { audioModerationEnabled: true }
-            });
-
-            expect(isForceMuted(undefined, MEDIA_TYPE.AUDIO, state)).toBe(true);
-        });
+                expect(isForceMuted(undefined, mediaType, state)).toBe(true);
+            }
+        );
     });
 
     describe('canRejectParticipant', () => {
-        it('returns false when moderation is disabled', () => {
+        const mediaCases = [
+            [ MEDIA_TYPE.AUDIO, 'audioModerationEnabled', 'audioWhitelist' ],
+            [ MEDIA_TYPE.VIDEO, 'videoModerationEnabled', 'videoWhitelist' ],
+            [ MEDIA_TYPE.DESKTOP, 'desktopModerationEnabled', 'desktopWhitelist' ]
+        ] as const;
+
+        it.each(mediaCases)(
+            'returns false for %s when moderation is disabled',
+            (mediaType, enabledKey, whitelistKey) => {
+                const state = createState({
+                    avModeration: {
+                        [enabledKey]: false,
+                        [whitelistKey]: { 'p-1': true }
+                    }
+                });
+
+                expect(canRejectParticipant(remoteParticipant, mediaType, state)).toBe(false);
+            }
+        );
+
+        it.each(mediaCases)('returns false for %s when participant is a moderator', (mediaType, enabledKey) => {
             const state = createState({
-                avModeration: {
-                    audioModerationEnabled: false,
-                    audioWhitelist: { 'p-1': true }
-                }
+                avModeration: { [enabledKey]: true }
             });
 
-            expect(canRejectParticipant(remoteParticipant, MEDIA_TYPE.AUDIO, state)).toBe(false);
+            expect(canRejectParticipant(remoteModerator, mediaType, state)).toBe(false);
         });
 
-        it('returns false when participant is a moderator', () => {
+        it.each(mediaCases)(
+            'returns false for %s when participant is already force muted',
+            (mediaType, enabledKey, whitelistKey) => {
+                const state = createState({
+                    avModeration: {
+                        [enabledKey]: true,
+                        [whitelistKey]: {}
+                    }
+                });
+
+                expect(canRejectParticipant(remoteParticipant, mediaType, state)).toBe(false);
+            }
+        );
+
+        it.each(mediaCases)('returns false for %s when participant is undefined', (mediaType, enabledKey) => {
             const state = createState({
-                avModeration: { audioModerationEnabled: true }
+                avModeration: { [enabledKey]: true }
             });
 
-            expect(canRejectParticipant(remoteModerator, MEDIA_TYPE.AUDIO, state)).toBe(false);
+            expect(canRejectParticipant(undefined, mediaType, state)).toBe(false);
         });
 
-        it('returns false when participant is already force muted', () => {
-            const state = createState({
-                avModeration: {
-                    audioModerationEnabled: true,
-                    audioWhitelist: {}
-                }
-            });
+        it.each(mediaCases)(
+            'returns true for %s when moderation is enabled and participant is approved non-moderator',
+            (mediaType, enabledKey, whitelistKey) => {
+                const state = createState({
+                    avModeration: {
+                        [enabledKey]: true,
+                        [whitelistKey]: { 'p-1': true }
+                    }
+                });
 
-            expect(canRejectParticipant(remoteParticipant, MEDIA_TYPE.AUDIO, state)).toBe(false);
-        });
-
-        it('returns true when moderation is enabled and participant is approved non-moderator', () => {
-            const state = createState({
-                avModeration: {
-                    audioModerationEnabled: true,
-                    audioWhitelist: { 'p-1': true }
-                }
-            });
-
-            expect(canRejectParticipant(remoteParticipant, MEDIA_TYPE.AUDIO, state)).toBe(true);
-        });
+                expect(canRejectParticipant(remoteParticipant, mediaType, state)).toBe(true);
+            }
+        );
     });
 });
