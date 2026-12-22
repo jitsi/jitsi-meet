@@ -216,6 +216,8 @@ class FakeMediaRecorder {
     static instances: FakeMediaRecorder[] = [];
     static isTypeSupported = vi.fn(() => true);
 
+    state: RecordingState = 'inactive';
+
     private listeners: Record<string, EventListenerFn[]> = {};
 
     constructor(public stream: FakeMediaStream) {
@@ -234,10 +236,12 @@ class FakeMediaRecorder {
     }
 
     start() {
+        this.state = 'recording';
         this.emit('start', {});
     }
 
     stop() {
+        this.state = 'inactive';
         this.emit('stop', {});
     }
 }
@@ -439,6 +443,54 @@ describe('LocalRecordingManager', () => {
         expect(writableStream.abort).toHaveBeenCalledTimes(1);
         expect(writableStream.close).not.toHaveBeenCalled();
         expect(LocalRecordingManager.isRecordingLocally()).toBe(false);
+    });
+
+    it('does not request another stop when a write fails before the stop event', async () => {
+        const write = createDeferred();
+
+        writableStream.write.mockReturnValueOnce(write.promise);
+        await LocalRecordingManager.startLocalRecording(store, false);
+        const recorder = FakeMediaRecorder.instances[0];
+
+        recorder.emit('dataavailable', { data: new Blob([ 'chunk' ]) });
+        await vi.waitFor(() => expect(writableStream.write).toHaveBeenCalledOnce());
+
+        // MediaRecorder.stop() sets the state synchronously but fires the stop event in a later task.
+        recorder.state = 'inactive';
+        write.reject(new Error('disk full'));
+        await vi.waitFor(() => expect(mocks.showErrorNotification).toHaveBeenCalledOnce());
+        expect(mocks.stopLocalVideoRecording).not.toHaveBeenCalled();
+
+        recorder.emit('stop', {});
+        await vi.waitFor(() => expect(writableStream.abort).toHaveBeenCalledOnce());
+    });
+
+    it('does not stop a new recording when a write from the previous recording fails', async () => {
+        const firstWrite = createDeferred();
+        const firstWritable = createFakeWritableStream();
+        const chunk = new Blob([ 'chunk' ]);
+
+        firstWritable.write.mockReturnValueOnce(firstWrite.promise);
+        showSaveFilePicker.mockResolvedValueOnce({ createWritable: async () => firstWritable });
+
+        await LocalRecordingManager.startLocalRecording(store, false);
+        FakeMediaRecorder.instances[0].emit('dataavailable', { data: chunk });
+        await vi.waitFor(() => expect(firstWritable.write).toHaveBeenCalledOnce());
+
+        LocalRecordingManager.stopLocalRecording();
+        await LocalRecordingManager.startLocalRecording(store, false);
+        const secondRecorder = FakeMediaRecorder.instances[1];
+
+        firstWrite.reject(new Error('disk full'));
+        await vi.waitFor(() => expect(firstWritable.abort).toHaveBeenCalledOnce());
+
+        expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'SHOW_ERROR_NOTIFICATION' }));
+        expect(LocalRecordingManager.recorder).toBe(secondRecorder);
+
+        secondRecorder.emit('dataavailable', { data: chunk });
+        LocalRecordingManager.stopLocalRecording();
+        await vi.waitFor(() => expect(writableStream.close).toHaveBeenCalledOnce());
+        expect(writableStream.write).toHaveBeenCalledTimes(2);
     });
 
     it('notifies user and aborts stream if header rewrite or close fails on stop', async () => {
