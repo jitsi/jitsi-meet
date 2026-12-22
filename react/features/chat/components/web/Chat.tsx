@@ -277,11 +277,6 @@ const Chat = ({
     dispatch,
     t
 }: IProps) => {
-    // If no tabs are available, don't render the chat panel at all.
-    if (_isChatDisabled && !_isPollsEnabled && !_isCCTabEnabled && !_isFileSharingTabEnabled) {
-        return null;
-    }
-
     // Detect touch capability and screen size for resize functionality
     const isTouch = isTouchDevice();
     const resizeEnabled = shouldEnableResize();
@@ -574,7 +569,8 @@ const Chat = ({
         );
     }
 
-    if (_reducedUI) {
+    if (_reducedUI
+        || (_isChatDisabled && !_isPollsEnabled && !_isCCTabEnabled && !_isFileSharingTabEnabled)) {
         return null;
     }
 
