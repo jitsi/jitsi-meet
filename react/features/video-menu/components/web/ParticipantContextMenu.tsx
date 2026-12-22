@@ -309,6 +309,14 @@ const ParticipantContextMenu = ({
             source = { secondScreenSource } />
     );
 
+    const onRemoteControlToggle = useCallback(() => {
+        if (remoteControlState === REMOTE_CONTROL_MENU_STATES.STARTED) {
+            dispatch(stopController(true));
+        } else if (remoteControlState === REMOTE_CONTROL_MENU_STATES.NOT_STARTED) {
+            dispatch(requestRemoteControl(_getCurrentParticipantId()));
+        }
+    }, [ dispatch, remoteControlState, stopController, requestRemoteControl ]);
+
     if (enablePrivateChat) {
         buttons2.push(<PrivateMessageMenuButton { ...getButtonProps(BUTTONS.PRIVATE_MESSAGE) } />);
     }
@@ -318,14 +326,6 @@ const ParticipantContextMenu = ({
     }
 
     if (thumbnailMenu && remoteControlState) {
-        const onRemoteControlToggle = useCallback(() => {
-            if (remoteControlState === REMOTE_CONTROL_MENU_STATES.STARTED) {
-                dispatch(stopController(true));
-            } else if (remoteControlState === REMOTE_CONTROL_MENU_STATES.NOT_STARTED) {
-                dispatch(requestRemoteControl(_getCurrentParticipantId()));
-            }
-        }, [ dispatch, remoteControlState, stopController, requestRemoteControl ]);
-
         buttons2.push(<RemoteControlButton
             { ...getButtonProps(BUTTONS.REMOTE_CONTROL) }
             onClick = { onRemoteControlToggle }
