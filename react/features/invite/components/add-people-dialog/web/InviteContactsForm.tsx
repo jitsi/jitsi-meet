@@ -259,19 +259,27 @@ class InviteContactsForm extends AbstractAddPeopleDialog<IProps, IState> {
     }
 
     /**
-     * Handles 'Enter' key in the form to trigger the invite.
+     * Handles Enter in the search field, leaving the buttons to activate natively.
      *
      * @param {KeyboardEvent} event - The key event.
      * @returns {void}
      */
     _onKeyDown(event: React.KeyboardEvent) {
-        const { inviteItems } = this.state;
+        if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) {
+            return;
+        }
 
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            if (!this._isAddDisabled() && inviteItems.length) {
-                this._onSubmit();
-            }
+        // The dialog also handles Enter and would close even when there is nothing to send.
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            return;
+        }
+
+        event.preventDefault();
+
+        // Selecting a suggestion returns focus to the field while Enter may still be held.
+        if (!event.repeat && !this._isAddDisabled()) {
+            this._onSubmit();
         }
     }
 
