@@ -261,9 +261,6 @@ function _conferenceFailed({ dispatch, getState }: IStore, next: Function, actio
             dispatch(conferenceWillLeave(conference));
 
             conference.leave()
-                .catch((reason: Error) => {
-                    logger.info('JitsiConference.leave() rejected with:', reason);
-                })
                 .then(() => dispatch(disconnect()));
         }
 

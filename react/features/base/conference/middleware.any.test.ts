@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import { TRACK_ADDED, TRACK_CREATE_CANCELED } from '../tracks/actionTypes';
 
-import { CONFERENCE_FAILED } from './actionTypes';
 import './middleware.any';
 
 const { currentConference } = vi.hoisted(() => {
@@ -73,23 +72,6 @@ const createTestStore = (state: object = {}) => {
 };
 
 describe('conference middleware', () => {
-    describe('CONFERENCE_FAILED with the max users error', () => {
-        it('disconnects even when leaving the conference fails', async () => {
-            const { actions, store } = createTestStore({ 'features/base/config': {} });
-
-            store.dispatch({
-                conference: { leave: () => Promise.reject(new Error('leave timed out')) },
-                error: {
-                    name: 'conference.max_users',
-                    params: []
-                },
-                type: CONFERENCE_FAILED
-            });
-
-            await vi.waitFor(() => expect(actions.map(action => action.type)).toContain('DISCONNECT'));
-        });
-    });
-
     describe('TRACK_ADDED while sharing the screen with audio', () => {
         const desktopAudioTrack = {};
         const state = { 'features/screen-share': { desktopAudioTrack } };
