@@ -619,9 +619,6 @@
         "title": "جاسازی این جلسه"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "انتخاب شما: {{rating}}"
-        },
         "average": "میانگین",
         "bad": "بد",
         "detailsLabel": "دربارهٔ آن بیش‌تر به ما بگویید.",

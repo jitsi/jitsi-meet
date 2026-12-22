@@ -704,9 +704,6 @@
         "title": "Bädda in det här mötet"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Ditt val: {{rating}}"
-        },
         "average": "Medel",
         "bad": "Dåligt",
         "detailsLabel": "Berätta mer.",
