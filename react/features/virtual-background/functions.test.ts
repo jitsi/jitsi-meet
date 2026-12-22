@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 
-import { checkVirtualBackgroundEnabled, toDataURL } from './functions';
+import { checkVirtualBackgroundEnabled, timeout, toDataURL } from './functions';
 
 const mocks = vi.hoisted(() => {
     return { isMobileBrowser: vi.fn(() => false) };
@@ -165,6 +165,43 @@ describe('Virtual Background Functions Unit Tests', () => {
                 expect(isBackgroundTypeSupported(state(config), 'image')).toBe(true);
                 expect(isBackgroundTypeSupported(state(config), 'blur')).toBe(true);
             }
+        });
+    });
+
+    describe('timeout', () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('clears the timer when the promise settles early', async () => {
+            const resolvedValue = { id: 'tflite-module' };
+            const resolved = timeout(1000, Promise.resolve(resolvedValue));
+
+            expect(vi.getTimerCount()).toBe(1);
+            await expect(resolved).resolves.toBe(resolvedValue);
+            expect(vi.getTimerCount()).toBe(0);
+
+            const rejectionReason = new Error('wasm load failed');
+            const rejected = timeout(1000, Promise.reject(rejectionReason));
+
+            expect(vi.getTimerCount()).toBe(1);
+            await expect(rejected).rejects.toBe(rejectionReason);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('rejects with Error("408") when the promise does not settle in time', async () => {
+            const pending = timeout(1000, new Promise<string>(() => undefined));
+            const assertion = expect(pending).rejects.toEqual(new Error('408'));
+
+            expect(vi.getTimerCount()).toBe(1);
+
+            await vi.advanceTimersByTimeAsync(1000);
+            await assertion;
+            expect(vi.getTimerCount()).toBe(0);
         });
     });
 });
