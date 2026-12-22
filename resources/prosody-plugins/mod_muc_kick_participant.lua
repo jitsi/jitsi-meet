@@ -163,7 +163,9 @@ function handle_kick_participant (event)
     local error_code, room = validate_and_get_room(request);
 
     if error_code and error_code ~= 200 then
-        module:log("error", "Error validating %s", error_code);
+        -- validate_and_get_room already logs the cause at warn level, and
+        -- the caller gets the status code.
+        module:log("debug", "Error validating %s", error_code);
         return { status_code = error_code; }
     end
 
