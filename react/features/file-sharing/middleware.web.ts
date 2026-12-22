@@ -315,7 +315,10 @@ function uploadFile(file: File, store: IStore, token: string): void {
     const xhr = new XMLHttpRequest();
 
     const handleError = () => {
-        logger.warn('Could not upload file:', xhr.statusText);
+        // A network error leaves status at 0 and statusText empty.
+        const reason = xhr.status ? `HTTP ${xhr.status} ${xhr.statusText}`.trim() : 'network error';
+
+        logger.warn(`Could not upload file ${fileId}: ${reason}`);
 
         store.dispatch({
             type: _FILE_REMOVED,
