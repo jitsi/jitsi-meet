@@ -162,7 +162,9 @@ local STATUS_TRANSITIONS = {
 
 local invite_count = module:measure('voice_agent_invite_rate', 'rate');
 local invite_success_count = module:measure('voice_agent_invite_success', 'rate');
+-- Refused by a room, and turned away before one took the invite: a bad token or body, an unknown room.
 local invite_refused_count = module:measure('voice_agent_invite_refused', 'rate');
+local invite_no_room_count = module:measure('voice_agent_invite_no_room', 'rate');
 local dismiss_count = module:measure('voice_agent_dismiss_rate', 'rate');
 local connected_count = module:measure('voice_agent_connected', 'rate');
 -- A fixed set of names: a failure with no code, or with another one, counts as 'other'.
@@ -1045,6 +1047,7 @@ end
 
 -- ── Handlers ──────────────────────────────────────────────────────────────────
 
+-- Returns the response, and true when a room refused the invite.
 local function invite(event)
     local request = event.request;
 
@@ -1070,7 +1073,7 @@ local function invite(event)
     local function refuse(status_code, message)
         module:log('info', 'Voice agent invite refused for room %s,meeting_id:%s: %d %s',
             room.jid, room._data.meetingId, status_code, message);
-        return error_response(status_code, message);
+        return error_response(status_code, message), true;
     end
 
     if not is_valid_display_name(payload.displayName) then
@@ -1209,9 +1212,11 @@ end
 
 local function handle_invite(event)
     invite_count();
-    local response = invite(event);
-    if response.status_code ~= 200 then
+    local response, refused_by_room = invite(event);
+    if refused_by_room then
         invite_refused_count();
+    elseif response.status_code ~= 200 then
+        invite_no_room_count();
     end
     return response;
 end
