@@ -39,11 +39,6 @@ interface IProps {
     _isVerticalFilmstrip: boolean;
 
     /**
-     * The participants in the call.
-     */
-    _remoteParticipants: Array<Object>;
-
-    /**
      * The length of the remote participants array.
      */
     _remoteParticipantsLength: number;
@@ -57,6 +52,11 @@ interface IProps {
      * The number of rows in tile view.
      */
     _rows: number;
+
+    /**
+     * The screen share displayed in this filmstrip.
+     */
+    _screenshareParticipantId?: string;
 
     /**
      * The height of the thumbnail.
@@ -85,12 +85,13 @@ interface IProps {
 }
 
 // eslint-disable-next-line no-confusing-arrow
-const ScreenshareFilmstrip = (props: IProps) =>
+const ScreenshareFilmstrip = ({ _screenshareParticipantId, ...props }: IProps) =>
     props._currentLayout === LAYOUTS.STAGE_FILMSTRIP_VIEW
-        && props._remoteParticipants.length === 1 ? (
+        && _screenshareParticipantId ? (
             <span className = { LAYOUT_CLASSNAMES[LAYOUTS.TILE_VIEW] }>
                 <Filmstrip
                     { ...props }
+                    _remoteParticipants = { [ _screenshareParticipantId ] }
                     filmstripType = { FILMSTRIP_TYPE.SCREENSHARE } />
             </span>
         ) : null
@@ -112,16 +113,15 @@ function _mapStateToProps(state: IReduxState, _ownProps: any) {
             thumbnailSize
         }
     } = state['features/filmstrip'];
-    const id = getScreenshareFilmstripParticipantId(state);
 
     return {
         _columns: 1,
         _currentLayout: getCurrentLayout(state),
         _filmstripHeight: filmstripHeight,
         _filmstripWidth: filmstripWidth,
-        _remoteParticipants: id ? [ id ] : [],
         _resizableFilmstrip: false,
         _rows: 1,
+        _screenshareParticipantId: getScreenshareFilmstripParticipantId(state),
         _thumbnailWidth: thumbnailSize?.width,
         _thumbnailHeight: thumbnailSize?.height,
         _verticalViewGrid: false,
