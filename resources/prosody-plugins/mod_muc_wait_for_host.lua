@@ -5,7 +5,7 @@
 -- bypass the check and are not counted as hosts.
 -- The main VirtualHost must accept only authenticated users: password authentication, or token
 -- authentication with allow_empty_token = false. Guests must connect to a separate VirtualHost
--- (anonymousdomain in config.js). Do not use this module when the main VirtualHost has
+-- (hosts.anonymousdomain in config.js). Do not use this module when the main VirtualHost has
 -- allow_empty_token = true or anonymous authentication: every user there counts as a host.
 -- When the first guest arrives before any host, a persistent lobby room is created via
 -- mod_persistent_lobby + mod_muc_lobby_rooms, and guests are held there. When an
