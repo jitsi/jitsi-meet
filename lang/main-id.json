@@ -496,9 +496,6 @@
         "title": "Sematkan pertemuan ini"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Pilihan Anda: {{rating}}"
-        },
         "average": "Rata-rata",
         "bad": "Buruk",
         "detailsLabel": "Beritahu kami lebih lanjut tentang itu.",

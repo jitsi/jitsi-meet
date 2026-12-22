@@ -550,9 +550,6 @@
         "title": "嵌入此會議"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "您的選擇：{{rating}}"
-        },
         "average": "一般",
         "bad": "不好",
         "detailsLabel": "告訴我們更多細節。",

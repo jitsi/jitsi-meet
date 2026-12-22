@@ -539,9 +539,6 @@
         "title": "Incòrpora custa riunione"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Su sèberu tuo: {{rating}}"
-        },
         "average": "Mèdiu",
         "bad": "Malu",
         "detailsLabel": "Nara·si de prus.",

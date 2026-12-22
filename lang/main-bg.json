@@ -539,9 +539,6 @@
         "title": "Вградете тази среща"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Вашият избор: {{rating}}"
-        },
         "average": "Средно",
         "bad": "Лошо",
         "detailsLabel": "Разкажете ни повече.",

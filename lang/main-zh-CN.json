@@ -543,9 +543,6 @@
         "title": "嵌入此会议"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "你的选择：{{rating}}"
-        },
         "average": "一般",
         "bad": "差",
         "detailsLabel": "告诉我们更多信息。",

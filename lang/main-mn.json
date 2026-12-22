@@ -559,9 +559,6 @@
         "title": "Энэ уулзалтыг нэгтгэх"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Таны сонголт: {{rating}}"
-        },
         "average": "Дундаж",
         "bad": "Муу",
         "detailsLabel": "Энэ талаар илүү дэлгэрэнгүй.",

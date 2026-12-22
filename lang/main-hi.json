@@ -583,9 +583,6 @@
         "title": "इस बैठक को एम्बेड करें"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "आपकी पसंद: {{rating}}"
-        },
         "average": "औसत",
         "bad": "बुरा",
         "detailsLabel": "इसके बारे में अधिक बताएं।",

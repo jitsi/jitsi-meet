@@ -710,9 +710,6 @@
         "title": "Diese Konferenz einbetten"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Ihre Auswahl: {{rating}}"
-        },
         "average": "Durchschnittlich",
         "bad": "Schlecht",
         "detailsLabel": "Sagen Sie uns mehr dazu.",

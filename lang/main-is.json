@@ -489,9 +489,6 @@
         "title": "Ívefja þennan fund"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Röddin þín: {{rating}}"
-        },
         "average": "Meðaltal",
         "bad": "Léleg",
         "detailsLabel": "Segðu okkur meira um þetta.",

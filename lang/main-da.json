@@ -551,9 +551,6 @@
         "title": "Indlejr dette møde"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Dit valg: {{rating}}"
-        },
         "average": "Gennemsnit",
         "bad": "Dårligt",
         "detailsLabel": "Fortæl os mere om det.",

@@ -710,9 +710,6 @@
         "title": "Insereix aquesta reunió"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "La vostra elecció: {{rating}}"
-        },
         "average": "Mitjana",
         "bad": "Dolenta",
         "detailsLabel": "Expliqueu-nos més sobre això.",
