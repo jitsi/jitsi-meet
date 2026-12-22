@@ -1833,6 +1833,7 @@ describe('mod_voice_agent_component', function()
             assert.are.equal(1, counts.voice_agent_invite_rate);
             assert.are.equal(1, counts.voice_agent_invite_success);
             assert.is_nil(counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
         end)
 
         it('does not count the repeat of an invite as a refusal', function()
@@ -1840,12 +1841,14 @@ describe('mod_voice_agent_component', function()
             assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
             assert.are.equal(2, counts.voice_agent_invite_rate);
             assert.is_nil(counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
         end)
 
         it('counts a refused invite and logs the room, the meeting and the cause', function()
             local response = invite({ conference = 'r'; displayName = 'Bot'; fanIn = 'everything' });
             assert.are.equal(400, response.status_code);
             assert.are.equal(1, counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
             assert.is_nil(counts.voice_agent_invite_success);
             assert.are.same({ 'Voice agent invite refused for ' .. ROOM .. ': 400 fanIn must be per-source, dominant or mix' },
                 logged('info', 'invite refused'));
@@ -1861,6 +1864,7 @@ describe('mod_voice_agent_component', function()
             mock_room.occupants = { occupant({ ['jitsi_participant_e2ee.enabled'] = 'true' }) };
             invite({ conference = 'r'; displayName = 'Bot'; agentId = 'bot7' });
             assert.are.equal(3, counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
             assert.are.same({
                 'Voice agent invite refused for ' .. ROOM .. ': 409 agentId already exists with different parameters';
                 'Voice agent invite refused for ' .. ROOM .. ': 409 Too many agents in the room';
@@ -1868,9 +1872,17 @@ describe('mod_voice_agent_component', function()
             }, logged('info', 'invite refused'));
         end)
 
-        it('counts an invite that is refused before the room is known', function()
+        it('counts apart an invite that is turned away before a room takes it, and logs no refusal for it', function()
             assert.are.equal(401, invite({ conference = 'r'; displayName = 'Bot' }, { omitAuth = true }).status_code);
-            assert.are.equal(1, counts.voice_agent_invite_refused);
+            -- A body that does not decode.
+            assert.are.equal(400, post('POST voice-agent/invite', nil).status_code);
+            assert.are.equal(404, invite({ conference = 'missing'; displayName = 'Bot' }).status_code);
+            verify_room_ok = false;
+            assert.are.equal(403, invite({ conference = 'r'; displayName = 'Bot' }).status_code);
+            assert.are.equal(4, counts.voice_agent_invite_rate);
+            assert.are.equal(4, counts.voice_agent_invite_no_room);
+            assert.is_nil(counts.voice_agent_invite_refused);
+            assert.are.same({}, logged('info', 'invite refused'));
         end)
 
         it('counts and logs an agent that connects', function()
