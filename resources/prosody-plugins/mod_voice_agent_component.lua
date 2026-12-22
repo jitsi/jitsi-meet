@@ -162,7 +162,16 @@ local STATUS_TRANSITIONS = {
 
 local invite_count = module:measure('voice_agent_invite_rate', 'rate');
 local invite_success_count = module:measure('voice_agent_invite_success', 'rate');
+-- Refused by a room, and turned away before one took the invite: a bad token or body, an unknown room.
+local invite_refused_count = module:measure('voice_agent_invite_refused', 'rate');
+local invite_no_room_count = module:measure('voice_agent_invite_no_room', 'rate');
 local dismiss_count = module:measure('voice_agent_dismiss_rate', 'rate');
+local connected_count = module:measure('voice_agent_connected', 'rate');
+-- A fixed set of names: a failure with no code, or with another one, counts as 'other'.
+local failed_count = {};
+for _, code in ipairs({ 'endpoint_unavailable', 'invalid_config', 'protocol_violation', 'other' }) do
+    failed_count[code] = module:measure('voice_agent_failed_' .. code, 'rate');
+end
 
 -- DEV ONLY: skip provisioning-token auth (no ASAP keyserver). Default false; never enable where
 -- untrusted callers can reach it.
@@ -1038,8 +1047,8 @@ end
 
 -- ── Handlers ──────────────────────────────────────────────────────────────────
 
-local function handle_invite(event)
-    invite_count();
+-- Returns the response, and true when a room refused the invite.
+local function invite(event)
     local request = event.request;
 
     local auth_error, session = check_authorization(request);
@@ -1060,9 +1069,15 @@ local function handle_invite(event)
     if room_error then
         return room_error;
     end
+    -- Logged here: the cause otherwise reaches only the caller.
+    local function refuse(status_code, message)
+        module:log('info', 'Voice agent invite refused for room %s,meeting_id:%s: %d %s',
+            room.jid, room._data.meetingId, status_code, message);
+        return error_response(status_code, message), true;
+    end
 
     if not is_valid_display_name(payload.displayName) then
-        return error_response(400, 'Missing or invalid displayName');
+        return refuse(400, 'Missing or invalid displayName');
     end
 
     -- Agent ids live in a reserved "agent-" namespace so they can NEVER equal a real participant's
@@ -1075,14 +1090,14 @@ local function handle_invite(event)
     local requested = payload.agentId;
     if requested ~= nil then
         if type(requested) ~= 'string' then
-            return error_response(400, 'Invalid agentId');
+            return refuse(400, 'Invalid agentId');
         end
         -- Accept with or without the reserved prefix; normalize to exactly one.
         local suffix = starts_with(requested, AGENT_ID_PREFIX)
             and requested:sub(#AGENT_ID_PREFIX + 1) or requested;
         if not suffix:match('^[%w_-]+$') or #suffix > 48
                 or suffix == '__proto__' or suffix == 'constructor' or suffix == 'prototype' then
-            return error_response(400, 'Invalid agentId');
+            return refuse(400, 'Invalid agentId');
         end
         agent_id = AGENT_ID_PREFIX .. suffix;
     else
@@ -1091,32 +1106,32 @@ local function handle_invite(event)
 
     local endpoint, endpoint_error = validate_endpoint(payload.endpoint);
     if endpoint_error then
-        return error_response(400, endpoint_error);
+        return refuse(400, endpoint_error);
     end
     local custom_params, custom_error = validate_string_map(payload.customParameters, 'customParameters');
     if custom_error then
-        return error_response(400, custom_error);
+        return refuse(400, custom_error);
     end
     local callback_url, callback_error = validate_callback_url(payload.callbackUrl);
     if callback_error then
-        return error_response(400, callback_error);
+        return refuse(400, callback_error);
     end
     local media_format, media_format_error = validate_media_format(payload.mediaFormat);
     if media_format_error then
-        return error_response(400, media_format_error);
+        return refuse(400, media_format_error);
     end
     local fan_in, fan_in_error = validate_fan_in(payload.fanIn, media_format.encoding);
     if fan_in_error then
-        return error_response(400, fan_in_error);
+        return refuse(400, fan_in_error);
     end
     local mix, mix_error = validate_mix(payload.mix);
     if mix_error then
-        return error_response(400, mix_error);
+        return refuse(400, mix_error);
     end
     if fan_in == MIX_FAN_IN then
         -- A mix is decoded audio; the relay does not encode it again.
         if media_format.encoding ~= DEFAULT_MEDIA_ENCODING then
-            return error_response(400, 'fanIn mix needs mediaFormat.encoding audio/l16');
+            return refuse(400, 'fanIn mix needs mediaFormat.encoding audio/l16');
         end
     else
         -- The options belong to the mix fan-in: checked all the same, so a mistake is heard about, but not kept.
@@ -1141,12 +1156,12 @@ local function handle_invite(event)
                 and jicofo_entry.callbackUrl == callback_url then
             return { status_code = 200, body = json.encode({ agentId = agent_id, sourceName = source_name }) };
         end
-        return error_response(409, 'agentId already exists with different parameters');
+        return refuse(409, 'agentId already exists with different parameters');
     end
 
     -- Before the failed record is replaced, so a refused invite leaves it as it was.
     if is_e2ee_enabled(room) then
-        return error_response(409, 'End-to-end encryption is on in this meeting');
+        return refuse(409, 'End-to-end encryption is on in this meeting');
     end
 
     if existing then
@@ -1163,7 +1178,7 @@ local function handle_invite(event)
         count = count + 1;
     end
     if count >= MAX_AGENTS_PER_ROOM then
-        return error_response(409, 'Too many agents in the room');
+        return refuse(409, 'Too many agents in the room');
     end
 
     -- Client-facing entry (broadcast to every occupant).
@@ -1193,6 +1208,17 @@ local function handle_invite(event)
     invite_success_count();
 
     return { status_code = 200, body = json.encode({ agentId = agent_id, sourceName = source_name }) };
+end
+
+local function handle_invite(event)
+    invite_count();
+    local response, refused_by_room = invite(event);
+    if refused_by_room then
+        invite_refused_count();
+    elseif response.status_code ~= 200 then
+        invite_no_room_count();
+    end
+    return response;
 end
 
 local function handle_dismiss(event)
@@ -1410,14 +1436,25 @@ local function handle_status(event)
     end
     if payload.state == STATE_ENDED then
         remove_agent(room, agent_id, reason or 'ended');
+        module:log('info', 'Voice agent %s ended (%s) in room %s,meeting_id:%s',
+            agent_id, reason or 'ended', room.jid, room._data.meetingId);
         return { status_code = 200, body = json.encode({ agentId = agent_id }) };
     end
     entry.state = payload.state;
-    if payload.state == STATE_ACTIVE then
-        notify_lifecycle(room, agent_id, entry, jicofo_entry.callbackUrl, 'agent.connected');
-    elseif payload.state == STATE_FAILED then
+    if payload.state == STATE_FAILED then
+        local code = failure_code(payload.code);
+        (failed_count[code] or failed_count.other)();
+        module:log('warn', 'Voice agent %s failed in room %s,meeting_id:%s: code %s, %s',
+            agent_id, room.jid, room._data.meetingId, tostring(code), tostring(reason));
         notify_lifecycle(room, agent_id, entry, jicofo_entry.callbackUrl, 'agent.failed',
-            { reason = reason; code = failure_code(payload.code); });
+            { reason = reason; code = code; });
+    else
+        module:log('info', 'Voice agent %s is %s in room %s,meeting_id:%s',
+            agent_id, payload.state, room.jid, room._data.meetingId);
+        if payload.state == STATE_ACTIVE then
+            connected_count();
+            notify_lifecycle(room, agent_id, entry, jicofo_entry.callbackUrl, 'agent.connected');
+        end
     end
     notify_metadata_changed(room);
     return { status_code = 200, body = json.encode(agent_response(agent_id, entry)) };
@@ -1501,6 +1538,8 @@ local function hook_room_destroyed(host_module)
                 entry.state = STATE_ENDED;
                 notify_lifecycle(room, agent_id, entry, (voice_agents[agent_id] or {}).callbackUrl,
                     'agent.ended', { reason = 'room-destroyed' });
+                module:log('info', 'Voice agent %s ended (room-destroyed) in room %s,meeting_id:%s',
+                    agent_id, room.jid, room._data.meetingId);
             end
         end
         rooms_with_agents[room] = nil;
