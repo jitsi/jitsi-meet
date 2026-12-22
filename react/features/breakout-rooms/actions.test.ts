@@ -41,9 +41,10 @@ interface IParticipant {
  *
  * @param {number} roomCount - The number of breakout rooms.
  * @param {Array<IParticipant>} participants - The remote participants in the main room.
+ * @param {number[]} initialSizes - The number of people already in each breakout room.
  * @returns {Object} The participants sent to each breakout room, and the error thrown, if any.
  */
-function autoAssign(roomCount: number, participants: IParticipant[]) {
+function autoAssign(roomCount: number, participants: IParticipant[], initialSizes: number[] = []) {
     const rooms: any = {
         main: {
             id: 'main',
@@ -59,7 +60,15 @@ function autoAssign(roomCount: number, participants: IParticipant[]) {
     };
 
     for (let i = 0; i < roomCount; i++) {
-        rooms[`breakout${i}`] = { id: `breakout${i}`, jid: `breakout${i}@breakout.example.com`, participants: {} };
+        const id = `breakout${i}`;
+        const jid = `${id}@breakout.example.com`;
+
+        rooms[id] = { id, jid, participants: {} };
+        for (let j = 0; j < (initialSizes[i] ?? 0); j++) {
+            const occupant = `existing${i}-${j}`;
+
+            rooms[id].participants[`${jid}/${occupant}`] = { jid: `${occupant}@example.com/web` };
+        }
     }
 
     const sent: { [room: string]: string[]; } = {};
@@ -117,6 +126,19 @@ describe('autoAssignToBreakoutRooms', () => {
         [ 2, 4, [ 1, 1, 0, 0 ] ]
     ])('spreads %i participants over %i rooms as %j', (participantCount, roomCount, sizes) => {
         expect(autoAssign(roomCount, createParticipants(participantCount)).sizes).toEqual(sizes);
+    });
+
+    it('sends newcomers to the smaller rooms on a second auto-assignment', () => {
+        const first = autoAssign(3, createParticipants(4));
+        const { sent } = autoAssign(3, [ { id: 'late1' }, { id: 'late2' } ], first.sizes);
+
+        expect(sent).toEqual({ breakout1: [ 'late1' ], breakout2: [ 'late2' ] });
+    });
+
+    it('starts with an empty room even when it is last', () => {
+        const { sizes } = autoAssign(3, createParticipants(1), [ 1, 2, 0 ]);
+
+        expect(sizes).toEqual([ 0, 0, 1 ]);
     });
 
     it('leaves out the shared video, the whiteboard and screen shares', () => {

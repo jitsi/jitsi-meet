@@ -1,5 +1,5 @@
 import i18next from 'i18next';
-import { filter, shuffle } from 'lodash-es';
+import { filter, shuffle, sortBy } from 'lodash-es';
 
 import { createBreakoutRoomsEvent } from '../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../analytics/functions';
@@ -130,7 +130,9 @@ export function removeBreakoutRoom(breakoutRoomJid: string) {
 export function autoAssignToBreakoutRooms() {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         const rooms = getBreakoutRooms(getState);
-        const breakoutRooms = filter(rooms, room => !room.isMainRoom);
+        const breakoutRooms = sortBy(
+            filter(rooms, room => !room.isMainRoom),
+            room => Object.keys(room.participants).length);
 
         if (breakoutRooms.length) {
             sendAnalytics(createBreakoutRoomsEvent('auto.assign'));
@@ -140,7 +142,7 @@ export function autoAssignToBreakoutRooms() {
                 .filter(p => !p.fakeParticipant)
                 .map(p => p.id);
 
-            // Deal the participants out one at a time, so that the rooms differ by one participant at most.
+            // Start with the least populated rooms so they get the extra participants on each auto-assignment.
             shuffle(participantIds).forEach((participantId, index) => {
                 dispatch(sendParticipantToRoom(participantId, breakoutRooms[index % breakoutRooms.length].id));
             });
