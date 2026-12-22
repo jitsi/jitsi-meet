@@ -451,8 +451,9 @@ local function parse_json_request(request)
         return nil, { status_code = 400 };
     end
     local payload, decode_error = json.decode(request.body);
-    if not payload then
-        module:log('warn', 'Cannot decode json error:%s', decode_error);
+    -- Valid JSON that is not an object (a number, true, null) has no fields to read.
+    if type(payload) ~= 'table' then
+        module:log('warn', 'Cannot decode json error:%s', decode_error or 'not an object');
         return nil, { status_code = 400 };
     end
     return payload;
