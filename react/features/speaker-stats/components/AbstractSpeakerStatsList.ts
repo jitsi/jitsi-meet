@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { ComponentType, ReactElement, createElement, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -12,11 +12,10 @@ import {
 /**
  * Component that renders the list of speaker stats.
  *
- * @param {Function} speakerStatsItem - React element tu use when rendering.
- * @param {Object} itemStyles - Styles for the speaker stats item.
- * @returns {Function}
+ * @param {ComponentType} speakerStatsItem - The component that renders one speaker.
+ * @returns {ReactElement[]}
  */
-const abstractSpeakerStatsList = (speakerStatsItem: Function): Function[] => {
+const abstractSpeakerStatsList = (speakerStatsItem: ComponentType<any>): ReactElement[] => {
     const dispatch = useDispatch();
     const { t } = useTranslation();
     const { conference } = useSelector((state: IReduxState) => state['features/base/conference']);
@@ -106,7 +105,7 @@ const abstractSpeakerStatsList = (speakerStatsItem: Function): Function[] => {
             t
         };
 
-        return speakerStatsItem(props);
+        return createElement(speakerStatsItem, { key: userId, ...props });
     });
 };
 

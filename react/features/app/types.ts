@@ -34,6 +34,7 @@ import { ICalendarSyncState } from '../calendar-sync/reducer';
 import { IChatState } from '../chat/reducer';
 import { ICustomPanelState } from '../custom-panel/reducer';
 import { IDeepLinkingState } from '../deep-linking/reducer';
+import { IDevicePermissionsState } from '../device-permissions/reducer';
 import { IDropboxState } from '../dropbox/reducer';
 import { IDynamicBrandingState } from '../dynamic-branding/reducer';
 import { IE2EEState } from '../e2ee/reducer';
@@ -81,10 +82,9 @@ import { IToolboxState } from '../toolbox/reducer';
 import { ITranscribingState } from '../transcribing/reducer';
 import { IVideoLayoutState } from '../video-layout/reducer';
 import { IVideoQualityPersistedState, IVideoQualityState } from '../video-quality/reducer';
-import { IVideoSipGW } from '../videosipgw/reducer';
 import { IVirtualBackground } from '../virtual-background/reducer';
 import { IVisitorsState } from '../visitors/reducer';
-import { IWebHid } from '../web-hid/reducer';
+import { IVoiceAgentsState } from '../voice-agents/reducer';
 import { IWhiteboardState } from '../whiteboard/reducer';
 
 export interface IStore {
@@ -128,6 +128,7 @@ export interface IReduxState {
     'features/chat': IChatState;
     'features/custom-panel': ICustomPanelState;
     'features/deep-linking': IDeepLinkingState;
+    'features/device-permissions': IDevicePermissionsState;
     'features/dropbox': IDropboxState;
     'features/dynamic-branding': IDynamicBrandingState;
     'features/e2ee': IE2EEState;
@@ -177,10 +178,9 @@ export interface IReduxState {
     'features/video-layout': IVideoLayoutState;
     'features/video-quality': IVideoQualityState;
     'features/video-quality-persistent-storage': IVideoQualityPersistedState;
-    'features/videosipgw': IVideoSipGW;
     'features/virtual-background': IVirtualBackground;
     'features/visitors': IVisitorsState;
-    'features/web-hid': IWebHid;
+    'features/voice-agents': IVoiceAgentsState;
     'features/whiteboard': IWhiteboardState;
 }
 

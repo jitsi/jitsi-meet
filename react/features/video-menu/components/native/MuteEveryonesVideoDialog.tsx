@@ -26,10 +26,13 @@ class MuteEveryonesVideoDialog extends AbstractMuteEveryonesVideoDialog<IProps> 
      * @returns {React$Component}
      */
     _renderSwitch() {
+        const moderationVideoLabel = this.props.t('dialog.moderationVideoLabel');
+
         return (
             this.props.exclude.length === 0
             && <Dialog.Switch
-                label = { this.props.t('dialog.moderationVideoLabel') }
+                accessibilityLabel = { moderationVideoLabel }
+                label = { moderationVideoLabel }
                 onValueChange = { this._onToggleModeration }
                 value = { !this.state.moderationEnabled } />
         );
@@ -47,7 +50,6 @@ class MuteEveryonesVideoDialog extends AbstractMuteEveryonesVideoDialog<IProps> 
                 descriptionKey = { this.state.content }
                 onSubmit = { this._onSubmit }
                 title = { this.props.title }>
-                {/* @ts-ignore */}
                 <Divider style = { styles.dividerDialog as ViewStyle } />
                 { this._renderSwitch() }
             </ConfirmDialog>

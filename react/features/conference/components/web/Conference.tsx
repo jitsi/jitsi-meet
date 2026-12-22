@@ -12,7 +12,7 @@ import { isMobileBrowser } from '../../../base/environment/utils.web';
 import { translate } from '../../../base/i18n/functions';
 import AudioTracksContainer from '../../../base/media/components/web/AudioTracksContainer';
 import { setColorAlpha } from '../../../base/util/helpers';
-import { openChat, setFocusedTab } from '../../../chat/actions.web';
+import { openChatTab } from '../../../chat/actions.web';
 import Chat from '../../../chat/components/web/Chat';
 import { ChatTabs } from '../../../chat/constants';
 import CustomPanel from '../../../custom-panel/components/web/CustomPanel';
@@ -450,13 +450,13 @@ class Conference extends AbstractConference<IProps, any> {
         FULL_SCREEN_EVENTS.forEach(name =>
             document.addEventListener(name, this._onFullScreenChange));
 
-        const { dispatch, t } = this.props;
+        const { dispatch } = this.props;
 
         // if we will be showing prejoin we don't want to call connect from init.
         // Connect will be dispatched from prejoin screen.
         dispatch(init(!shouldShowPrejoin(this.props)));
 
-        maybeShowSuboptimalExperienceNotification(dispatch, t);
+        maybeShowSuboptimalExperienceNotification(dispatch);
     }
 }
 
@@ -495,7 +495,6 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
 
     const [ isDragging, setIsDragging ] = useState(false);
 
-    const { isOpen: isChatOpen } = useSelector((state: IReduxState) => state['features/chat']);
     const isFileUploadEnabled = useSelector(isFileUploadingEnabled);
     const isOnPrejoin = useSelector(isPrejoinPageVisible);
 
@@ -519,13 +518,11 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
             return;
         }
 
+        // Open Files directly. Focusing Chat first would mark every unread chat message as read.
         if (isDragging) {
-            if (!isChatOpen) {
-                dispatch(openChat());
-            }
-            dispatch(setFocusedTab(ChatTabs.FILE_SHARING));
+            dispatch(openChatTab(ChatTabs.FILE_SHARING));
         }
-    }, [ isChatOpen, isDragging, isFileUploadEnabled, isOnPrejoin ]);
+    }, [ dispatch, isDragging, isFileUploadEnabled, isOnPrejoin ]);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
         e.preventDefault();

@@ -218,6 +218,11 @@ ReducerRegistry.register<IParticipantsState>('features/base/participants',
         if (state.remote.has(id)) {
             newParticipant = _participant(oldParticipant, action);
             state.remote.set(id, newParticipant);
+
+            // Keep the fake-participant index on the same object as the roster (e.g. a renamed voice agent).
+            if (newParticipant.fakeParticipant && state.fakeParticipants.has(id)) {
+                state.fakeParticipants.set(id, newParticipant);
+            }
         } else if (id === state.local?.id) {
             newParticipant = state.local = _participant(state.local, action);
         }
@@ -252,7 +257,7 @@ ReducerRegistry.register<IParticipantsState>('features/base/participants',
 
             const sortedRemoteVirtualScreenshareParticipants = [ ...state.sortedRemoteVirtualScreenshareParticipants ];
 
-            sortedRemoteVirtualScreenshareParticipants.push([ id, name ]);
+            sortedRemoteVirtualScreenshareParticipants.push([ id, typeof name === 'string' ? name : '' ]);
             sortedRemoteVirtualScreenshareParticipants.sort((a, b) => a[1].localeCompare(b[1]));
 
             state.sortedRemoteVirtualScreenshareParticipants = new Map(sortedRemoteVirtualScreenshareParticipants);
@@ -347,7 +352,7 @@ ReducerRegistry.register<IParticipantsState>('features/base/participants',
         if (isRemoteScreenshareParticipant(participant)) {
             const sortedRemoteVirtualScreenshareParticipants = [ ...state.sortedRemoteVirtualScreenshareParticipants ];
 
-            sortedRemoteVirtualScreenshareParticipants.push([ id, name ?? '' ]);
+            sortedRemoteVirtualScreenshareParticipants.push([ id, typeof name === 'string' ? name : '' ]);
             sortedRemoteVirtualScreenshareParticipants.sort((a, b) => a[1].localeCompare(b[1]));
 
             state.sortedRemoteVirtualScreenshareParticipants = new Map(sortedRemoteVirtualScreenshareParticipants);
@@ -536,7 +541,8 @@ ReducerRegistry.register<IParticipantsState>('features/base/participants',
 });
 
 /**
- * Returns the participant's display name, default string if display name is not set on the participant.
+ * Returns the participant's display name, default string if display name is not set on the participant or is not a
+ * string. The participants are sorted by the result, which must be a string.
  *
  * @param {Object} state - The local participant redux state.
  * @param {string} name - The display name of the participant.
@@ -546,7 +552,7 @@ function _getDisplayName(state: Object, name?: string): string {
     // @ts-ignore
     const config = state['features/base/config'];
 
-    return name ?? (config?.defaultRemoteDisplayName || 'Fellow Jitster');
+    return typeof name === 'string' ? name : config?.defaultRemoteDisplayName || 'Fellow Jitster';
 }
 
 /**

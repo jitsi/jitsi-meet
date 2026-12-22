@@ -32,14 +32,19 @@ import LocalRecordingManager from '../../recording/components/Recording/LocalRec
 import { AudioMixerEffect } from '../../stream-effects/audio-mixer/AudioMixerEffect';
 import { iAmVisitor } from '../../visitors/functions';
 import { configWillLoad, overwriteConfig, setConfig } from '../config/actions';
-import { buildConfigURL } from '../config/functions.any';
+import { buildConfigURL, getPageUnloadEventName } from '../config/functions.any';
 import { CONNECTION_ESTABLISHED, CONNECTION_FAILED, CONNECTION_WILL_CONNECT } from '../connection/actionTypes';
 import { connect, connectionDisconnected, disconnect, setPreferVisitor } from '../connection/actions';
 import { validateJwt } from '../jwt/functions';
 import { JitsiConferenceErrors, JitsiConferenceEvents, JitsiConnectionErrors } from '../lib-jitsi-meet';
 import { loadConfig } from '../lib-jitsi-meet/functions';
 import { MEDIA_TYPE } from '../media/constants';
-import { PARTICIPANT_ROLE_CHANGED, PARTICIPANT_UPDATED, PIN_PARTICIPANT } from '../participants/actionTypes';
+import {
+    PARTICIPANT_LEFT,
+    PARTICIPANT_ROLE_CHANGED,
+    PARTICIPANT_UPDATED,
+    PIN_PARTICIPANT
+} from '../participants/actionTypes';
 import { PARTICIPANT_ROLE } from '../participants/constants';
 import {
     getLocalParticipant,
@@ -135,6 +140,9 @@ MiddlewareRegistry.register(store => next => action => {
     case P2P_STATUS_CHANGED:
         return _p2pStatusChanged(next, action);
 
+    case PARTICIPANT_LEFT:
+        return _participantLeft(store, next, action);
+
     case PARTICIPANT_ROLE_CHANGED:
         return _participantRoleChanged(store, next, action);
 
@@ -210,7 +218,6 @@ function _conferenceFailed({ dispatch, getState }: IStore, next: Function, actio
     case JitsiConferenceErrors.CONFERENCE_RESTARTED: {
         if (enableForcedReload) {
             dispatch(showErrorNotification({
-                description: 'Restart initiated because of a bridge failure',
                 titleKey: 'dialog.sessionRestarted'
             }));
         }
@@ -390,10 +397,7 @@ function _conferenceJoined({ dispatch, getState }: IStore, next: Function, actio
     const result = next(action);
     const { conference } = action;
     const { pendingSubjectChange } = getState()['features/base/conference'];
-    const {
-        disableBeforeUnloadHandlers = false,
-        requireDisplayName
-    } = getState()['features/base/config'];
+    const { requireDisplayName } = getState()['features/base/config'];
 
     retryAsVisitorOnMaxError = true;
     settingsIncompleteNotificationShown = false;
@@ -424,7 +428,9 @@ function _conferenceJoined({ dispatch, getState }: IStore, next: Function, actio
         dispatch(overwriteConfig({ disableFocus: false }));
     }
 
-    window.addEventListener(disableBeforeUnloadHandlers ? 'unload' : 'beforeunload', beforeUnloadHandler);
+    const pageUnloadEventName = getPageUnloadEventName(getState());
+
+    window.addEventListener(pageUnloadEventName, beforeUnloadHandler, _getUnloadHandlerOptions(pageUnloadEventName));
 
     if (requireDisplayName
         && !getLocalParticipant(getState)?.name
@@ -437,6 +443,43 @@ function _conferenceJoined({ dispatch, getState }: IStore, next: Function, actio
     _maybeNotifySettingsIncomplete({ dispatch, getState });
 
     return result;
+}
+
+/**
+ * Notifies the feature base/conference that the action {@code PARTICIPANT_LEFT}
+ * is being dispatched within a specific redux store. Reports the implicit unpin
+ * of a pinned participant who leaves.
+ *
+ * @param {Store} store - The redux store in which the specified {@code action}
+ * is being dispatched.
+ * @param {Dispatch} next - The redux {@code dispatch} function to dispatch the
+ * specified {@code action} to the specified {@code store}.
+ * @param {Action} action - The redux action {@code PARTICIPANT_LEFT} which is
+ * being dispatched in the specified {@code store}.
+ * @private
+ * @returns {Object} The value returned by {@code next(action)}.
+ */
+function _participantLeft({ getState }: IStore, next: Function, action: AnyAction) {
+    const state = getState();
+    const { conference } = state['features/base/conference'];
+    const pinnedParticipant = getPinnedParticipant(state);
+    const { conference: leftConference, id } = action.participant;
+
+    // The reducer drops the pin together with the participant, so the id is only known before next(). A remote
+    // id is unique per JitsiConference (a leave for a previous conference may carry a current id), so match the
+    // conference as the reducer does; the local participant has no such scope.
+    if (conference && pinnedParticipant && pinnedParticipant.id === id
+            && (pinnedParticipant.local || pinnedParticipant.conference === leftConference)) {
+        sendAnalytics(createPinnedEvent(
+            ACTION_UNPINNED,
+            pinnedParticipant.id,
+            {
+                local: pinnedParticipant.local,
+                'participant_count': conference.getParticipantCount()
+            }));
+    }
+
+    return next(action);
 }
 
 /**
@@ -781,6 +824,11 @@ function _pinParticipant({ getState }: IStore, next: Function, action: AnyAction
             = actionName === ACTION_PINNED ? id : pinnedParticipant?.id;
     }
 
+    // Nobody is pinned (or the pinned participant already left), so there is no unpin to report.
+    if (!participantIdForEvent) {
+        return next(action);
+    }
+
     sendAnalytics(createPinnedEvent(
         actionName,
         participantIdForEvent,
@@ -793,6 +841,22 @@ function _pinParticipant({ getState }: IStore, next: Function, action: AnyAction
 }
 
 /**
+ * Returns the options with which the unload handler is added to the window and removed from it.
+ *
+ * On {@code pagehide} the handler captures the event, so that it runs before the listener that persists the redux
+ * state. That listener is on the window since the app was loaded and would otherwise run first. The duration that
+ * {@code conferenceWillLeave} puts in the recent list would then not be written for a tab that is closed while it is
+ * in the background. On {@code beforeunload} the state is persisted later, so the order of the listeners stays as it
+ * was.
+ *
+ * @param {string} eventName - The name of the event the handler is registered on.
+ * @returns {Object} The options for {@code addEventListener} and {@code removeEventListener}.
+ */
+function _getUnloadHandlerOptions(eventName: string) {
+    return { capture: eventName === 'pagehide' };
+}
+
+/**
  * Removes the unload handler.
  *
  * @param {Function} getState - The redux getState function.
@@ -800,9 +864,10 @@ function _pinParticipant({ getState }: IStore, next: Function, action: AnyAction
  */
 function _removeUnloadHandler(getState: IStore['getState']) {
     if (typeof beforeUnloadHandler !== 'undefined') {
-        const { disableBeforeUnloadHandlers = false } = getState()['features/base/config'];
+        const pageUnloadEventName = getPageUnloadEventName(getState());
 
-        window.removeEventListener(disableBeforeUnloadHandlers ? 'unload' : 'beforeunload', beforeUnloadHandler);
+        window.removeEventListener(
+            pageUnloadEventName, beforeUnloadHandler, _getUnloadHandlerOptions(pageUnloadEventName));
         beforeUnloadHandler = undefined;
     }
 }

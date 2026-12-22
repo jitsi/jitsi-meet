@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, TextStyle, View, ViewStyle } from 'react-native';
 import { Text } from 'react-native-paper';
@@ -8,6 +8,7 @@ import { IReduxState } from '../../../app/types';
 import Icon from '../../../base/icons/components/Icon';
 import { IconMessage } from '../../../base/icons/svg';
 import BaseTheme from '../../../base/ui/components/BaseTheme.native';
+import { useScrollToNewestPoll } from '../../hooks.any';
 
 import PollItem from './PollItem';
 import { pollsStyles } from './styles';
@@ -30,13 +31,11 @@ const PollsList = ({ setCreateMode }: IPollListProps) => {
 
     const flatlistRef = useRef<FlatList>(null);
 
-    const scrollToBottom = () => {
+    const scrollToBottom = useCallback(() => {
         flatlistRef.current?.scrollToEnd({ animated: true });
-    };
+    }, []);
 
-    useEffect(() => {
-        scrollToBottom();
-    }, [ polls ]);
+    useScrollToNewestPoll(listPolls, scrollToBottom);
 
     const renderEmptyComponent = useCallback(() => (
         <View style = { pollsStyles.noPollContent as ViewStyle }>

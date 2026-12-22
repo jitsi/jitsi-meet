@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
+import { IReduxState } from '../../../../../app/types';
 import { isMobileBrowser } from '../../../../../base/environment/utils';
 import { isLocalParticipantModerator } from '../../../../../base/participants/functions';
 import { equals } from '../../../../../base/redux/functions';
@@ -12,6 +13,7 @@ import {
     getBreakoutRoomsConfig,
     getCurrentRoomId,
     isAutoAssignParticipantsVisible,
+    isBreakoutRoomJoinAllowed,
     isInBreakoutRoom
 } from '../../../../../breakout-rooms/functions';
 import { IRoom } from '../../../../../breakout-rooms/types';
@@ -44,13 +46,18 @@ export const RoomList = ({ searchString }: IProps) => {
     const { classes } = useStyles();
     const { t } = useTranslation();
     const currentRoomId = useSelector(getCurrentRoomId);
-    const rooms = Object.values(useSelector(getBreakoutRooms, equals))
-                    .filter((room: IRoom) => room.id !== currentRoomId)
-                    .sort((p1?: IRoom, p2?: IRoom) => (p1?.name || '').localeCompare(p2?.name || ''));
+    const breakoutRooms = useSelector(getBreakoutRooms, equals);
+    const rooms = useMemo(() => Object.values(breakoutRooms)
+        .filter((room: IRoom) => room.id !== currentRoomId)
+        .sort((p1?: IRoom, p2?: IRoom) => (p1?.name || '').localeCompare(p2?.name || '')),
+    [ breakoutRooms, currentRoomId ]);
     const inBreakoutRoom = useSelector(isInBreakoutRoom);
     const isLocalModerator = useSelector(isLocalParticipantModerator);
     const showAutoAssign = useSelector(isAutoAssignParticipantsVisible);
-    const { hideJoinRoomButton } = useSelector(getBreakoutRoomsConfig);
+
+    // Select only the flag, so the list, with every room and its participants, re-renders only when the flag changes.
+    const hideJoinRoomButton = useSelector((state: IReduxState) => getBreakoutRoomsConfig(state).hideJoinRoomButton);
+    const store = useStore();
     const [ lowerMenu, raiseMenu, toggleMenu, menuEnter, menuLeave, raiseContext ] = useContextMenu<IRoom>();
     const [ lowerParticipantMenu, raiseParticipantMenu, toggleParticipantMenu,
         participantMenuEnter, participantMenuLeave, raiseParticipantContext ] = useContextMenu<{
@@ -58,7 +65,13 @@ export const RoomList = ({ searchString }: IProps) => {
         participantName: string;
         room: IRoom;
     }>();
-    const onRaiseMenu = useCallback(room => (target: HTMLElement) => raiseMenu(room, target), [ raiseMenu ]);
+    const onRaiseMenu = useCallback(room => (target: HTMLElement) => {
+        // Joining is the only action of a participant who is not a moderator, thus with the join restriction the menu
+        // of a breakout room would be empty.
+        if (isBreakoutRoomJoinAllowed(store.getState(), room)) {
+            raiseMenu(room, target);
+        }
+    }, [ raiseMenu, store ]);
 
     // close the menu when the room vanishes
     useEffect(() => {
@@ -79,7 +92,7 @@ export const RoomList = ({ searchString }: IProps) => {
                 {rooms.map(room => (
                     <React.Fragment key = { room.id }>
                         <CollapsibleRoom
-                            isHighlighted = { true }
+                            isHighlighted = { raiseContext.entity?.id === room.id }
                             lowerParticipantMenu = { lowerParticipantMenu }
                             onRaiseMenu = { onRaiseMenu(room) }
                             participantContextEntity = { raiseParticipantContext.entity }

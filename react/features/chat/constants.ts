@@ -4,9 +4,25 @@
 export const CHAR_LIMIT = 500;
 
 /**
+ * The quick reactions offered on a chat message, on web and native.
+ */
+export const QUICK_REACTIONS = [
+    { name: 'thumbsUp', emoji: '👍', labelKey: 'toolbar.accessibilityLabel.like' },
+    { name: 'redHeart', emoji: '❤️', labelKey: 'chat.reactions.redHeart' },
+    { name: 'faceWithTearsOfJoy', emoji: '😂', labelKey: 'chat.reactions.faceWithTearsOfJoy' },
+    { name: 'faceWithOpenMouth', emoji: '😮', labelKey: 'toolbar.accessibilityLabel.surprised' },
+    { name: 'fire', emoji: '🔥', labelKey: 'chat.reactions.fire' }
+] as const;
+
+/**
  * The initial size of the chat.
  */
 export const CHAT_SIZE = 315;
+
+/**
+ * The feature the server advertises when it enforces the group and private chat restrictions (mod_filter_messages).
+ */
+export const CHAT_PERMISSIONS_FEATURE = 'http://jitsi.org/protocol/filter_messages#chat_permissions';
 
 /**
  * The audio ID of the audio element for which the {@link playAudio} action is
@@ -56,6 +72,8 @@ export const CHAT_DRAG_HANDLE_OFFSET = 4;
  */
 export const LOBBY_CHAT_MESSAGE = 'LOBBY_CHAT_MESSAGE';
 
+export const CHAT_HEADER_ID = 'chat-header';
+
 export enum ChatTabs {
     CHAT = 'chat-tab',
     CLOSED_CAPTIONS = 'cc-tab',
@@ -79,6 +97,14 @@ export const MODERATE_CHAT_MESSAGE = 'MODERATE_CHAT_MESSAGE';
 
 
 /**
- * Maximum number of pending edits are allowed.
+ * Maximum number of pending edits, or pending moderations, kept for messages that have not arrived yet.
  */
-export const MAX_PENDING_EDITS = 200;
+export const MAX_PENDING_ENTRIES = 200;
+
+/**
+ * The prefix of the id of a group chat message from a visitor. Such a message has no participant id, so its id
+ * is built from the display name of the visitor. The prefix keeps the id apart from participant ids only where
+ * mod_muc_resource_validate rejects ':' in a MUC resource, so the chat does not rely on it: for a message with
+ * isFromVisitor set, it does not look up a participant or an avatar by the id, and grouping checks the flag too.
+ */
+export const VISITOR_ID_PREFIX = 'visitor:';

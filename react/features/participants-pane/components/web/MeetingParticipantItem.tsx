@@ -9,7 +9,8 @@ import {
     getParticipantByIdOrUndefined,
     getParticipantDisplayName,
     hasRaisedHand,
-    isParticipantModerator
+    isParticipantModerator,
+    isVoiceAgentParticipant
 } from '../../../base/participants/functions';
 import { IParticipant } from '../../../base/participants/types';
 import {
@@ -19,12 +20,12 @@ import {
     isParticipantVideoMuted
 } from '../../../base/tracks/functions.web';
 import { ITrack } from '../../../base/tracks/types';
+import { hasVoiceAgentMenuItems } from '../../../video-menu/functions.web';
 import { ACTION_TRIGGER, MEDIA_STATE, type MediaState } from '../../constants';
 import {
     getParticipantAudioMediaState,
     getParticipantVideoMediaState,
-    getQuickActionButtonType,
-    participantMatchesSearch
+    getQuickActionButtonType
 } from '../../functions';
 
 import ParticipantActionEllipsis from './ParticipantActionEllipsis';
@@ -54,6 +55,11 @@ interface IProps {
     _displayName: string;
 
     /**
+     * Whether a voice agent's context menu would have anything in it here.
+     */
+    _hasAgentMenu: boolean;
+
+    /**
      * Whether or not moderation is supported.
      */
     _isModerationSupported: boolean;
@@ -72,11 +78,6 @@ interface IProps {
      * Shared video local participant owner.
      */
     _localVideoOwner: boolean;
-
-    /**
-     * Whether or not the participant name matches the search string.
-     */
-    _matchesSearch: boolean;
 
     /**
      * The participant.
@@ -105,6 +106,16 @@ interface IProps {
      * Media state for video.
      */
     _videoMediaState: MediaState;
+
+    /**
+     * 1-based position of this item in a virtualized list.
+     */
+    ariaPosinset?: number;
+
+    /**
+     * Total number of items in a virtualized list.
+     */
+    ariaSetsize?: number;
 
     /**
      * The translated ask unmute text for the quick action buttons.
@@ -173,14 +184,16 @@ function MeetingParticipantItem({
     _audioTrack,
     _disableModeratorIndicator,
     _displayName,
+    _hasAgentMenu,
     _local,
     _localVideoOwner,
-    _matchesSearch,
     _participant,
     _participantID,
     _quickActionButtonType,
     _raisedHand,
     _videoMediaState,
+    ariaPosinset,
+    ariaSetsize,
     isHighlighted,
     isInBreakoutRoom,
     onContextMenu,
@@ -192,7 +205,6 @@ function MeetingParticipantItem({
 }: IProps) {
 
     const [ hasAudioLevels, setHasAudioLevel ] = useState(false);
-    const [ registeredEvent, setRegisteredEvent ] = useState(false);
 
     const _updateAudioLevel = useCallback(level => {
         const audioLevel = typeof level === 'number' && !isNaN(level)
@@ -201,28 +213,20 @@ function MeetingParticipantItem({
         setHasAudioLevel(audioLevel > 0.009);
     }, []);
 
-    useEffect(() => {
-        if (_audioTrack && !registeredEvent) {
-            const { jitsiTrack } = _audioTrack;
+    const jitsiTrack = _audioTrack?.jitsiTrack;
 
-            if (jitsiTrack) {
-                jitsiTrack.on(JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED, _updateAudioLevel);
-                setRegisteredEvent(true);
-            }
+    useEffect(() => {
+        if (!jitsiTrack) {
+            return;
         }
 
+        jitsiTrack.on(JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED, _updateAudioLevel);
+
         return () => {
-            if (_audioTrack && registeredEvent) {
-                const { jitsiTrack } = _audioTrack;
-
-                jitsiTrack?.off(JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED, _updateAudioLevel);
-            }
+            jitsiTrack.off(JitsiTrackEvents.TRACK_AUDIO_LEVEL_CHANGED, _updateAudioLevel);
+            setHasAudioLevel(false);
         };
-    }, [ _audioTrack ]);
-
-    if (!_matchesSearch) {
-        return null;
-    }
+    }, [ jitsiTrack, _updateAudioLevel ]);
 
     const audioMediaState = _audioMediaState === MEDIA_STATE.UNMUTED && hasAudioLevels
         ? MEDIA_STATE.DOMINANT_SPEAKER : _audioMediaState;
@@ -230,8 +234,12 @@ function MeetingParticipantItem({
     return (
         <ParticipantItem
             actionsTrigger = { ACTION_TRIGGER.HOVER }
+            ariaPosinset = { ariaPosinset }
+            ariaSetsize = { ariaSetsize }
             {
-                ...(_participant?.fakeParticipant ? {} : {
+                // An agent is a participant without a transport: its mic (and later video) state shows like
+                // anyone's, unlike shared video's.
+                ...(_participant?.fakeParticipant && !isVoiceAgentParticipant(_participant) ? {} : {
                     audioMediaState,
                     videoMediaState: _videoMediaState
                 })
@@ -242,7 +250,8 @@ function MeetingParticipantItem({
             isModerator = { isParticipantModerator(_participant) }
             local = { _local }
             onLeave = { onLeave }
-            openDrawerForParticipant = { openDrawerForParticipant }
+            openDrawerForParticipant = {
+                isVoiceAgentParticipant(_participant) && !_hasAgentMenu ? undefined : openDrawerForParticipant }
             overflowDrawer = { overflowDrawer }
             participantID = { _participantID }
             raisedHand = { _raisedHand }
@@ -263,7 +272,8 @@ function MeetingParticipantItem({
                 </>
             }
 
-            {!overflowDrawer && (_localVideoOwner && _participant?.fakeParticipant) && (
+            {!overflowDrawer && _participant?.fakeParticipant
+                && (isVoiceAgentParticipant(_participant) ? _hasAgentMenu : _localVideoOwner) && (
                 <ParticipantActionEllipsis
                     accessibilityLabel = { participantActionEllipsisLabel }
                     onClick = { onContextMenu } />
@@ -281,12 +291,11 @@ function MeetingParticipantItem({
  * @returns {IProps}
  */
 function _mapStateToProps(state: IReduxState, ownProps: any) {
-    const { participantID, searchString } = ownProps;
+    const { participantID } = ownProps;
     const { ownerId } = state['features/shared-video'];
     const localParticipantId = getLocalParticipant(state)?.id;
     const participant = getParticipantByIdOrUndefined(state, participantID);
     const _displayName = getParticipantDisplayName(state, participant?.id ?? '');
-    const _matchesSearch = participantMatchesSearch(participant, searchString);
     const _isAudioMuted = isParticipantAudioMuted(participant, state);
     const _isVideoMuted = isParticipantVideoMuted(participant, state);
     const _audioMediaState = getParticipantAudioMediaState(participant, _isAudioMuted, state);
@@ -304,9 +313,9 @@ function _mapStateToProps(state: IReduxState, ownProps: any) {
         _audioTrack,
         _disableModeratorIndicator: Boolean(disableModeratorIndicator),
         _displayName,
+        _hasAgentMenu: hasVoiceAgentMenuItems(state, false),
         _local: Boolean(participant?.local),
         _localVideoOwner: Boolean(ownerId === localParticipantId),
-        _matchesSearch,
         _participant: participant,
         _participantID: participant?.id ?? '',
         _quickActionButtonType,

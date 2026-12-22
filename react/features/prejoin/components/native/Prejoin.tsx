@@ -108,6 +108,7 @@ const Prejoin: React.FC<IPrejoinProps> = ({ navigation }: IPrejoinProps) => {
     }, [ dispatch ]);
 
     const { PRIMARY, TERTIARY } = BUTTON_TYPES;
+    const displayNamePlaceholder = t('dialog.enterDisplayName');
 
     useEffect(() => {
         const hardwareBackPressSubscription = BackHandler.addEventListener('hardwareBackPress', goBack);
@@ -124,6 +125,7 @@ const Prejoin: React.FC<IPrejoinProps> = ({ navigation }: IPrejoinProps) => {
         if (Platform.OS === 'ios') {
             return (
                 <HeaderNavigationButton
+                    accessibilityLabel = { t('dialog.close') }
                     label = { t('dialog.close') }
                     onPress = { goBack } />
             );
@@ -131,6 +133,7 @@ const Prejoin: React.FC<IPrejoinProps> = ({ navigation }: IPrejoinProps) => {
 
         return (
             <HeaderNavigationButton
+                accessibilityLabel = { t('dialog.close') }
                 onPress = { goBack }
                 src = { IconCloseLarge } />
         );
@@ -184,11 +187,12 @@ const Prejoin: React.FC<IPrejoinProps> = ({ navigation }: IPrejoinProps) => {
                 </View>
                 {
                     showDisplayNameInput && <Input
+                        accessibilityLabel = { displayNamePlaceholder }
                         customStyles = {{ input: styles.customInput }}
                         disabled = { isDisplayNameReadonly }
                         error = { showDisplayNameError }
                         onChange = { onChangeDisplayName }
-                        placeholder = { t('dialog.enterDisplayName') }
+                        placeholder = { displayNamePlaceholder }
                         value = { displayName } />
                 }
                 {

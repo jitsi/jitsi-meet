@@ -1,15 +1,23 @@
+import { createPollEvent } from '../analytics/AnalyticsEvents';
+import { sendAnalytics } from '../analytics/functions';
+import { IStore } from '../app/types';
+import { showErrorNotification } from '../notifications/actions';
+import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
+
 import {
     CHANGE_VOTE,
     CLEAR_POLLS,
     EDIT_POLL,
     RECEIVE_ANSWER,
     RECEIVE_POLL,
+    RECEIVE_POLL_CLOSED,
     REGISTER_VOTE,
     REMOVE_POLL,
     RESET_UNREAD_POLLS_COUNT,
+    RESTORE_VOTE,
     SAVE_POLL
 } from './actionTypes';
-import { IIncomingAnswerData, IPoll, IPollData } from './types';
+import { IAnswerData, IIncomingAnswerData, IPoll, IPollData } from './types';
 
 /**
  * Action to signal that existing polls needs to be cleared from state.
@@ -96,6 +104,58 @@ export const registerVote = (pollId: string, answers: Array<boolean> | null) => 
         type: REGISTER_VOTE,
         pollId,
         answers
+    };
+};
+
+/**
+ * Restores the vote before a rejected submission.
+ *
+ * @param {string} pollId - The poll id.
+ * @param {?Array<boolean>} answers - The previous vote.
+ * @param {boolean} showResults - Whether to show the results again, true when the vote was sent from them.
+ * @returns {Object}
+ */
+export const restoreVote = (pollId: string, answers: Array<boolean> | null, showResults: boolean) => {
+    return {
+        type: RESTORE_VOTE,
+        pollId,
+        answers,
+        showResults
+    };
+};
+
+/**
+ * Closes a poll, thus it does not take answers anymore. The server accepts it from the creator of the poll and from a
+ * moderator.
+ *
+ * @param {string} pollId - The id of the poll.
+ * @returns {Function}
+ */
+export const closePoll = (pollId: string) => (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+    // Rejected when the server refuses the close. A lib-jitsi-meet without that error returns nothing.
+    getState()['features/base/conference'].conference?.getPolls()?.closePoll(pollId)
+        ?.catch(() => dispatch(showErrorNotification({
+            titleKey: 'polls.errors.closeFailed'
+        }, NOTIFICATION_TIMEOUT_TYPE.LONG)));
+    sendAnalytics(createPollEvent('closed'));
+};
+
+/**
+ * Action to signal that a poll was closed, thus it does not take answers anymore.
+ *
+ * @param {string} pollId - The id of the poll.
+ * @param {Array<IAnswerData>} [answers] - The answers of the poll as the server has them when it was closed.
+ * @returns {{
+ *     type: RECEIVE_POLL_CLOSED,
+ *     answers: Array<IAnswerData>,
+ *     pollId: string
+ * }}
+ */
+export const receivePollClosed = (pollId: string, answers?: Array<IAnswerData>) => {
+    return {
+        type: RECEIVE_POLL_CLOSED,
+        answers,
+        pollId
     };
 };
 

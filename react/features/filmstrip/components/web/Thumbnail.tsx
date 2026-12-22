@@ -4,13 +4,11 @@ import { debounce } from 'lodash-es';
 import React, { Component, KeyboardEvent, RefObject, createRef } from 'react';
 import { WithTranslation } from 'react-i18next';
 import { connect } from 'react-redux';
-import { keyframes } from 'tss-react';
 import { withStyles } from 'tss-react/mui';
 
 import { createScreenSharingIssueEvent } from '../../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../../analytics/functions';
 import { IReduxState, IStore } from '../../../app/types';
-import { isTranslationDeliveryPending } from '../../../audio-translation/functions';
 import Avatar from '../../../base/avatar/components/Avatar';
 import { isMobileBrowser } from '../../../base/environment/utils';
 import { translate } from '../../../base/i18n/functions';
@@ -20,13 +18,16 @@ import { pinParticipant } from '../../../base/participants/actions';
 import {
     getLocalParticipant,
     getParticipantByIdOrUndefined,
+    getScreenshareParticipantDisplayName,
     getScreenshareParticipantIds,
     hasRaisedHand,
     isLocalScreenshareParticipant,
     isScreenShareParticipant,
+    isVoiceAgentParticipant,
     isWhiteboardParticipant
 } from '../../../base/participants/functions';
 import { IParticipant } from '../../../base/participants/types';
+import { getPopoverTrigger } from '../../../base/popover/functions.web';
 import { ASPECT_RATIO_NARROW } from '../../../base/responsive-ui/constants';
 import Tooltip from '../../../base/tooltip/components/Tooltip';
 import {
@@ -36,6 +37,7 @@ import {
 } from '../../../base/tracks/functions';
 import { useTrackStreamingStatus } from '../../../base/tracks/hooks.any';
 import { ITrack } from '../../../base/tracks/types';
+import { isKeyboardNavigation } from '../../../base/util/keyboardNavigation.web';
 import { getVideoObjectPosition } from '../../../face-landmarks/functions';
 import { hideGif, showGif } from '../../../gifs/actions';
 import { getGifDisplayMode, getGifForParticipant } from '../../../gifs/functions';
@@ -65,8 +67,8 @@ import {
 import ThumbnailAudioIndicator from './ThumbnailAudioIndicator';
 import ThumbnailBottomIndicators from './ThumbnailBottomIndicators';
 import ThumbnailTopIndicators from './ThumbnailTopIndicators';
-import TranslationPendingChip from './TranslationPendingChip';
 import VirtualScreenshareParticipant from './VirtualScreenshareParticipant';
+import VoiceAgentIndicator from './VoiceAgentIndicator';
 
 /**
  * Module-scoped so the second-screen trigger's click handler stays stable
@@ -193,6 +195,11 @@ export interface IProps extends WithTranslation {
     _raisedHand: boolean;
 
     /**
+     * The current display name of a virtual screen share participant, e.g. "Alice's screen".
+     */
+    _screenshareDisplayName?: string;
+
+    /**
      * Whether or not to display a tint background over tile.
      */
     _shouldDisplayTintBackground: boolean;
@@ -213,12 +220,6 @@ export interface IProps extends WithTranslation {
      * The type of thumbnail to display.
      */
     _thumbnailType: string;
-
-    /**
-     * Whether translated audio from this participant is still reaching other participants, so anyone about to
-     * speak should wait. Takes precedence over the dominant-speaker ring.
-     */
-    _translationDeliveryPending: boolean;
 
     /**
      * The video object position for the participant.
@@ -357,29 +358,6 @@ const defaultStyles = (theme: Theme) => {
         activeSpeaker: {
             '& .active-speaker-indicator': {
                 boxShadow: `inset 0px 0px 0px 3px ${theme.palette.action01Hover} !important`
-            }
-        },
-
-        translationPending: {
-            '& .translation-pending-border': {
-                animation: `${keyframes`
-                    0% {
-                        opacity: 0.45;
-                    }
-                    50% {
-                        opacity: 1;
-                    }
-                    100% {
-                        opacity: 0.45;
-                    }
-                `} 1.6s ease-in-out infinite`,
-                outline: '3px dashed #F8AE1A',
-                outlineOffset: '-1.5px',
-
-                '@media (prefers-reduced-motion: reduce)': {
-                    animation: 'none',
-                    opacity: 0.85
-                }
             }
         },
 
@@ -620,8 +598,15 @@ class Thumbnail extends Component<IProps, IState> {
      */
     _hidePopover() {
         const { _thumbnailType } = this.props;
+        const active = document.activeElement;
+        const container = this.containerRef?.current;
+        const menuTrigger = getPopoverTrigger(active);
 
-        if (_thumbnailType === THUMBNAIL_TYPE.VERTICAL) {
+        // Keep the "..." button mounted for keyboard users, so the menu can return focus to it.
+        const keyboardFocusInside = isKeyboardNavigation() && active
+            && (container?.contains(active) || (menuTrigger && container?.contains(menuTrigger)));
+
+        if (_thumbnailType === THUMBNAIL_TYPE.VERTICAL && !keyboardFocusInside) {
             this.setState({
                 isHovered: false
             });
@@ -950,10 +935,7 @@ class Thumbnail extends Component<IProps, IState> {
             className += ` ${classes.raisedHand}`;
         }
 
-        if (this.props._translationDeliveryPending) {
-            // Others are still hearing this speaker translated; this ring replaces the dominant-speaker one.
-            className += ` ${classes.translationPending}`;
-        } else if (!_isDominantSpeakerDisabled && _participant?.dominantSpeaker) {
+        if (!_isDominantSpeakerDisabled && _participant?.dominantSpeaker) {
             className += ` ${classes.activeSpeaker} dominant-speaker`;
         }
         if (_thumbnailType !== THUMBNAIL_TYPE.TILE && _participant?.pinned) {
@@ -1059,7 +1041,8 @@ class Thumbnail extends Component<IProps, IState> {
         const video = _videoTrack && <VideoTrack
             className = { local ? videoTrackClassName : '' }
             eventHandlers = { videoEventListeners }
-            id = { local ? 'localVideo_container' : `remoteVideo_${videoTrackId || ''}` }
+            id = { local ? 'localVideo_container'
+                : isVoiceAgentParticipant(_participant) ? `participant_${id}` : `remoteVideo_${videoTrackId || ''}` }
             muted = { local ? undefined : true }
             style = { styles.video }
             videoTrack = { _videoTrack } />;
@@ -1123,7 +1106,8 @@ class Thumbnail extends Component<IProps, IState> {
                         _thumbnailType === THUMBNAIL_TYPE.TILE && 'tile-view-mode'
                     ) }>
                     <ThumbnailTopIndicators
-                        disableConnectionIndicator = { isWhiteboardParticipant(_participant) }
+                        disableConnectionIndicator = { isWhiteboardParticipant(_participant)
+                            || isVoiceAgentParticipant(_participant) }
                         hidePopover = { this._hidePopover }
                         indicatorsClassName = { classes.indicatorsBackground }
                         isHovered = { isHovered }
@@ -1134,6 +1118,7 @@ class Thumbnail extends Component<IProps, IState> {
                         thumbnailType = { _thumbnailType } />
                 </div>
                 {_shouldDisplayTintBackground && <div className = { classes.tintBackground } />}
+                {isVoiceAgentParticipant(_participant) && <VoiceAgentIndicator />}
                 {!_gifSrc && this._renderAvatar(styles.avatar) }
                 { !local && (
                     <div className = 'presence-label-container'>
@@ -1152,13 +1137,6 @@ class Thumbnail extends Component<IProps, IState> {
                     className = { clsx(classes.borderIndicator,
                     _gifSrc && classes.borderIndicatorOnTop,
                     'active-speaker-indicator') } />
-                <div
-                    className = { clsx(classes.borderIndicator,
-                    _gifSrc && classes.borderIndicatorOnTop,
-                    'translation-pending-border') } />
-                <TranslationPendingChip
-                    participantId = { id }
-                    thumbnailType = { _thumbnailType } />
                 {_gifSrc && (
                     <div
                         className = { clsx(classes.borderIndicator, classes.borderIndicatorOnTop) }
@@ -1192,8 +1170,11 @@ class Thumbnail extends Component<IProps, IState> {
             return this._renderParticipant(true);
         }
 
+        // A voice agent is a participant without a transport (a video source may follow later), so it takes the
+        // regular tile like the whiteboard does; the fake-participant tile is shared video's.
         if (fakeParticipant
             && !isWhiteboardParticipant(_participant)
+            && !isVoiceAgentParticipant(_participant)
             && !_isVirtualScreenshareParticipant
         ) {
             return this._renderFakeParticipant();
@@ -1201,24 +1182,32 @@ class Thumbnail extends Component<IProps, IState> {
 
         if (_isVirtualScreenshareParticipant) {
             const { isHovered } = this.state;
-            const { _videoTrack, _isMobile, _thumbnailType } = this.props;
+            const { _screenshareDisplayName, _videoTrack, _isMobile, _thumbnailType, t } = this.props;
             const classes = withStyles.getClasses(this.props);
+            const pinButtonLabel = t(_participant.pinned ? 'unpinParticipant' : 'pinParticipant', {
+                participantName: _screenshareDisplayName
+            });
 
             return (
                 <VirtualScreenshareParticipant
                     classes = { classes }
                     containerClassName = { this._getContainerClassName() }
+                    containerRef = { this.containerRef }
                     isHovered = { isHovered }
                     isLocal = { isLocalScreenshareParticipant(_participant) }
                     isMobile = { _isMobile }
+                    onBlur = { this._onBlur }
                     onClick = { this._onClick }
+                    onFocus = { this._onFocus }
                     onMouseEnter = { this._onMouseEnter }
                     onMouseLeave = { this._onMouseLeave }
                     onMouseMove = { this._onMouseMove }
+                    onPinButtonKeyDown = { this._onTogglePinButtonKeyDown }
                     onTouchEnd = { this._onTouchEnd }
                     onTouchMove = { this._onTouchMove }
                     onTouchStart = { this._onTouchStart }
                     participantId = { _participant.id }
+                    pinButtonLabel = { pinButtonLabel }
                     shouldDisplayTintBackground = { _shouldDisplayTintBackground }
                     styles = { this._getStyles() }
                     thumbnailType = { _thumbnailType }
@@ -1389,13 +1378,14 @@ function _mapStateToProps(state: IReduxState, ownProps: any): Object {
         _isScreenSharing: _videoTrack?.videoType === 'desktop',
         _isVideoPlayable: id && isVideoPlayable(state, id),
         _isVirtualScreenshareParticipant,
+        _screenshareDisplayName: _isVirtualScreenshareParticipant
+            ? getScreenshareParticipantDisplayName(state, id) : undefined,
         _localFlipX: Boolean(localFlipX),
         _participant: participant,
         _raisedHand: hasRaisedHand(participant),
         _stageFilmstripLayout: isStageFilmstripAvailable(state),
         _stageParticipantsVisible: _currentLayout === LAYOUTS.STAGE_FILMSTRIP_VIEW,
         _shouldDisplayTintBackground: !disableTintForeground && shouldDisplayTintBackground,
-        _translationDeliveryPending: isTranslationDeliveryPending(state, id),
         _thumbnailType: tileType,
         _videoObjectPosition: getVideoObjectPosition(state, participant?.id),
         _videoTrack,

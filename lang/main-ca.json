@@ -39,18 +39,89 @@
         "phone": "Telèfon",
         "speaker": "Altaveu"
     },
+    "audioTest": {
+        "chooseDescription": "Digueu unes paraules i les tornarem a reproduir, així sentireu el que els altres sentiran en una reunió.",
+        "chooseDescriptionPrejoin": "Trieu el micròfon i els altaveus amb els quals us afegireu i comenceu la prova.",
+        "chooseStep": "Trieu els dispositius",
+        "chooseTitle": "Comproveu el micròfon i els altaveus",
+        "done": "Fet",
+        "doneDescription": "Usarem aquests dispositius per a les reunions. Podeu canviar-los en qualsevol moment a Configuració › Àudio.",
+        "doneHeader": "Prova d'àudio completada",
+        "doneTitle": "Ja està tot a punt",
+        "header": "Prova d'àudio",
+        "headphonesHint": "Feu servir auriculars? Trieu-los com a altaveus.",
+        "heardQuestion": "Us heu sentit clarament?",
+        "introDescription": "Digueu unes paraules i les tornarem a reproduir, així que sentireu el que els altres sentiran. Es triga uns 15 segons.",
+        "introHint": "Podeu fer la prova en qualsevol moment a Configuració › Àudio.",
+        "introStart": "Prova el meu àudio",
+        "introTitle": "Comproveu com soneu abans d'unir-vos-hi",
+        "issue": {
+            "echo": "Sono amb eco o distorsionat",
+            "quiet": "La meva veu és massa silenciosa o retallada",
+            "silent": "No he pogut sentir res"
+        },
+        "listenDescription": "A través de {{speaker}}",
+        "listenDescriptionDefault": "A través dels vostres altaveus predeterminats. Aquest navegador no pot triar-ne d'altres.",
+        "listenStep": "Escolta",
+        "listenTitle": "Reproduint-ho",
+        "microphone": "Micròfon",
+        "microphoneLevel": "Nivell del micròfon",
+        "no": "No, alguna cosa està apagada",
+        "noiseSuppressionHint": "La supressió del soroll està activada, de manera que altres sentiran menys soroll de fons que en aquest enregistrament.",
+        "playbackError": "No s'ha pogut reproduir l'enregistrament. Premeu Repeteix per a tornar-ho a provar.",
+        "playbackProgress": "Reproducció en progrés",
+        "promptButton": "Prova els meus dispositius d'àudio",
+        "promptDescription": "Enregistreu uns segons i sentiu-ho reproduït.",
+        "promptTitle": "No sabeu com soneu?",
+        "recordDescription": "Digueu alguna cosa com ara «Provant. Un, dos, tres.»",
+        "recordStep": "Enregistra",
+        "recordTitle": "S'està escoltant...",
+        "recording": "Enregistrament · {{seconds}} segons",
+        "recordingError": "No s'ha pogut enregistrar des d'aquest micròfon. Torneu-ho a provar o trieu-ne un altre.",
+        "recordingProgress": "Progrés de l'enregistrament",
+        "replay": "Repeteix",
+        "retry": "Torna-ho a provar",
+        "settingsTip": {
+            "autoGainControl": "També podeu provar d'activar o desactivar el control de guany automàtic a Configuració › Àudio.",
+            "echoCancellation": "La cancel·lació acústica de l'eco està desactivada. Activeu-lo a Configuració › Àudio per a reduir l'eco.",
+            "noiseSuppression": "També podeu activar la supressió de soroll extra des de la barra d'eines."
+        },
+        "skip": "Omet",
+        "speakers": "Altaveus",
+        "speakersError": "No s'ha pogut reproduir als altaveus escollits, així que s'ha reproduit als predeterminats.",
+        "start": "Inicia la prova",
+        "step": "Pas {{step}} de 3 · {{name}}",
+        "stop": "Atura i reprodueix",
+        "testAgain": "Prova de nou",
+        "tip": {
+            "echo": "Proveu amb uns auriculars, o moveu el micròfon lluny dels altaveus.",
+            "quiet": "Apropeu-vos al micròfon, comproveu el volum d'entrada a la configuració de so de l'ordinador o trieu-ne un de diferent a continuació.",
+            "silent": "Comproveu que el micròfon i els altaveus no estiguin silenciats a la configuració de so de l'ordinador, o trieu un altaveus diferents a continuació."
+        },
+        "troubleshootDescription": "Què ha anat malament?",
+        "troubleshootTitle": "Anem a resoldre-ho",
+        "unmutedHint": "No esteu silenciat, així que els altres participants de la reunió sentiran la vostra prova.",
+        "useAnyway": "Usa aquests dispositius de totes maneres",
+        "waveform": "Forma d'ona de l'enregistrament",
+        "yes": "Sí, sona bé"
+    },
     "audioTranslation": {
         "disabledForRoom": "S'ha desactivat la traducció d'àudio per a aquesta reunió.",
+        "errorBadRequest": "El servidor de reunions ha rebutjat la sol·licitud de traducció. Si això continua passant, demaneu a l'administrador que verifiqui les llengües de traducció configurades.",
         "errorForbidden": "No teniu permís per a usar la traducció d'àudio.",
         "errorGeneric": "No s'ha pogut habilitar la traducció d'àudio. Torneu-ho a provar.",
         "errorLimitReached": "No s'ha pogut traduir tothom alhora. En el seu lloc, activeu la traducció per als participants individuals.",
         "errorRoomDisabled": "La traducció d'àudio està desactivada per a aquesta reunió. Habiliteu-la a la configuració del moderador.",
         "errorSpeakerUnavailable": "No es pot traduir aquest participant — ja no és a la reunió.",
-        "labelTooltip": "S'està traduint…"
+        "labelTooltip": "S'està traduint…",
+        "labelTooltipPlaying": "L'àudio traduït encara s'està reproduint — espereu abans de parlar",
+        "stoppedForE2EE": "La traducció en temps real s'ha desactivat perquè el xifratge d'extrem a extrem està activat.",
+        "unavailableWithE2EE": "La traducció en temps real no està disponible mentre estigui activat el xifratge d'extrem a extrem."
     },
     "bandwidthSettings": {
         "assumedBandwidthBps": "p. ex. 10000000 per a 10 Mbps",
         "assumedBandwidthBpsWarning": "Els valors més alts poden causar problemes de xarxa.",
+        "assumedBandwidthInfo": "Mostra la informació d'amplada de banda assumida",
         "customValue": "valor personalitzat",
         "customValueEffect": "per a establir el valor real de bps",
         "leaveEmpty": "deixeu en blanc",
@@ -102,6 +173,8 @@
         "permissionButton": "Obre la configuració",
         "permissionMessage": "Es requereix el permís d'agenda per a veure les reunions en l'aplicació.",
         "refresh": "Actualitza l'agenda",
+        "signInAgain": "Inicia la sessió un altre cop",
+        "signInAgainMessage": "El vostre calendari encara està connectat, però heu de tornar a iniciar la sessió per a veure les pròximes reunions.",
         "today": "Avui"
     },
     "carmode": {
@@ -139,6 +212,8 @@
         "messageCopied": "Missatge copiat",
         "messageTo": "Missatge privat per a {{recipient}}",
         "messagebox": "Escriviu un missatge",
+        "moderateMessageReason": "Raó (opcional)",
+        "moderateMessageTitle": "Voleu suprimir aquest missatge?",
         "moderatedMessage": "Eliminat per un moderador.",
         "moderationReason": "Motiu: {{reason}}",
         "newMessages": "Missatges nous",
@@ -159,8 +234,14 @@
             "titleWithPollsAndCCAndFileSharing": "Introduïu un sobrenom per a usar al xat, enquestes, subtítols i fitxers"
         },
         "noMessagesMessage": "Encara no hi ha cap missatge en aquesta reunió. Comenceu una conversa aquí!",
+        "openEmojiPicker": "Obre el selector d'emojis",
         "privateMessage": "Missatge privat",
         "privateNotice": "Missatge privat per a {{recipient}}",
+        "reactions": {
+            "faceWithTearsOfJoy": "Cara amb llàgrimes d'alegria",
+            "fire": "Foc",
+            "redHeart": "Cor vermell"
+        },
         "search": {
             "close": "Tanca la cerca",
             "next": "Coincidència següent",
@@ -262,7 +343,8 @@
         "yes": "sí"
     },
     "customPanel": {
-        "close": "Tanca"
+        "close": "Tanca",
+        "title": "Assistent d'IA"
     },
     "dateUtils": {
         "earlier": "Abans",
@@ -272,7 +354,7 @@
     "deepLinking": {
         "appNotInstalled": "Cal l'app {{app}} per a entrar a aquesta reunió des del telèfon.",
         "description": "No ha passat res? Hem intentat iniciar la reunió en l'aplicació d'escriptori {{app}}. Torna a intentar-ho en l'aplicació web {{app}}.",
-        "descriptionNew": "No ha passat res? Hem intentat obrir la reunió a l'aplicació d'escriptori {{app}}. <br /><br />Podeu tornar-ho a provar o obrir-la a la web.",
+        "descriptionNew": "No ha passat res? Hem intentat obrir la reunió a l'aplicació d'escriptori {{app}}. <0/><0/>Podeu tornar-ho a provar o obrir-la a la web.",
         "descriptionWithoutWeb": "No ha passat res? Hem intentat iniciar la reunió en l'aplicació d'escriptori {{app}}.",
         "downloadApp": "Baixa l'aplicació",
         "downloadMobileApp": "Baixa des de l'App Store",
@@ -285,8 +367,10 @@
         "launchWebButton": "Inicia al web",
         "noDesktopApp": "No teniu l'aplicació?",
         "noMobileApp": "No teniu l'aplicació?",
+        "noMobileAppDescription": "Useu {{app}} a l'escriptori per a unir-vos a les trucades.",
+        "noMobileAppTitle": "El xat de vídeo no està disponible al mòbil.",
         "or": "O",
-        "termsAndConditions": "En continuar accepteu les nostres <a href='{{termsAndConditionsLink}}' rel='noopener noreferrer' target='_blank'>condicions i termes.</a>",
+        "termsAndConditions": "En continuar accepteu les nostres <0>condicions i termes.</0>",
         "title": "S'està iniciant la reunió en {{app}}….",
         "titleNew": "S'està iniciant la reunió...",
         "tryAgainButton": "Torna-ho a intentar en l'escriptori",
@@ -301,12 +385,6 @@
         "microphonePermission": "S'ha produït un error en obtenir el permís del micròfon"
     },
     "deviceSelection": {
-        "hid": {
-            "callControl": "Control de trucades",
-            "connectedDevices": "Dispositius connectats:",
-            "deleteDevice": "Suprimeix el dispositiu",
-            "pairDevice": "Enllaça el dispositiu"
-        },
         "noPermission": "No s'ha concedit el permís",
         "previewUnavailable": "La previsualització no és disponible",
         "selectADevice": "Seleccioneu un aparell",
@@ -387,7 +465,10 @@
         "displayNameRequired": "Hola! Com us dieu?",
         "done": "Fet",
         "e2eeDescription": "El xifratge d'extrem a extrem és EXPERIMENTAL. Tingueu present que l'activació del xifratge d'extrem a extrem desactivarà serveis proporcionats en la banda del servidor, com ara: enregistrament, transmissió en directe i participació telefònica. A més, la reunió només funcionarà per a les persones que usin navegadors que compatibles amb fluxos inseribles.",
+        "e2eeDisabledDueToAgentDescription": "El xifratge d'extrem a extrem no es pot activar mentre un agent d'IA està a la reunió.",
         "e2eeDisabledDueToMaxModeDescription": "No es pot activar el xifratge d'extrem a extrem a causa del gran nombre de participants en la conferència.",
+        "e2eeDisabledDueToTranscriptionDescription": "El xifratge d'extrem a extrem no es pot activar mentre es transcriu la reunió.",
+        "e2eeDisabledDueToTranslationDescription": "El xifratge d'extrem a extrem no es pot activar mentre s'usa la traducció en temps real.",
         "e2eeLabel": "Activa el xifratge d'extrem a extrem",
         "e2eeWarning": "ATENCIÓ: sembla que no tots els participants d'aquesta reunió tenen suport per a xifratge d'extrem a extrem. Si l'activeu no podran veure-us ni escoltar-vos.",
         "e2eeWillDisableDueToMaxModeDescription": "ATENCIÓ: el xifratge d'extrem a extrem es desactivarà automàticament si s'afegeixen més participants a la conferència.",
@@ -426,6 +507,8 @@
         "loginOnResume": "La vostra sessió d'autenticació ha caducat. Heu de tornar a iniciar la sessió per a continuar la reunió.",
         "loginPopupBlocked": "El navegador ha bloquejat la finestra emergent d'inici de sessió.",
         "loginQuestion": "Esteu segur que voleu iniciar la sessió i sortir de la conferència?",
+        "logoutFailed": "S'ha produït un error en tancar la sessió.",
+        "logoutFailedDescription": "No hem pogut confirmar que hàgiu tancat la sessió. Torneu-ho a provar.",
         "logoutQuestion": "Esteu segur de voler tancar la sessió i aturar la conferència?",
         "logoutTitle": "Tanca la sessió",
         "maxUsersLimitReached": "S'ha assolit el nombre màxim de participants. La conferència és plena. Contacteu amb el propietari de la reunió o torneu-ho a intentar més tard!",
@@ -501,6 +584,7 @@
         "remoteControlStopMessage": "La sessió de control remot ha finalitzat!",
         "remoteControlTitle": "Control d'escriptori remot",
         "remoteUserControls": "Controls remots d'usuari de {{username}}",
+        "removeItem": "Elimina {{name}}",
         "removePassword": "Elimina la $t(lockRoomPassword)",
         "removeSharedVideoMsg": "Esteu segur que voleu eliminar el vídeo compartit?",
         "removeSharedVideoTitle": "Elimina aquest vídeo compartit",
@@ -514,6 +598,7 @@
         "screenSharingFailed": "Ep! Alguna cosa ha anat malament, no hem pogut iniciar la compartició de pantalla!",
         "screenSharingFailedTitle": "La compartició de pantalla ha fallat!",
         "screenSharingPermissionDeniedError": "Ep! Alguna cosa ha anat malament amb els permisos de compartició de pantalla. Torna a carregar-la i prova-ho una altra vegada.",
+        "screenSharingSystemAudio": "Comparteix l'àudio del sistema (tots els sons d'aquest ordinador)",
         "screenshareStoppedDiskSpace": "Això passa si useu la barra d'eines flotant del macOS per a aturar la compartició de pantalla. També pot ser degut a poc espai de disc.",
         "screenshareStoppedTitle": "La compartició de pantalla s'ha aturat mitjançant el sistema",
         "searchInSalesforce": "Cerca a Salesforce",
@@ -570,6 +655,7 @@
         "streamKey": "Clau de transmissió en directe",
         "suggestedAccounts": "Comptes suggerits",
         "suggestedDeals": "Detalls suggerits",
+        "suggestions": "Suggeriments",
         "thankYou": "Gràcies per usar {{appName}}!",
         "token": "identificador",
         "tokenAuthFailed": "No esteu autoritzat a afegir-vos a aquesta trucada.",
@@ -619,6 +705,7 @@
     "e2ee": {
         "labelToolTip": "La comunicació d'àudio i vídeo en aquesta trucada és xifrada d'extrem a extrem"
     },
+    "editDisplayName": "Edita el nom a mostrar, {{name}}",
     "embedMeeting": {
         "title": "Insereix aquesta reunió"
     },
@@ -653,7 +740,8 @@
         "uploadDisabled": "No es permet pujar fitxers. Demaneu al moderador els permisos per a aquesta operació.",
         "uploadFailedDescription": "Torneu-ho a provar.",
         "uploadFailedTitle": "Ha fallat la pujada",
-        "uploadFile": "Comparteix el fitxer"
+        "uploadFile": "Comparteix el fitxer",
+        "uploadFileFailedTitle": "Ha fallat la pujada de «{{ fileName }}»"
     },
     "filmstrip": {
         "accessibilityLabel": {
@@ -754,6 +842,7 @@
         "showMeWhatImSharing": "Mostra'm què estic compartint"
     },
     "liveStreaming": {
+        "badRequest": "La sol·licitud de transmissió en viu no és vàlida. Comproveu la clau i la configuració de la transmissió.",
         "busy": "Treballem per a alliberar recursos de transmissió. Torneu-ho a intentar en uns minuts.",
         "busyTitle": "Ara mateix, tots els reproductors són ocupats",
         "changeSignIn": "Canvia entre comptes.",
@@ -761,9 +850,12 @@
         "chooseCTA": "Trieu una opció de transmissió. Ara mateix teniu sessió iniciada com a {{email}}.",
         "chooseCTAWithChangeSignIn": "Trieu una opció de estríming. Esteu connectat com a {{email}}. <0>Canvia de compte.</0>",
         "enterStreamKey": "Introduïu la clau YouTube de transmissió en directe aquí.",
+        "enterStreamKeyGeneric": "Introduïu aquí la clau d'emissió en directe o l'URL RTMP.",
         "error": "La transmissió en directe ha fallat. Torneu-ho a intentar més tard.",
         "errorAPI": "S'ha produït un error en accedir a les vostres emissions de Youtube. Torneu a iniciar sessió una altra vegada.",
+        "errorGoogleApiLoad": "No s'ha pogut carregar l'inici de sessió de Google. Comproveu que no està bloquejat pel vostre navegador o xarxa i torneu-ho a provar, o introduïu la clau de transmissió en directe a continuació.",
         "errorLiveStreamNotEnabled": "La transmissió en directe no està activada a ̣{{email}}. Activeu-la o inicieu sessió en un compte que tingui la transmissió en directe activada.",
+        "errorPopupBlocked": "S'ha blocat la finestra emergent d'inici de sessió de Google. Permeteu finestres emergents per a aquest lloc i torneu-ho a provar, o introduïu la clau de transmissió en directe a continuació.",
         "expandedOff": "S'ha aturat la transmissió en directe",
         "expandedOn": "Ara mateix, la reunió s'està transmetent a Youtube.",
         "expandedPending": "S'ha iniciat la transmissió en directe…",
@@ -778,6 +870,7 @@
         "onBy": "{{name}} ha iniciat la transmissió en directe",
         "pending": "S'està iniciant la transmissió en directe…",
         "policyError": "Heu intentat d'iniciar una emissió en directe massa ràpid. Torneu-ho a provar més tard!",
+        "privacyPolicy": "Política de privadesa",
         "serviceName": "Servei de transmissió en directe",
         "sessionAlreadyActive": "Aquesta sessió ja s'està enregistrant o s'està emetent en directe.",
         "signIn": "Inicia sessió amb Google",
@@ -786,6 +879,7 @@
         "signedInAs": "Teniu sessió iniciada com a:",
         "start": "Inicia la transmissió en directe",
         "streamIdHelp": "Què és això?",
+        "terms": "Condicions del servei",
         "title": "Transmissió en directe",
         "unavailableTitle": "La transmissió en directe no és disponible",
         "youTubeGoLiveWarning": "Recordeu de fer clic a «Ves en directe» a YouTube Studio si l'inici o l'aturada automàtics estan desactivats. En cas contrari, l'emissió no es començarà a enregistrar.",
@@ -871,6 +965,88 @@
         "lowBandwidthMode": "Poca amplada de banda"
     },
     "me": "jo",
+    "mediaPermissions": {
+        "allowAudio": "Permet el micròfon",
+        "allowBoth": "Permet el micròfon i la càmera",
+        "allowVideo": "Permet la càmera",
+        "blocked": {
+            "autoContinue": "Continuarem automàticament un cop l'accés estigui activat.",
+            "browserChromium": {
+                "pill": "Blocat al vostre navegador",
+                "step1": "Seleccioneu la icona dels controls del lloc a la barra d'adreces i permeteu el {{device}} per a {{domain}}.",
+                "title": "El vostre navegador està blocant el vostre {{device}}"
+            },
+            "browserFirefox": {
+                "pill": "Blocat al Firefox",
+                "step1": "Seleccioneu la icona de {{device}} creuada a la barra d'adreces i suprimiu el blocatge.",
+                "step1Both": "Seleccioneu el micròfon creuat i les icones de la càmera a la barra d'adreces i elimineu els blocatges.",
+                "title": "El Firefox està blocant el vostre {{device}}"
+            },
+            "browserSafari": {
+                "allow": "Permet",
+                "askWarning": "«Demana» no tornarà a mostrar l'indicatiu.",
+                "menuSafari": "Safari",
+                "menuSiteSettings": "Configuració per a {{domain}}...",
+                "pill": "Blocat al Safari",
+                "step1": "A la barra de menús, trieu:",
+                "step2": "Establiu la càmera i el micròfon a Permet.",
+                "title": "El Safari està blocant el vostre {{device}}"
+            },
+            "captureElement": "Seleccioneu el botó de sota per a desblocar-lo per a {{domain}}.",
+            "embedded": "Aquesta reunió està incrustada en un altre lloc, de manera que permeteu l'accés a {{domain}}.",
+            "osMac": {
+                "pill": "Blocat per macOS",
+                "privacy": "Privadesa i seguretat",
+                "step1": "Obriu la configuració del sistema i aneu a:",
+                "step2": "Activa el {{app}}.",
+                "step2Generic": "Engegueu el navegador.",
+                "step3": "El macOS us demana que sortiu i torneu a obrir el {{browser}}. Reincorporeu-vos a la reunió després que es reiniciï.",
+                "step3Generic": "El macOS us demana que sortiu i torneu a obrir el navegador. Reincorporeu-vos a la reunió després que es reiniciï.",
+                "title": "El Mac està blocant el {{browser}} perquè utilitzi el vostre {{device}}",
+                "titleGeneric": "El Mac està blocant el navegador perquè utilitzi el vostre {{device}}"
+            },
+            "osOther": {
+                "pill": "Blocat pel sistema",
+                "step1": "Permeteu que el navegador usi el {{device}} a la configuració del sistema.",
+                "title": "El vostre ordinador està blocant el vostre {{device}}"
+            },
+            "osWindows": {
+                "desktopApps": "Permeteu que les aplicacions d'escriptori accedeixin al {{device}}",
+                "deviceAccess": "{{pane}} accés",
+                "pill": "Blocat pel Windows",
+                "privacy": "Privadesa i seguretat",
+                "step1": "Obriu la configuració i aneu a:",
+                "step2": "Activa'ls tots dos:",
+                "title": "El Windows està blocant el vostre {{device}}"
+            },
+            "policy": {
+                "description": "La configuració d'aquest lloc no ho permet. Demaneu a l'administrador del lloc que permeti el micròfon i la càmera.",
+                "descriptionEmbedded": "Només aquest lloc pot permetre-ho. Demaneu al propietari que permeti el micròfon i la càmera per a aquesta reunió.",
+                "pill": "Blocat pel lloc",
+                "title": "Aquest lloc bloca el vostre {{device}}",
+                "titleEmbedded": "El lloc on aquesta reunió està incrustada bloca el vostre {{device}}"
+            },
+            "tryAgainStep": "Seleccioneu Torna-ho a provar."
+        },
+        "continueWithoutAudio": "Continua sense micròfon",
+        "continueWithoutBoth": "Continua sense el micròfon ni la càmera",
+        "continueWithoutVideo": "Continua sense la càmera",
+        "deviceAudio": "micròfon",
+        "deviceBoth": "micròfon i càmera",
+        "deviceVideo": "càmera",
+        "notNow": "Ara no",
+        "openSystemSettings": "Obre la configuració del sistema",
+        "openWindowsSettings": "Obre la configuració del Windows",
+        "paneAudio": "Micròfon",
+        "paneVideo": "Càmera",
+        "promptDescriptionAudio": "El navegador us demanarà accés al micròfon. Podeu desactiva-rlo en qualsevol moment.",
+        "promptDescriptionBoth": "El navegador us demanarà accés al micròfon i càmera. Podeu desactivar-los en qualsevol moment.",
+        "promptDescriptionVideo": "El navegador us demanarà accés a la càmera. Podeu desactivar-la en qualsevol moment.",
+        "promptTitleAudio": "Voleu que la gent us escolti a la reunió?",
+        "promptTitleBoth": "Voleu que la gent us vegi i escolti a la reunió?",
+        "promptTitleVideo": "Voleu que la gent us vegi a la reunió?",
+        "tryAgain": "Torna-ho a provar"
+    },
     "multiScreen": {
         "noParticipants": "No hi ha participants",
         "openFailed": "Alguna cosa ha anat malament. Torneu-ho a provar.",
@@ -893,6 +1069,14 @@
         "allowDesktop": "Permet compartir la pantalla",
         "allowVideo": "Permet el vídeo",
         "allowedUnmute": "Podeu activar el micròfon, iniciar la càmera o compartir la pantalla.",
+        "audioOutputAttachFailedDescription": "El seu àudio es pot sentir a través d'un altre altaveu.",
+        "audioOutputAttachFailedTitle": "No s'ha pogut canviar l'altaveu d'un participant",
+        "audioOutputChangeFailedDescription": "L'àudio continua reproduint-se a través de l'altaveu anterior.",
+        "audioOutputChangeFailedTitle": "No s'ha pogut canviar l'altaveu",
+        "audioOutputPartlyChangedDescription": "És possible que alguns participants encara se sentin a través de l'altaveu anterior.",
+        "audioOutputPartlyChangedTitle": "Només s'ha canviat l'altaveu d'alguns participants",
+        "audioPlaybackBlockedDescription": "El vostre navegador ha blocat la reproducció d'àudio. Feu clic a qualsevol lloc de la pàgina per a sentir els altres participants.",
+        "audioPlaybackBlockedTitle": "L'àudio està blocat",
         "audioUnmuteBlockedDescription": "L'activació del micròfon s'ha blocat temporalment per limitacions del sistema.",
         "audioUnmuteBlockedTitle": "L'activació del so del micròfon està blocada!",
         "chatMessages": "Missatges de xat",
@@ -911,7 +1095,7 @@
         "desktopMutedRemotelyTitle": "{{participantDisplayName}} ha aturat la compartició de pantalla",
         "disabledIframe": "La incrustació només està destinada a propòsits de demostració, de manera que aquesta crida es desconnectarà d'aquí a {{timeout}} minuts.",
         "disabledIframeSecondaryNative": "Incrustar {{domain}} només està destinat a propòsits de demostració, de manera que aquesta crida es desconnectarà d'aquí a {{timeout}} minuts.",
-        "disabledIframeSecondaryWeb": "Incrustar {{domain}} només està destinat a propòsits de demostració, de manera que aquesta crida es desconnectarà d'aquí en {{timeout}} minuts. Useu <a href='{{jaasDomain}}' rel='noopener noreferrer' target='_blank'>Jitsi com a servei</a> per a la incrustació en producció!",
+        "disabledIframeSecondaryWeb": "Incrustar {{domain}} només està destinat a propòsits de demostració, de manera que aquesta crida es desconnectarà d'aquí en {{timeout}} minuts. Useu <0>Jitsi com a servei</0> per a la incrustació en producció!",
         "disconnected": "desconnectat",
         "dismissError": "Ha fallat en descartar els suggeriments",
         "dismissSuccess": "Suggeriments descartats",
@@ -942,6 +1126,15 @@
         "localRecordingStarted": "{{name}} ha iniciat un enregistrament local.",
         "localRecordingStopped": "{{name}} ha aturat has stopped a local recording.",
         "me": "Jo",
+        "mediaConnectivityAtRisk": "Problemes de connexió",
+        "mediaConnectivityAtRiskDescription": "La connexió triga més del que és habitual. La vostra xarxa o tallafocs poden estar bloquejant la trucada.",
+        "mediaConnectivityDegraded": "Connexió limitada",
+        "mediaConnectivityDegradedDescription": "La vostra xarxa restringeix la trucada, de manera que l'àudio i el vídeo poden retardar-se o congelar-se.",
+        "mediaConnectivityFailed": "No s'ha pogut connectar",
+        "mediaConnectivityFailedDescription": "La vostra xarxa pot estar bloquejant la trucada. Proveu amb una altra xarxa o demaneu ajuda al vostre equip informàtic.",
+        "mediaConnectivityInterrupted": "S'ha perdut la connexió",
+        "mediaConnectivityInterruptedDescription": "L'àudio i el vídeo s'han aturat. S'està intentant de tornar a connectar...",
+        "mediaConnectivityRestored": "S'ha restaurat la connexió",
         "moderationInEffectCSDescription": "Alceu la mà si voleu compartir la pantalla.",
         "moderationInEffectCSTitle": "El moderador ha blocat la compartició de pantalla",
         "moderationInEffectDescription": "Alceu la mà si voleu parlar.",
@@ -985,10 +1178,13 @@
         "screenSharingAudioOnlyDescription": "Tingueu en compte que en compartir la pantalla esteu afectant el mode «Millor rendiment» i usareu més amplada de banda.",
         "screenSharingAudioOnlyTitle": "Mode «Millor rendiment»",
         "selfViewTitle": "Sempre podeu activar la vista pròpia des de la configuració",
+        "settingsIncompleteDescription": "No s'han pogut carregar alguns paràmetres de la sessió i s'han usat els valors per defecte.",
+        "settingsIncompleteTitle": "La configuració de la reunió pot ser incompleta",
+        "sharedVideoRestricted": "Un moderador ha desactivat la compartició de vídeo per als no moderadors",
         "somebody": "Algú",
         "startSilentDescription": "Torneu a entrar per a activar l'àudio",
         "startSilentTitle": "Hi heu entrat sense cap sortida d'àudio!",
-        "suboptimalBrowserWarning": "Ens sap greu que l'experiència de reunió no serà gaire bona. Cerquem maneres de millorar-ho, però fins aleshores, proveu algun dels <a href='{{recommendedBrowserPageLink}}' target='_blank'>navegadors completament compatibles</a>.",
+        "suboptimalBrowserWarning": "Ens sap greu que l'experiència de reunió no serà gaire bona. Cerquem maneres de millorar-ho, però fins aleshores, proveu algun dels <0>navegadors completament compatibles</0>.",
         "suboptimalExperienceTitle": "Avís del navegador",
         "suggestRecordingAction": "Inicia",
         "suggestRecordingDescription": "Voleu iniciar un enregistrament?",
@@ -1031,7 +1227,7 @@
             "moreModerationActions": "Més opcions de moderació",
             "moreModerationControls": "Més controls de moderació",
             "moreParticipantOptions": "Més opcions dels participants",
-            "mute": "Silenciar",
+            "mute": "Silencia",
             "muteAll": "Silencia tothom",
             "muteEveryoneElse": "Silenciar tothom",
             "reject": "Rebuja",
@@ -1053,6 +1249,14 @@
             "visitorsList": "Espectadors ({{count}})",
             "waitingLobby": "A la sala d'espera ({{count}})"
         },
+        "indicators": {
+            "audioDominantSpeaker": "Altaveu actiu",
+            "audioForceMuted": "Àudio silenciat, no es pot activar el so",
+            "audioMuted": "Àudio silenciat",
+            "raisedHand": "Mà alçada",
+            "videoForceMuted": "Càmera desactivada, no es pot activar",
+            "videoMuted": "La càmera està desactivada"
+        },
         "search": "Cerca participants",
         "searchDescription": "Comenceu a escriure per a filtrar els participants",
         "title": "Participants"
@@ -1065,6 +1269,7 @@
         "answer": {
             "edit": "Edita",
             "send": "Envia",
+            "singleAnswerHint": "Trieu una resposta",
             "skip": "Omet",
             "submit": "Tramet"
         },
@@ -1082,10 +1287,18 @@
             "pollQuestion": "Pregunta de l'enquesta",
             "questionPlaceholder": "Feu una pregunta",
             "removeOption": "Elimina l'opció",
-            "save": "Desa"
+            "save": "Desa",
+            "singleAnswer": "Permet només una resposta"
+        },
+        "endPollDialog": {
+            "description": "La votació finalitza per a tothom i l'enquesta no es pot tornar a obrir.",
+            "title": "Voleu finalitzar aquesta enquesta?"
         },
         "errors": {
-            "notUniqueOption": "Les opcions han de ser úniques"
+            "closeFailed": "No s'ha pogut finalitzar l'enquesta",
+            "notUniqueOption": "Les opcions han de ser úniques",
+            "voteFailed": "El vostre vot no s'ha comptat",
+            "voteNotCounted": "El vostre vot no s'ha comptat, l'enquesta ha finalitzat"
         },
         "notification": {
             "description": "Obre la pestanya de les enquestes per a votar",
@@ -1093,7 +1306,9 @@
         },
         "results": {
             "changeVote": "Canvia el vot",
+            "closed": "La votació ha finalitzat",
             "empty": "Encara no hi ha cap enquesta en la reunió. Comenceu una enquesta aquí!",
+            "endPoll": "Finalitza l'enquesta",
             "hideDetailedResults": "Amaga els detalls",
             "showDetailedResults": "Mostra els detalls",
             "vote": "Vota"
@@ -1101,9 +1316,13 @@
     },
     "poweredby": "funciona amb",
     "prejoin": {
-        "audioAndVideoError": "Error d'àudio i vídeo:",
+        "audioChoice": {
+            "callMe": "Truca'm a",
+            "dialIn": "Faré trucada",
+            "dialInHint": "Rebreu un número i un PIN on trucar després d'entrar-hi.",
+            "recommended": "Millor per a la vostra xarxa"
+        },
         "audioDeviceProblem": "Hi ha un problema amb el vostre aparell d'àudio",
-        "audioOnlyError": "Error d'àudio:",
         "audioTrackError": "No s'ha pogut crear la pista d'àudio.",
         "callMe": "Truca'm",
         "callMeAtNumber": "Truca'm a aquest número:",
@@ -1111,28 +1330,23 @@
         "configuringDevices": "S'estan configurant els aparells…",
         "connectedWithAudioQ": "Heu connectat amb àudio?",
         "connection": {
-            "failed": "Ha fallat la prova de connexió!",
-            "good": "La vostra connexió a internet sembla bona!",
-            "nonOptimal": "La vostra connexió a internet no és òptima",
-            "poor": "Teniu una connexió a internet de poca qualitat",
-            "running": "S'està executant la prova de connexió..."
-        },
-        "connectionDetails": {
-            "audioClipping": "És esperable que es talli l'àudio.",
-            "audioHighQuality": "És esperable que l'àudio tingui una qualitat excel·lent.",
-            "audioLowNoVideo": "Es esperable que la qualitat de l'àudio sigui baixa i no hi hagi vídeo.",
-            "goodQuality": "Increïble! Teniu una qualitat multimèdia fantàstica.",
-            "noMediaConnectivity": "No hem pogut trobar un camí per a establir la connectivitat multimèdia per a aquesta prova. Això, habitualment, és a causa d'un tallafoc o NAT.",
-            "noVideo": "És esperable que el vídeo sigui terrible.",
-            "testFailed": "La prova de connexió ha trobat problemes inesperats, però això pot no afectar la vostra experiència.",
-            "undetectable": "Si encara no podeu fer trucades al navegador, us recomanem que verifiqueu que els auriculars, el micròfon i la càmera estan connectats i configurats correctament, que heu garantit permisos al navegador per a usar el micròfon i la càmera, i que el navegador està actualitzat a l'última versió. Si encara teniu problemes per a trucar, podeu contactar amb el desenvolupador de l'aplicació web.",
-            "veryPoorConnection": "És esperable que la qualitat de la trucada sigui realment terrible.",
-            "videoFreezing": "És esperable que el vídeo es congeli, passi a negre i aparegui pixelat.",
-            "videoHighQuality": "És esperable que el vídeo tingui una bona qualitat.",
-            "videoLowQuality": "És esperable que el vídeo sigui de poca qualitat en termes de fotogrames per segon i resolució.",
-            "videoTearing": "És esperable que el vídeo aparegui pixelat o amb defectes visuals."
+            "blocked": {
+                "description": "No hem pogut arribar als nostres servidors. Un tallafoc, VPN o servidor intermediari pot estar blocant-los. Proveu amb una altra xarxa, o demaneu ajuda al vostre equip informàtic.",
+                "descriptionComputer": "L'àudio de l'ordinador no es pot connectar. L'àudio del telèfon és més fiable.",
+                "title": "La vostra xarxa pot estar blocant les trucades"
+            },
+            "checkAgain": "Torna a comprovar-ho",
+            "checking": "S'està comprovant...",
+            "helpLink": "Executa una prova de xarxa completa",
+            "udpBlocked": {
+                "description": "Bloca la connexió més ràpida que normalment usen les trucades, de manera que l'àudio i el vídeo poden retardar-se. Si teniu problemes amb la trucada, proveu amb una altra xarxa o apagueu la VPN.",
+                "title": "La vostra xarxa pot afectar la qualitat de la trucada"
+            }
         },
         "copyAndShare": "Copia i comparteix l'enllaç de la reunió",
+        "countryCode": "Codi de país +{{dialCode}}",
+        "countryList": "Llista de països",
+        "devicesError": "No s'ha pogut accedir al micròfon ni a la càmera",
         "dialInMeeting": "Marca la reunió",
         "dialInPin": "Marqueu la trucada i introduïu el codi PIN:",
         "dialing": "Marcatge",
@@ -1142,26 +1356,53 @@
         "errorDialOutFailed": "No s'ha pogut trucar. La trucada ha fallat",
         "errorDialOutStatus": "S'ha produït un error en obtenir l'estat del marcatge",
         "errorMissingName": "Introduïu el vostre nom per a entrar a la reunió",
+        "errorNoCameraPermission": "Heu d'habilitar l'accés a la càmera",
+        "errorNoMicPermission": "Heu d'habilitar l'accés al micròfon",
         "errorNoPermissions": "Heu d'activar l'accés al micròfon i a la càmera",
         "errorStatusCode": "S'ha produït un error en marcar, codi d'estat: {{status}}",
         "errorValidation": "La validació del número ha fallat",
         "iWantToDialIn": "Vull marcar-lo",
         "initiated": "S'ha iniciat la trucada",
+        "joinAndCallMe": "Entra i truca'm",
         "joinAudioByPhone": "Entra amb àudio de telèfon",
         "joinMeeting": "Entra a la reunió",
         "joinMeetingInLowBandwidthMode": "Entra-hi en mode de poca amplada de banda",
+        "joinOptions": "Opcions d'entrada",
         "joinWithoutAudio": "Entra sense àudio",
         "keyboardShortcuts": "Activa les dreceres del teclat",
         "linkCopied": "L'enllaç s'ha copiat al porta-retalls",
         "lookGood": "El micròfon funciona correctament",
         "or": "o",
+        "phoneAudio": {
+            "callFailed": "La reunió no us pot trucar al telèfon",
+            "calling": "Us estem trucant per telèfon",
+            "callingDescription": "Respongueu per a escoltar la reunió.",
+            "description": "El vostre telèfon porta l'àudio de la reunió. El micròfon i els altaveus d'aquest ordinador estan desactivats.",
+            "dialInDescription": "Truqueu a aquest número i, a continuació, introduïu el PIN seguit de #.",
+            "dialInInstead": "Trucada amb el número i el PIN.",
+            "dialInOption": "Trucada",
+            "dialInTitle": "Connecteu l'àudio per telèfon",
+            "joinDescription": "El vostre telèfon porta l'àudio de la reunió, i el micròfon i els altaveus d'aquest ordinador s'apaguen. El vídeo i el xat es mantenen en aquest ordinador.",
+            "lateDescription": "L'àudio i el vídeo no s'han pogut connectar. Podeu escoltar la reunió i parlar per telèfon.",
+            "mainRoom": "El vostre telèfon encara és a la sala principal",
+            "mainRoomDescription": "Porta l'àudio de la sala principal, de manera que la gent d'aquesta sala no pot escoltar-vos.",
+            "notNow": "Ara no",
+            "number": "Número",
+            "pin": "PIN",
+            "showNumber": "Mostra el número",
+            "switchDescription": "El vostre telèfon porta l'àudio de la reunió. Aquest ordinador deixa d'intentar connectar àudio i vídeo, i es queda a la reunió per xat i la llista de participants. Per tornar-los a provar, torna a entrar a la reunió.",
+            "switchTitle": "Canvia a l'àudio del telèfon",
+            "title": "Esteu a l'àudio del telèfon",
+            "unavailable": "L'àudio del telèfon no està disponible en aquesta reunió",
+            "unavailableDescription": "El micròfon i els altaveus d'aquest ordinador estan desactivats. Torneu a entrar a la reunió per a usar-los.",
+            "use": "Usa l'àudio del telèfon"
+        },
         "premeeting": "Prereunió",
         "proceedAnyway": "Continua igualment",
         "recordingWarning": "Altres participants poden estar enregistrant aquesta trucada",
         "screenSharingError": "Error en compartir la pantalla:",
         "startWithPhone": "Comença amb àudio de telèfon",
         "unsafeRoomConsent": "Entenc els riscos, vull unir-me a la reunió",
-        "videoOnlyError": "Error del vídeo:",
         "videoTrackError": "No s'ha pogut crear la pista de vídeo.",
         "viewAllNumbers": "mostra tots els números"
     },
@@ -1204,6 +1445,7 @@
         "alsoTranscribe": "També voleu transcriure aquesta reunió?",
         "authDropboxText": "Puja a Dropbox",
         "availableSpace": "Espai disponible: {{spaceLeft}} MB (aproximadament {{duration}} minuts d'enregistrament)",
+        "badRequest": "Els paràmetres d'enregistrament d'aquesta reunió no són compatibles.",
         "beta": "BETA",
         "busy": "Treballem per a alliberar recursos d'enregistrament. Torneu-ho a intentar en uns minuts.",
         "busyTitle": "Tots els enregistradors estan ocupats",
@@ -1262,6 +1504,7 @@
         "storageLocation": "Ubicació de l'emmagatzematge",
         "surfaceError": "Trieu la pestanya actual.",
         "title": "Enregistrament",
+        "transcriptionAlreadyOn": "La transcripció ja està activada",
         "transcriptionLanguage": "Llengua de la transcripció",
         "transcriptionOptions": "Opcions de transcripció",
         "unavailable": "Vaja! El servei  {{serviceName}} ara mateix no és disponible. Treballem per a resoldre el problema. Torneu-ho a intentar més tard.",
@@ -1274,8 +1517,9 @@
     "security": {
         "about": "Podeu afegir un $t(lockRoomPassword) a la reunió. Els participants hauran de proporcionar la $t(lockRoomPassword) abans de poder entrar-hi.",
         "aboutReadOnly": "Els moderadors poden afegir una $t(lockRoomPassword) a la reunió. Caldrà que els participants proporcionin la $t(lockRoomPassword) abans per a ser autoritzats a entrar en la reunió.",
+        "insecureRoomNameLabel": "Nom de sala insegur",
         "insecureRoomNameWarningNative": "El nom de la sala no és segur. Els participants no desitjats poden unir-se a la vostra reunió. {{recommendAction}} Més informació sobre com assegurar la vostra reunió ",
-        "insecureRoomNameWarningWeb": "El nom de la sala no és segur. Els participants no desitjats poden unir-se a la vostra reunió. {{recommendAction}} Més informació sobre com assegurar la vostra reunió <a href=\"{{securityUrl}}\" target=\"_blank\">aquí</a>.",
+        "insecureRoomNameWarningWeb": "El nom de la sala no és segur. Els participants no desitjats poden unir-se a la vostra reunió. {{recommendAction}} Més informació sobre com assegurar la vostra reunió <0>aquí</0>.",
         "title": "Opcions de seguretat",
         "unsafeRoomActions": {
             "meeting": "Considereu d'assegurar la vostra reunió usant el botó de seguretat.",
@@ -1286,6 +1530,7 @@
     "settings": {
         "audio": "Àudio",
         "audioTranslation": "Habilita la traducció d'àudio",
+        "breakoutRoomJoinWithPermissions": "Desactiva l'elecció d'una sala de descans per als no moderadors",
         "buttonLabel": "Paràmetres",
         "calendar": {
             "about": "La integració de l'agenda {{appName}} s'usa per a accedir de forma segura a la vostra agenda perquè pugui llegir els esdeveniments pròxims.",
@@ -1300,6 +1545,7 @@
         "desktopShareWarning": "Cal que reinicieu la compartició de pantalla perquè la nova configuració tingui efecte.",
         "devices": "Aparells",
         "enableCtrlAltReactionShortcuts": "Habilita les alternatives Ctrl+Alt per a les dreceres de reacció",
+        "experimental": "Experimental",
         "followMe": "Tothom que em segueix",
         "followMeRecorder": "L'enregistrador em segueix",
         "framesPerSecond": "fotogrames per segon",
@@ -1317,6 +1563,8 @@
         "participantJoined": "Ha entrat un participant",
         "participantKnocking": "El participant ha entrat a la sala d'espera",
         "participantLeft": "Un participant ha sortit de la reunió",
+        "pictureInPicture": "Imatge sobre imatge",
+        "pictureInPictureDescription": "Manteniu visible la reunió en una petita finestra flotant quan canvieu a una altra pestanya o aplicació.",
         "playSounds": "Reprodueix el so",
         "privateChatWithPermissions": "Desactiva el xat privat per als no moderadors",
         "reactions": "Reaccions de la reunió",
@@ -1325,6 +1573,7 @@
         "selectCamera": "Càmera",
         "selectMic": "Micròfon",
         "selfView": "Vista pròpia",
+        "sharedVideoWithPermissions": "Desactiva la compartició de vídeo per als no moderadors",
         "shortcuts": "Dreceres",
         "showSubtitlesOnStage": "Mostra els subtítols a la pantalla",
         "speakers": "Altaveus",
@@ -1380,10 +1629,12 @@
         "fearful": "Temor",
         "happy": "Felicitat",
         "hours": "{{count}}h",
+        "labelAccessibilityText": "Nombre de participants",
         "labelTooltip": "Nombre de participants: {{count}}",
         "minutes": "{{count}}m",
         "name": "Nom",
         "neutral": "Neutral",
+        "participantsList": "Participants",
         "sad": "Tristesa",
         "search": "Cerca",
         "searchDescription": "Comenceu a escriure per a filtrar els participants",
@@ -1391,7 +1642,9 @@
         "seconds": "{{count}}s",
         "speakerStats": "Estadístiques de l'interlocutor",
         "speakerTime": "Temps de l'interlocutor",
-        "surprised": "Sorpresa"
+        "surprised": "Sorpresa",
+        "timelineEnd": "Final",
+        "timelineStart": "Inici"
     },
     "startupoverlay": {
         "genericTitle": "La reunió requereix usar el micròfon i la càmera.",
@@ -1402,6 +1655,10 @@
         "rejoinKeyTitle": "Torna a entrar",
         "text": "Premeu el botó <i>Torna a entrar</i> per a tornar a connectar.",
         "title": "La videotrucada s'ha interromput perquè l'ordinador ha entrat en mode repòs."
+    },
+    "systemWideUserNotification": {
+        "button": "Més informació",
+        "dontShowAgain": "No tornis a mostrar"
     },
     "termsView": {
         "title": "Condicions"
@@ -1476,6 +1733,7 @@
             "participants": "Obre el tauler de participants. {{participantsCount}} participants",
             "pip": "Activa o desactiva el mode imatge en imatge",
             "pipClose": "Tanca el mode Imatge en imatge",
+            "polls": "Obre les enquestes",
             "privateMessage": "Envia un missatge privat",
             "profile": "Edita el perfil",
             "raiseHand": "Alça o abaixa la mà",
@@ -1524,6 +1782,7 @@
                 "label": "Estèreo"
             }
         },
+        "aiAssist": "Assistent d'IA",
         "audioRoute": "Seleccioneu l'aparell de so",
         "audioSettings": "Paràmetres d'àudio",
         "audioTranslation": "Tradueix l'àudio",
@@ -1538,7 +1797,6 @@
         "closeParticipantsPane": "Tanca la subfinestra de participants",
         "closeReactionsMenu": "Tanca el menú de reaccions",
         "closedCaptions": "Subtítols",
-        "copilot": "Copilot",
         "disableNoiseSuppression": "Desactiva la supressió de soroll",
         "disableReactionSounds": "Podeu desactivar els sons de reacció per a aquesta reunió",
         "documentClose": "Tanca el document compartit",
@@ -1583,6 +1841,7 @@
         "noAudioSignalDescSuggestion": "Si no l'heu silenciat intencionadament en la configuració del sistema o per maquinari, considereu canviar a l'aparell suggerit.",
         "noAudioSignalDialInDesc": "També podeu marcar usant:",
         "noAudioSignalDialInLinkDesc": "Números de marcatge",
+        "noAudioSignalSwitchTo": "Canvia a {{deviceLabel}}",
         "noAudioSignalTitle": "No entra cap so pel vostre micròfon!",
         "noiseSuppression": "Supressió de soroll",
         "noisyAudioInputDesc": "Sembla que el vostre micròfon fa soroll, considereu de silenciar-lo o canviar l'aparell.",
@@ -1647,14 +1906,16 @@
         "onWithRecording": "També es disposarà d'una transcripció després de la reunió.",
         "openClosedCaptions": "Obre els subtítols",
         "original": "Original",
-        "sourceLanguageDesc": "La llengua actual de la reunió és <b>{{sourceLanguage}}</b>. <br/> Podeu canviar-la",
+        "sourceLanguageDesc": "La llengua actual de la reunió és <0>{{sourceLanguage}}</0>. <1/> Podeu canviar-la",
         "sourceLanguageHere": "aquí",
         "start": "Activa els subtítols",
         "stop": "Desactiva els subtítols",
+        "stoppedForE2EE": "Els subtítols s'han desactivat perquè el xifratge d'extrem a extrem està activat.",
         "subtitles": "Subtítols",
         "subtitlesOff": "Inactiu",
         "tr": "TR",
-        "translateTo": "Tradueix a:"
+        "translateTo": "Tradueix a:",
+        "unavailableWithE2EE": "La transcripció no està disponible mentre estigui activat el xifratge d'extrem a extrem."
     },
     "unpinParticipant": "{{participantName}} - No fixis",
     "userMedia": {
@@ -1708,18 +1969,14 @@
         "mirrorVideo": "Clona el meu vídeo",
         "moderator": "Moderador",
         "mute": "El participant està silenciat",
+        "muteForMe": "Silencia per a mi",
         "muted": "Silenciat",
         "pinToStage": "Fixa a l'escena",
-        "receivingTranslatedAudio": "Esteu rebent àudio traduït",
         "remoteControl": "Inicia o atura el control remot",
         "screenSharing": "El participant està compartint la pantalla",
         "show": "Mostra-ho en l'escena",
         "showSelfView": "Mostra la visualització d'un mateix",
-        "translationEnabledForYou": "Traducció habilitada",
-        "translationOnAndReceiving": "Traducció activa · recepció",
-        "translationStillListening": "{{count}} participant encara escolta la traducció — espereu abans de parlar",
-        "translationStillListeningShort": "{{num}} encara escolten",
-        "translationStillListening_plural": "{{count}} participants encara estan escoltant la traducció — espereu abans de parlar",
+        "unmuteForMe": "No silenciïs per mi",
         "unpinFromStage": "Deixa de fixar",
         "verify": "Verifica el participant",
         "videoMuted": "La càmera està desactivada",
@@ -1763,6 +2020,7 @@
             "title": "S'està unint a la reunió",
             "wishToSpeak": "Si voleu parlar aixequeu la mà a sota i espereu l'aprovació del moderador."
         },
+        "labelAccessibilityText": "Nombre d'espectadors",
         "labelTooltip": "Nombre d'espectadors: {{count}}",
         "notification": {
             "demoteDescription": "Enviat aquí per {{actor}}, aixequeu la mà per a participar",
@@ -1775,6 +2033,20 @@
             "title": "Sou un espectador de la reunió"
         },
         "waitingMessage": "Entrareu a la reunió tan aviat com estigui en directe!"
+    },
+    "voiceAgents": {
+        "allow": "Permet",
+        "consentDescription": "L'agent només escolta els participants que ho permeten. Si ho permeteu, us escoltarà i sentireu les seves respostes.",
+        "consentDescriptionMuted": "L'agent només escolta els participants que ho permeten. Si ho permeteu, us escoltarà i sentireu les seves respostes. Esteu silenciat fins que decidiu.",
+        "consentTitle": "{{name}} s'ha unit com a agent d'IA",
+        "e2eeUnsupportedDescription": "Els agents d'IA no poden participar en reunions xifrades d'extrem a extrem. Desactiveu el xifratge d'extrem a extrem per a permetre que l'agent escolti i sigui escoltat.",
+        "e2eeUnsupportedTitle": "{{name}} no està disponible",
+        "labelTooltip": "Agent d'IA a la reunió: {{names}}",
+        "labelTooltipAllow": "Agent d'IA a la reunió: {{names}}. Feu clic per a deixar que us escolti.",
+        "labelTooltipE2EE": "Agent d'IA a la reunió: {{names}}. No disponible mentre la reunió estigui xifrada d'extrem a extrem.",
+        "nativeTitle": "Agent d'IA a la reunió",
+        "notNow": "Ara no",
+        "thumbnailTooltip": "Agent d'IA"
     },
     "volumeSlider": "Control lliscant de volum",
     "welcomepage": {
@@ -1802,7 +2074,6 @@
         "join": "CREA / ENTRA",
         "logo": {
             "calendar": "Logotip del Calendari",
-            "desktopPreviewThumbnail": "Miniatura de visualització prèvia de l'escriptori",
             "googleLogo": "Logotip de Google",
             "logoDeepLinking": "Logotip de Jitsi Meet",
             "microsoftLogo": "Logotip de Microsoft",
@@ -1812,7 +2083,7 @@
         "mobileDownLoadLinkAndroid": "Baixa l'aplicació per a Android",
         "mobileDownLoadLinkFDroid": "Baixa l'aplicació per a F-Droid",
         "mobileDownLoadLinkIos": "Baixa l'aplicació per a iOS",
-        "moderatedMessage": "O <a href=\"{{url}}\" rel=\"noopener noreferrer\" target=\"_blank\">reserveu un URL per a la reunió</a>amb antelació si sou l'únic moderador.",
+        "moderatedMessage": "O <0>reserveu un URL per a la reunió</0>amb antelació si sou l'únic moderador.",
         "privacy": "Privadesa",
         "recentList": "Recents",
         "recentListDelete": "Suprimeix l'entrada",

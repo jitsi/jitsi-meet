@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -25,6 +25,7 @@ interface IProps {
  */
 const ChatSearchBar = ({ t }: IProps) => {
     const dispatch = useDispatch();
+    const [ focused, setFocused ] = useState(false);
     const query = useSelector((state: IReduxState) => getChatSearchQuery(state));
     const matches = useSelector((state: IReduxState) => getChatSearchMatches(state));
     const matchIndex = useSelector((state: IReduxState) => getChatSearchMatchIndex(state));
@@ -52,22 +53,36 @@ const ChatSearchBar = ({ t }: IProps) => {
         dispatch(setChatSearchMatchIndex((matchIndex + 1) % matches.length));
     }, [ dispatch, matchIndex, matches.length ]);
 
+    const _onFocus = useCallback(() => setFocused(true), []);
+    const _onBlur = useCallback(() => setFocused(false), []);
+
     const _onSubmitEditing = useCallback(() => {
         _onNext();
     }, [ _onNext ]);
 
+    const searchPlaceholder = t('chat.search.placeholder');
+    const previousLabel = t('chat.search.previous');
+    const nextLabel = t('chat.search.next');
+
     return (
-        <View style = { styles.searchBarContainer as ViewStyle }>
+        <View
+            style = { [
+                styles.searchBarContainer,
+                focused && styles.searchBarContainerFocused
+            ] as ViewStyle[] }>
             <Input
+                accessibilityLabel = { searchPlaceholder }
                 clearable = { true }
                 customStyles = {{
                     clearButton: styles.searchClearButton,
                     container: styles.searchInputContainer,
                     input: styles.searchInput
                 }}
+                onBlur = { _onBlur }
                 onChange = { _onChangeText }
+                onFocus = { _onFocus }
                 onSubmitEditing = { _onSubmitEditing }
-                placeholder = { t('chat.search.placeholder') }
+                placeholder = { searchPlaceholder }
                 returnKeyType = 'search'
                 value = { query } />
             { hasQuery && (
@@ -81,6 +96,8 @@ const ChatSearchBar = ({ t }: IProps) => {
                             : t('chat.search.noResults') }
                     </Text>
                     <TouchableOpacity
+                        accessibilityLabel = { previousLabel }
+                        accessibilityRole = 'button'
                         disabled = { !hasMatches }
                         onPress = { _onPrevious }
                         style = { styles.searchBarNavButton as ViewStyle }>
@@ -90,6 +107,8 @@ const ChatSearchBar = ({ t }: IProps) => {
                             src = { IconArrowUp } />
                     </TouchableOpacity>
                     <TouchableOpacity
+                        accessibilityLabel = { nextLabel }
+                        accessibilityRole = 'button'
                         disabled = { !hasMatches }
                         onPress = { _onNext }
                         style = { styles.searchBarNavButton as ViewStyle }>

@@ -40,10 +40,16 @@ local is_healthcheck_room = util.is_healthcheck_room;
 local process_host_module = util.process_host_module;
 local is_admin = util.is_admin;
 local get_occupant_by_real_jid = util.get_occupant_by_real_jid;
+local presence_check_status = util.presence_check_status;
 
+local DISCO_INFO_NS = 'http://jabber.org/protocol/disco#info';
+local MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
 local BREAKOUT_ROOMS_IDENTITY_TYPE = 'breakout_rooms';
 -- Available breakout room functionality
 local RENAME_FEATURE = 'http://jitsi.org/protocol/breakout_rooms#rename';
+-- Advertised on the main virtual host, where this module is loaded, so clients show the setting that restricts joining
+-- a breakout room only where this module enforces it.
+local JOIN_PERMISSIONS_FEATURE = 'http://jitsi.org/protocol/breakout_rooms#join_permissions';
 -- only send at most this often updates on breakout rooms to avoid flooding.
 local BROADCAST_ROOMS_INTERVAL = .3;
 -- close conference after this amount of seconds if all leave.
@@ -73,6 +79,9 @@ local main_rooms_map = {};
 local cache = require 'util.cache';
 local switching_room_cache = cache.new(1000);
 
+-- How long, in seconds, a move that a moderator requested lets the participant join the target room.
+local MOVE_REQUEST_TTL = 30;
+
 -- Utility functions
 
 function get_main_room_jid(room_jid)
@@ -97,6 +106,39 @@ function get_room_from_jid(room_jid)
         host == main_muc_component_config
         and main_muc_service.get_room_from_jid(room_jid)
         or breakout_rooms_muc_service.get_room_from_jid(room_jid);
+end
+
+-- The moves that moderators requested are kept on the main room object (main_room.move_requests, not in _data so they
+-- are not saved), keyed by the real full JID of the participant. When the main room restricts joining breakout rooms
+-- (permissions.breakoutRoomJoinRestricted in the room metadata), a participant who is not a moderator can join a
+-- breakout room only through such a move. They go away with the main room.
+
+-- Remembers that a moderator moved a participant to a breakout room. Drops the moves of the room that expired.
+-- @param main_room - The main room
+-- @param participant_jid - The real full JID of the participant
+-- @param room_jid - The breakout room the participant is moved to
+function add_move_request(main_room, participant_jid, room_jid)
+    local now = os.time();
+    local move_requests = main_room.move_requests or {};
+
+    for jid, move_request in pairs(move_requests) do
+        if move_request.expires < now then
+            move_requests[jid] = nil;
+        end
+    end
+
+    move_requests[participant_jid] = {
+        room_jid = room_jid,
+        expires = now + MOVE_REQUEST_TTL
+    };
+    main_room.move_requests = move_requests;
+end
+
+-- Returns the move a moderator requested for a participant in the main room, if any.
+-- @param main_room - The main room
+-- @param participant_jid - The real full JID of the participant
+function get_move_request(main_room, participant_jid)
+    return main_room.move_requests and main_room.move_requests[participant_jid];
 end
 
 function send_json_msg(to_jid, json_msg)
@@ -176,6 +218,7 @@ function broadcast_breakout_rooms(room_jid)
         local json_msg, error = json.encode({
             type = BREAKOUT_ROOMS_IDENTITY_TYPE,
             event = JSON_TYPE_UPDATE_BREAKOUT_ROOMS,
+            joinRestricted = is_breakout_room_join_restricted(main_room),
             roomCounter = main_room._data.breakout_rooms_counter,
             rooms = rooms
         });
@@ -352,6 +395,12 @@ function on_message(event)
             return false
         end
 
+        -- Only participants of this conference (the main room or one of its breakout rooms) can be moved.
+        if not participant_jid or not get_occupant_by_real_jid(room, participant_jid) then
+            module:log('warn', 'Participant %s to move is not in %s', participant_jid, room.jid);
+            return false
+        end
+
         local json_msg, error = json.encode({
             type = BREAKOUT_ROOMS_IDENTITY_TYPE,
             event = JSON_TYPE_MOVE_TO_ROOM_REQUEST,
@@ -361,6 +410,11 @@ function on_message(event)
         if not json_msg then
             module:log('error', 'skip sending request room:%s error:%s', room.jid, error);
             return false
+        end
+
+        -- Returning to the main room is always allowed, only a move to a breakout room needs to be remembered.
+        if room._data.breakout_rooms[target_room_jid] then
+            add_move_request(room, participant_jid, target_room_jid);
         end
 
         send_json_msg(participant_jid, json_msg)
@@ -405,6 +459,14 @@ function on_occupant_joined(event)
 
     local main_room, main_room_jid = get_main_room(room.jid);
     local isFocus = is_admin(occupant.bare_jid);
+
+    -- The occupant is in the room a moderator moved them to, the move is used up.
+    local real_jid = event.stanza and event.stanza.attr.from;
+    local move_request = main_room and real_jid and get_move_request(main_room, real_jid);
+
+    if move_request and move_request.room_jid == room.jid then
+        main_room.move_requests[real_jid] = nil;
+    end
 
     if main_room and main_room._data.breakout_rooms_active then
         if not isFocus then
@@ -537,6 +599,8 @@ function on_main_room_destroyed(event)
     for breakout_room_jid in pairs(main_room._data.breakout_rooms or {}) do
         destroy_breakout_room(main_room, breakout_room_jid, event.reason)
     end
+
+    main_room.move_requests = nil;
 end
 
 -- Checks for a conflict with a JID in the switching_room_cache. In case of a conflict sends an error and returns true (the join is not allowed).
@@ -631,6 +695,86 @@ function on_occupant_pre_join_or_change(e)
     end
 end
 
+-- Returns true when the main room restricts joining breakout rooms to moderators and the moves they request.
+-- @param main_room - The main room
+function is_breakout_room_join_restricted(main_room)
+    local permissions = main_room.jitsiMetadata and main_room.jitsiMetadata.permissions;
+
+    return permissions and permissions.breakoutRoomJoinRestricted == true or false;
+end
+
+-- Returns true when the main room restricts joining breakout rooms and the occupant may not join the breakout room
+-- by themselves. A moderator of the main room can always join. Another occupant can join only a room that a moderator
+-- moved them to. Returning to the main room is not checked here, it is always allowed. The move is used up in
+-- on_occupant_joined, once the join succeeded, thus a join that another handler rejects can be retried.
+-- @param main_room - The main room
+-- @param room - The breakout room being joined
+-- @param from_jid - The real full JID of the occupant trying to join
+function is_breakout_room_join_blocked(main_room, room, from_jid)
+    if not is_breakout_room_join_restricted(main_room) then
+        return false;
+    end
+
+    if main_room:get_affiliation(jid_bare(from_jid)) == 'owner' then
+        return false;
+    end
+
+    local move_request = get_move_request(main_room, from_jid);
+
+    if move_request and move_request.room_jid == room.jid and move_request.expires >= os.time() then
+        return false;
+    end
+
+    return true;
+end
+
+-- This is a request to join a breakout room. When the main room restricts joining breakout rooms, a participant who
+-- is not a moderator needs a move from a moderator.
+function on_breakout_room_pre_join(e)
+    local room, stanza, origin = e.room, e.stanza, e.origin;
+    local occupant = e.dest_occupant or e.occupant;
+
+    if is_admin(occupant.bare_jid) then
+        return;
+    end
+
+    local main_room = get_main_room(room.jid);
+
+    if main_room and is_breakout_room_join_blocked(main_room, room, stanza.attr.from) then
+        origin.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Joining breakout rooms not allowed'));
+        return true;
+    end
+end
+
+-- Applies a change of the lobby of the main room to its breakout rooms.
+-- @param main_room - The main room
+-- @param members_only - Whether the main room is members-only now
+function on_main_room_members_only_changed(main_room, members_only)
+    for breakout_room_jid in pairs(main_room._data.breakout_rooms or {}) do
+        local breakout_room = breakout_rooms_muc_service.get_room_from_jid(breakout_room_jid);
+
+        if breakout_room then
+            if members_only then
+                -- Enabling the lobby makes the occupants of the main room its members. The ones in the breakout rooms
+                -- are in the meeting too, so they must not wait in the lobby when they return to the main room.
+                for _, occupant in breakout_room:each_occupant() do
+                    if (main_room:get_affiliation(occupant.bare_jid) or 'none') == 'none' then
+                        main_room:set_affiliation(true, occupant.bare_jid, 'member');
+                    end
+                end
+            end
+
+            -- Clients read the settings of a room again when it sends status 104. The moderators in the breakout room
+            -- then join or leave the lobby.
+            breakout_room:broadcast_message(
+                st.message({ type = 'groupchat', from = breakout_room.jid })
+                    :tag('x', { xmlns = MUC_USER_NS })
+                        :tag('status', { code = '104' })
+            );
+        end
+    end
+end
+
 -- Module operations
 
 -- operates on already loaded breakout rooms muc module
@@ -639,6 +783,10 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
 
     -- Advertise the breakout rooms component so clients can pick up the address and use it
     module:add_identity('component', BREAKOUT_ROOMS_IDENTITY_TYPE, breakout_rooms_muc_component_config);
+
+    -- No flow invites into a breakout room. Admitting from the lobby is an invite to the main room.
+    host_module:hook('muc-pre-invite', util.refuse_mediated_invite);
+    host_module:hook('muc-pre-decline', util.refuse_mediated_decline);
 
     -- Tag the disco#info response with available features of breakout rooms.
     host_module:hook('host-disco-info-node', function (event)
@@ -658,6 +806,7 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
     host_module:hook('muc-occupant-pre-leave', on_occupant_pre_leave);
     host_module:hook('muc-occupant-pre-join', on_occupant_pre_join_or_change);
     host_module:hook('muc-occupant-pre-change', on_occupant_pre_join_or_change);
+    host_module:hook('muc-occupant-pre-join', on_breakout_room_pre_join);
 
     host_module:hook('muc-disco#info', function (event)
         local room = event.room;
@@ -686,6 +835,20 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
         end
     end);
 
+    -- The client of a moderator joins the lobby when the room it is in reports members-only, so report the value of the
+    -- main room. Prosody reports the one stored in the breakout room, which is never set.
+    host_module:hook('muc-disco#info', function(event)
+        if event.room:get_members_only() then
+            event.reply:get_child('query', DISCO_INFO_NS):maptags(function(tag)
+                if tag.name == 'feature' and tag.attr.var == 'muc_open' then
+                    tag.attr.var = 'muc_membersonly';
+                end
+
+                return tag;
+            end);
+        end
+    end, -1); -- prosody adds the feature at 0
+
     host_module:hook("muc-config-form", function(event)
         local room = event.room;
         local _, main_room_jid = get_main_room(room.jid);
@@ -705,6 +868,16 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
         });
     end);
 
+    -- A breakout room cannot be made members-only through the room configuration form. The lobby belongs to the main
+    -- room and affiliations come from there, so prosody would remove the guests that are in the breakout room and
+    -- refuse the ones that are moved to it later. Turning the setting off is still allowed.
+    host_module:hook('muc-config-submitted/muc#roomconfig_membersonly', function(event)
+        if event.value then
+            module:log('warn', 'Ignoring members only for breakout room %s', event.room.jid);
+            return true;
+        end
+    end, 1); -- prosody handles it at 0
+
     local room_mt = breakout_rooms_muc_service.room_mt;
 
     room_mt.get_members_only = function(room)
@@ -716,6 +889,12 @@ function process_breakout_rooms_muc_loaded(breakout_rooms_muc, host_module)
         end
 
         return main_room.get_members_only(main_room)
+    end
+
+    -- The form is handled above, this is for all other callers. When prosody creates a room it sets the value that
+    -- get_members_only returns, so a breakout room created while the lobby is enabled would stay members-only.
+    room_mt.set_members_only = function()
+        return false;
     end
 
     -- we base affiliations (roles) in breakout rooms muc component to be based on the roles in the main muc
@@ -794,7 +973,38 @@ function process_main_muc_loaded(main_muc, host_module)
 
     host_module:hook('muc-occupant-pre-join', on_occupant_pre_join_or_change);
     host_module:hook('muc-occupant-pre-change', on_occupant_pre_join_or_change);
+
+    -- The main room sends status 104 when any of its settings change, both when a moderator enables or disables the
+    -- lobby and when a module does it.
+    host_module:hook('muc-broadcast-message', function(event)
+        local room, x = event.room, event.stanza:get_child('x', MUC_USER_NS);
+
+        if not presence_check_status(x, '104') then
+            return;
+        end
+
+        local members_only = room:get_members_only() or false;
+
+        if (room.breakout_rooms_members_only or false) ~= members_only then
+            room.breakout_rooms_members_only = members_only;
+            on_main_room_members_only_changed(room, members_only);
+        end
+    end);
+
+    -- The occupants of the breakout rooms do not receive the metadata of the main room, thus send them the
+    -- breakout room join restriction with the breakout rooms update when a moderator changes it.
+    host_module:hook('jitsi-metadata-updated', function(event)
+        local room = event.room;
+
+        if event.key == 'permissions' and room and room._data.breakout_rooms_active then
+            broadcast_breakout_rooms(room.jid);
+        end
+    end);
 end
+
+-- Added directly, not with jitsi-add-feature: mod_features_identity may load after this module on the same host, and
+-- the feature is then removed when this module is unloaded.
+module:add_feature(JOIN_PERMISSIONS_FEATURE);
 
 -- process or waits to process the main muc component
 process_host_module(main_muc_component_config, function(host_module, host)

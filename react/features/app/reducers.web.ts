@@ -1,7 +1,7 @@
 import '../base/devices/reducer';
 import '../base/premeeting/reducer';
-import '../custom-panel/reducer';
 import '../base/tooltip/reducer';
+import '../device-permissions/reducer';
 import '../e2ee/reducer';
 import '../face-landmarks/reducer';
 import '../feedback/reducer';
@@ -20,7 +20,6 @@ import '../screenshot-capture/reducer';
 import '../talk-while-muted/reducer';
 import '../time-timer/reducer';
 import '../virtual-background/reducer';
-import '../web-hid/reducer';
 import '../file-sharing/reducer';
 
 import './reducers.any';

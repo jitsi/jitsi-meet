@@ -7,9 +7,11 @@ import { useDispatch, useSelector } from 'react-redux';
 import { createPollEvent } from '../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../analytics/functions';
 import { IReduxState } from '../../app/types';
+import { isServerFeatureSupported } from '../../base/connection/functions';
 import { getLocalParticipant } from '../../base/participants/functions';
 import { savePoll } from '../actions';
-import { hasIdenticalAnswers } from '../functions';
+import { ANSWERS_LIMIT, POLLS_SINGLE_ANSWER_FEATURE } from '../constants';
+import { getPollAnswersToSend, hasIdenticalAnswers } from '../functions';
 import { IAnswerData, IPollData } from '../types';
 
 /**
@@ -34,6 +36,9 @@ export type AbstractProps = InputProps & {
     removeAnswer: (index: number) => void;
     setAnswer: (index: number, value: IAnswerData) => void;
     setQuestion: (question: string) => void;
+    setSingleAnswer: (singleAnswer: boolean) => void;
+    showSingleAnswer: boolean;
+    singleAnswer: boolean;
     t: Function;
 };
 
@@ -86,6 +91,12 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
     const [ answers, setAnswers ] = useState(answerResults);
 
+    const [ singleAnswer, setSingleAnswer ] = useState(Boolean(editingPoll?.[1].singleAnswer));
+
+    const showSingleAnswer = useSelector(
+        (state: IReduxState) => Boolean(state['features/base/config'].showPollSingleAnswerSetting)
+            && isServerFeatureSupported(state, POLLS_SINGLE_ANSWER_FEATURE));
+
     const setAnswer = useCallback((i: number, answer: IAnswerData) => {
         setAnswers(currentAnswers => {
             const newAnswers = [ ...currentAnswers ];
@@ -97,6 +108,9 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
     }, [ answers ]);
 
     const addAnswer = useCallback((i?: number) => {
+        if (answers.length >= ANSWERS_LIMIT) {
+            return;
+        }
         const newAnswers: Array<IAnswerData> = [ ...answers ];
 
         sendAnalytics(createPollEvent('option.added'));
@@ -126,16 +140,22 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
     const localParticipant = useSelector(getLocalParticipant);
 
+    // Check if the poll create form can be submitted i.e. if the send button should be disabled.
+    const isSubmitDisabled
+        = question.trim().length <= 0 // If no question is provided
+        || answers.filter(answer => answer.name.trim().length > 0).length < 2 // If not enough options are provided
+        || hasIdenticalAnswers(answers); // If duplicate options are provided
+
     const onSubmit = useCallback(ev => {
         if (ev) {
             ev.preventDefault();
         }
 
-        const filteredAnswers = answers.filter(answer => answer.name.trim().length > 0);
-
-        if (filteredAnswers.length < 2) {
+        if (isSubmitDisabled) {
             return;
         }
+
+        const filteredAnswers = getPollAnswersToSend(answers);
 
         dispatch(savePoll({
             changingVote: false,
@@ -144,6 +164,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
             lastVote: null,
             question,
             answers: filteredAnswers,
+            singleAnswer,
             saved: true,
             editing: false,
             pollId: editingPoll ? editingPoll[0] : pollId
@@ -153,13 +174,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
         setCreateMode(false);
 
-    }, [ conference, question, answers ]);
-
-    // Check if the poll create form can be submitted i.e. if the send button should be disabled.
-    const isSubmitDisabled
-        = question.trim().length <= 0 // If no question is provided
-        || answers.filter(answer => answer.name.trim().length > 0).length < 2 // If not enough options are provided
-        || hasIdenticalAnswers(answers); // If duplicate options are provided
+    }, [ conference, isSubmitDisabled, question, answers, singleAnswer ]);
 
     const { t } = useTranslation();
 
@@ -175,6 +190,9 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
         setAnswer = { setAnswer }
         setCreateMode = { setCreateMode }
         setQuestion = { setQuestion }
+        setSingleAnswer = { setSingleAnswer }
+        showSingleAnswer = { showSingleAnswer }
+        singleAnswer = { singleAnswer }
         t = { t } />);
 
 };

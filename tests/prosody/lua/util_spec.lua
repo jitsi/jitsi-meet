@@ -104,10 +104,22 @@ package.preload['util.jid'] = function()
     }
 end
 
+-- Every cache that util.lib.lua creates, so that a test can count what the module keeps.
+local caches = {}
+
+local function cached_entries()
+    local count = 0
+    for _, t in ipairs(caches) do
+        for _ in pairs(t) do count = count + 1 end
+    end
+    return count
+end
+
 package.preload['util.cache'] = function()
     return {
         new = function(_size)
             local t = {}
+            caches[#caches + 1] = t
             return {
                 get = function(_, k) return t[k] end,
                 set = function(_, k, v) t[k] = v end,
@@ -154,6 +166,7 @@ local mod = { host = "test.example.com" }
 
 mod.log = function() end
 mod.get_option_string = function(_, _key, default) return default end
+mod.get_option_number = function(_, _key, default) return default end
 
 mod.get_option_set = function(_, key, default)
     -- Populate the sets inspected by is_moderated() with test fixtures.
@@ -251,6 +264,27 @@ describe("util.lib", function()
 
         it("returns true when string equals suffix exactly", function()
             assert.is_true(M.ends_with("abc", "abc"))
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    describe("strip_jwt_signature", function()
+        it("returns nil for nil token", function()
+            assert.is_nil(M.strip_jwt_signature(nil))
+        end)
+
+        it("removes the signature from a JWT", function()
+            assert.equal("eyJhbGciOiJIUzI1NiJ9.eyJyb29tIjoiKiJ9",
+                M.strip_jwt_signature("eyJhbGciOiJIUzI1NiJ9.eyJyb29tIjoiKiJ9.c2lnbmF0dXJl"))
+        end)
+
+        it("keeps only the first two parts of a JWE", function()
+            assert.equal("aGVhZGVy.a2V5", M.strip_jwt_signature("aGVhZGVy.a2V5.aXY.Y2lwaGVy.dGFn"))
+        end)
+
+        it("redacts a value that is not a JWT", function()
+            assert.equal("[redacted]", M.strip_jwt_signature("not-a-jwt"))
+            assert.equal("[redacted]", M.strip_jwt_signature("header.payload"))
         end)
     end)
 
@@ -443,8 +477,9 @@ describe("util.lib", function()
             assert.equal(jid, M.room_jid_match_rewrite(jid))
         end)
 
-        it("handles host-only JID (no node) — stores id in roomless_iqs and rewrites host", function()
-            local stanza = { attr = { id = "iq-roomless-1", to = "conference.foo.test.example.com" } }
+        it("rewrites a host-only JID (no node) to the MUC domain", function()
+            local stanza = { name = "iq", attr = { type = "get", id = "iq-roomless-1",
+                from = "user@test.example.com/r", to = "conference.foo.test.example.com" } }
             local result = M.room_jid_match_rewrite("conference.foo.test.example.com", stanza)
             -- No node → only host is rewritten
             assert.equal(MUC_DOMAIN, result)
@@ -486,13 +521,212 @@ describe("util.lib", function()
             assert.equal(jid, M.internal_room_jid_match_rewrite(jid))
         end)
 
-        it("resolves a roomless IQ stored by room_jid_match_rewrite", function()
-            local stanza = { attr = { id = "iq-roomless-2", to = "conference.bar.test.example.com" } }
-            -- Trigger storage of the roomless IQ
-            M.room_jid_match_rewrite("conference.bar.test.example.com", stanza)
-            -- internal_room_jid_match_rewrite should return the stored value
-            local result = M.internal_room_jid_match_rewrite("anything@" .. MUC_DOMAIN, stanza)
-            assert.equal("conference.bar.test.example.com", result)
+        describe("roomless IQs", function()
+            local VIRTUAL_HOST = "conference.bar.test.example.com"
+            local REQUESTER = "user@test.example.com/r"
+
+            local function request(id, attrs)
+                local attr = { type = "get", id = id, from = REQUESTER, to = VIRTUAL_HOST }
+                for k, v in pairs(attrs or {}) do attr[k] = v end
+                return { name = "iq", attr = attr }
+            end
+
+            local function reply(id, attrs)
+                local attr = { type = "result", id = id, from = MUC_DOMAIN, to = REQUESTER }
+                for k, v in pairs(attrs or {}) do attr[k] = v end
+                return { name = "iq", attr = attr }
+            end
+
+            -- Sends the request through room_jid_match_rewrite the way the pre-* hook does
+            local function send(stanza)
+                M.room_jid_match_rewrite(stanza.attr.to, stanza)
+            end
+
+            it("maps the reply from the MUC host back to the virtual address, once", function()
+                send(request("roomless-1"))
+                assert.equal(VIRTUAL_HOST, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-1")))
+                assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-1")))
+            end)
+
+            it("maps an error reply too", function()
+                send(request("roomless-2", { type = "set" }))
+                assert.equal(VIRTUAL_HOST,
+                    M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-2", { type = "error" })))
+            end)
+
+            it("does not map a reply addressed to another session", function()
+                send(request("roomless-3"))
+                local other = reply("roomless-3", { to = "other@test.example.com/r" })
+                assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, other))
+                -- the entry of the requester is still there
+                assert.equal(VIRTUAL_HOST, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-3")))
+            end)
+
+            it("does not touch a stanza from another JID that has the same id", function()
+                send(request("roomless-4"))
+                local sender = "other@test.example.com/r"
+                local stanza = { name = "iq", attr = { type = "result", id = "roomless-4", from = sender, to = REQUESTER } }
+                assert.equal(sender, M.internal_room_jid_match_rewrite(sender, stanza))
+                local message = { name = "message", attr = { id = "roomless-4", from = MUC_DOMAIN, to = REQUESTER } }
+                assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, message))
+            end)
+
+            it("does not map a get or set from the MUC host", function()
+                send(request("roomless-5"))
+                assert.equal(MUC_DOMAIN,
+                    M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-5", { type = "set" })))
+            end)
+
+            it("remembers only iq get and set", function()
+                send(request("roomless-6", { type = "result" }))
+                send({ name = "message", attr = { id = "roomless-7", from = REQUESTER, to = VIRTUAL_HOST } })
+                assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-6")))
+                assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-7")))
+            end)
+
+            it("does not remember a host-only JID that is not the stanza's to", function()
+                -- e.g. a JID taken from a child element of an IQ to another user
+                local stanza = request("roomless-8", { to = "other@test.example.com/r" })
+                M.room_jid_match_rewrite(VIRTUAL_HOST, stanza)
+                assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-8")))
+                assert.equal(REQUESTER, M.internal_room_jid_match_rewrite(REQUESTER, stanza))
+            end)
+
+            it("does not remember a request without a from", function()
+                local stanza = request("roomless-9")
+                stanza.attr.from = nil
+                send(stanza)
+                assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply("roomless-9")))
+            end)
+        end)
+    end)
+
+    -- -----------------------------------------------------------------------
+    -- The caches keep the JIDs they see. A valid JID has three parts of at most
+    -- 1023 bytes each, so a longer value is processed but not kept.
+    -- -----------------------------------------------------------------------
+    describe("JID caches", function()
+        local LONG = string.rep("a", 4000)
+
+        it("keep a room JID", function()
+            local before = cached_entries()
+            M.room_jid_split_subdomain("cached-room@conference.foo.test.example.com")
+            assert.equal(before + 1, cached_entries())
+        end)
+
+        it("do not keep a room JID that is longer than a valid JID", function()
+            local before = cached_entries()
+            local long_jid = LONG .. "@conference.foo.test.example.com"
+
+            local node, host, _, subdomain = M.room_jid_split_subdomain(long_jid)
+            assert.equal(LONG, node)
+            assert.equal("conference.foo.test.example.com", host)
+            assert.equal("foo", subdomain)
+            assert.equal("[foo]" .. LONG .. "@" .. MUC_DOMAIN, M.room_jid_match_rewrite(long_jid))
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("keep a room JID that has the length of the longest valid JID", function()
+            local host = "conference.foo.test.example.com"
+            local longest = string.rep("b", 3071 - #host - 1) .. "@" .. host
+            assert.equal(3071, #longest)
+
+            local before = cached_entries()
+            M.room_jid_split_subdomain(longest)
+            assert.equal(before + 1, cached_entries())
+        end)
+
+        it("do not keep a room JID that is one byte longer than the longest valid JID", function()
+            local host = "conference.foo.test.example.com"
+            local too_long = string.rep("c", 3072 - #host - 1) .. "@" .. host
+            assert.equal(3072, #too_long)
+
+            local before = cached_entries()
+            M.room_jid_split_subdomain(too_long)
+            assert.equal(before, cached_entries())
+        end)
+
+        it("do not keep an internal room JID that is longer than a valid JID", function()
+            local before = cached_entries()
+
+            assert.equal(LONG .. "@" .. MUC_PREFIX .. ".foo." .. MUC_BASE,
+                M.internal_room_jid_match_rewrite("[foo]" .. LONG .. "@" .. MUC_DOMAIN))
+            assert.equal(LONG .. "@other.domain.com",
+                M.internal_room_jid_match_rewrite(LONG .. "@other.domain.com"))
+            -- on the MUC host, with a node that has no [subdomain] prefix
+            assert.equal(LONG .. "@" .. MUC_DOMAIN,
+                M.internal_room_jid_match_rewrite(LONG .. "@" .. MUC_DOMAIN))
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("do not keep a room node that is longer than a JID part", function()
+            local before = cached_entries()
+
+            local subdomain, room = M.extract_subdomain("[bar]" .. LONG)
+            assert.equal("bar", subdomain)
+            assert.equal(LONG, room)
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("keep a room node that has the length of the longest JID part", function()
+            local longest = "[bar]" .. string.rep("d", 1023 - #"[bar]")
+            assert.equal(1023, #longest)
+
+            local before = cached_entries()
+            M.extract_subdomain(longest)
+            assert.equal(before + 1, cached_entries())
+        end)
+
+        it("do not keep a room node that is one byte longer than the longest JID part", function()
+            local too_long = "[bar]" .. string.rep("e", 1024 - #"[bar]")
+            assert.equal(1024, #too_long)
+
+            local before = cached_entries()
+            local subdomain, room = M.extract_subdomain(too_long)
+            assert.equal("bar", subdomain)
+            assert.equal(string.rep("e", 1024 - #"[bar]"), room)
+            assert.equal(before, cached_entries())
+        end)
+
+        it("do not keep a missing room JID", function()
+            local before = cached_entries()
+
+            assert.is_nil(M.room_jid_match_rewrite(nil))
+            assert.is_nil((M.room_jid_split_subdomain(nil)))
+
+            assert.equal(before, cached_entries())
+        end)
+
+        it("keep a roomless IQ whose id has the length of the longest JID part", function()
+            local virtual_host = "conference.qux.test.example.com"
+            local requester = "user@test.example.com/r"
+            local id = string.rep("j", 1023)
+
+            local request = { name = "iq", attr = { type = "get", id = id, from = requester, to = virtual_host } }
+            assert.equal(MUC_DOMAIN, M.room_jid_match_rewrite(virtual_host, request))
+
+            local reply = { name = "iq", attr = { type = "result", id = id, from = MUC_DOMAIN, to = requester } }
+            assert.equal(virtual_host, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply))
+        end)
+
+        it("do not keep a roomless IQ whose id is longer than a JID part", function()
+            local virtual_host = "conference.baz.test.example.com"
+            local requester = "user@test.example.com/r"
+            local long_id = string.rep("i", 1024)
+
+            -- the host itself is kept, so look it up once before the count
+            M.room_jid_split_subdomain(virtual_host)
+            local before = cached_entries()
+
+            local request = { name = "iq", attr = { type = "get", id = long_id, from = requester, to = virtual_host } }
+            assert.equal(MUC_DOMAIN, M.room_jid_match_rewrite(virtual_host, request))
+            assert.equal(before, cached_entries())
+
+            local reply = { name = "iq", attr = { type = "result", id = long_id, from = MUC_DOMAIN, to = requester } }
+            assert.equal(MUC_DOMAIN, M.internal_room_jid_match_rewrite(MUC_DOMAIN, reply))
         end)
     end)
 
@@ -808,8 +1042,16 @@ describe("util.lib", function()
 
     describe("is_focus", function()
 
-        it("nick ending in /focus returns true", function()
+        it("nick with resource focus returns true", function()
             assert.is_true(M.is_focus("room@conference.example.com/focus"))
+        end)
+
+        it("nick whose resource only ends in /focus returns false", function()
+            assert.is_false(M.is_focus("room@conference.example.com/probe/focus"))
+        end)
+
+        it("nil returns false", function()
+            assert.is_false(M.is_focus(nil))
         end)
 
         it("plain /focus string returns true", function()

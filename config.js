@@ -145,6 +145,18 @@ var config = {
     // Disables polls feature.
     // disablePolls: false,
 
+    // Shows/hides the "Allow only one answer" option when creating a poll. The option is sent with
+    // lib-jitsi-meet's createPoll and enforced by the mod_polls_component prosody module, thus the option is shown
+    // only when this is enabled and the server advertises that support. With visitors, enable it only once the
+    // main and all visitor prosodies run a mod_polls_component with single answer support: an old visitor node
+    // shows checkboxes and keeps multi-answer votes locally.
+    // showPollSingleAnswerSetting: false,
+
+    // Shows/hides the "End poll" button for the poll's creator and moderators. Closing a poll is enforced by
+    // the mod_polls_component prosody module, thus the button is shown only when this is enabled and the server
+    // advertises that support.
+    // showEndPollButton: false,
+
     // Disables chat feature entirely including notifications, sounds, and private messages.
     // disableChat: false,
 
@@ -157,8 +169,23 @@ var config = {
     // Disables self-view settings in UI
     // disableSelfViewSettings: false,
 
-    // Shows/hides the moderator setting for chat permissions.
+    // Shows/hides the moderator settings that restrict group chat and private chat to the participants with the
+    // `send-groupchat` and `send-private-message` permissions. The restrictions are enforced by the
+    // mod_filter_messages prosody module, thus the settings are shown only when this is enabled and the server
+    // advertises that module. The server advertises features with mod_features_identity on the main virtual host.
     // showChatPermissionsModeratorSetting: false,
+
+    // Shows/hides the moderator setting that restricts video sharing to the participants with the
+    // `share-video` permission. The restriction is enforced by the mod_filter_messages prosody module, thus the
+    // setting is shown only when this is enabled and the server advertises that module. Load it on the main MUC
+    // component and on the breakout rooms MUC component.
+    // showSharedVideoPermissionsModeratorSetting: false,
+
+    // Shows/hides the moderator setting that restricts joining a breakout room to the room a moderator
+    // assigns. The restriction is enforced by the mod_muc_breakout_rooms prosody module, thus the setting is shown
+    // only when this is enabled and the server advertises that support. Older clients still show Join while
+    // the restriction is on: the server refuses that join and lib-jitsi-meet moves them back to the main room.
+    // showBreakoutRoomJoinPermissionsModeratorSetting: false,
 
     // screenshotCapture : {
     //      Enables the screensharing capture feature.
@@ -190,6 +217,15 @@ var config = {
 
     // audioLevelsInterval: 200,
 
+    // Speaker (audio output device) switching.
+    // audioOutput: {
+    //     // Switches the speaker through lib-jitsi-meet's audio output manager, which waits for every audio element
+    //     // to switch, keeps the previous speaker when none could, and reports the participants that did not switch.
+    //     manager: false,
+    //     // With the manager, how long switching an audio element may take before it counts as failed, in ms.
+    //     switchTimeout: 5000,
+    // },
+
     // Enabling this will run the lib-jitsi-meet no audio detection module which
     // will notify the user if the current selected microphone has no audio
     // input and will suggest another valid device if one is present.
@@ -219,6 +255,9 @@ var config = {
 
     // Start calls with audio muted. Unlike the option above, this one is only
     // applied locally. FIXME: having these 2 options is confusing.
+    // This option is not read from config.js by the main app; the value comes
+    // from the URL hash (#config.startWithAudioMuted=true) or the user's saved
+    // settings.
     // startWithAudioMuted: false,
 
     // Enabling it (with #params) will disable local audio output of remote
@@ -251,10 +290,28 @@ var config = {
     //     // element volume cannot be lowered there.
     //     duckedVolume: 0.15,
     //
-    //     // Whether to process the bridge's translated-source sending notifications, which drive the
-    //     // per-participant "receiving translated audio" indicator. Off by default until the bridge
-    //     // emits stop notifications as well as start ones.
-    //     enableSendingChangeEvents: false,
+    //     // Target languages offered in the audio-translation picker, as the codes the
+    //     // deployment's speech-to-speech translation provider accepts (they are sent to the
+    //     // bridge verbatim, and the translated track is named <source>.<code>). Defaults to the
+    //     // 13 languages every provider supports: en, es, pt, fr, de, it, ru, zh, ja, ko, hi, id,
+    //     // vi. Extend this only if the translation service accepts more: a language the
+    //     // provider rejects is dropped server-side and the picker entry produces no audio.
+    //     // A code must be 1-20 ASCII letters: prosody's audio-translation component refuses any
+    //     // other language with bad-request, and one bad code in a meeting-wide request fails
+    //     // translation for every speaker, so region or script tags ('pt-BR') and codes like
+    //     // 'pt_BR' are dropped from the list with a warning. A list that is
+    //     // set but leaves nothing usable offers no language at all, with a warning, rather
+    //     // than the defaults. Codes outside the default list are labelled with the language's
+    //     // own name where the platform has Intl.DisplayNames (browsers; the mobile apps do not),
+    //     // else with the English name from lang/translation-languages.json. Same keys as
+    //     // transcription.translationLanguages.
+    //     translationLanguages: [ 'en', 'es', 'fr', 'nl' ],
+    //
+    //     // Languages from the offered list to pin to the top of the picker, in this order. Unlike
+    //     // transcription.translationLanguagesHead this only reorders: a head entry that is not
+    //     // in the offered list is ignored, so it cannot add a language the provider may reject,
+    //     // and it takes the list's spelling.
+    //     translationLanguagesHead: [ 'en' ],
     // },
 
     // Noise suppression configuration. By default rnnoise is used. Optionally Krisp
@@ -342,7 +399,7 @@ var config = {
     //     // Specifies whether participants in speaker stats should be ordered or not, and with what priority.
     //     // 'role', <- Moderators on top.
     //     // 'name', <- Alphabetically by name.
-    //     // 'hasLeft', <- The ones that have left in the bottom.
+    //     // 'hasLeft', <- The ones that have left in the bottom. Always applied first, regardless of its position.
     //     order: [
     //         'role',
     //         'name',
@@ -359,7 +416,7 @@ var config = {
     // speakerStatsOrder: [
     //  'role', <- Moderators on top
     //  'name', <- Alphabetically by name
-    //  'hasLeft', <- The ones that have left in the bottom
+    //  'hasLeft', <- The ones that have left in the bottom. Always applied first, regardless of its position
     // ], <- the order of the array elements determines priority
 
     // How many participants while in the tile view mode, before the receiving video quality is reduced from HD to SD.
@@ -389,6 +446,9 @@ var config = {
 
     // Start calls with video muted. Unlike the option above, this one is only
     // applied locally. FIXME: having these 2 options is confusing.
+    // This option is not read from config.js by the main app; the value comes
+    // from the URL hash (#config.startWithVideoMuted=true) or the user's saved
+    // settings.
     // startWithVideoMuted: false,
 
     // Desktop sharing
@@ -447,6 +507,15 @@ var config = {
     //    // consentLearnMoreLink: 'https://jitsi.org/meet/consent',
     // },
 
+    // Voice agents: server-side AI participants provisioned through the voice-agent API.
+    // voiceAgents: {
+    //     // Ask each participant before an agent may hear them (they are muted until they decide, and only
+    //     // participants who allow the agent hear it). By default agents are let in without asking.
+    //     // requireConsent: false,
+    //     // Link for the consent dialog's "Learn more" link.
+    //     // consentLearnMoreLink: 'https://jitsi.org/meet/consent',
+    // },
+
     // recordingService: {
     //     // When integrations like dropbox are enabled only that will be shown,
     //     // by enabling fileRecordingsServiceEnabled, we show both the integrations
@@ -482,6 +551,10 @@ var config = {
     // },
 
     // Customize the Live Streaming dialog. Can be modified for a non-YouTube provider.
+    // When googleApiApplicationClientID is set, termsLink and dataPrivacyLink default to YouTube/Google
+    // links, and validatorRegExpString defaults to the 4-group YouTube key format.
+    // When googleApiApplicationClientID is not set, termsLink and dataPrivacyLink are not shown by default
+    // unless configured here, and validatorRegExpString defaults to accepting RTMP/RTMPS URLs and stream keys.
     // liveStreaming: {
     //    // Whether to enable live streaming or not.
     //    enabled: false,
@@ -619,7 +692,6 @@ var config = {
     //          ultraHd: 4000000,
     //          ssHigh: 2500000
     //      },
-    //      scalabilityModeEnabled: true,
     //      useSimulcast: false,
     //      useKSVC: true
     //    },
@@ -631,8 +703,7 @@ var config = {
     //          fullHd: 3000000,
     //          ultraHd: 6000000,
     //          ssHigh: 2500000
-    //      },
-    //      scalabilityModeEnabled: true
+    //      }
     //    },
     //    vp8: {
     //      maxBitratesVideo: {
@@ -642,8 +713,7 @@ var config = {
     //          fullHd: 3000000,
     //          ultraHd: 6000000,
     //          ssHigh: 2500000
-    //      },
-    //      scalabilityModeEnabled: false
+    //      }
     //    },
     //    vp9: {
     //      maxBitratesVideo: {
@@ -654,7 +724,6 @@ var config = {
     //          ultraHd: 5000000,
     //          ssHigh: 2500000
     //      },
-    //      scalabilityModeEnabled: true,
     //      useSimulcast: false,
     //      useKSVC: true
     //    },
@@ -690,7 +759,7 @@ var config = {
     // Disables or enables RTX (RFC 4588) (defaults to false).
     // disableRtx: false,
 
-    // Moves all Jitsi Meet 'beforeunload' logic (cleanup, leaving, disconnecting, etc) to the 'unload' event.
+    // Moves all Jitsi Meet 'beforeunload' logic (cleanup, leaving, disconnecting, etc) to the 'pagehide' event.
     // disableBeforeUnloadHandlers: true,
 
     // Disables or enables TCC support in this client (default: enabled).
@@ -716,7 +785,7 @@ var config = {
     // Use TURN/UDP servers for the jitsi-videobridge connection (by default
     // we filter out TURN/UDP because it is usually not needed since the
     // bridge itself is reachable via UDP)
-    // useTurnUdp: false
+    // useTurnUdp: false,
 
     // Enable support for encoded transform in supported browsers. This allows
     // E2EE to work in Safari if the corresponding flag is enabled in the browser.
@@ -747,9 +816,6 @@ var config = {
 
     // Require users to always specify a display name.
     // requireDisplayName: true,
-
-    // Enables webhid functionality for Audio.
-    // enableWebHIDFeature: false,
 
     // DEPRECATED! Use 'welcomePage.disabled' instead.
     // Whether to use a welcome page or not. In case it's false a random room
@@ -789,6 +855,15 @@ var config = {
     // Disable initial browser getUserMedia requests.
     // This is useful for scenarios where users might want to start a conference for screensharing only
     // disableInitialGUM: false,
+
+    // Disables the dialog that guides the user through unblocking the microphone or camera, in the browser or in the
+    // OS settings, after access was denied.
+    // disablePermissionGuidanceDialog: false,
+
+    // Disables the dialog that explains why the microphone and camera are needed before the browser asks for
+    // access, on the pre-join screen and when unmuting. Unless this option is set, the pre-join and lobby screens show
+    // the device status only for a problem that no dialog explains.
+    // disablePermissionPromptDialog: false,
 
     // Enabling the close page will ignore the welcome page redirection when
     // a call is hangup.
@@ -841,7 +916,10 @@ var config = {
 
     // Picture-in-Picture configuration.
     // pip: {
-    //     // Enable Picture-in-Picture for browser meetings. Opt-in, defaults to false.
+    //     // Enable Picture-in-Picture for browser meetings. Opt-in, defaults to false. Leave it unset to let
+    //     // users turn browser PiP on or off for themselves from the Experimental tab of the settings dialog;
+    //     // their browser remembers the choice. A value set here, through URL parameters or the iframe API is
+    //     // final and hides that setting.
     //     enableBrowserPiP: false,
     //     // Disable Picture-in-Picture entirely. Defaults to false.
     //     disabled: false,
@@ -866,19 +944,34 @@ var config = {
 
     // Configs for prejoin page.
     // prejoinConfig: {
+    //     // Where phone audio is available, "Join with phone audio" in the join options lets the user be called
+    //     // or dial in after joining. Phone audio needs the guest dial-out service (guestDialOutUrl), or dial-in
+    //     // numbers (dialInNumbersUrl) that the deployment returns; with dial-in, a token that allows outbound calls
+    //     // also offers Call me. When the pre-call test (preCallTestEnabled) finds calls blocked, the join options
+    //     // open with phone audio first. When that result only arrives after joining, phone audio is offered in the
+    //     // meeting if audio and video then fail to connect and the meeting offers dial-in.
+    //     // Set to true to keep the previous join by phone dialog and not offer phone audio in the meeting.
+    //     disableAudioChoice: false,
     //     // When 'true', it shows an intermediate page before joining, where the user can configure their devices.
     //     enabled: true,
     //     // Hides the participant name editing field in the prejoin screen.
     //     // If requireDisplayName is also set as true, a name should still be provided through
     //     // either the jwt or the userInfo from the iframe api init object in order for this to have an effect.
     //     hideDisplayName: false,
-    //     // List of buttons to hide from the extra join options dropdown.
+    //     // List of buttons to hide from the extra join options dropdown. Hiding 'by-phone' also keeps phone audio
+    //     // from being offered in the meeting.
     //     hideExtraJoinButtons: ['no-audio', 'by-phone'],
     //     // Configuration for pre-call test
-    //     // By setting preCallTestEnabled, you enable the pre-call test in the prejoin page.
-    //     // ICE server credentials need to be provided over the preCallTestICEUrl
+    //     // By setting preCallTestEnabled, the prejoin page checks that the browser can connect through the TURN
+    //     // servers, and warns when the network blocks it or allows only TCP. Nothing is shown otherwise.
+    //     // preCallTestICEUrl returns the TURN servers and their credentials as { iceServers: [...] }.
+    //     // preCallTestHelpUrl, if set, is linked from the warning, e.g. a page with a full network test.
     //     preCallTestEnabled: false,
+    //     preCallTestHelpUrl: '',
     //     preCallTestICEUrl: '',
+    //     // Offers the audio test in the camera preview to a user who hasn't gone through it, or skipped it, yet.
+    //     // Set to false to turn it off.
+    //     showAudioTest: true,
     //     // Shows the hangup button in the lobby screen.
     //     showHangUp: true,
     // },
@@ -1111,6 +1204,22 @@ var config = {
     // An array with custom option buttons for the toolbar
     // type:  Array<{ icon: string; id: string; text: string; backgroundColor?: string; }>
     // customToolbarButtons: [],
+
+    // The custom panel (AI Assist), rendered in a side panel on web and on its own screen
+    // on mobile. It needs `enabled`, `url`, `advisorAvailabilityUrl` and a JWT.
+    // `url` has no default: without one the panel stays hidden on both platforms.
+    // `advisorAvailabilityUrl` is called after joining with the JWT, the meeting id and the
+    // meeting URL; the button shows only if it confirms an advisor is deployed for the meeting.
+    // `url` is loaded with the same three values.
+    // Both can also come from `customPanelUrl: { url, advisorAvailabilityUrl }` in the
+    // dynamic branding data, which takes precedence over the values set here.
+    // NOTE: `url` and `advisorAvailabilityUrl` cannot be overwritten through
+    // `configOverwrite`, because both receive the meeting JWT. Only `enabled` is whitelisted.
+    // customPanel: {
+    //     enabled: false,
+    //     url: 'https://example.com/ai-assist',
+    //     advisorAvailabilityUrl: 'https://example.com/advisor-resolve',
+    // },
 
     // Stats
     //
@@ -1478,6 +1587,9 @@ var config = {
         logoClickUrl: 'https://example-company.org',
         // The url used for the image used as logo
         logoImageUrl: 'https://example.com/logo-img.png',
+        // The url loaded in the custom panel (AI Assist). It overwrites `customPanel.url`
+        // from this file. The panel also needs `customPanel.enabled` set to true.
+        customPanelUrl: 'https://example.com/ai-assist',
         // Endpoint that enables support for salesforce integration with in-meeting resource linking
         // This is required for:
         // listing the most recent records - salesforceUrl/records/recents
@@ -1589,9 +1701,10 @@ var config = {
         // Only the default ones will be available.
         // disableAddingImages: false,
 
-        // Enable the V2 processing engine. When false (default), the legacy
-        // TFLite WASM engine (V1) is used. Set to true to opt in to V2.
-        // enableV2: false,
+        // V2 is the default engine. Set to false to use the legacy TFLite WASM engine (V1).
+        // V1 and the blur background need canvas filter support, which Safari lacks.
+        // Virtual backgrounds are not available on mobile browsers.
+        // enableV2: true,
 
         // V2-only tuning knobs. These have no effect when enableV2 is false. Defaults are
         // tuned for typical hardware; most deployments should not need to override them.
@@ -1640,6 +1753,10 @@ var config = {
         //     // inferenceStride: 1,
         // },
     },
+
+    // Mobile only. Name of a video frame processor that the host app registered with the SDK.
+    // Applied to the front camera; empty stops it. `virtualBackground.disabled` turns it off.
+    // nativeVideoEffect: '',
 
     // The URL of the moderated rooms microservice, if available. If it
     // is present, a link to the service will be rendered on the welcome page,
@@ -1777,6 +1894,10 @@ var config = {
     // The default type of desktop sharing sources that will be used in the electron app.
     // desktopSharingSources: ['screen', 'window'],
 
+    // Set by Electron apps that have NSAudioCaptureUsageDescription in their macOS Info.plist. The desktop picker
+    // then offers system audio on macOS 14.2 or later with Electron 43.4 or later.
+    // desktopSharingMacOSSystemAudio: false,
+
     // Disables the echo cancelation for local audio tracks.
     // disableAEC: true,
 
@@ -1871,6 +1992,10 @@ var config = {
     //     'liveStreaming.unavailableTitle', // shown when livestreaming service is not reachable
     //     'lobby.joinRejectedMessage', // shown when while in a lobby, user's request to join is rejected
     //     'lobby.notificationTitle', // shown when lobby is toggled and when join requests are allowed / denied
+    //     'notify.audioOutputAttachFailedTitle', // shown when a participant could not be switched to the speaker
+    //     'notify.audioOutputChangeFailedTitle', // shown when the speaker could not be switched
+    //     'notify.audioOutputPartlyChangedTitle', // shown when the speaker was switched for some participants only
+    //     'notify.audioPlaybackBlockedTitle', // shown when the browser blocks remote audio until the user interacts
     //     'notify.audioUnmuteBlockedTitle', // shown when mic unmute blocked
     //     'notify.chatMessages', // shown when receiving chat messages while the chat window is closed
     //     'notify.connectedOneMember', // show when a participant joined
@@ -1888,6 +2013,11 @@ var config = {
     //     'notify.linkToSalesforce', // shown when joining a meeting with salesforce integration
     //     'notify.localRecordingStarted', // shown when the local recording has been started
     //     'notify.localRecordingStopped', // shown when the local recording has been stopped
+    //     'notify.mediaConnectivityAtRisk', // shown when connecting takes long or the network may be blocking the call
+    //     'notify.mediaConnectivityDegraded', // shown when the call is carried over TCP, so media may lag
+    //     'notify.mediaConnectivityFailed', // shown when audio and video could not be connected
+    //     'notify.mediaConnectivityInterrupted', // shown when audio and video dropped during the call
+    //     'notify.mediaConnectivityRestored', // shown when audio and video are back after dropping or failing
     //     'notify.moderationInEffectCSTitle', // shown when user attempts to share content during AV moderation
     //     'notify.moderationInEffectTitle', // shown when user attempts to unmute audio during AV moderation
     //     'notify.moderationInEffectVideoTitle', // shown when user attempts to enable video during AV moderation
@@ -1927,6 +2057,26 @@ var config = {
 
     // List of notifications to be disabled. Works in tandem with the above setting.
     // disabledNotifications: [],
+
+    // A notification shown to every user, with a button which opens a link. It is shown when the user joins a
+    // meeting, until the user clicks "Don't show again", and on the welcome page.
+    // systemWideUserNotification: {
+    //     // Identifies the notification. The users who chose not to see it again see it again when the id changes.
+    //     // Defaults to the url.
+    //     id: 'announcement-1',
+    //     // The link opened by the button.
+    //     url: 'https://example.com/announcement',
+    //     // The texts, by language code. A missing language or text falls back to English. The button and
+    //     // dontShowAgain texts have defaults.
+    //     labels: {
+    //         en: {
+    //             title: 'Things are changing',
+    //             description: 'Read about what is new.',
+    //             button: 'Learn more',
+    //             dontShowAgain: 'Don\'t show again',
+    //         },
+    //     },
+    // },
 
     // filmstrip: {
     //     // Disable the vertical/horizontal filmstrip.
@@ -2081,14 +2231,14 @@ var config = {
     // If true remove the tint foreground on focused user camera in filmstrip
     // disableCameraTintForeground: false,
 
-    // File sharign service.
+    // File sharing service.
     // fileSharing: {
     //     // The URL of the file sharing service API. See resources/file-sharing.yaml for more details.
     //     apiUrl: 'https://example.com',
     //     // Whether the file sharing service is enabled or not.
     //     enabled: true,
-    //     // Maximum file size limit (-1 value disables any file size limit check)
-    //     maxFileSize: 50,
+    //     // Maximum file size limit in bytes (-1 value disables any file size limit check)
+    //     maxFileSize: 50 * 1024 * 1024,
     // },
 };
 

@@ -19,7 +19,7 @@ import {
 import { areKeyboardShortcutsEnabled, getKeyboardShortcuts } from './functions';
 import logger from './logger';
 import { IKeyboardShortcut } from './types';
-import { getKeyboardKey, getPriorityFocusedElement } from './utils';
+import { getKeyboardKey, getPriorityFocusedElement, isPriorityElement } from './utils';
 
 /**
  * Action to register a new shortcut.
@@ -133,10 +133,8 @@ function initGlobalKeyboardShortcuts(dispatch: IStore['dispatch']) {
         for (let num = 1; num < 10; num++) {
             dispatch(registerShortcut({
                 character: `${num}`,
-
-                // only show help hint for the first shortcut
-                helpCharacter: num === 1 ? '1-9' : undefined,
-                helpDescription: num === 1 ? 'keyboardShortcuts.focusRemote' : undefined,
+                helpCharacter: '1-9',
+                helpDescription: 'keyboardShortcuts.focusRemote',
                 handler: () => {
                     dispatch(clickOnVideo(num));
                 }
@@ -223,8 +221,13 @@ export function initKeyboardShortcuts() {
             const focusedElement = getPriorityFocusedElement();
             const key = getKeyboardKey(e).toUpperCase();
 
-            if (key === ' ' && !focusedElement) {
+            if (key === ' ' && !focusedElement && !isPriorityElement(e.target)) {
                 clearTimeout(pttTimeout);
+
+                if (e.repeat) {
+                    return;
+                }
+
                 sendAnalytics(createShortcutEvent('push.to.talk', ACTION_SHORTCUT_PRESSED));
                 logger.log('Talk shortcut pressed');
                 mutePromise = mutePromise.then(() =>

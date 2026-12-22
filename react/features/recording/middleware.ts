@@ -19,7 +19,6 @@ import {
     setVideoMuted,
     setVideoUnmutePermissions
 } from '../base/media/actions';
-import { MEDIA_TYPE } from '../base/media/constants';
 import { PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
 import { updateLocalRecordingStatus } from '../base/participants/actions';
 import { PARTICIPANT_ROLE } from '../base/participants/constants';
@@ -34,9 +33,12 @@ import {
     playSound,
     stopSound
 } from '../base/sounds/actions';
-import { TRACK_ADDED } from '../base/tracks/actionTypes';
+import { TRACK_ADDED, TRACK_REMOVED, TRACK_UPDATED } from '../base/tracks/actionTypes';
+import { SET_NOISE_SUPPRESSION_ENABLED } from '../noise-suppression/actionTypes';
 import { hideNotification, showErrorNotification, showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
+import { SET_SCREENSHARE_TRACKS } from '../screen-share/actionTypes';
+import { SET_AUDIO_SETTINGS } from '../settings/actionTypes';
 import { canAddTranscriber, isRecorderTranscriptionsRunning, isTranscribing } from '../transcribing/functions';
 
 import { RECORDING_SESSION_UPDATED, START_LOCAL_RECORDING, STOP_LOCAL_RECORDING } from './actionTypes';
@@ -69,6 +71,7 @@ import {
     TRANSCRIPTION_ON_SOUND_ID
 } from './constants';
 import {
+    getActiveSession,
     getResourceId,
     getSessionById,
     registerRecordingAudioFiles,
@@ -349,13 +352,53 @@ StateListenerRegistry.register(
             maybeNotifyRecordingStart(dispatch, getState);
         }
 
-        if (recordingStopping || transcriptionStopping) {
+        // The flag cleared with no transcriber present, while a start is still waiting for the
+        // transcription or after inviting the transcriber failed here, means the transcription failed
+        // to start: there is no stop to notify, and a start still waiting for it must stop doing so,
+        // so the start of a recording requested along with it is still notified. A normal stop can
+        // also clear the flag with no transcriber present, when the transcriber left first, but
+        // then nothing is waiting for the transcription and no invite failed.
+        const startIntent = getState()['features/recording'].startRecordingIntent;
+        const transcriptionStartFailed = transcriptionStopping
+            && !isTranscribing(getState())
+            && (Boolean(startIntent?.transcription) || getState()['features/subtitles']._hasError);
+
+        // Likewise, the recording request withdrawn while a start is still waiting for the recording,
+        // before any file recording session was seen on and with none active now, means the recording
+        // was cancelled before it started (e.g. stopped while the transcriber invite was pending):
+        // there is no stop to notify, and the start must stop waiting for it, or it would keep waiting
+        // and a later start would not be announced correctly. A start still waiting after its session
+        // was on (e.g. for the initiator jicofo never delivered) is not that: the request withdrawn is
+        // then a real stop, whether or not the session's off update arrived first.
+        const recordingStartCancelled = recordingStopping
+            && Boolean(startIntent?.recording)
+            && !startIntent?.recordingStarted
+            && !getActiveSession(getState(), JitsiRecordingConstants.mode.FILE);
+
+        if ((transcriptionStartFailed && startIntent?.transcription) || recordingStartCancelled) {
+            const recording = Boolean(startIntent?.recording) && !recordingStartCancelled;
+            const transcription = Boolean(startIntent?.transcription) && !transcriptionStartFailed;
+
+            // Keep the rest of the intent, in particular recordingStarted: a recording whose
+            // session is already on stays a started one when the transcription fails beside it.
+            dispatch(setStartRecordingIntent(recording || transcription ? {
+                ...startIntent,
+                recording,
+                transcription
+            } : null));
+            maybeNotifyRecordingStart(dispatch, getState);
+        }
+
+        const recordingReallyStopping = recordingStopping && !recordingStartCancelled;
+        const transcriptionReallyStopping = transcriptionStopping && !transcriptionStartFailed;
+
+        if (recordingReallyStopping || transcriptionReallyStopping) {
             const existing = getState()['features/recording'].stopRecordingIntent;
 
             if (!existing) {
                 dispatch(setStopRecordingIntent({
-                    recording: recordingStopping,
-                    transcription: transcriptionStopping
+                    recording: recordingReallyStopping,
+                    transcription: transcriptionReallyStopping
                 }));
             }
             maybeNotifyRecordingStop(dispatch, getState);
@@ -442,6 +485,10 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             }
         })
         .catch(err => {
+            if (err.message === 'LocalRecordingAlreadyInProgress') {
+                return;
+            }
+
             logger.error('Capture failed', err);
 
             let descriptionKey = 'recording.error';
@@ -523,6 +570,17 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         dispatch(hidePendingRecordingNotification(mode));
 
         if (updatedSessionData?.status === ON) {
+            const startIntent = getState()['features/recording'].startRecordingIntent;
+
+            // Remember that the requested recording did start, whether or not the start can be
+            // notified yet: the metadata listener tells a stop from a cancelled start by it.
+            if (mode === JitsiRecordingConstants.mode.FILE && startIntent?.recording && !startIntent.recordingStarted) {
+                dispatch(setStartRecordingIntent({
+                    ...startIntent,
+                    recordingStarted: true
+                }));
+            }
+
             // We receive 2 updates of the session status ON. The first one is from jibri when it joins.
             // The second one is from jicofo which will deliver the initiator value. Since the start
             // recording notification uses the initiator value we skip the jibri update and show the
@@ -581,14 +639,21 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 
         break;
     }
-    case TRACK_ADDED: {
-        const { track } = action;
 
-        if (LocalRecordingManager.isRecordingLocally()
-                && track.mediaType === MEDIA_TYPE.AUDIO && track.local) {
-            const audioTrack = track.jitsiTrack.track;
-
-            LocalRecordingManager.addAudioTrackToLocalRecording(audioTrack);
+    // The last two swap the media track of the local jitsi track, without replacing the latter.
+    case TRACK_ADDED:
+    case TRACK_REMOVED:
+    case TRACK_UPDATED:
+    case SET_AUDIO_SETTINGS:
+    case SET_NOISE_SUPPRESSION_ENABLED: {
+        if (LocalRecordingManager.isRecordingLocally()) {
+            LocalRecordingManager.updateMicrophone(getState());
+        }
+        break;
+    }
+    case SET_SCREENSHARE_TRACKS: {
+        if (LocalRecordingManager.isRecordingLocally()) {
+            LocalRecordingManager.updateDesktopAudio(getState());
         }
         break;
     }
@@ -598,14 +663,14 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         const localParticipant = getLocalParticipant(state);
 
         if (localParticipant?.id !== id) {
-            return next(action);
+            break;
         }
 
         if (role === PARTICIPANT_ROLE.MODERATOR) {
             dispatch(showStartRecordingNotification());
         }
 
-        return next(action);
+        break;
     }
     }
 
@@ -659,6 +724,13 @@ function _showRecordingErrorNotification(session: any, dispatch: IStore['dispatc
                 ? 'liveStreaming.sessionAlreadyActive'
                 : 'recording.sessionAlreadyActive',
             titleKey: isStreamMode ? 'liveStreaming.inProgress' : 'recording.inProgress'
+        }));
+        break;
+    case JitsiMeetJS.constants.recording.error.BAD_REQUEST:
+        // The request itself is invalid, so trying again would fail in the same way.
+        dispatch(showRecordingError({
+            descriptionKey: isStreamMode ? 'liveStreaming.badRequest' : 'recording.badRequest',
+            titleKey: isStreamMode ? 'liveStreaming.failedToStart' : 'recording.failedToStart'
         }));
         break;
     case JitsiMeetJS.constants.recording.error.POLICY_VIOLATION:

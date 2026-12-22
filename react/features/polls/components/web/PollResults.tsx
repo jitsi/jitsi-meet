@@ -110,12 +110,15 @@ const useStyles = makeStyles()(theme => {
  */
 const PollResults = ({
     answers,
+    canClose,
     changeVote,
+    closePoll,
+    closed,
     creatorName,
     haveVoted,
     pollId,
-    showDetails,
     question,
+    showDetails,
     t,
     toggleIsDetailed
 }: AbstractProps) => {
@@ -142,6 +145,11 @@ const PollResults = ({
                 <p className = { classes.creator }>
                     {t('polls.by', { name: creatorName })}
                 </p>
+                {
+                    closed && <p className = { classes.creator }>
+                        {t('polls.results.closed')}
+                    </p>
+                }
             </div>
             <ul
                 aria-label = { question }
@@ -191,11 +199,19 @@ const PollResults = ({
                     onKeyDown = { handleKeyDown(toggleIsDetailed) }>
                     {showDetails ? t('polls.results.hideDetailedResults') : t('polls.results.showDetailedResults')}
                 </button>
-                <button
-                    onClick = { changeVote }
-                    onKeyDown = { handleKeyDown(changeVote) }>
-                    {haveVoted ? t('polls.results.changeVote') : t('polls.results.vote')}
-                </button>
+                {
+                    !closed && <button
+                        onClick = { changeVote }
+                        onKeyDown = { handleKeyDown(changeVote) }>
+                        {haveVoted ? t('polls.results.changeVote') : t('polls.results.vote')}
+                    </button>
+                }
+                {
+                    canClose && <button
+                        onClick = { closePoll }>
+                        {t('polls.results.endPoll')}
+                    </button>
+                }
             </div>
         </div>
     );

@@ -1,4 +1,4 @@
-import { batch } from 'react-redux';
+import { batch, shallowEqual } from 'react-redux';
 
 import { IStore } from '../app/types';
 import { silentLogout } from '../authentication/actions.web';
@@ -10,6 +10,7 @@ import {
 import { getConferenceState } from '../base/conference/functions';
 import { hangup } from '../base/connection/actions.web';
 import { openDialog } from '../base/dialog/actions';
+import { storeUserSelectedLanguage } from '../base/i18n/functions';
 import i18next from '../base/i18n/i18next';
 import { setJWT } from '../base/jwt/actions';
 import { browser } from '../base/lib-jitsi-meet';
@@ -18,12 +19,13 @@ import { updateSettings } from '../base/settings/actions';
 import { IAudioSettings } from '../base/settings/reducer';
 import { getLocalVideoTrack } from '../base/tracks/functions.web';
 import { appendURLHashParam } from '../base/util/uri';
-import { setFollowMe, setFollowMeRecorder } from '../follow-me/actions';
+import { setFollowMe, setFollowMeRecorderExclusive } from '../follow-me/actions';
 import {
     disableKeyboardShortcuts,
     enableKeyboardShortcuts,
     setCtrlAltReactionShortcutsEnabled
 } from '../keyboard-shortcuts/actions';
+import { hideNotification, showErrorNotification } from '../notifications/actions';
 import { toggleBackgroundEffect } from '../virtual-background/actions';
 import virtualBackgroundLogger from '../virtual-background/logger';
 
@@ -35,7 +37,9 @@ import {
 } from './actionTypes';
 import LogoutDialog from './components/web/LogoutDialog';
 import SettingsDialog from './components/web/SettingsDialog';
+import { SETTINGS_TABS } from './constants';
 import {
+    getExperimentalTabProps,
     getModeratorTabProps,
     getMoreTabProps,
     getNotificationsTabProps,
@@ -43,6 +47,14 @@ import {
     getShortcutsTabProps
 } from './functions.web';
 import logger from './logger';
+import { IConfigOptionValues, IExperimentalTabState } from './types';
+
+const LOGOUT_FAILED_NOTIFICATION_ID = 'LOGOUT_FAILED_NOTIFICATION_ID';
+
+/**
+ * The last silent logout whose outcome {@code openLogoutDialog} handles.
+ */
+let handledSilentLogout: Promise<void> | undefined;
 
 /**
  * Opens {@code LogoutDialog}.
@@ -66,11 +78,30 @@ export function openLogoutDialog() {
                 url += `${logoutUrl.indexOf('?') === -1 ? '?' : '&'}id_token_hint=${idToken}`;
             }
 
-            silentLogout(url)
+            const logout = silentLogout(url);
+
+            // A click while a logout is in progress gets that logout back, whose outcome is handled already.
+            if (logout === handledSilentLogout) {
+                return;
+            }
+
+            handledSilentLogout = logout;
+
+            // A new attempt (e.g. a retry) replaces the notice of an earlier failure.
+            dispatch(hideNotification(LOGOUT_FAILED_NOTIFICATION_ID));
+
+            logout
                 .then(() => {
                     dispatch(setJWT());
                 })
-                .catch(() => logger.error('logout failed'));
+                .catch((error: Error) => {
+                    logger.error('logout failed', error);
+                    dispatch(showErrorNotification({
+                        descriptionKey: 'dialog.logoutFailedDescription',
+                        titleKey: 'dialog.logoutFailed',
+                        uid: LOGOUT_FAILED_NOTIFICATION_ID
+                    }));
+                });
 
             return;
         }
@@ -113,6 +144,15 @@ export function openSettingsDialog(defaultTab?: string, isDisplayedOnWelcomePage
 }
 
 /**
+ * Opens the settings tab that holds the self view toggle.
+ *
+ * @returns {Function}
+ */
+export function openSelfViewSettings() {
+    return openSettingsDialog(SETTINGS_TABS.MORE);
+}
+
+/**
  * Sets the visibility of the audio settings.
  *
  * @param {boolean} value - The new value.
@@ -131,7 +171,7 @@ function setAudioSettingsVisibility(value: boolean) {
  * @param {boolean} value - The new value.
  * @returns {Function}
  */
-function setVideoSettingsVisibility(value: boolean) {
+export function setVideoSettingsVisibility(value: boolean) {
     return {
         type: SET_VIDEO_SETTINGS_VISIBILITY,
         value
@@ -159,6 +199,7 @@ export function submitMoreTab(newState: any) {
 
         if (newState.currentLanguage !== currentState.currentLanguage) {
             i18next.changeLanguage(newState.currentLanguage);
+            storeUserSelectedLanguage(newState.currentLanguage);
 
             const { conference } = getConferenceState(state);
 
@@ -172,6 +213,39 @@ export function submitMoreTab(newState: any) {
 }
 
 /**
+ * Submits the settings from the "Experimental" tab of the settings dialog. Only the options whose value the user
+ * changed are stored, so an option they leave alone keeps following the config.
+ *
+ * @param {IExperimentalTabState} newState - The new settings.
+ * @returns {Function}
+ */
+export function submitExperimentalTab(newState: IExperimentalTabState) {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const state = getState();
+        const { values: currentValues } = getExperimentalTabProps(state);
+        const newValues = newState.values ?? {};
+        const changedValues: IConfigOptionValues = {};
+
+        for (const optionId of Object.keys(newValues)) {
+            if (newValues[optionId] !== currentValues[optionId]) {
+                changedValues[optionId] = newValues[optionId];
+            }
+        }
+
+        if (Object.keys(changedValues).length === 0) {
+            return;
+        }
+
+        dispatch(updateSettings({
+            userSelectedConfig: {
+                ...state['features/base/settings'].userSelectedConfig,
+                ...changedValues
+            }
+        }));
+    };
+}
+
+/**
  * Submits the settings from the "Moderator" tab of the settings dialog.
  *
  * @param {Object} newState - The new settings.
@@ -181,12 +255,15 @@ export function submitModeratorTab(newState: any) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         const currentState = getModeratorTabProps(getState());
 
-        if (newState.followMeEnabled !== currentState.followMeEnabled) {
-            dispatch(setFollowMe(newState.followMeEnabled));
+        // The recorder mode also sets follow me, thus apply it first and compare follow me with the result.
+        // Turning it on also turns off follow me first, so the followers get "off" and then the recorder command.
+        if (newState.followMeRecorderEnabled !== currentState.followMeRecorderEnabled) {
+            dispatch(setFollowMeRecorderExclusive(newState.followMeRecorderEnabled));
         }
 
-        if (newState.followMeRecorderEnabled !== currentState.followMeRecorderEnabled) {
-            dispatch(setFollowMeRecorder(newState.followMeRecorderEnabled));
+        if (!newState.followMeRecorderEnabled
+                && newState.followMeEnabled !== getModeratorTabProps(getState()).followMeEnabled) {
+            dispatch(setFollowMe(newState.followMeEnabled));
         }
 
         if (newState.startReactionsMuted !== currentState.startReactionsMuted) {
@@ -204,15 +281,22 @@ export function submitModeratorTab(newState: any) {
         }
 
         if (newState.chatWithPermissionsEnabled !== currentState.chatWithPermissionsEnabled
-            || newState.privateChatWithPermissionsEnabled !== currentState.privateChatWithPermissionsEnabled) {
+            || newState.privateChatWithPermissionsEnabled !== currentState.privateChatWithPermissionsEnabled
+            || newState.sharedVideoWithPermissionsEnabled !== currentState.sharedVideoWithPermissionsEnabled
+            || newState.breakoutRoomJoinWithPermissionsEnabled
+                !== currentState.breakoutRoomJoinWithPermissionsEnabled) {
             const { conference } = getState()['features/base/conference'];
 
             const currentPermissions = conference?.getMetadataHandler().getMetadata().permissions || {};
 
+            // One update for all the restrictions. The metadata changes only when the server
+            // confirms it, thus a second update here would not see the first one.
             conference?.getMetadataHandler().setMetadata('permissions', {
                 ...currentPermissions,
+                breakoutRoomJoinRestricted: newState.breakoutRoomJoinWithPermissionsEnabled,
                 groupChatRestricted: newState.chatWithPermissionsEnabled,
-                privateChatRestricted: newState.privateChatWithPermissionsEnabled
+                privateChatRestricted: newState.privateChatWithPermissionsEnabled,
+                sharedVideoRestricted: newState.sharedVideoWithPermissionsEnabled
             });
         }
 
@@ -356,19 +440,27 @@ export function submitVirtualBackgroundTab(newState: any, isCancel = false) {
         const track = getLocalVideoTrack(state['features/base/tracks'])?.jitsiTrack;
         const { localFlipX } = state['features/base/settings'];
 
+        if (isCancel) {
+            const initial = newState.options ?? {};
+
+            if (!shallowEqual(initial, state['features/virtual-background'])) {
+                await dispatch(toggleBackgroundEffect(initial, track));
+            }
+
+            return;
+        }
+
         if (newState.options?.selectedThumbnail) {
             await dispatch(toggleBackgroundEffect(newState.options, track));
 
-            if (!isCancel) {
-                // Set x scale to default value.
-                dispatch(updateSettings({
-                    localFlipX
-                }));
+            // Set x scale to default value.
+            dispatch(updateSettings({
+                localFlipX
+            }));
 
-                virtualBackgroundLogger.info(`Virtual background type: '${
-                    typeof newState.options.backgroundType === 'undefined'
-                        ? 'none' : newState.options.backgroundType}' applied!`);
-            }
+            virtualBackgroundLogger.info(`Virtual background type: '${
+                typeof newState.options.backgroundType === 'undefined'
+                    ? 'none' : newState.options.backgroundType}' applied!`);
         }
     };
 }

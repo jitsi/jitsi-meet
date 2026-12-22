@@ -11,7 +11,7 @@ import { showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../notifications/constants';
 
 import { RECEIVE_POLL } from './actionTypes';
-import { clearPolls, receiveAnswer, receivePoll } from './actions';
+import { clearPolls, receiveAnswer, receivePoll, receivePollClosed } from './actions';
 import { IAnswerData, IIncomingAnswerData } from './types';
 
 /**
@@ -39,6 +39,8 @@ function _sanitizeAnswers(answers: any): Array<IAnswerData> {
     }));
 }
 
+const registeredConferences = new WeakSet<object>();
+
 /**
  * Set up state change listener to perform maintenance tasks when the conference
  * is left or failed, e.g. Clear messages or close the chat modal if it's left
@@ -51,13 +53,32 @@ StateListenerRegistry.register(
         if (conference !== previousConference) {
             dispatch(clearPolls());
 
-            if (conference && !previousConference) {
+            if (conference && !registeredConferences.has(conference)) {
+                registeredConferences.add(conference);
+
                 conference.on(JitsiConferenceEvents.POLL_RECEIVED, (data: any) => {
+                    if (getCurrentConference(getState()) !== conference) {
+                        return;
+                    }
                     _handleReceivedPollsData(data, dispatch, getState);
                 });
                 conference.on(JitsiConferenceEvents.POLL_ANSWER_RECEIVED, (data: any) => {
+                    if (getCurrentConference(getState()) !== conference) {
+                        return;
+                    }
                     _handleReceivedPollsAnswer(data, dispatch, getState);
                 });
+
+                // A lib-jitsi-meet without the event does not support closing polls.
+                if (JitsiConferenceEvents.POLL_CLOSED) {
+                    conference.on(JitsiConferenceEvents.POLL_CLOSED, ({ answers, pollId }: any) => {
+                        if (getCurrentConference(getState()) !== conference) {
+                            return;
+                        }
+                        typeof pollId === 'string' && dispatch(receivePollClosed(pollId,
+                            Array.isArray(answers) ? _sanitizeAnswers(answers) : undefined));
+                    });
+                }
             }
         }
     });
@@ -102,14 +123,16 @@ function _handleReceivedPollsData(data: any, dispatch: IStore['dispatch'], getSt
         return;
     }
 
-    const { pollId, answers, senderId, question, history } = data;
+    const { pollId, answers, senderId, question, history, closed, singleAnswer } = data;
     const poll = {
         changingVote: false,
+        closed: closed === true,
         senderId,
         showResults: false,
         lastVote: null,
         question,
         answers: _sanitizeAnswers(answers),
+        singleAnswer: singleAnswer === true,
         saved: false,
         editing: false,
         pollId

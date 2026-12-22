@@ -27,8 +27,6 @@ import { IParticipant } from '../base/participants/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { playSound, registerSound, unregisterSound } from '../base/sounds/actions';
-import { arePollsDisabled } from '../conference/functions.any';
-import { isFileSharingEnabled } from '../file-sharing/functions.any';
 import { addGif } from '../gifs/actions';
 import { extractGifURL, getGifDisplayMode, isGifEnabled, isGifMessage } from '../gifs/function.any';
 import { showMessageNotification } from '../notifications/actions';
@@ -38,12 +36,12 @@ import { ADD_REACTION_MESSAGE } from '../reactions/actionTypes';
 import { pushReactions } from '../reactions/actions.any';
 import { ENDPOINT_REACTION_NAME, REACTIONS } from '../reactions/constants';
 import { getReactionMessageFromBuffer, isReactionsEnabled } from '../reactions/functions.any';
-import { isCCTabEnabled } from '../subtitles/functions.any';
 import { showToolbox } from '../toolbox/actions';
 import { getDisplayName } from '../visitors/functions';
 
 import {
     ADD_MESSAGE,
+    CLEAR_CHAT_STATE,
     CLOSE_CHAT,
     OPEN_CHAT,
     SEND_MESSAGE,
@@ -76,13 +74,17 @@ import {
     MESSAGE_TYPE_LOCAL,
     MESSAGE_TYPE_REMOTE,
     MESSAGE_TYPE_SYSTEM,
-    MODERATE_CHAT_MESSAGE
+    MODERATE_CHAT_MESSAGE,
+    VISITOR_ID_PREFIX
 } from './constants';
 import {
+    canModerateMessage,
     getDisplayNameSuffix,
     getFocusedTab,
     getUnreadCount,
     isChatDisabled,
+    isChatTabEnabled,
+    isChatTabVisible,
     isGroupChatRestricted,
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
@@ -113,19 +115,30 @@ MiddlewareRegistry.register(store => next => action => {
     let isOpen, unreadCount;
 
     switch (action.type) {
-    case ADD_MESSAGE:
-        unreadCount = getUnreadCount(getState());
+    case ADD_MESSAGE: {
+        const state = getState();
+
+        unreadCount = getUnreadCount(state);
+
         if (action.isReaction) {
             action.hasRead = false;
+        } else if (action.messageType === MESSAGE_TYPE_LOCAL || action.messageType === MESSAGE_TYPE_ERROR) {
+            // Local messages and chat errors are never unread. They clear the count only
+            // when the Chat tab is visible, which is also when the reducer moves the read marker.
+            if (action.hasRead && isChatTabVisible(state['features/chat'])) {
+                unreadCount = 0;
+            }
         } else {
             unreadCount = action.hasRead ? 0 : unreadCount + 1;
         }
-        isOpen = getState()['features/chat'].isOpen;
+
+        isOpen = state['features/chat'].isOpen;
 
         if (typeof APP !== 'undefined') {
             APP.API.notifyChatUpdated(unreadCount, isOpen);
         }
         break;
+    }
 
     case APP_WILL_MOUNT:
         dispatch(
@@ -143,16 +156,32 @@ MiddlewareRegistry.register(store => next => action => {
     case CLOSE_CHAT: {
         const { focusedTab } = getState()['features/chat'];
 
-        if (focusedTab === ChatTabs.CHAT) {
-            unreadCount = 0;
-
-            if (typeof APP !== 'undefined') {
-                APP.API.notifyChatUpdated(unreadCount, false);
-            }
-        } else if (focusedTab === ChatTabs.POLLS) {
+        if (focusedTab === ChatTabs.POLLS) {
             dispatch(resetUnreadPollsCount());
         }
-        break;
+
+        // On web the reducer marks chat read on close only when the Chat tab is visible,
+        // and always on mobile. Report the count after that update.
+        const result = next(action);
+
+        if (typeof APP !== 'undefined') {
+            APP.API.notifyChatUpdated(getUnreadCount(getState()), false);
+        }
+
+        return result;
+    }
+
+    case CLEAR_CHAT_STATE: {
+        // Reset to the closed default: no messages, unread count 0, isOpen false.
+        // A conference change closes first, which can report a non-zero count, so
+        // the clear has to send 0 or an embedder keeps the previous room's badge.
+        const result = next(action);
+
+        if (typeof APP !== 'undefined') {
+            APP.API.notifyChatUpdated(0, false);
+        }
+
+        return result;
     }
 
     case ENDPOINT_MESSAGE_RECEIVED: {
@@ -164,7 +193,7 @@ MiddlewareRegistry.register(store => next => action => {
             // source for it is the MESSAGE_MODERATED event from the server (XEP-0425).
             // This endpoint message path only exists so participants can bring late joiners
             // up to date, so honour it just for senders that hold the moderator role, and
-            // cap the reason the same way an edit is capped.
+            // cap the reason.
             if (participant?.isModerator?.()) {
                 _onMessageModerated(
                     store,
@@ -239,19 +268,14 @@ MiddlewareRegistry.register(store => next => action => {
     case SET_FOCUSED_TAB:
     case OPEN_CHAT: {
         const state = store.getState();
-        const focusedTab = action.tabId || getFocusedTab(state);
+        const previousTab = getFocusedTab(state);
+        const focusedTab = action.tabId || previousTab;
+
+        if (focusedTab && !isChatTabEnabled(state, focusedTab)) {
+            return next(action);
+        }
 
         if (focusedTab === ChatTabs.CHAT) {
-            // Don't allow opening chat if it's disabled AND user is trying to open the CHAT tab.
-            if (isChatDisabled(state)) {
-                return next(action);
-            }
-            unreadCount = 0;
-
-            if (typeof APP !== 'undefined') {
-                APP.API.notifyChatUpdated(unreadCount, true);
-            }
-
             const { privateMessageRecipient } = state['features/chat'];
 
             if (
@@ -270,24 +294,17 @@ MiddlewareRegistry.register(store => next => action => {
                 }
             }
         } else if (focusedTab === ChatTabs.POLLS) {
-            // Don't allow opening chat panel if polls are disabled AND user is trying to open the POLLS tab.
-            if (arePollsDisabled(state)) {
-                return next(action);
-            }
             dispatch(resetUnreadPollsCount());
-
-        // Don't allow opening chat panel if file sharing is disabled AND user is trying to open the
-        // FILE_SHARING tab.
-        } else if (focusedTab === ChatTabs.FILE_SHARING && !isFileSharingEnabled(state)) {
-            return next(action);
-
-        // Don't allow opening chat panel if closed captions are disabled AND user is trying to open the
-        // CLOSED_CAPTIONS tab.
-        } else if (focusedTab === ChatTabs.CLOSED_CAPTIONS && !isCCTabEnabled(state)) {
-            return next(action);
         }
 
-        break;
+        const result = next(action);
+        const tabChanged = state['features/chat'].isOpen && focusedTab !== previousTab;
+
+        if (typeof APP !== 'undefined' && (action.type === OPEN_CHAT || tabChanged)) {
+            APP.API.notifyChatUpdated(focusedTab === ChatTabs.CHAT ? 0 : getUnreadCount(state), true);
+        }
+
+        return result;
     }
 
     case PARTICIPANT_JOINED: {
@@ -423,6 +440,7 @@ MiddlewareRegistry.register(store => next => action => {
             break;
         }
         if (conference) {
+            logger.info(`Sending retraction for message ${action.message.messageId}`);
             if (action.message.lobbyChat) {
                 conference.sendLobbyMessageRetraction(action.message.messageId, action.message.recipientId);
             } else {
@@ -460,7 +478,13 @@ MiddlewareRegistry.register(store => next => action => {
             && messageToEdit.messageType === MESSAGE_TYPE_LOCAL
             && !messageToEdit.isFromVisitor
         ) {
-            const trimmedMessage = String(action.message).trim().slice(0, CHAR_LIMIT);
+            const trimmedMessage = String(action.message).trim();
+
+            // An unchanged text is not an edit: send nothing and do not mark the message as edited.
+            if (trimmedMessage === messageToEdit.message) {
+                logger.info(`Skipping edit for message ${action.messageId}: the text did not change`);
+                break;
+            }
 
             if (messageToEdit.privateMessage && messageToEdit.recipientId) {
                 conference.sendMessageCorrection(
@@ -479,6 +503,9 @@ MiddlewareRegistry.register(store => next => action => {
                 editedAt,
                 participantId: localParticipant.id
             }));
+        } else {
+            logger.warn(`Dropping edit for message ${action.messageId}: no conference, `
+                + 'message not found, or not an own message.');
         }
         break;
     }
@@ -490,6 +517,7 @@ MiddlewareRegistry.register(store => next => action => {
         if (conference) {
             const { reaction, messageId, receiverId } = action;
 
+            logger.info(`Sending reaction ${reaction} to message ${messageId}`);
             conference.sendReaction(reaction, messageId, receiverId);
         }
         break;
@@ -499,7 +527,15 @@ MiddlewareRegistry.register(store => next => action => {
         const state = store.getState();
         const conference = getCurrentConference(state);
 
+        // Same guard as the UI, re-checked because the role can change after the UI checked it.
+        // action.message is the snapshot the UI passed.
+        if (!canModerateMessage(state, action.message)) {
+            logger.warn(`Ignoring moderation request for message ${action.message.messageId}: not allowed.`);
+            break;
+        }
+
         if (conference) {
+            logger.info(`Sending moderation for message ${action.message.messageId}, reason: ${Boolean(action.reason)}`);
             conference.moderateMessage(
                 action.message.messageId,
                 action.reason
@@ -599,8 +635,9 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
                 displayName: string, isFromVisitor: boolean, messageId: string, source: string, replyToId?: string) => {
         /* eslint-enable max-params */
             _onConferenceMessageReceived(store, {
-                // in case of messages coming from visitors we can have unknown id
-                participantId: participantId || displayName,
+                // A message from a visitor comes from the room and has no participant id. The id is built from
+                // the visitor's display name, which must not match the id of a participant, so it has a prefix.
+                participantId: participantId || (isFromVisitor ? `${VISITOR_ID_PREFIX}${displayName}` : displayName),
                 message,
                 timestamp,
                 displayName,
@@ -657,7 +694,7 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
         (participantId: string, messageId: string, message: string, timestamp?: string) => {
             store.dispatch(editMessage({
                 messageId,
-                message: String(message).slice(0, CHAR_LIMIT),
+                message: String(message),
                 editedAt: timestamp ? new Date(timestamp).getTime() : Date.now(),
                 participantId
             }));
@@ -752,16 +789,12 @@ function _onReactionReceived(store: IStore, { participantId, reactionList, messa
  * @returns {void}
  */
 function _onMessageModerated(store: IStore, messageId: string, reason?: string) {
-    const { messages } = store.getState()['features/chat'];
-
-    const originalMessage = messages.find(
-        message => message.messageId === messageId
-    );
-
-    if (!originalMessage) {
+    if (typeof messageId !== 'string' || !messageId) {
         return;
     }
 
+    // The message may not have arrived yet, in which case the reducer keeps the moderation
+    // and applies it once the message arrives.
     store.dispatch(moderateMessage(messageId, reason));
 }
 
@@ -908,7 +941,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
 ) {
     // Logic for all platforms:
     const state = getState();
-    const { isOpen: isChatOpen } = state['features/chat'];
+    const isChatOpen = state['features/chat'].isOpen && getFocusedTab(state) === ChatTabs.CHAT;
     const { soundsIncomingMessage: soundEnabled, userSelectedNotifications } = state['features/base/settings'];
 
     // Don't play sound or show notifications if chat is disabled.
@@ -916,11 +949,15 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         return;
     }
 
-    if (soundEnabled && shouldPlaySound && !isChatOpen) {
+    // A visitor is not a participant of the main room. Only a message that came through the visitors relay
+    // has isFromVisitor set, so its id must not be resolved to a participant.
+    const participant = isFromVisitor ? undefined : getParticipantById(state, participantId);
+
+    // The local user's own message is not an incoming message, so it does not play the
+    // sound. Remote messages do, including while another side-panel tab is open.
+    if (soundEnabled && shouldPlaySound && !isChatOpen && !participant?.local) {
         dispatch(playSound(INCOMING_MSG_SOUND_ID));
     }
-
-    const participant = getParticipantById(state, participantId);
 
     const localParticipant = getLocalParticipant(getState);
     let _displayName;
@@ -928,10 +965,6 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
     if (lobbyChat) {
         _displayName = getLobbyChatDisplayName(state, participantId);
     } else if (participant) {
-        // A resolvable, tracked participant always takes priority over the per-message isFromVisitor flag: a real
-        // visitor is never tracked as a participant (no MUC presence), so this doesn't affect genuine visitor
-        // messages, but it makes sure the sender's own known display name is always used once they're a tracked
-        // participant, regardless of what the message itself claims.
         _displayName = getParticipantDisplayName(state, participantId);
     } else {
         _displayName = getDisplayName(state, displayName);
@@ -963,6 +996,11 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
 
     dispatch(addMessage(newMessage));
 
+    // A message moderated before it arrived is added as removed (see the reducer), so its text must
+    // not reach the notification or the external API either.
+    const { pendingModerations } = state['features/chat'];
+    const isModerated = Boolean(messageId && Object.prototype.hasOwnProperty.call(pendingModerations, messageId));
+
     let notificationDisplayName = _displayName;
 
     // source can be 'token' or 'guest'. When it is 'guest', we append a guest indicator
@@ -974,7 +1012,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         notificationDisplayName = `${_displayName} ${getDisplayNameSuffix(newMessage)}`;
     }
 
-    if (shouldShowNotification) {
+    if (shouldShowNotification && !isModerated) {
         dispatch(showMessageNotification({
             title: notificationDisplayName,
             description: message,
@@ -987,7 +1025,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         // Logic for web only:
 
         APP.API.notifyReceivedChatMessage({
-            body: message,
+            body: isModerated ? i18next.t('chat.moderatedMessage') : message,
             from: participantId,
             nick: notificationDisplayName,
             privateMessage,

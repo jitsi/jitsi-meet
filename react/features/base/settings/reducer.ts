@@ -15,6 +15,7 @@ import { SETTINGS_UPDATED } from './actionTypes';
  */
 const DEFAULT_STATE: ISettingsState = {
     audioOutputDeviceId: undefined,
+    audioTestDone: undefined,
     avatarURL: undefined,
     cameraDeviceId: undefined,
     disableCallIntegration: undefined,
@@ -40,10 +41,13 @@ const DEFAULT_STATE: ISettingsState = {
     startWithAudioMuted: false,
     startWithVideoMuted: false,
     userSelectedAudioOutputDeviceId: undefined,
+    userSelectedAudioSettings: undefined,
     userSelectedCameraDeviceId: undefined,
     userSelectedMicDeviceId: undefined,
     userSelectedAudioOutputDeviceLabel: undefined,
     userSelectedCameraDeviceLabel: undefined,
+    userSelectedConfig: {},
+    userSelectedLanguage: undefined,
     userSelectedNotifications: {
         'notify.chatMessages': true
     },
@@ -60,6 +64,7 @@ export interface ISettingsState {
     audioOutputDeviceId?: string;
     audioSettings?: IAudioSettings;
     audioSettingsVisible?: boolean;
+    audioTestDone?: boolean;
     avatarURL?: string;
     cameraDeviceId?: string | boolean;
     disableCallIntegration?: boolean;
@@ -87,8 +92,22 @@ export interface ISettingsState {
     startWithVideoMuted?: boolean;
     userSelectedAudioOutputDeviceId?: string;
     userSelectedAudioOutputDeviceLabel?: string;
+
+    /**
+     * The audio processing the user chose in the audio settings, where it differs from the config.
+     */
+    userSelectedAudioSettings?: IAudioSettings;
     userSelectedCameraDeviceId?: string;
     userSelectedCameraDeviceLabel?: string;
+
+    /**
+     * Config values the user has chosen, keyed by the id of the config option (see {@code CONFIG_OPTIONS} of the
+     * settings feature).
+     */
+    userSelectedConfig?: {
+        [optionId: string]: boolean;
+    };
+    userSelectedLanguage?: string;
     userSelectedMicDeviceId?: string;
     userSelectedMicDeviceLabel?: string;
     userSelectedNotifications?: {

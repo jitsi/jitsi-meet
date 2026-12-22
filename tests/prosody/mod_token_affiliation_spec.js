@@ -1,6 +1,9 @@
+import { xml } from '@xmpp/client';
 import assert from 'assert';
 
 import { mintAsapToken } from './helpers/jwt.js';
+import { prosodyShell } from './helpers/prosody_shell.js';
+import { setRoomMaxOccupants } from './helpers/test_observer.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
 const CONFERENCE = 'conference.localhost';
@@ -160,6 +163,81 @@ describe('mod_token_affiliation', () => {
 
         assert.equal(getRoleAndAffiliation(memberPresence).role, 'participant');
         assert.equal(getRoleAndAffiliation(memberPresence).affiliation, 'member');
+    });
+
+    // -------------------------------------------------------------------------
+    // Join with a nick that is already taken
+    // -------------------------------------------------------------------------
+
+    describe('join with a taken nick', () => {
+
+        // With anonymous_strict, mod_muc_resource_validate lets a token user join only with its own jid
+        // prefix as the nick, so it is unloaded here to let the join ask for the nick of another occupant.
+        before(() => prosodyShell('module:unload("muc_resource_validate", "conference.localhost")'));
+        after(() => prosodyShell('module:load("muc_resource_validate", "conference.localhost")'));
+
+        /**
+         * Sends a presence update from a client in the room and returns its role and affiliation as the
+         * room broadcasts them back.
+         *
+         * @param {XmppTestClient} c  the client.
+         * @param {string} roomJid    the room.
+         * @returns {Promise<{ role: string|null, affiliation: string|null }>}
+         */
+        async function currentRoleAndAffiliation(c, roomJid) {
+            const ownJid = `${roomJid}/${c.nick}`;
+
+            await c.sendPresence(ownJid, [ xml('status', {}, 'after-conflict') ]);
+
+            return getRoleAndAffiliation(await c.waitForPresence(
+                s => s.attrs.from === ownJid && s.getChildText('status') === 'after-conflict'));
+        }
+
+        /**
+         * Joins the nick holder, then a second client with the nick of the holder, and returns the
+         * role and affiliation of the holder after the second join is refused.
+         *
+         * @param {object} holderUser  JWT context.user of the nick holder.
+         * @param {object} otherUser   JWT context.user of the second client.
+         * @returns {Promise<{ role: string|null, affiliation: string|null }>}
+         */
+        async function joinWithNickOf(holderUser, otherUser) {
+            const r = nextRoom();
+
+            clients.push(await joinWithFocus(r));
+            await setRoomMaxOccupants(r, 10);
+
+            const holder = await connectWithToken(r, holderUser);
+
+            clients.push(holder);
+            await holder.joinRoom(r);
+
+            const other = await connectWithToken(r, otherUser);
+
+            clients.push(other);
+
+            const conflict = await other.joinRoom(r, holder.nick);
+
+            assert.equal(conflict.attrs.type, 'error', 'joining with a taken nick must fail');
+            assert.ok(conflict.getChild('error')?.getChild('conflict'),
+                'joining with a taken nick must fail with conflict');
+
+            return currentRoleAndAffiliation(holder, r);
+        }
+
+        it('a member token leaves a moderator holding the nick as it is', async () => {
+            const { role, affiliation } = await joinWithNickOf({ moderator: true }, { id: 'second' });
+
+            assert.equal(affiliation, 'owner', 'nick holder must stay owner');
+            assert.equal(role, 'moderator', 'nick holder must stay moderator');
+        });
+
+        it('a moderator token leaves a participant holding the nick as it is', async () => {
+            const { role, affiliation } = await joinWithNickOf({ id: 'first' }, { moderator: true });
+
+            assert.equal(affiliation, 'member', 'nick holder must stay member');
+            assert.equal(role, 'participant', 'nick holder must stay participant');
+        });
     });
 
 });

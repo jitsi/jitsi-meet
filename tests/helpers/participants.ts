@@ -14,17 +14,13 @@ const SUBJECT_XPATH = '//div[starts-with(@class, "subject-text")]';
  */
 export async function ensureOneParticipant(
         options?: IJoinOptions, participantOptions?: IParticipantOptions): Promise<void> {
-    if (!participantOptions) {
-        participantOptions = { name: P1 };
-    }
-    participantOptions.name = P1;
-
-    if (!participantOptions.token) {
-        participantOptions.token = config.jwt.preconfiguredToken;
-    }
-
-    // make sure the first participant is moderator, if supported by deployment
-    await joinParticipant(participantOptions, options);
+    // Make sure the first participant is moderator, if supported by deployment. This works on a copy, the caller may
+    // reuse its options for another participant, which must not join with the token of the first one.
+    await joinParticipant({
+        ...participantOptions,
+        name: P1,
+        token: participantOptions?.token ?? config.jwt.preconfiguredToken
+    }, options);
 }
 
 /**
@@ -176,12 +172,10 @@ export async function ensureTwoParticipants(
         options?: IJoinOptions, participantOptions?: IParticipantOptions): Promise<void> {
     await ensureOneParticipant(options, participantOptions);
 
-    if (!participantOptions) {
-        participantOptions = { name: P2 };
-    }
-    participantOptions.name = P2;
-
-    await joinParticipant(participantOptions, options);
+    await joinParticipant({
+        ...participantOptions,
+        name: P2
+    }, options);
 
     if (options?.skipInMeetingChecks) {
         return Promise.resolve();
@@ -217,11 +211,24 @@ async function joinParticipant( // eslint-disable-line max-params
         const alreadyOnBasePage = (await p.driver.getUrl()).endsWith('/base.html');
 
         if (!alreadyOnBasePage) {
+            let inMuc = false;
+
             if (participantOptions.iFrameApi) {
-                await p.switchToIFrame();
+                // The iframe may be gone or dead by now (e.g. the participant hung up through the iframe API, which
+                // navigates the app inside it away). Then it cannot be in the meeting, and the page is reloaded
+                // below anyway; a failure to look inside is not worth failing the join over.
+                try {
+                    await p.switchToIFrame();
+                    inMuc = await p.isInMuc();
+                } catch (e: any) {
+                    console.log(`Could not check whether ${participantOptions.name} is in the meeting: ${
+                        e?.message ?? e}`);
+                }
+            } else {
+                inMuc = await p.isInMuc();
             }
 
-            if (await p.isInMuc()) {
+            if (inMuc) {
                 return p;
             }
 
@@ -277,9 +284,13 @@ export async function checkSubject(participant: Participant, subject: string) {
     await localTile.waitForExist();
     await localTile.moveTo();
 
-    const txt = await localTile.getText();
-
-    expect(txt.startsWith(subject)).toBe(true);
+    await participant.driver.waitUntil(
+        async () => (await localTile.getText()).startsWith(subject),
+        {
+            timeout: 5000,
+            timeoutMsg: `subject was not updated to "${subject}"`
+        }
+    );
 }
 
 /**
@@ -307,7 +318,9 @@ export async function checkForScreensharingTile(sharer: Participant, observer: P
             }
         },
         {
-            timeout: 3_000,
+            // The remote tile appears only once the sharer's source-add and presence reach the observer,
+            // which can take several seconds when signaling is slow.
+            timeout: 10_000,
             timeoutMsg: `Screensharing tile of ${sharer.name} is ${
                 reverse ? 'still displayed' : 'not displayed'} on ${observer.name}`
         }

@@ -30,17 +30,21 @@ const ALWAYS_ON_TOP_FILENAMES = [
 const commands = {
     addBreakoutRoom: 'add-breakout-room',
     answerKnockingParticipant: 'answer-knocking-participant',
+    approveDesktop: 'approve-desktop',
     approveVideo: 'approve-video',
+    approveVisitor: 'approve-visitor',
     askToUnmute: 'ask-to-unmute',
     autoAssignToBreakoutRooms: 'auto-assign-to-breakout-rooms',
     avatarUrl: 'avatar-url',
     cancelPrivateChat: 'cancel-private-chat',
     closeBreakoutRoom: 'close-breakout-room',
+    demoteToVisitor: 'demote-to-visitor',
     displayName: 'display-name',
     endConference: 'end-conference',
     email: 'email',
     grantModerator: 'grant-moderator',
     grantRecordingConsent: 'grant-recording-consent',
+    grantVoiceAgentConsent: 'grant-voice-agent-consent',
     hangup: 'video-hangup',
     hideNotification: 'hide-notification',
     initiatePrivateChat: 'initiate-private-chat',
@@ -49,11 +53,13 @@ const commands = {
     kickParticipant: 'kick-participant',
     muteEveryone: 'mute-everyone',
     muteRemoteParticipant: 'mute-remote-participant',
+    openChatTab: 'open-chat-tab',
     overwriteConfig: 'overwrite-config',
     overwriteNames: 'overwrite-names',
     password: 'password',
     pinParticipant: 'pin-participant',
     rejectParticipant: 'reject-participant',
+    rejectVisitor: 'reject-visitor',
     removeBreakoutRoom: 'remove-breakout-room',
     resizeFilmStrip: 'resize-film-strip',
     resizeLargeVideo: 'resize-large-video',
@@ -95,6 +101,7 @@ const commands = {
     toggleNoiseSuppression: 'toggle-noise-suppression',
     toggleParticipantsPane: 'toggle-participants-pane',
     toggleRaiseHand: 'toggle-raise-hand',
+    toggleShareAudio: 'toggle-share-audio',
     toggleShareScreen: 'toggle-share-screen',
     toggleSubtitles: 'toggle-subtitles',
     toggleTileView: 'toggle-tile-view',
@@ -133,6 +140,7 @@ const events = {
     'data-channel-closed': 'dataChannelClosed',
     'data-channel-opened': 'dataChannelOpened',
     'device-list-changed': 'deviceListChanged',
+    'device-permissions-changed': 'devicePermissionsChanged',
     'display-name-change': 'displayNameChange',
     'dominant-speaker-changed': 'dominantSpeakerChanged',
     'email-change': 'emailChange',
@@ -147,6 +155,7 @@ const events = {
     'filmstrip-display-changed': 'filmstripDisplayChanged',
     'incoming-message': 'incomingMessage',
     'knocking-participant': 'knockingParticipant',
+    'lobby-mode-changed': 'lobbyModeChanged',
     'log': 'log',
     'mic-error': 'micError',
     'moderation-participant-approved': 'moderationParticipantApproved',
@@ -155,6 +164,7 @@ const events = {
     'mouse-enter': 'mouseEnter',
     'mouse-leave': 'mouseLeave',
     'mouse-move': 'mouseMove',
+    'noise-suppression-changed': 'noiseSuppressionChanged',
     'non-participant-message-received': 'nonParticipantMessageReceived',
     'notification-triggered': 'notificationTriggered',
     'outgoing-message': 'outgoingMessage',
@@ -172,6 +182,7 @@ const events = {
     'raise-hand-updated': 'raiseHandUpdated',
     'ready': 'ready',
     'recording-consent-dialog-open': 'recordingConsentDialogOpen',
+    'voice-agent-consent-dialog-open': 'voiceAgentConsentDialogOpen',
     'recording-link-available': 'recordingLinkAvailable',
     'recording-status-changed': 'recordingStatusChanged',
     'participant-menu-button-clicked': 'participantMenuButtonClick',
@@ -181,6 +192,8 @@ const events = {
     'video-availability-changed': 'videoAvailabilityChanged',
     'video-mute-status-changed': 'videoMuteStatusChanged',
     'video-quality-changed': 'videoQualityChanged',
+    'visitor-promotion-request-cleared': 'visitorPromotionRequestCleared',
+    'visitor-promotion-requested': 'visitorPromotionRequested',
     'screen-sharing-status-changed': 'screenSharingStatusChanged',
     'subject-change': 'subjectChange',
     'suspend-detected': 'suspendDetected',
@@ -345,7 +358,9 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
         this._largeVideoVisible = false;
         this._prejoinVideoVisible = false;
         this._numberOfParticipants = 0;
-        this._participants = {};
+
+        // Keyed by participant ID. Without a prototype, an ID such as "constructor" does not find an inherited member.
+        this._participants = Object.create(null);
         this._myUserID = undefined;
         this._onStageParticipant = undefined;
         this._iAmvisitor = undefined;
@@ -601,6 +616,10 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
                     this._tmpE2EEKey = undefined;
                 }
 
+                // The prejoin screen registers the local participant under the 'local' id. Now that the real id is
+                // known, drop that entry, otherwise getParticipantsInfo() lists the local user twice.
+                delete this._participants.local;
+
                 this._myUserID = userID;
                 this._participants[userID] = {
                     email: data.email,
@@ -844,7 +863,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
     /**
      * Returns the connection stats of the conference.
      *
-     * @returns {Promise<Object>} Connection stats (bitrate, packet loss, etc).
+     * @returns {Promise<Object>} Connection stats (bitrate, packet loss, etc). Rejects if there is no
+     * conference at the moment (before joining or after leaving).
      */
     getConnectionStats() {
         return this._transport.sendRequest({
@@ -896,11 +916,14 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {{
      *  'unreadCount': unreadCounter, // the unread message(s) counter,
      *  'isOpen': isOpen, // whether the chat panel is open or not
+     *  'tab': tab, // 'chat', 'polls', 'captions', 'files', or null when no tab is visible
      * }}
      * {@code incomingMessage} - receives event notifications about incoming
      * messages. The listener will receive object with the following structure:
      * {{
-     *  'from': from,//JID of the user that sent the message
+     *  'from': from,//JID of the user that sent the message. For a group
+     *  //message from a visitor, which has no participant ID, it is
+     *  //'visitor:' followed by the display name of the visitor
      *  'nick': nick,//the nickname of the user that sent the message
      *  'message': txt,//the text of the message
      *  'privateMessage': privateMessage,//whether the message is private
@@ -973,8 +996,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
     /**
      * Captures the screenshot of the large video.
      *
-     * @returns {Promise<string>} - Resolves with a base64 encoded image data of the screenshot
-     * if large video is detected, an error otherwise.
+     * @returns {Promise<{dataURL: string}>} - Resolves with an object that contains the base64 encoded image
+     * data of the screenshot in dataURL. Rejects with an error (it has a message) if no large video is detected.
      */
     captureLargeVideoScreenshot() {
         return this._transport.sendRequest({
@@ -986,9 +1009,10 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * Captures a picture through OS camera.
      *
      * @param {string} cameraFacingMode - The OS camera facing mode (environment/user).
-     * @param {string} descriptionText - The OS camera facing mode (environment/user).
-     * @param {string} titleText - The OS camera facing mode (environment/user).
-     * @returns {Promise<string>} - Resolves with a base64 encoded image data of the screenshot.
+     * @param {string} descriptionText - The description shown in the camera capture dialog.
+     * @param {string} titleText - The title shown in the camera capture dialog.
+     * @returns {Promise<string>} - Resolves with a base64 encoded image data of the picture. Rejects when the
+     * browser is not a mobile one, because the feature is only supported there.
      */
     captureCameraPicture(
             cameraFacingMode,
@@ -1030,6 +1054,9 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {@code toggleAudio} - Mutes / unmutes audio with no arguments.
      * {@code toggleVideo} - Mutes / unmutes video with no arguments.
      * {@code toggleFilmStrip} - Hides / shows the filmstrip with no arguments.
+     * {@code password} - When the conference asks for a password (the {@code passwordRequired} event), joins with
+     * the password passed in the arguments array. Otherwise sets it as the password of the conference, which is only
+     * possible once joined: send it after the {@code videoConferenceJoined} event, before that it is ignored.
      *
      * If the command doesn't require any arguments the parameter should be set
      * to empty array or it may be omitted.
@@ -1094,6 +1121,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {@code toggleVideo} - Mutes / unmutes video. No arguments.
      * {@code toggleFilmStrip} - Hides / shows the filmstrip. No arguments.
      * {@code toggleChat} - Hides / shows chat. No arguments.
+     * {@code openChatTab} - Opens the side panel on 'chat', 'polls', 'captions' or 'files'.
+     * Unknown or unavailable tabs are ignored. Calling it again leaves the panel open.
      * {@code toggleShareScreen} - Starts / stops screen sharing. No arguments.
      *
      * @param {Object} commandList - The object with commands to be executed.
@@ -1238,7 +1267,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * Invite people to the call.
      *
      * @param {Array<Object>} invitees - The invitees.
-     * @returns {Promise} - Resolves on success and rejects on failure.
+     * @returns {Promise<{result: boolean}>} - Resolves with { result: true } on success and rejects with an
+     * error (it has a message) on failure, for example when one or more of the invites failed.
      */
     invite(invitees) {
         if (!Array.isArray(invitees) || invitees.length === 0) {
@@ -1286,6 +1316,31 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
         return this._transport.sendRequest({
             name: 'is-moderation-on',
             mediaType
+        });
+    }
+
+    /**
+     * Returns the pending requests of visitors to join the main room. Only moderators receive the requests.
+     * Pass the id of a request to the approveVisitor or rejectVisitor command to answer it.
+     *
+     * @returns {Promise<Array<{ displayName: string, id: string }>>} - Resolves with the pending requests and
+     * rejects on failure.
+     */
+    getVisitorPromotionRequests() {
+        return this._transport.sendRequest({
+            name: 'get-visitor-promotion-requests'
+        });
+    }
+
+    /**
+     * Returns the lobby mode status.
+     *
+     * @returns {Promise<boolean>} - Resolves with the lobby mode status and rejects on
+     * failure.
+     */
+    isLobbyEnabled() {
+        return this._transport.sendRequest({
+            name: 'is-lobby-enabled'
         });
     }
 
@@ -1363,7 +1418,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
     /**
      * Gets the deployment info.
      *
-     * @returns {Promise} - Resolves with the deployment info object.
+     * @returns {Promise} - Resolves with the deployment info object. The object is empty until the
+     * information is received from the server.
      */
     getDeploymentInfo() {
         return this._transport.sendRequest({
@@ -1541,7 +1597,15 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * @returns {void}
      */
     resizeLargeVideo(width, height) {
-        if (width <= this._width && height <= this._height) {
+        // Numeric size options are what the embedder asked for, so keep comparing with them (they also work while
+        // the iframe is still hidden). Other values, such as the default '100%', can't be compared with a number, so
+        // use the layout size of the iframe. clientWidth/clientHeight are not affected by CSS transforms.
+        const optionWidth = Number(this._width);
+        const optionHeight = Number(this._height);
+        const maxWidth = Number.isFinite(optionWidth) ? optionWidth : this._frame.clientWidth;
+        const maxHeight = Number.isFinite(optionHeight) ? optionHeight : this._frame.clientHeight;
+
+        if (width <= maxWidth && height <= maxHeight) {
             this.executeCommand('resizeLargeVideo', width, height);
         }
     }
@@ -1682,7 +1746,7 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * Sets the key and keyIndex for e2ee.
      *
      * @param {Object} keyInfo - Json containing key information.
-     * @param {CryptoKey} [keyInfo.encryptionKey] - The encryption key.
+     * @param {CryptoKey} [keyInfo.key] - The encryption key. If it is not provided, the key is cleared.
      * @param {number} [keyInfo.index] - The index of the encryption key.
      * @returns {void}
      */

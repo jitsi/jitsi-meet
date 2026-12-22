@@ -13,7 +13,6 @@ import {
     EDIT_MESSAGE,
     MODERATE_MESSAGE,
     NOTIFY_PRIVATE_RECIPIENTS_CHANGED,
-    OPEN_CHAT,
     REMOVE_LOBBY_CHAT_PARTICIPANT,
     RETRACT_MESSAGE,
     SEND_MESSAGE,
@@ -26,6 +25,7 @@ import {
     SET_FOCUSED_TAB,
     SET_LOBBY_CHAT_ACTIVE_STATE,
     SET_LOBBY_CHAT_RECIPIENT,
+    SET_MESSAGE_DISPLAY_NAME,
     SET_MESSAGE_MODERATION_SUPPORTED,
     SET_PRIVATE_MESSAGE_RECIPIENT
 } from './actionTypes';
@@ -99,6 +99,25 @@ export function editMessage(message: Object) {
     return {
         type: EDIT_MESSAGE,
         message
+    };
+}
+
+/**
+ * Updates the display name of an existing chat message.
+ *
+ * @param {string} messageId - The ID of the message to update.
+ * @param {string} displayName - The updated display name.
+ * @returns {{
+ *     type: SET_MESSAGE_DISPLAY_NAME,
+ *     displayName: string,
+ *     messageId: string
+ * }}
+ */
+export function setMessageDisplayName(messageId: string, displayName: string) {
+    return {
+        type: SET_MESSAGE_DISPLAY_NAME,
+        displayName,
+        messageId
     };
 }
 
@@ -307,49 +326,6 @@ export function setFocusedTab(tabId: ChatTabs) {
         tabId
     };
 }
-
-/**
- * Opens the chat panel with CC tab active.
- *
- * @returns {Object} The redux action.
- */
-export function openCCPanel() {
-    return async (dispatch: IStore['dispatch']) => {
-        dispatch(setFocusedTab(ChatTabs.CLOSED_CAPTIONS));
-        dispatch({
-            type: OPEN_CHAT
-        });
-    };
-}
-
-/**
- * Opens the chat panel with polls tab active.
- *
- * @returns {Object} The redux action.
- */
-export function openPollsPanel() {
-    return async (dispatch: IStore['dispatch']) => {
-        dispatch(setFocusedTab(ChatTabs.POLLS));
-        dispatch({
-            type: OPEN_CHAT
-        });
-    };
-}
-
-/**
- * Opens the chat panel with file sharing tab active.
- *
- * @returns {Object} The redux action.
- */
-export function openFileSharingPanel() {
-    return async (dispatch: IStore['dispatch']) => {
-        dispatch(setFocusedTab(ChatTabs.FILE_SHARING));
-        dispatch({
-            type: OPEN_CHAT
-        });
-    };
-}
-
 
 /**
  * Initiates the sending of messages between a moderator and a lobby attendee.

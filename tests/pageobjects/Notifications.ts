@@ -8,14 +8,27 @@ const JOIN_ONE_TEST_ID = 'notify.connectedOneMember';
 const JOIN_TWO_TEST_ID = 'notify.connectedTwoMembers';
 const LOBBY_ACCESS_DENIED_TEST_ID = 'lobby.joinRejectedMessage';
 const LOBBY_ENABLED_TEST_ID = 'lobby.notificationLobbyEnabled';
+const LOBBY_KNOCKING_PARTICIPANT_NOTIFICATION_TEST_ID = 'notify.participantWantsToJoin';
 const LOBBY_KNOCKING_PARTICIPANT_NOTIFICATION_XPATH
-    = '//div[@data-testid="notify.participantWantsToJoin"]/div/div/span';
+    = `//div[@data-testid="${LOBBY_KNOCKING_PARTICIPANT_NOTIFICATION_TEST_ID}"]/div/div/span`;
 const LOBBY_NOTIFICATIONS_TITLE_TEST_ID = 'lobby.notificationTitle';
 const LOBBY_PARTICIPANT_ACCESS_DENIED_TEST_ID = 'lobby.notificationLobbyAccessDenied';
 const LOBBY_PARTICIPANT_ACCESS_GRANTED_TEST_ID = 'lobby.notificationLobbyAccessGranted';
 const LOBBY_PARTICIPANT_ADMIT_TEST_ID = 'participantsPane.actions.admit';
 const LOBBY_PARTICIPANT_REJECT_TEST_ID = 'participantsPane.actions.reject';
 const RAISE_HAND_NOTIFICATION_ID = 'notify.raisedHand';
+const RECORDING_STARTED_NOTIFICATION_IDS = [
+    'recording.on',
+    'recording.onBy',
+    'recording.onWithTranscription',
+    'recording.onByWithTranscription',
+    'recording.linkGenerated'
+];
+const RECORDING_START_FAILURE_NOTIFICATION_IDS = [
+    'recording.busyTitle',
+    'recording.unavailableTitle',
+    'recording.failedToStart'
+];
 const REENABLE_SELF_VIEW_CLOSE_NOTIFICATION = 'notify.selfViewTitle-dismiss';
 const REENABLE_SELF_VIEW_NOTIFICATION_ID = 'notify.selfViewTitle';
 const YOU_ARE_MUTED_TEST_ID = 'notify.mutedTitle';
@@ -94,6 +107,45 @@ export default class Notifications extends BasePageObject {
     }
 
     /**
+     * Waits for the notification that a recording has started.
+     */
+    async waitForRecordingStartedNotification() {
+        const result = await this.participant.driver.waitUntil(async () => {
+            for (const id of RECORDING_START_FAILURE_NOTIFICATION_IDS) {
+                const notification = this.participant.driver.$(`div[data-testid="${id}"]`);
+
+                if (await notification.isDisplayed()) {
+                    return { failed: id };
+                }
+            }
+
+            for (const id of RECORDING_STARTED_NOTIFICATION_IDS) {
+                const notification = this.participant.driver.$(`div[data-testid="${id}"]`);
+
+                if (await notification.isDisplayed()) {
+                    return { started: true };
+                }
+            }
+
+            return false;
+        }, {
+            timeout: 120_000,
+            timeoutMsg: 'Recording started notification not displayed'
+        });
+
+        if ('failed' in result) {
+            throw new Error(`Recording start failed: ${result.failed}`);
+        }
+    }
+
+    /**
+     * Closes the sticky recording link notification, if it is displayed.
+     */
+    async closeRecordingLinkGeneratedNotification() {
+        return this.closeNotification('recording.on', true);
+    }
+
+    /**
      * Closes the self view notification.
      */
     closeReEnableSelfViewNotification() {
@@ -162,27 +214,64 @@ export default class Notifications extends BasePageObject {
      * Returns the name of the knocking participant (the only one) that is displayed on the notification.
      */
     async getKnockingParticipantName() {
-        const knockingParticipantNotification
-            = this.participant.driver.$('//div[@data-testid="notify.participantWantsToJoin"]/div/div/span');
+        let name = '';
 
-        await knockingParticipantNotification.waitForDisplayed({
-            timeout: 15000,
-            timeoutMsg: 'Knocking participant notification not displayed'
-        });
+        // Re-runs the selector on every poll, unlike waitForDisplayed(), which keeps checking the element it
+        // matched first. The notification is replaced by a new node when the conference changes (e.g. moving to
+        // a breakout room), and the first match can be the old one about to be removed. Firefox then reports
+        // the detached node as not displayed for the whole wait, and Chrome rejects its handle, which wdio
+        // does not recognize as stale, so it never looks the element up again.
+        await this.participant.driver.waitUntil(
+            async () => {
+                try {
+                    const notification = this.participant.driver.$(LOBBY_KNOCKING_PARTICIPANT_NOTIFICATION_XPATH);
 
-        return await knockingParticipantNotification.getText();
+                    if (!await notification.isDisplayed()) {
+                        return false;
+                    }
+
+                    name = await notification.getText();
+
+                    return true;
+                } catch (e) {
+                    // Look the element up again on the next poll.
+                    return false;
+                }
+            },
+            {
+                timeout: 15000,
+                timeoutMsg: 'Knocking participant notification not displayed'
+            }
+        );
+
+        return name;
+    }
+
+    /**
+     * Clicks an action button of the knocking participant notification, once the notification has slid in, so the
+     * click does not land on a position the button is still moving away from.
+     * @param testId
+     * @private
+     */
+    private async clickKnockingParticipantAction(testId: string) {
+        const notification
+            = this.participant.driver.$(`div[data-testid="${LOBBY_KNOCKING_PARTICIPANT_NOTIFICATION_TEST_ID}"]`);
+
+        await notification.waitForExist();
+        await notification.waitForStable();
+
+        const button = this.participant.driver.$(`[data-testid="${testId}"]`);
+
+        await button.waitForExist();
+        await button.waitForClickable();
+        await button.click();
     }
 
     /**
      * Admits the last knocking participant (it is the only one).
      */
-    async allowLobbyParticipant() {
-        const admitButton
-            = this.participant.driver.$(`[data-testid="${LOBBY_PARTICIPANT_ADMIT_TEST_ID}"]`);
-
-        await admitButton.waitForExist();
-        await admitButton.waitForClickable();
-        await admitButton.click();
+    allowLobbyParticipant() {
+        return this.clickKnockingParticipantAction(LOBBY_PARTICIPANT_ADMIT_TEST_ID);
     }
 
     /**
@@ -228,13 +317,8 @@ export default class Notifications extends BasePageObject {
     /**
      * Rejects the last knocking participant (it is the only one).
      */
-    async rejectLobbyParticipant() {
-        const admitButton
-            = this.participant.driver.$(`[data-testid="${LOBBY_PARTICIPANT_REJECT_TEST_ID}"]`);
-
-        await admitButton.waitForExist();
-        await admitButton.waitForClickable();
-        await admitButton.click();
+    rejectLobbyParticipant() {
+        return this.clickKnockingParticipantAction(LOBBY_PARTICIPANT_REJECT_TEST_ID);
     }
 
     /**

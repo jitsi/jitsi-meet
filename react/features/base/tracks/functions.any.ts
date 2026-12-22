@@ -8,9 +8,11 @@ import { IGUMPendingState } from '../media/types';
 import {
     getMutedStateByParticipantAndMediaType,
     getVirtualScreenshareParticipantOwnerId,
-    isScreenShareParticipant
+    isScreenShareParticipant,
+    isVoiceAgentParticipant
 } from '../participants/functions';
 import { IParticipant } from '../participants/types';
+import { IAudioSettings } from '../settings/reducer';
 
 import logger from './logger';
 import { ITrack } from './types';
@@ -35,6 +37,11 @@ export function isParticipantMediaMuted(participant: IParticipant | undefined,
         mediaType: MediaType, state: IReduxState) {
     if (!participant) {
         return false;
+    }
+
+    // An agent has no presence to report its mute state: its track is the source of truth.
+    if (isVoiceAgentParticipant(participant)) {
+        return isRemoteTrackMuted(getTrackState(state), mediaType, participant.id);
     }
 
     if (getSsrcRewritingFeatureFlag(state)) {
@@ -202,36 +209,90 @@ export function getLocalJitsiAudioTrack(state: IReduxState) {
 }
 
 /**
+ * Returns the media track which carries only the local microphone. While the desktop audio is shared, the local jitsi
+ * track has a mix of both instead.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {MediaStreamTrack|undefined}
+ */
+export function getLocalMicrophoneTrack(state: IReduxState) {
+    const jitsiTrack = getLocalJitsiAudioTrack(state);
+    const hasAudioMixerEffect = Boolean(typeof jitsiTrack?._streamEffect?.setMuted === 'function' && jitsiTrack._streamEffect._originalTrack);
+
+    return hasAudioMixerEffect ? jitsiTrack._streamEffect._originalTrack : jitsiTrack?.getTrack();
+}
+
+/**
+ * Returns the audio settings to keep for the next meetings: the ones kept already, with the ones the user changed, and
+ * without the ones set back to what the config asks for.
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @param {IAudioSettings} previous - The audio settings before the change.
+ * @param {IAudioSettings} settings - The audio settings after the change.
+ * @returns {IAudioSettings|undefined}
+ */
+export function getAudioSettingsOverrides(state: IReduxState, previous: IAudioSettings, settings: IAudioSettings) {
+    const configSettings = getConfigAudioSettings(state);
+    const overrides: IAudioSettings = { ...state['features/base/settings'].userSelectedAudioSettings };
+
+    for (const key of Object.keys(settings) as Array<keyof IAudioSettings>) {
+        const value = settings[key];
+
+        if (value === undefined || value === previous[key]) {
+            continue;
+        }
+
+        if (value === configSettings[key]) {
+            delete overrides[key];
+        } else {
+            Object.assign(overrides, { [key]: value });
+        }
+    }
+
+    return Object.keys(overrides).length ? overrides : undefined;
+}
+
+/**
+ * Returns the audio settings that the config asks for.
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @returns {IAudioSettings}
+ */
+export function getConfigAudioSettings(state: IReduxState): IAudioSettings {
+    const {
+        audioQuality,
+        disableAEC = false,
+        disableAGC = false,
+        disableAP = false,
+        disableNS = false
+    } = state['features/base/config'] || {};
+
+    const enableStereo = Boolean(audioQuality?.stereo);
+
+    return {
+        autoGainControl: enableStereo ? false : !disableAP && !disableAGC,
+        channelCount: enableStereo ? 2 : 1,
+        echoCancellation: enableStereo ? false : !disableAP && !disableAEC,
+        noiseSuppression: enableStereo ? false : !disableAP && !disableNS
+    };
+}
+
+/**
  * Returns audio settings from the local Jitsi audio track.
  *
  * @param {IReduxState} state - The Redux state.
  * @returns {IAudioSettings} The extracted audio settings.
  */
 export function getLocalJitsiAudioTrackSettings(state: IReduxState) {
-    const jitsiTrack = getLocalJitsiAudioTrack(state);
+    const track = getLocalMicrophoneTrack(state);
 
-    if (!jitsiTrack) {
-        const {
-            audioQuality,
-            disableAEC = false,
-            disableAGC = false,
-            disableAP = false,
-            disableNS = false
-        } = state['features/base/config'] || {};
-
-        const enableStereo = Boolean(audioQuality?.stereo);
-
+    // Without a microphone yet, the ones the user chose in the audio settings apply over the config.
+    if (!track) {
         return {
-            autoGainControl: enableStereo ? false : !disableAP && !disableAGC,
-            channelCount: enableStereo ? 2 : 1,
-            echoCancellation: enableStereo ? false : !disableAP && !disableAEC,
-            noiseSuppression: enableStereo ? false : !disableAP && !disableNS
+            ...getConfigAudioSettings(state),
+            ...state['features/base/settings'].userSelectedAudioSettings
         };
     }
-
-    const hasAudioMixerEffect = Boolean(typeof jitsiTrack._streamEffect?.setMuted === 'function' && jitsiTrack._streamEffect?._originalTrack);
-
-    const track = hasAudioMixerEffect ? jitsiTrack._streamEffect._originalTrack : jitsiTrack.getTrack();
 
     const { autoGainControl, channelCount, echoCancellation, noiseSuppression } = track.getSettings();
 

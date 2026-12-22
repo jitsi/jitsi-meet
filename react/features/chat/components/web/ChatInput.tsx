@@ -10,7 +10,7 @@ import { translate } from '../../../base/i18n/functions';
 import { IconFaceSmile, IconSend } from '../../../base/icons/svg';
 import Button from '../../../base/ui/components/web/Button';
 import Input from '../../../base/ui/components/web/Input';
-import { CHAR_LIMIT, CHAT_SIZE } from '../../constants';
+import { CHAT_SIZE } from '../../constants';
 import { areSmileysDisabled, isSendGroupChatDisabled, isSendPrivateChatDisabled } from '../../functions';
 import { IMessage } from '../../types';
 
@@ -156,6 +156,7 @@ class ChatInput extends Component<IProps, IState> {
         this._textArea = React.createRef<HTMLTextAreaElement>();
 
         // Bind event handlers so they are only bound once for every instance.
+        this._onCancelEditKeyDown = this._onCancelEditKeyDown.bind(this);
         this._onDetectSubmit = this._onDetectSubmit.bind(this);
         this._onMessageChange = this._onMessageChange.bind(this);
         this._onSmileySelect = this._onSmileySelect.bind(this);
@@ -212,6 +213,8 @@ class ChatInput extends Component<IProps, IState> {
             );
         }
 
+        const emojiPickerLabel: string = this.props.t('chat.openEmojiPicker');
+
         return (
             <div className = { `chat-input-container${this.state.message.trim().length ? ' populated' : ''}` }>
                 <div id = 'chat-input' >
@@ -228,10 +231,13 @@ class ChatInput extends Component<IProps, IState> {
                     <Input
                         className = 'chat-input'
                         icon = { this.props._areSmileysDisabled ? undefined : IconFaceSmile }
+                        iconAccessibilityLabel = { emojiPickerLabel }
+                        iconAriaExpanded = { this.state.showSmileysPanel }
                         iconClick = { this._toggleSmileysPanel }
                         id = 'chat-input-messagebox'
                         maxRows = { 5 }
                         onChange = { this._onMessageChange }
+                        onKeyDown = { this._onCancelEditKeyDown }
                         onKeyPress = { this._onDetectSubmit }
                         placeholder = { this.props.t('chat.messagebox') }
                         ref = { this._textArea }
@@ -270,7 +276,7 @@ class ChatInput extends Component<IProps, IState> {
             return;
         }
 
-        const trimmed = this.state.message.trim().slice(0, CHAR_LIMIT);
+        const trimmed = this.state.message.trim();
 
         if (trimmed) {
             onSend(trimmed);
@@ -284,6 +290,26 @@ class ChatInput extends Component<IProps, IState> {
             this.setState({ showSmileysPanel: false });
         }
 
+    }
+
+    /**
+     * Cancels an in-progress edit. Escape does not fire keypress.
+     *
+     * @param {React.KeyboardEvent} event - The key event.
+     * @returns {void}
+     */
+    _onCancelEditKeyDown(event: React.KeyboardEvent) {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            return;
+        }
+
+        if (event.key === 'Escape' && this.props.editingMessage) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            this.props.onCancelEdit?.();
+            this.setState({ message: '' });
+        }
     }
 
     /**
@@ -307,16 +333,6 @@ class ChatInput extends Component<IProps, IState> {
             return;
         }
 
-        if (event.key === 'Escape' && this.props.editingMessage) {
-            event.preventDefault();
-            event.stopPropagation();
-
-            this.props.onCancelEdit?.();
-            this.setState({ message: '' });
-
-            return;
-        }
-
         if (event.key === 'Enter'
             && event.shiftKey === false
             && event.ctrlKey === false) {
@@ -335,7 +351,7 @@ class ChatInput extends Component<IProps, IState> {
      * @returns {void}
      */
     _onMessageChange(value: string) {
-        this.setState({ message: value.slice(0, CHAR_LIMIT) });
+        this.setState({ message: value });
     }
 
     /**

@@ -26,9 +26,11 @@ local is_vpaas = util.is_vpaas;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local get_room_from_jid = util.get_room_from_jid;
 local get_focus_occupant = util.get_focus_occupant;
+local get_room_action_child = util.get_room_action_child;
 local is_focus_jid = util.is_focus_jid;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local presence_check_status = util.presence_check_status;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local respond_iq_result = util.respond_iq_result;
 local table_compare = util.table_compare;
 
@@ -120,7 +122,8 @@ local function send_recording_metadata_update(room)
         id = iq_id })
       :tag('visitors', { xmlns = 'jitsi:visitors',
                          room = jid.join(jid.node(room.jid), muc_domain_prefix..'.'..main_domain) })
-      :tag('recording-metadata', { xmlns = 'jitsi:visitors' }):text(json_data):up());
+      -- the metadata has values of a client, which can have characters that XML 1.0 does not permit
+      :tag('recording-metadata', { xmlns = 'jitsi:visitors' }):text(remove_invalid_xml_chars(json_data)):up());
 end
 
 local function remove_transcription(room, occupant)
@@ -150,6 +153,10 @@ local function add_transcription(room, occupant, lang)
         send_transcriptions_update(room);
     end
 end
+
+-- No flow invites into a room on a visitor node, or sends a decline to it.
+module:hook('muc-pre-invite', util.refuse_mediated_invite);
+module:hook('muc-pre-decline', util.refuse_mediated_decline);
 
 -- mark all occupants as visitors
 module:hook('muc-occupant-pre-join', function (event)
@@ -397,8 +404,9 @@ module:hook('muc-broadcast-presence', function (event)
             xmlns = 'jitsi:visitors',
             jid = occupant.jid,
             time = raiseHand,
-            userId = user_id,
-            groupId = group_id,
+            -- claims of the token, they can have characters that XML 1.0 does not permit
+            userId = remove_invalid_xml_chars(user_id),
+            groupId = remove_invalid_xml_chars(group_id),
             forcePromote = is_moderator and 'true' or 'false';
           }):up();
 
@@ -567,9 +575,35 @@ local function history_message_handler(event)
 end
 module:hook('message/host', history_message_handler);
 
+-- The clients of this vnode never address the main prosody. Everything that goes there (messages for the main
+-- room, promotion requests, poll answers) is sent by this vnode itself, from a component or the virtual host.
+-- A stanza that a client addresses to the main domain or to one of its subdomains (the main muc component,
+-- tenant muc domains and the other components) is dropped here, before it is routed over s2s.
+-- When the vnode domains are subdomains of the main domain (as in docker-jitsi-meet: vN.meet.jitsi for meet.jitsi),
+-- this also drops a stanza to another vnode. That is intended: a client has nothing to send to another vnode either.
+-- The hosts of this vnode are local, so a stanza to them is never routed here.
+local function route_client_stanza(event)
+    local origin, stanza, to_host = event.origin, event.stanza, event.to_host;
+
+    if not origin or origin.type ~= 'c2s'
+        or not to_host or (to_host ~= main_domain and not ends_with(to_host, '.'..main_domain)) then
+        return; -- continue with hook listeners
+    end
+
+    module:log('debug', 'Dropping %s from client %s to %s', stanza.name, stanza.attr.from, stanza.attr.to);
+
+    if stanza.attr.type ~= 'error' and stanza.attr.type ~= 'result' then
+        origin.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Not allowed from a visitor node'));
+    end
+
+    return true;
+end
+
 process_host_module(local_domain, function(host_module, host)
     host_module:hook('iq/host', stanza_handler, 10);
     host_module:hook('message/full', message_handler);
+    -- mod_s2s routes on -1 and -10
+    host_module:hook('route/remote', route_client_stanza, 10);
 end);
 
 -- add to message stanza display name for the visitor
@@ -608,6 +642,13 @@ module:hook('muc-occupant-groupchat', function(event)
 
         -- we manage nick only for visitors
         if occupant_host ~= main_domain then
+            -- A visitor can send only chat. The main prosody sends the chat of visitors from
+            -- the room jid, and this handler skips the subject and moderation checks of the muc.
+            if get_room_action_child(stanza) then
+                event.origin.send(st.error_reply(stanza, 'auth', 'forbidden', 'Not allowed for visitors'));
+                return true;
+            end
+
             process_display_name(stanza, occupant);
         end
 
@@ -663,6 +704,13 @@ module:hook('muc-private-message', function(event)
 
     -- If sender is local (visitor node) and recipient is from main prosody, forward to main prosody
     if sender_domain == local_domain and recipient_domain == main_domain then
+        -- The main prosody sends a private message of a visitor from the room jid, see the
+        -- group chat of visitors above.
+        if get_room_action_child(stanza) then
+            event.origin.send(st.error_reply(stanza, 'auth', 'forbidden', 'Not allowed for visitors'));
+            return false;
+        end
+
         local original_to = stanza.attr.to;
         local original_from = stanza.attr.from;
 
@@ -956,15 +1004,12 @@ end
 
 module:hook('answer-poll', function(answerData)
     local room = answerData.room;
-    local room_jid = room_jid_match_rewrite(jid.join(jid.node(room.jid), muc_domain_prefix..'.'..main_domain));
 
-    -- now send it to the main prosody
+    -- now send it to the main prosody, which takes the room and the voter from the jid we send it from
     local data = {
         answers = answerData.data.answers;
         command = 'answer-poll';
         pollId = answerData.pollId;
-        roomJid = room_jid,
-        senderId = answerData.voterId;
         senderName = answerData.voterName;
         type = 'polls';
     };
@@ -975,11 +1020,12 @@ module:hook('answer-poll', function(answerData)
     end
 
     local stanza = st.message({
-        from = module.host,
+        from = jid.join(jid.node(room.jid), module.host, answerData.voterId),
         to = 'polls.'..main_domain
     })
-    :tag("json-message", { xmlns = "http://jitsi.org/jitmeet"; roomJid = room_jid; })
-    :text(data_str)
+    :tag("json-message", { xmlns = "http://jitsi.org/jitmeet" })
+    -- the poll id and the name of the voter can have characters that XML 1.0 does not permit
+    :text(remove_invalid_xml_chars(data_str))
     :up();
     room:route_stanza(stanza);
 end);

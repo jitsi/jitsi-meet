@@ -6,6 +6,7 @@ import { IVirtualBackground } from '../../virtual-background/reducer';
 import { BackendType } from './DeviceTierDetector';
 import WorkerSegmentationBackend from './backend/WorkerSegmentationBackend';
 import { ICompositor } from './compositor/ICompositor';
+import { ICoverCropCache, drawImageWithCover } from './utils';
 
 /** Benchmark log interval in frames. */
 const BENCHMARK_LOG_INTERVAL = 60;
@@ -88,6 +89,12 @@ export default class BackgroundFrameProcessor {
     _cachedMaskData: ImageData | null = null;
     _compositor: ICompositor;
     _consecutiveFailures = 0;
+    _coverCropCache: ICoverCropCache = {
+        rect: null,
+        targetHeight: 0,
+        targetWidth: 0
+    };
+
     _edgeHigh: number;
     _edgeLow: number;
     _firstMaskFrame = true;
@@ -95,6 +102,7 @@ export default class BackgroundFrameProcessor {
     _inferenceSkipCounter = 0;
     _isReady = false;
     _maskAccumF32: Float32Array | null = null;
+    _initPromise: Promise<void> | null = null;
     _options: IVirtualBackground;
     _temporalBlendRatio: number;
     _vbConfig?: IVirtualBackgroundAdvancedConfig;
@@ -150,9 +158,21 @@ export default class BackgroundFrameProcessor {
         if (this._isReady) {
             return;
         }
-        await this._backend.init();
-        this._isReady = true;
-        logger.debug('[BackgroundFrameProcessor] Backend init complete');
+        if (this._initPromise) {
+            return this._initPromise;
+        }
+
+        this._initPromise = (async () => {
+            try {
+                await this._backend.init();
+                this._isReady = true;
+                logger.debug('[BackgroundFrameProcessor] Backend init complete');
+            } finally {
+                this._initPromise = null;
+            }
+        })();
+
+        return this._initPromise;
     }
 
     /**
@@ -279,21 +299,30 @@ export default class BackgroundFrameProcessor {
 
     /**
      * Checks whether consecutive inference failures have exceeded the threshold. When they do,
-     * fires the {@code onInferenceFailure} callback once and switches to permanent passthrough.
+     * stops the backend, switches to passthrough until the next init and fires the
+     * {@code onInferenceFailure} callback once if one is set.
      *
      * @private
      * @returns {void}
      */
     _checkFailureThreshold(): void {
-        if (this._consecutiveFailures >= FAILURE_THRESHOLD && this.onInferenceFailure) {
-            logger.error(
-                '[BackgroundFrameProcessor] Persistent inference failure'
-                + ` (${FAILURE_THRESHOLD} consecutive) — switching to passthrough`
-            );
-            this.onInferenceFailure();
-            this.onInferenceFailure = null;
-            this._isReady = false;
+        if (this._consecutiveFailures < FAILURE_THRESHOLD) {
+            return;
         }
+
+        logger.error(
+            '[BackgroundFrameProcessor] Persistent inference failure'
+            + ` (${FAILURE_THRESHOLD} consecutive) — switching to passthrough`
+        );
+
+        // Trip even without an owner callback (effects created via loadEffects have none) and stop the
+        // worker, otherwise a permanent error such as a lost WebGPU device is retried on every frame.
+        this._isReady = false;
+        this._consecutiveFailures = 0;
+        this._backend.stop().catch(() => undefined);
+
+        this.onInferenceFailure?.();
+        this.onInferenceFailure = null;
     }
 
     /**
@@ -355,8 +384,13 @@ export default class BackgroundFrameProcessor {
             ctx.filter = `blur(${this._options.blurValue ?? 8}px)`;
             ctx.drawImage(source, 0, 0, this._backgroundCanvas.width, this._backgroundCanvas.height);
         } else if (this._options.backgroundType === VIRTUAL_BACKGROUND_TYPE.IMAGE && this._virtualImage) {
-            ctx.drawImage(this._virtualImage, 0, 0,
-                this._backgroundCanvas.width, this._backgroundCanvas.height);
+            drawImageWithCover(
+                ctx,
+                this._virtualImage,
+                this._backgroundCanvas.width,
+                this._backgroundCanvas.height,
+                this._coverCropCache
+            );
         } else {
             ctx.clearRect(0, 0, this._backgroundCanvas.width, this._backgroundCanvas.height);
         }

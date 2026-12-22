@@ -1,5 +1,6 @@
 import { PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
+import { getOwnValue } from '../base/util/helpers';
 
 import {
     CLEAR_STAGE_PARTICIPANTS,
@@ -21,7 +22,8 @@ import {
     SET_USER_IS_RESIZING,
     SET_VERTICAL_VIEW_DIMENSIONS,
     SET_VISIBLE_REMOTE_PARTICIPANTS,
-    SET_VOLUME
+    SET_VOLUME,
+    SET_VOLUME_MUTED
 } from './actionTypes';
 
 const DEFAULT_STATE = {
@@ -61,6 +63,14 @@ const DEFAULT_STATE = {
      * @type {Object}
      */
     participantsVolume: {},
+
+    /**
+     * The audio volume levels of the participants muted with
+     * {@code SET_VOLUME_MUTED}, from before the mute. Unmuting restores them.
+     *
+     * @type {Object}
+     */
+    participantsVolumeBeforeMute: {},
 
     /**
      * The ordered IDs of the remote participants displayed in the filmstrip.
@@ -221,6 +231,9 @@ export interface IFilmstripState {
     participantsVolume: {
         [participantId: string]: number;
     };
+    participantsVolumeBeforeMute: {
+        [participantId: string]: number;
+    };
     remoteParticipants: string[];
     screenshareFilmstripDimensions: {
         filmstripHeight?: number;
@@ -281,12 +294,14 @@ ReducerRegistry.register<IFilmstripState>(
                 horizontalViewDimensions: action.dimensions
             };
         case SET_REMOTE_PARTICIPANTS: {
-            state.remoteParticipants = action.participants;
+            const remoteParticipants = action.participants;
             const { visibleParticipantsStartIndex: startIndex, visibleParticipantsEndIndex: endIndex } = state;
 
-            state.visibleRemoteParticipants = new Set(state.remoteParticipants.slice(startIndex, endIndex + 1));
-
-            return { ...state };
+            return {
+                ...state,
+                remoteParticipants,
+                visibleRemoteParticipants: new Set(remoteParticipants.slice(startIndex, endIndex + 1))
+            };
         }
         case SET_TILE_VIEW_DIMENSIONS:
             return {
@@ -298,7 +313,12 @@ ReducerRegistry.register<IFilmstripState>(
                 ...state,
                 verticalViewDimensions: action.dimensions
             };
-        case SET_VOLUME:
+        case SET_VOLUME: {
+            const { participantId, volume } = action;
+
+            // A volume set directly replaces the one unmuting would restore.
+            const { [participantId]: _replaced, ...participantsVolumeBeforeMute } = state.participantsVolumeBeforeMute;
+
             return {
                 ...state,
                 participantsVolume: {
@@ -307,9 +327,47 @@ ReducerRegistry.register<IFilmstripState>(
                     // NOTE: This would fit better in the features/base/participants. But currently we store
                     // the participants as an array which will make it expensive to search for the volume for
                     // every participant separately.
-                    [action.participantId]: action.volume
-                }
+                    [participantId]: volume
+                },
+                participantsVolumeBeforeMute
             };
+        }
+        case SET_VOLUME_MUTED: {
+            const { muted, participantId } = action;
+
+            // A participant without a custom volume plays at full volume.
+            const volume = getOwnValue(state.participantsVolume, participantId) ?? 1;
+            const volumeBeforeMute = getOwnValue(state.participantsVolumeBeforeMute, participantId);
+            const { [participantId]: _restored, ...participantsVolumeBeforeMute } = state.participantsVolumeBeforeMute;
+
+            // Audio that is already muted, or already playing, stays as it is.
+            if (muted === (volume === 0)) {
+                return state;
+            }
+
+            if (muted) {
+                return {
+                    ...state,
+                    participantsVolume: {
+                        ...state.participantsVolume,
+                        [participantId]: 0
+                    },
+                    participantsVolumeBeforeMute: {
+                        ...state.participantsVolumeBeforeMute,
+                        [participantId]: volume
+                    }
+                };
+            }
+
+            return {
+                ...state,
+                participantsVolume: {
+                    ...state.participantsVolume,
+                    [participantId]: volumeBeforeMute ?? 1
+                },
+                participantsVolumeBeforeMute
+            };
+        }
         case SET_VISIBLE_REMOTE_PARTICIPANTS: {
             const { endIndex, startIndex, fullyVisibleCount } = action;
             const { remoteParticipants } = state;
@@ -326,13 +384,19 @@ ReducerRegistry.register<IFilmstripState>(
         case PARTICIPANT_LEFT: {
             const { id, local } = action.participant;
 
-            if (local) {
+            const { [id]: removedVolume, ...participantsVolume } = state.participantsVolume;
+            const { [id]: _removedVolumeBeforeMute, ...participantsVolumeBeforeMute }
+                = state.participantsVolumeBeforeMute;
+
+            // Muting sets a volume, so a participant without one has nothing to remove.
+            if (local || removedVolume === undefined) {
                 return state;
             }
-            delete state.participantsVolume[id];
 
             return {
-                ...state
+                ...state,
+                participantsVolume,
+                participantsVolumeBeforeMute
             };
         }
         case SET_FILMSTRIP_HEIGHT:{

@@ -58,13 +58,6 @@ export function toggleScreensharing(
         audioOnly = false,
         shareOptions: IShareOptions = {}) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        // check for A/V Moderation when trying to start screen sharing
-        if ((enabled || enabled === undefined) && shouldShowModeratedNotification(AVM_MEDIA_TYPE.DESKTOP, getState())) {
-            dispatch(showModeratedNotification(AVM_MEDIA_TYPE.DESKTOP));
-
-            return Promise.resolve();
-        }
-
         return _toggleScreenSharing({
             enabled,
             audioOnly,
@@ -131,9 +124,6 @@ async function _toggleScreenSharing(
     const state = getState();
     const audioOnlySharing = isAudioOnlySharing(state);
     const screenSharing = isScreenVideoShared(state);
-    const conference = getCurrentConference(state);
-    const localAudio = getLocalJitsiAudioTrack(state);
-    const localScreenshare = getLocalDesktopTrack(state['features/base/tracks']);
 
     // Toggle screenshare or audio-only share if the new state is not passed. Happens in the following two cases.
     // 1. ShareAudioDialog passes undefined when the user hits continue in the share audio demo modal.
@@ -141,6 +131,17 @@ async function _toggleScreenSharing(
     const enable = audioOnly
         ? enabled ?? !audioOnlySharing
         : enabled ?? !screenSharing;
+
+    // Only starting a share requires moderator approval, including when the request is an implicit toggle.
+    if (enable && shouldShowModeratedNotification(AVM_MEDIA_TYPE.DESKTOP, state)) {
+        dispatch(showModeratedNotification(AVM_MEDIA_TYPE.DESKTOP));
+
+        return;
+    }
+
+    const conference = getCurrentConference(state);
+    const localAudio = getLocalJitsiAudioTrack(state);
+    const localScreenshare = getLocalDesktopTrack(state['features/base/tracks']);
     const screensharingDetails: { sourceType?: string; } = {};
 
     if (enable) {
@@ -406,24 +407,12 @@ export function createInitialAVTracks(options: ICreateInitialTracksOptions, reco
             }
 
             // Retry with separate gUM calls.
-            const gUMPromises = [];
+            const retryDevices = [ MEDIA_TYPE.AUDIO, MEDIA_TYPE.VIDEO ].filter(device => devices.includes(device));
             const tracks: any[] | PromiseLike<any[]> = [];
-
-            if (devices.includes(MEDIA_TYPE.AUDIO)) {
-                gUMPromises.push(createLocalTracksF({
-                    devices: [ MEDIA_TYPE.AUDIO ],
-                    timeout
-                }));
-            }
-
-            if (devices.includes(MEDIA_TYPE.VIDEO)) {
-                gUMPromises.push(createLocalTracksF({
-                    devices: [ MEDIA_TYPE.VIDEO ],
-                    timeout
-                }));
-            }
-
-            const results = await Promise.allSettled(gUMPromises);
+            const results = await Promise.allSettled(retryDevices.map(device => createLocalTracksF({
+                devices: [ device ],
+                timeout
+            })));
             let errorMsg;
 
             results.forEach((result, idx) => {
@@ -431,7 +420,7 @@ export function createInitialAVTracks(options: ICreateInitialTracksOptions, reco
                     tracks.push(result.value[0]);
                 } else {
                     errorMsg = result.reason;
-                    const isAudio = idx === 0;
+                    const isAudio = retryDevices[idx] === MEDIA_TYPE.AUDIO;
 
                     logger.error(`${isAudio ? 'Audio' : 'Video'} track creation failed with error ${errorMsg}`);
                     if (isAudio) {
@@ -533,6 +522,11 @@ export function toggleCamera() {
         const state = getState();
         const tracks = state['features/base/tracks'];
         const localVideoTrack = getLocalVideoTrack(tracks)?.jitsiTrack;
+
+        if (!localVideoTrack) {
+            return;
+        }
+
         const currentFacingMode = localVideoTrack.getCameraFacingMode();
         const { localFlipX } = state['features/base/settings'];
         const targetFacingMode = currentFacingMode === CAMERA_FACING_MODE.USER

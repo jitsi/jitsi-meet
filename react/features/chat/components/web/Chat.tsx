@@ -1,15 +1,15 @@
-import { throttle } from 'lodash-es';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { connect, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
 import { IReduxState } from '../../../app/types';
-import { isTouchDevice, shouldEnableResize } from '../../../base/environment/utils';
-import { translate } from '../../../base/i18n/functions';
+import { isTouchDevice, shouldEnableResize } from '../../../base/environment/utils.web';
+import { translate } from '../../../base/i18n/functions.web';
 import { IconInfo, IconMessage, IconShareDoc, IconSubtitles } from '../../../base/icons/svg';
 import { getLocalParticipant, getRemoteParticipants, isPrivateChatEnabledSelf } from '../../../base/participants/functions';
 import Select from '../../../base/ui/components/web/Select';
 import Tabs from '../../../base/ui/components/web/Tabs';
+import usePanelResize from '../../../base/ui/hooks/usePanelResize.web';
 import { arePollsDisabled } from '../../../conference/functions.any';
 import FileSharing from '../../../file-sharing/components/web/FileSharing';
 import { isFileSharingEnabled } from '../../../file-sharing/functions.any';
@@ -286,9 +286,6 @@ const Chat = ({
     const isTouch = isTouchDevice();
     const resizeEnabled = shouldEnableResize();
     const { classes, cx } = useStyles({ _isResizing, width: _width, isTouch, resizeEnabled });
-    const [ isMouseDown, setIsMouseDown ] = useState(false);
-    const [ mousePosition, setMousePosition ] = useState<number | null>(null);
-    const [ dragChatWidth, setDragChatWidth ] = useState<number | null>(null);
     const [ editingMessage, setEditingMessage ] = useState<IMessage | undefined>();
     const maxChatWidth = useSelector(getChatMaxSize);
     const notifyTimestamp = useSelector((state: IReduxState) =>
@@ -321,96 +318,39 @@ const Chat = ({
         return o;
     }, [ participants, defaultRemoteDisplayName, t, notifyTimestamp ]);
 
-    /**
-     * Handles pointer down on the drag handle.
-     * Supports both mouse and touch events via Pointer Events API.
-     *
-     * @param {React.PointerEvent} e - The pointer down event.
-     * @returns {void}
-     */
-    const onDragHandlePointerDown = useCallback((e: React.PointerEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        // Capture the pointer to ensure we receive all pointer events
-        // even if the pointer moves outside the element
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-
-        // Store the initial pointer position and chat width
-        setIsMouseDown(true);
-        setMousePosition(e.clientX);
-        setDragChatWidth(_width);
-
-        // Indicate that resizing is in progress
-        dispatch(setChatIsResizing(true));
-
-        // Add visual feedback that we're dragging (cursor for mouse, not visible on touch)
-        document.body.style.cursor = 'col-resize';
-
-        // Disable text selection during resize
-        document.body.style.userSelect = 'none';
-    }, [ _width, dispatch ]);
-
-    /**
-     * Drag handle pointer up handler.
-     * Supports both mouse and touch events via Pointer Events API.
-     *
-     * @returns {void}
-     */
-    const onDragPointerUp = useCallback(() => {
-        if (isMouseDown) {
-            setIsMouseDown(false);
-            dispatch(setChatIsResizing(false));
-
-            // Restore cursor and text selection
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-        }
-    }, [ isMouseDown, dispatch ]);
-
     const onCancelEdit = useCallback(() => {
         setEditingMessage(undefined);
     }, []);
 
-    /**
-     * Handles drag handle pointer move.
-     * Supports both mouse and touch events via Pointer Events API.
-     *
-     * @param {PointerEvent} e - The pointermove event.
-     * @returns {void}
-     */
-    const onChatResize = useCallback(throttle((e: PointerEvent) => {
-        if (isMouseDown && mousePosition !== null && dragChatWidth !== null) {
-            // For chat panel resizing on the left edge:
-            // - Dragging left (decreasing X coordinate) should make the panel wider
-            // - Dragging right (increasing X coordinate) should make the panel narrower
-            const diff = e.clientX - mousePosition;
-
-            const newWidth = Math.max(
-                Math.min(dragChatWidth + diff, maxChatWidth),
-                CHAT_SIZE
-            );
-
-            // Update the width only if it has changed
-            if (newWidth !== _width) {
-                dispatch(setUserChatWidth(newWidth));
-            }
-        }
-    }, 50, {
-        leading: true,
-        trailing: false
-    }), [ isMouseDown, mousePosition, dragChatWidth, _width, maxChatWidth, dispatch ]);
-
-    // Set up event listeners when component mounts
+    // This component stays mounted when the panel closes, and the reduced UI hides
+    // it while the chat is still open, so clear the edit in both cases.
     useEffect(() => {
-        document.addEventListener('pointerup', onDragPointerUp);
-        document.addEventListener('pointermove', onChatResize);
+        if (!_isOpen || _reducedUI) {
+            setEditingMessage(undefined);
+        }
+    }, [ _isOpen, _reducedUI ]);
 
-        return () => {
-            document.removeEventListener('pointerup', onDragPointerUp);
-            document.removeEventListener('pointermove', onChatResize);
-        };
-    }, [ onDragPointerUp, onChatResize ]);
+    // editingMessage is a copy. Drop the edit if that message is removed meanwhile.
+    useEffect(() => {
+        if (!editingMessage) {
+            return;
+        }
+
+        const current = _messages.find(message => message.messageId === editingMessage.messageId);
+
+        if (!current || current.isDeleted || current.isModerated) {
+            setEditingMessage(undefined);
+        }
+    }, [ _messages, editingMessage ]);
+
+    const { isMouseDown, onDragHandlePointerDown } = usePanelResize({
+        edge: 'right',
+        maxWidth: maxChatWidth,
+        minWidth: CHAT_SIZE,
+        setIsResizing: setChatIsResizing,
+        setWidth: setUserChatWidth,
+        width: _width
+    });
 
     /**
     * Sends a text message.
@@ -525,7 +465,7 @@ const Chat = ({
                             className = { cx(classes.pollsPanel, _focusedTab !== ChatTabs.POLLS && 'hide') }
                             id = { `${ChatTabs.POLLS}-panel` }
                             role = 'tabpanel'
-                            tabIndex = { 1 }>
+                            tabIndex = { 0 }>
                             <PollsPane />
                         </div>
                         <KeyboardAvoider />
@@ -536,7 +476,7 @@ const Chat = ({
                     className = { cx(classes.chatPanel, _focusedTab !== ChatTabs.CLOSED_CAPTIONS && 'hide') }
                     id = { `${ChatTabs.CLOSED_CAPTIONS}-panel` }
                     role = 'tabpanel'
-                    tabIndex = { 2 }>
+                    tabIndex = { 0 }>
                     <ClosedCaptionsTab />
                 </div> }
                 { _isFileSharingTabEnabled && <div
@@ -544,7 +484,7 @@ const Chat = ({
                     className = { cx(classes.chatPanel, _focusedTab !== ChatTabs.FILE_SHARING && 'hide') }
                     id = { `${ChatTabs.FILE_SHARING}-panel` }
                     role = 'tabpanel'
-                    tabIndex = { 3 }>
+                    tabIndex = { 0 }>
                     <FileSharing />
                 </div> }
             </>
@@ -621,13 +561,11 @@ const Chat = ({
         return (
             <Tabs
                 accessibilityLabel = { _isPollsEnabled || _isCCTabEnabled || _isFileSharingTabEnabled
-                    ? t('chat.titleWithFeatures', {
-                        features: [
-                            _isPollsEnabled ? t('chat.titleWithPolls') : '',
-                            _isCCTabEnabled ? t('chat.titleWithCC') : '',
-                            _isFileSharingTabEnabled ? t('chat.titleWithFileSharing') : ''
-                        ].filter(Boolean).join(', ')
-                    })
+                    ? `${t('chat.titleWithFeatures')} ${[
+                        _isPollsEnabled ? t('chat.titleWithPolls') : '',
+                        _isCCTabEnabled ? t('chat.titleWithCC') : '',
+                        _isFileSharingTabEnabled ? t('chat.titleWithFileSharing') : ''
+                    ].filter(Boolean).join(', ')}`
                     : t('chat.title')
                 }
                 onChange = { onChangeTab }

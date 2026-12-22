@@ -147,6 +147,10 @@ const AudioSettingsContent = ({
         };
     }));
     const microphoneDevicesRef = useRef(microphoneDevices);
+    const audioTracksRef = useRef(audioTracks);
+
+    audioTracksRef.current = audioTracks;
+
     const { t } = useTranslation();
 
     /**
@@ -254,7 +258,7 @@ const AudioSettingsContent = ({
 
         _disposeTracks(audioTracks);
 
-        const newAudioTracks = await createLocalAudioTracks(microphoneDevices, 5000);
+        const newAudioTracks = await createLocalAudioTracks(microphoneDevices, currentMicDeviceId, 5000);
 
         if (_componentWasUnmounted.current) {
             _disposeTracks(newAudioTracks);
@@ -268,7 +272,7 @@ const AudioSettingsContent = ({
 
         return () => {
             _componentWasUnmounted.current = true;
-            _disposeTracks(audioTracks);
+            _disposeTracks(audioTracksRef.current);
         };
     }, []);
 

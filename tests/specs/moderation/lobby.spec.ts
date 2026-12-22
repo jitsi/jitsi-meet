@@ -200,11 +200,12 @@ describe('Lobby', () => {
         expect(await p3.getLobbyScreen().isLobbyRoomJoined()).toBe(false);
     });
 
-    it('change of moderators in lobby', async () => {
+    it('change of moderators in lobby', async function() {
         // The test below is only correct when the environment is configured to automatically elect a new moderator
         // when the moderator leaves. For environments where this is not the case, the test is skipped.
-        if (!expectations.autoModerator) {
-            return;
+        if (!expectations.moderation.autoModerator) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
         }
         await hangupAllParticipants();
 
@@ -293,11 +294,12 @@ describe('Lobby', () => {
         await p3.waitForRemoteStreams(2);
     });
 
-    it('moderator leaves while lobby enabled', async () => {
+    it('moderator leaves while lobby enabled', async function() {
         // The test below is only correct when the environment is configured to automatically elect a new moderator
         // when the moderator leaves. For environments where this is not the case, the test is skipped.
-        if (!expectations.autoModerator) {
-            return;
+        if (!expectations.moderation.autoModerator) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
         }
         const { p1, p2, p3 } = ctx;
 
@@ -373,6 +375,66 @@ describe('Lobby', () => {
         await p1.getFilmstrip().assertNoGapsInFilmstrip();
         await p2.getFilmstrip().assertNoGapsInFilmstrip();
         await p3.getFilmstrip().assertNoGapsInFilmstrip();
+    });
+
+    it('moderator sees the knocking participant once after moving to a breakout room', async () => {
+        await hangupAllParticipants();
+
+        await ensureTwoParticipants();
+
+        const { p1 } = ctx;
+
+        if (!await p1.isBreakoutRoomsSupported()) {
+            return;
+        }
+
+        await enableLobby();
+        await enterLobby(p1, false);
+
+        const lobbyParticipants = '//div[@id="lobby-list"]//div[starts-with(@id, "participant-item-")]';
+        const p1BreakoutRooms = p1.getBreakoutRooms();
+
+        await p1BreakoutRooms.addBreakoutRoom();
+        await p1.driver.waitUntil(
+            async () => await p1BreakoutRooms.getRoomsCount() === 1, {
+                timeout: 5000,
+                timeoutMsg: 'No breakout room added for p1'
+            });
+        await p1.driver.waitUntil(
+            async () => await p1.driver.$$(lobbyParticipants).length === 1, {
+                timeout: 5000,
+                timeoutMsg: 'The knocking participant is not in the lobby list of p1'
+            });
+
+        const [ room ] = await p1BreakoutRooms.getRooms();
+
+        await room.joinRoom();
+        await p1.driver.waitUntil(
+            () => p1.isInBreakoutRoom(), {
+                timeout: 10000,
+                timeoutMsg: 'p1 did not join the breakout room'
+            });
+
+        await p1.getNotifications().getKnockingParticipantName();
+
+        if (!await p1.getParticipantsPane().isOpen()) {
+            await p1.getParticipantsPane().open();
+        }
+
+        await p1.driver.waitUntil(
+            async () => await p1.driver.$$(lobbyParticipants).length === 1, {
+                timeout: 5000,
+                timeoutMsg: 'The knocking participant is not listed exactly once in the breakout room'
+            });
+
+        await ctx.p3.hangup();
+
+        await p1.getNotifications().waitForHideOfKnockingParticipants();
+        await p1.driver.waitUntil(
+            async () => await p1.driver.$$(lobbyParticipants).length === 0, {
+                timeout: 5000,
+                timeoutMsg: 'The knocking participant is still listed after leaving the lobby'
+            });
     });
 });
 
@@ -466,11 +528,9 @@ async function enterLobby(participant: Participant, enterDisplayName = false, us
     expect(await joinButton.isExisting()).toBe(true);
 
     if (enterDisplayName) {
-        let classes = await joinButton.getAttribute('class') || '';
-
         if (!usePreJoin) {
             // check join button is disabled
-            expect(classes).toContain('disabled');
+            expect(await joinButton.isEnabled()).toBe(false);
         }
 
         // TODO check that password is hidden as the room does not have password
@@ -480,8 +540,10 @@ async function enterLobby(participant: Participant, enterDisplayName = false, us
         await screen.enterDisplayName(P3);
 
         // check join button is enabled
-        classes = await joinButton.getAttribute('class') || '';
-        expect(classes).not.toContain('disabled');
+        await joinButton.waitForEnabled({
+            timeout: 3000,
+            timeoutMsg: 'join button was not enabled after entering a display name'
+        });
     }
 
     // click join button

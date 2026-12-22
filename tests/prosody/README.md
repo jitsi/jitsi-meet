@@ -62,7 +62,7 @@ shared state over plain HTTP on port 5280.
 |---|---|
 | `GET  /test-observer/events` | Return all MUC events fired since the last clear |
 | `DELETE /test-observer/events` | Clear the event log (call in `beforeEach`) |
-| `GET  /test-observer/rooms?jid=<room-jid>` | Return live room state: `{ jid, hidden, occupant_count }` |
+| `GET  /test-observer/rooms?jid=<room-jid>` | Return live room state: `{ jid, hidden, occupant_count, meeting_id }` |
 
 ```js
 import { clearEvents, getEvents, getRoomState } from './helpers/test_observer.js';
@@ -77,6 +77,15 @@ assert.ok(events.map(e => e.event).includes('muc-room-pre-create'));
 const state = await getRoomState('room@conference.localhost');
 assert.equal(state.hidden, true);
 ```
+
+## Visitor node over s2s
+
+`visitors_s2s_spec.js` starts its own two containers from `docker/visitors/docker-compose.yml`,
+next to the one of `setup.js`: a main prosody (`main.test`) and a visitor node (`v0.meet.jitsi`).
+They use the same image, each with its own config (`docker/visitors/main.cfg.lua` and
+`docker/visitors/visitor.cfg.lua`), and connect over s2s with dialback and `s2sout_override`,
+as the nodes of a shard do. The spec turns the checks of the main muc off and on with
+`prosodyShell(command, container)` and runs Lua on either node in the same way.
 
 ## Test Placement Guidelines
 
@@ -109,6 +118,7 @@ tests/prosody/
 ├── docker/
 │   ├── Dockerfile                  Prosody 13 image with lua-cjson + Jitsi plugins
 │   ├── docker-compose.yml          Exposes :5222 (XMPP) and :5280 (HTTP)
+│   ├── visitors/                   A main prosody and a visitor node, for visitors_s2s_spec.js
 │   ├── prosody.cfg.lua             Top-level config: Includes the cfg/ fragments below
 │   └── cfg/                        Config fragments (see prosody.cfg.lua header)
 │       ├── global.cfg.lua          Global settings: no TLS, anonymous auth, HTTP on :5280
@@ -130,7 +140,8 @@ tests/prosody/
 ├── mod_muc_hide_all_spec.js         Tests for mod_muc_hide_all
 ├── mod_muc_max_occupants_spec.js    Tests for mod_muc_max_occupants
 ├── mod_muc_meeting_id_spec.js       Tests for mod_muc_meeting_id
-└── mod_muc_size_spec.js             Tests for mod_muc_size
+├── mod_muc_size_spec.js             Tests for mod_muc_size
+└── mod_*_spec.js                    One spec per plugin
 ```
 
 The plugin sources under test (`mod_muc_hide_all.lua`, `mod_muc_max_occupants.lua`, etc.) live

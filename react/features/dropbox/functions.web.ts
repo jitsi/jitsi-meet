@@ -1,4 +1,5 @@
 import { Dropbox, DropboxAuth } from 'dropbox';
+import { v4 as uuidv4 } from 'uuid';
 
 import { IReduxState } from '../app/types';
 
@@ -6,26 +7,60 @@ import { IReduxState } from '../app/types';
  * Executes the oauth flow.
  *
  * @param {string} authUrl - The URL to oauth service.
+ * @param {string} redirectURI - The return URL, whose page posts the result back to us.
  * @returns {Promise<string>} - The URL with the authorization details.
  */
-function authorize(authUrl: string): Promise<string> {
-    const windowName = `oauth${Date.now()}`;
+function authorize(authUrl: string, redirectURI: string): Promise<string> {
+    const windowName = `oauth${uuidv4()}`;
+    const redirectOrigin = new URL(redirectURI).origin;
 
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         // eslint-disable-next-line prefer-const
-        let popup: any;
-        const handleAuth = ({ data }: { data: { type: string; url: string; windowName: string; }; }) => {
-            if (data && data.type === 'dropbox-login' && data.windowName === windowName) {
+        let popup: Window | null = null;
+        let closedCheckInterval: ReturnType<typeof setInterval> | undefined;
+
+        const clearTimer = () => {
+            if (closedCheckInterval !== undefined) {
+                clearInterval(closedCheckInterval);
+                closedCheckInterval = undefined;
+            }
+        };
+
+        const handleAuth = ({ data, origin, source }: MessageEvent) => {
+            if (source === popup
+                    && origin === redirectOrigin
+                    && data?.type === 'dropbox-login'
+                    && data.windowName === windowName) {
                 if (popup) {
                     popup.close();
                 }
+                clearTimer();
                 window.removeEventListener('message', handleAuth);
                 resolve(data.url);
             }
         };
 
+        const cleanup = () => {
+            clearTimer();
+            window.removeEventListener('message', handleAuth);
+        };
+
         window.addEventListener('message', handleAuth);
         popup = window.open(authUrl, windowName);
+
+        if (!popup) {
+            cleanup();
+            reject(new Error('Dropbox authorization popup was blocked'));
+
+            return;
+        }
+
+        closedCheckInterval = setInterval(() => {
+            if (popup?.closed) {
+                cleanup();
+                reject(new Error('Dropbox authorization popup was closed'));
+            }
+        }, 500);
     });
 }
 
@@ -55,12 +90,17 @@ export function _authorizeDropbox(
     return dropbox.getAuthenticationUrl(redirectURI, undefined, 'code', 'offline', undefined, undefined, true)
 
         // @ts-ignore
-        .then(authorize)
+        .then(authUrl => authorize(authUrl, redirectURI))
         .then(returnUrl => {
             const params = new URLSearchParams(new URL(returnUrl).search);
+            const error = params.get('error');
             const code = params.get('code');
 
-            return dropbox.getAccessTokenFromCode(redirectURI, code ?? '');
+            if (error || !code) {
+                throw new Error(params.get('error_description') ?? error ?? 'Missing authorization code');
+            }
+
+            return dropbox.getAccessTokenFromCode(redirectURI, code);
         })
         .then((resp: any) => {
             return {

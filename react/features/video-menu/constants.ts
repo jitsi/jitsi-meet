@@ -41,3 +41,15 @@ export const PARTICIPANT_MENU_BUTTONS = {
     TRANSLATE_AUDIO: 'translate-audio',
     VERIFY: 'verify'
 };
+
+/**
+ * The number of mute IQs per second that "mute everyone" sends to jicofo. Prosody's mod_rate_limit allows a session a
+ * burst of 15 IQs and then 7.5 per second by default, and closes a session that keeps going over the limit.
+ */
+export const MUTE_ALL_IQS_PER_SECOND = 5;
+
+/**
+ * The number of A/V moderation reject messages per second that "mute everyone" sends. Prosody's mod_rate_limit allows
+ * a session a burst of 3 messages and then 1.5 per second by default.
+ */
+export const MUTE_ALL_MESSAGES_PER_SECOND = 1;

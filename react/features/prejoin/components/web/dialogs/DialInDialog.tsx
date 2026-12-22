@@ -6,6 +6,7 @@ import { translate } from '../../../../base/i18n/functions';
 import Icon from '../../../../base/icons/components/Icon';
 import { IconArrowLeft } from '../../../../base/icons/svg';
 import Button from '../../../../base/ui/components/web/Button';
+import { onActivationKey } from '../../../../base/ui/functions.web';
 import { getCountryCodeFromPhone } from '../../../utils';
 import Label from '../Label';
 
@@ -120,11 +121,13 @@ function DialinDialog(props: IProps) {
         <div className = { classes.dialInDialog }>
             <div className = 'prejoin-dialog-dialin-header'>
                 <Icon
+                    ariaLabel = { t('dialog.Back') }
                     className = 'prejoin-dialog-icon prejoin-dialog-dialin-icon'
                     onClick = { onBack }
                     role = 'button'
                     size = { 24 }
-                    src = { IconArrowLeft } />
+                    src = { IconArrowLeft }
+                    tabIndex = { 0 } />
                 <div className = 'prejoin-dialog-title'>
                     {t('prejoin.dialInMeeting')}
                 </div>
@@ -141,7 +144,10 @@ function DialinDialog(props: IProps) {
             <div>
                 <span
                     className = 'prejoin-dialog-dialin-link'
-                    onClick = { onSmallTextClick }>
+                    onClick = { onSmallTextClick }
+                    onKeyDown = { onActivationKey(() => onSmallTextClick()) }
+                    role = 'button'
+                    tabIndex = { 0 }>
                     {t('prejoin.viewAllNumbers')}
                 </span>
             </div>

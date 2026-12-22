@@ -30,7 +30,8 @@ export function getReceiverVideoQualityLevel(availableHeight: number, heightToLe
  * {@code undefined} if the map contains invalid values.
  */
 export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: number]: string; }) {
-    if (typeof minHeightForQualityLvl !== 'object'
+    if (!minHeightForQualityLvl
+        || typeof minHeightForQualityLvl !== 'object'
         || Object.keys(minHeightForQualityLvl).map(lvl => Number(lvl))
             .find(lvl => lvl === null || isNaN(lvl) || lvl < 0)) {
         return undefined;
@@ -42,12 +43,14 @@ export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: 
             .sort((a, b) => a - b);
     const map = new Map();
 
-    Object.values(VIDEO_QUALITY_LEVELS).sort()
+    Object.values(VIDEO_QUALITY_LEVELS).sort((a, b) => a - b)
         .forEach(value => {
             if (value > VIDEO_QUALITY_LEVELS.NONE) {
                 map.set(value, value);
             }
         });
+
+    const configuredMap = new Map<number, number>();
 
     for (const level of levelsSorted) {
         const configQuality = minHeightForQualityLvl[level];
@@ -57,9 +60,19 @@ export function validateMinHeightForQualityLvl(minHeightForQualityLvl?: { [key: 
             return undefined;
         }
 
+        configuredMap.set(level, appQuality);
+    }
+
+    // Remove the default heights of the configured levels before adding the configured heights, so that a configured
+    // height which equals the default height of another configured level, e.g. 720 for 'standard' with 'high' moved
+    // to 1080, is not removed with it.
+    for (const appQuality of configuredMap.values()) {
         map.delete(appQuality);
+    }
+
+    for (const [ level, appQuality ] of configuredMap) {
         map.set(level, appQuality);
     }
 
-    return map;
+    return new Map([ ...map.entries() ].sort(([ a ], [ b ]) => a - b));
 }

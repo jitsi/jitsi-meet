@@ -7,6 +7,7 @@ import {
     conferenceWillInit
 } from '../../react/features/base/conference/actions';
 import { isMobileBrowser } from '../../react/features/base/environment/utils';
+import i18next from '../../react/features/base/i18n/i18next';
 import { setColorAlpha } from '../../react/features/base/util/helpers';
 import {
     setNotificationsEnabled,
@@ -14,6 +15,7 @@ import {
 } from '../../react/features/notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../../react/features/notifications/constants';
 import { joinLeaveNotificationsDisabled } from '../../react/features/notifications/functions';
+import { STATUS_TO_I18N_KEY } from '../../react/features/presence-status/constants';
 import {
     dockToolbox,
     setToolboxEnabled,
@@ -25,6 +27,13 @@ import UIUtil from './util/UIUtil';
 import VideoLayout from './videolayout/VideoLayout';
 
 let etherpadManager;
+
+/**
+ * Whether the shared document was already opened because of
+ * openSharedDocumentOnJoin, so that it is not opened again after a move to a
+ * breakout room.
+ */
+let sharedDocumentOpenedOnJoin = false;
 
 /**
  * Indicates if we're currently in full screen mode.
@@ -122,9 +131,27 @@ UI.initEtherpad = () => {
 
     etherpadManager = new EtherpadManager();
 
-    if (configState.openSharedDocumentOnJoin) {
+    // Open it on the first join only, so a move to a breakout room does not
+    // reopen a document the user has closed.
+    if (configState.openSharedDocumentOnJoin && !sharedDocumentOpenedOnJoin) {
+        sharedDocumentOpenedOnJoin = true;
         etherpadManager.toggleEtherpad();
     }
+};
+
+/**
+ * Removes the shared document frame, e.g. after a move to a breakout room, so
+ * that the next open uses the shared document of the new conference.
+ */
+UI.disposeEtherpad = () => {
+    if (!etherpadManager) {
+        return;
+    }
+
+    const manager = etherpadManager;
+
+    etherpadManager = undefined;
+    manager.dispose();
 };
 
 /**
@@ -163,10 +190,12 @@ UI.updateUserStatus = (user, status) => {
     }
 
     const displayName = user.getDisplayName();
+    const statusKey = STATUS_TO_I18N_KEY[status];
 
     APP.store.dispatch(showNotification({
-        titleKey: `${displayName} connected`,
-        descriptionKey: 'dialOut.statusMessage'
+        title: displayName,
+        descriptionKey: 'dialOut.statusMessage',
+        descriptionArguments: { status: statusKey ? i18next.t(statusKey) : status }
     }, NOTIFICATION_TIMEOUT_TYPE.SHORT));
 };
 

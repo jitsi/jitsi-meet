@@ -7,7 +7,7 @@ import DialogPortal from '../../../toolbox/components/web/DialogPortal';
 import Drawer from '../../../toolbox/components/web/Drawer';
 import JitsiPortal from '../../../toolbox/components/web/JitsiPortal';
 import { isElementInTheViewport } from '../../ui/functions.web';
-import { getContextMenuStyle } from '../functions.web';
+import { getContextMenuStyle, setPopoverTrigger } from '../functions.web';
 
 /**
  * The type of the React {@code Component} props of {@link Popover}.
@@ -18,6 +18,12 @@ interface IProps {
      * Whether the child element can be clicked on.
      */
     allowClick?: boolean;
+
+    /**
+     * Adds aria-haspopup and aria-expanded to the container. Only applies when the container is the trigger button
+     * (hover trigger, focusable, no hasFocusableTrigger).
+     */
+    ariaHasPopup?: boolean;
 
     /**
      * A child React Element to use as the trigger for showing the dialog.
@@ -41,14 +47,15 @@ interface IProps {
     disablePopover?: boolean;
 
     /**
-     * Whether we can reach the popover element via keyboard or not when trigger is 'hover' (true by default).
-     *
-     * Only works when trigger is set to 'hover'.
-     *
-     * There are some rare cases where we want to set this to false,
-     * when the popover content is not necessary for screen reader users, because accessible elsewhere.
+     * Makes a hover popover reachable by keyboard (default true): the container becomes a button tab stop unless
+     * hasFocusableTrigger. Set to false when the content is accessible elsewhere.
      */
     focusable?: boolean;
+
+    /**
+     * The child is already a native button, so the container is not a tab stop and the button's click opens it.
+     */
+    hasFocusableTrigger?: boolean;
 
     /**
      * The id of the dom element acting as the Popover label (matches aria-labelledby).
@@ -67,6 +74,18 @@ interface IProps {
      * component.
      */
     id?: string;
+
+    /**
+     * Whether to leave the focus where it is when the popover opens, e.g. when the app opens it rather than the user.
+     * Without the focus lock, the content isn't announced as a dialog.
+     */
+    noFocusLock?: boolean;
+
+    /**
+     * Callback to invoke once the focus lock has taken the focus into the popover. Content that manages its own
+     * focus, such as a listbox, should move the focus from here rather than on mount.
+     */
+    onFocusLockActivation?: () => void;
 
     /**
     * Callback to invoke when the popover has closed.
@@ -123,7 +142,7 @@ interface IState {
      * Whether the popover should be focus locked or not.
      *
      * This is enabled if we notice the popover is interactive
-     * (trigger is click or focusable is true).
+     * (trigger is click, or focusable is true and the popover was opened with the keyboard).
      */
     enableFocusLock: boolean;
 }
@@ -152,7 +171,12 @@ class Popover extends Component<IProps, IState> {
      */
     _containerRef: React.RefObject<HTMLDivElement>;
 
-    _contextMenuRef: HTMLElement;
+    _contextMenuRef?: HTMLElement;
+
+    /**
+     * Whether the popover was opened using the keyboard.
+     */
+    _openedWithKeyboard = false;
 
     /**
      * Initializes a new {@code Popover} instance.
@@ -170,6 +194,7 @@ class Popover extends Component<IProps, IState> {
 
         // Bind event handlers so they are only bound once for every instance.
         this._enableFocusLock = this._enableFocusLock.bind(this);
+        this._onFocusLockActivation = this._onFocusLockActivation.bind(this);
         this._onHideDialog = this._onHideDialog.bind(this);
         this._onShowDialog = this._onShowDialog.bind(this);
         this._onKeyPress = this._onKeyPress.bind(this);
@@ -185,16 +210,15 @@ class Popover extends Component<IProps, IState> {
     }
 
     /**
-     * Sets up a touch event listener to attach.
+     * Attaches outside-click, touch, and Escape listeners while the popover is open.
      *
-     * @inheritdoc
+     * @private
      * @returns {void}
      */
-    override componentDidMount() {
+    _addVisibleListeners() {
         window.addEventListener('touchstart', this._onOutsideTouchStart);
-        if (this.props.visible) {
-            window.addEventListener('keydown', this._onEscKey);
-        }
+        window.addEventListener('keydown', this._onEscKey);
+
         if (this.props.trigger === 'click') {
             // @ts-ignore
             window.addEventListener('click', this._onOutsideClick);
@@ -202,7 +226,35 @@ class Popover extends Component<IProps, IState> {
     }
 
     /**
-     * Attaches/removes the global Escape key listener as visibility changes.
+     * Removes the listeners added in {@code _addVisibleListeners}.
+     *
+     * @private
+     * @returns {void}
+     */
+    _removeVisibleListeners() {
+        window.removeEventListener('touchstart', this._onOutsideTouchStart);
+        window.removeEventListener('keydown', this._onEscKey);
+
+        if (this.props.trigger === 'click') {
+            // @ts-ignore
+            window.removeEventListener('click', this._onOutsideClick);
+        }
+    }
+
+    /**
+     * Sets up listeners when the popover mounts already open.
+     *
+     * @inheritdoc
+     * @returns {void}
+     */
+    override componentDidMount() {
+        if (this.props.visible) {
+            this._addVisibleListeners();
+        }
+    }
+
+    /**
+     * Attaches or removes window listeners as visibility changes.
      *
      * @inheritdoc
      * @returns {void}
@@ -210,26 +262,23 @@ class Popover extends Component<IProps, IState> {
     override componentDidUpdate(prevProps: IProps) {
         if (prevProps.visible !== this.props.visible) {
             if (this.props.visible) {
-                window.addEventListener('keydown', this._onEscKey);
+                this._addVisibleListeners();
             } else {
-                window.removeEventListener('keydown', this._onEscKey);
+                this._removeVisibleListeners();
+                this._openedWithKeyboard = false;
+                this.setState({ enableFocusLock: false });
             }
         }
     }
 
     /**
-     * Removes the listener set up in the {@code componentDidMount} method.
+     * Removes listeners that are still attached.
      *
      * @inheritdoc
      * @returns {void}
      */
     override componentWillUnmount() {
-        window.removeEventListener('touchstart', this._onOutsideTouchStart);
-        window.removeEventListener('keydown', this._onEscKey);
-        if (this.props.trigger === 'click') {
-            // @ts-ignore
-            window.removeEventListener('click', this._onOutsideClick);
-        }
+        this._removeVisibleListeners();
     }
 
     /**
@@ -253,12 +302,17 @@ class Popover extends Component<IProps, IState> {
      * @returns {ReactElement}
      */
     override render() {
-        const { children,
+        const {
+            ariaHasPopup,
+            children,
             className,
             content,
             focusable,
+            hasFocusableTrigger,
             headingId,
+            headingLabel,
             id,
+            noFocusLock,
             overflowDrawer,
             visible,
             trigger
@@ -274,6 +328,7 @@ class Popover extends Component<IProps, IState> {
                     <JitsiPortal>
                         <Drawer
                             headingId = { headingId }
+                            headingLabel = { headingLabel }
                             isOpen = { visible }
                             onClose = { this._onHideDialog }>
                             { content }
@@ -294,15 +349,19 @@ class Popover extends Component<IProps, IState> {
                     onMouseEnter: this._onShowDialog,
                     onMouseLeave: this._onHideDialog
                 } : {}) }
-                { ...(trigger === 'hover' && focusable && {
+                { ...(trigger === 'hover' && focusable && !hasFocusableTrigger && {
                     role: 'button',
-                    tabIndex: 0
+                    tabIndex: 0,
+                    ...(ariaHasPopup && {
+                        'aria-expanded': Boolean(visible),
+                        'aria-haspopup': true
+                    })
                 }) }
                 ref = { this._containerRef }>
                 { visible && (
                     <DialogPortal
                         getRef = { this._setContextMenuRef }
-                        onVisible = { this._isInteractive() ? this._enableFocusLock : undefined }
+                        onVisible = { this._isInteractive() && !noFocusLock ? this._enableFocusLock : undefined }
                         setSize = { this._setContextMenuStyle }
                         style = { this.state.contextMenuStyle }
                         targetSelector = '.popover-content'>
@@ -312,6 +371,13 @@ class Popover extends Component<IProps, IState> {
                             // to prevent UI stutter on dialog appearance. It seems the focus guards generated annoy
                             // our DialogPortal positioning calculations.
                             enabled = { Boolean(this._contextMenuRef) && this.state.enableFocusLock }
+
+                            // Only lock the focus. Isolation disables the pointer events on the rest of the page,
+                            // which blocks clicks outside the popover and fires mouseleave on the element under the
+                            // mouse, closing popovers rendered only while their parent is hovered (e.g. the chat
+                            // message menu). The scroll lock would block scrolling the page, e.g. the chat.
+                            noIsolation = { true }
+                            onActivation = { this._onFocusLockActivation }
                             returnFocus = {
 
                                 // If we return the focus to an element outside the viewport the page will scroll to
@@ -323,6 +389,7 @@ class Popover extends Component<IProps, IState> {
                                 // large video.
                                 isElementInTheViewport
                             }
+                            scrollLock = { false }
                             shards = { this._contextMenuRef && [ this._contextMenuRef ] }>
                             {this._renderContent()}
                         </FocusOn>
@@ -349,13 +416,15 @@ class Popover extends Component<IProps, IState> {
     /**
      * Sets the context menu's ref.
      *
-     * @param {HTMLElement} elem -The html element of the context menu.
+     * @param {HTMLElement|null} elem -The html element of the context menu.
      *
      * @returns {void}
      */
-    _setContextMenuRef(elem: HTMLElement) {
+    _setContextMenuRef(elem: HTMLElement | null) {
         if (!elem || document.body.contains(elem)) {
-            this._contextMenuRef = elem;
+            this._contextMenuRef && setPopoverTrigger(this._contextMenuRef);
+            this._contextMenuRef = elem ?? undefined;
+            elem && setPopoverTrigger(elem, this._containerRef.current);
         }
     }
 
@@ -425,6 +494,11 @@ class Popover extends Component<IProps, IState> {
             if (visible) {
                 this._onHideDialog();
             } else {
+                if (this.props.hasFocusableTrigger) {
+                    // Mouse users open it on hover, so a click on the closed trigger comes from a keyboard or a
+                    // screen reader (some send a real mouse click). Move the focus into the menu.
+                    this._openedWithKeyboard = !this.props.disablePopover;
+                }
                 this._onShowDialog();
             }
         }
@@ -456,6 +530,11 @@ class Popover extends Component<IProps, IState> {
      * @returns {void}
      */
     _onKeyPress(e: React.KeyboardEvent) {
+        // A native button trigger opens via its own click; handling the key too would toggle twice on Space.
+        if (this.props.hasFocusableTrigger) {
+            return;
+        }
+
         // first check that the element we pressed is the actual popover toggle or any of its descendant,
         // otherwise pressing space or enter in any child element of the popover _dialog_ will trigger this.
         if (e.currentTarget.contains(e.target as Node) && (e.key === ' ' || e.key === 'Enter')) {
@@ -463,6 +542,7 @@ class Popover extends Component<IProps, IState> {
             if (this.props.visible) {
                 this._onHideDialog();
             } else {
+                this._openedWithKeyboard = !this.props.disablePopover;
                 this._onShowDialog(e);
             }
         }
@@ -539,13 +619,14 @@ class Popover extends Component<IProps, IState> {
      * Returns whether the popover is considered interactive or not.
      *
      * Interactive means the popover content is certainly composed of buttons, links…
-     * Non-interactive popovers are mostly tooltips.
+     * Non-interactive popovers are mostly tooltips. Popovers opened on hover are considered interactive only when
+     * opened with the keyboard, so that hovering them with the mouse doesn't move the focus.
      *
      * @private
      * @returns {boolean}
      */
     _isInteractive() {
-        return this.props.trigger === 'click' || Boolean(this.props.focusable);
+        return this.props.trigger === 'click' || (Boolean(this.props.focusable) && this._openedWithKeyboard);
     }
 
     /**
@@ -555,7 +636,24 @@ class Popover extends Component<IProps, IState> {
      * @returns {void}
      */
     _enableFocusLock() {
-        this.setState({ enableFocusLock: true });
+        // The portal reports that it is visible with a delay, by which time the popover may have been closed.
+        if (this.props.visible) {
+            this.setState({ enableFocusLock: true });
+        }
+    }
+
+    /**
+     * Notifies the content that the focus lock has taken the focus.
+     *
+     * @private
+     * @returns {void}
+     */
+    _onFocusLockActivation() {
+        const { onFocusLockActivation } = this.props;
+
+        if (onFocusLockActivation) {
+            setTimeout(onFocusLockActivation);
+        }
     }
 }
 

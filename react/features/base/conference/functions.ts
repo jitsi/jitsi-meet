@@ -1,8 +1,9 @@
 import { sha512_256 as sha512 } from 'js-sha512';
-import { upperFirst, words } from 'lodash-es';
+import { debounce, upperFirst, words } from 'lodash-es';
 
 import { getName } from '../../app/functions';
 import { IReduxState, IStore } from '../../app/types';
+import { readyToClose } from '../../mobile/external-api/actions';
 import { showNotification } from '../../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../../notifications/constants';
 import { determineTranscriptionLanguage } from '../../transcribing/functions';
@@ -11,20 +12,22 @@ import { connect } from '../connection/actions';
 import { disconnect } from '../connection/actions.any';
 import { JitsiTrackErrors } from '../lib-jitsi-meet';
 import { setAudioMuted, setVideoMuted } from '../media/actions';
-import { VIDEO_MUTISM_AUTHORITY } from '../media/constants';
+import { MEDIA_TYPE, VIDEO_MUTISM_AUTHORITY } from '../media/constants';
 import {
     participantJoined,
     participantLeft
 } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
 import { toState } from '../redux/functions';
+import { getLocalTracks, isLocalTrackMuted } from '../tracks/functions.any';
+import { getOwnValue } from '../util/helpers';
 import {
     appendURLParam,
     getBackendSafePath,
     safeDecodeURIComponent
 } from '../util/uri';
 
-import { conferenceWillInit, setObfuscatedRoom } from './actions';
+import { conferenceWillInit, createLocalTracksForReconnect, setObfuscatedRoom } from './actions';
 import {
     AVATAR_URL_COMMAND,
     EMAIL_COMMAND,
@@ -94,7 +97,8 @@ export function commonUserJoinedHandling(
 
     if (!user.isHidden()) {
         const isReplacing = user?.isReplacing();
-        const isPromoted = conference?.getMetadataHandler().getMetadata()?.visitors?.promoted?.[id];
+        const promoted = conference?.getMetadataHandler().getMetadata()?.visitors?.promoted ?? {};
+        const isPromoted = getOwnValue<boolean>(promoted, id);
         const userIdentity = user.getIdentity()?.user;
 
         // the identity and avatar come from jwt and never change in the presence
@@ -222,7 +226,10 @@ export function getConferenceOptions(stateful: IStateful) {
     const { defaultTranscriptionLanguage } = state['features/dynamic-branding'];
     const { tenant } = state['features/base/jwt'];
     const { email, name: nick } = getLocalParticipant(state) ?? {};
-    const options: any = { ...config };
+    const options: any = {
+        ...config,
+        analytics: config.analytics && { ...config.analytics }
+    };
 
     if (tenant) {
         options.siteID = tenant;
@@ -246,8 +253,8 @@ export function getConferenceOptions(stateful: IStateful) {
 
     // Disable analytics, if requested.
     if (options.disableThirdPartyRequests) {
-        delete config.analytics?.scriptURLs;
-        delete config.analytics?.amplitudeAPPKey;
+        delete options.analytics?.scriptURLs;
+        delete options.analytics?.amplitudeAPPKey;
     }
 
     return options;
@@ -553,6 +560,7 @@ export function sendLocalParticipant(
         avatarURL,
         email,
         features,
+        localRecording,
         name
     } = getLocalParticipant(stateful) ?? {};
 
@@ -575,6 +583,12 @@ export function sendLocalParticipant(
     // set after join would be ignored, so do not move this to a lazy/runtime toggle.
     if (toState(stateful)['features/base/config'].transcription?.diarize === true) {
         conference?.setLocalParticipantProperty(P_NAME_DIARIZE, true);
+    }
+
+    // A local recording keeps running when the participant moves to or from a breakout room,
+    // so let the people in the new room know about it, the same way they would on start.
+    if (localRecording && toState(stateful)['features/base/config'].localRecording?.notifyAllParticipants) {
+        conference?.setLocalParticipantProperty('localRecording', true);
     }
 
     conference?.setDisplayName(name);
@@ -641,20 +655,28 @@ export function updateTrackMuteState(stateful: IStateful, dispatch: IStore['disp
  *
  * @param {Object|Function} stateful - Either the whole Redux state object or the Redux store's {@code getState} method.
  * @param {Function} dispatch - Redux dispatch function.
- * @param {Array} params - The parameters for the destroy event.
+ * @param {Array} params - The parameters for the destroy event: the reason and the jid of the alternate venue.
  *
  * @returns {boolean} - True if the destroyed conference was the current one, and we are reconnecting, false otherwise.
  */
 export function processDestroyConferenceEvent(stateful: IStateful, dispatch: IStore['dispatch'], params: Array<any>) {
-    const [ jid ] = params;
+    // The params of CONFERENCE_DESTROYED are the reason and then the alternate venue (the jid to move to).
+    const [ , jid ] = params;
     const conference = getCurrentConference(stateful);
 
     // if the jid of the room is the same as the current conference, we are being
     // notified that the current conference has been destroyed, and we need to reconnect
-    if (conference?.room?.roomjid === jid) {
+    if (jid && conference?.room?.roomjid === jid) {
+        // The local tracks are destroyed when the conference is cleared, so remember which media was on to create the
+        // tracks again for the new conference.
+        const localTracks = getLocalTracks(toState(stateful)['features/base/tracks']);
+        const audioMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.AUDIO);
+        const videoMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.VIDEO);
+
         dispatch(disconnect(true, false))
             .then(() => {
                 dispatch(conferenceWillInit());
+                dispatch(createLocalTracksForReconnect(audioMuted, videoMuted));
                 logger.info('Dispatching silent re-connect.');
 
                 return dispatch(connect());
@@ -664,4 +686,26 @@ export function processDestroyConferenceEvent(stateful: IStateful, dispatch: ISt
     }
 
     return false;
+}
+
+/**
+ * Per-store `readyToClose` senders, so one app's teardown can't drop another's.
+ */
+const _readyToCloseSenders = new WeakMap<Function, Function>();
+
+/**
+ * Sends `readyToClose` once per burst of calls, with no trailing call to avoid a close() re-trigger loop.
+ *
+ * @param {Function} dispatch - The redux dispatch of the store sending the event.
+ * @returns {void}
+ */
+export function _sendReadyToClose(dispatch: Function) {
+    let send = _readyToCloseSenders.get(dispatch);
+
+    if (!send) {
+        send = debounce(() => dispatch(readyToClose()), 2500, { leading: true, trailing: false });
+        _readyToCloseSenders.set(dispatch, send);
+    }
+
+    send();
 }

@@ -9,8 +9,17 @@ import { getParticipantById, getParticipantDisplayName, isPrivateChatEnabled } f
 import Popover from '../../../base/popover/components/Popover.web';
 import Message from '../../../base/react/components/web/Message';
 import { MESSAGE_TYPE_LOCAL } from '../../constants';
-// AFTER
-import { getActiveChatSearchMatch, getChatSearchQuery, getDisplayNameSuffix, getFormattedTimestamp, getMessageText, getPrivateNoticeMessage, isFileMessage } from '../../functions';
+import {
+    canEditMessage,
+    canReactToMessage,
+    getActiveChatSearchMatch,
+    getChatSearchQuery,
+    getDisplayNameSuffix,
+    getFormattedTimestamp,
+    getMessageText,
+    getPrivateNoticeMessage,
+    isFileMessage
+} from '../../functions';
 import { IChatMessageProps } from '../../types';
 
 import FileMessage from './FileMessage';
@@ -29,7 +38,7 @@ interface IProps extends IChatMessageProps {
     state?: IReduxState;
 }
 
-const useStyles = makeStyles()((theme: Theme) => {
+const useStyles = makeStyles<void, 'optionsButtonContainer'>()((theme: Theme, _params, classes) => {
     return {
         chatMessageFooter: {
             display: 'flex',
@@ -44,7 +53,19 @@ const useStyles = makeStyles()((theme: Theme) => {
             overflow: 'hidden'
         },
         chatMessageWrapper: {
-            maxWidth: '100%'
+            maxWidth: '100%',
+            [`&:hover .${classes.optionsButtonContainer}`]: {
+                opacity: 1,
+                pointerEvents: 'auto'
+            },
+            [`&:has(:focus-visible) .${classes.optionsButtonContainer}`]: {
+                opacity: 1,
+                pointerEvents: 'auto'
+            },
+            [`& .${classes.optionsButtonContainer}:has(.chat-message-actions-open)`]: {
+                opacity: 1,
+                pointerEvents: 'auto'
+            }
         },
         chatMessage: {
             display: 'inline-flex',
@@ -162,7 +183,11 @@ const useStyles = makeStyles()((theme: Theme) => {
             alignItems: 'center',
             gap: theme.spacing(1),
             minWidth: '32px',
-            minHeight: '32px'
+            minHeight: '32px',
+            opacity: 0,
+            '@media (hover: hover)': {
+                pointerEvents: 'none'
+            }
         },
         displayName: {
             ...theme.typography.labelBold,
@@ -252,8 +277,12 @@ const useStyles = makeStyles()((theme: Theme) => {
             ...theme.typography.labelRegular
         },
         cancelEdit: {
+            background: 'none',
+            border: 0,
+            color: theme.palette.link01,
             cursor: 'pointer',
-            color: theme.palette.link01
+            font: 'inherit',
+            padding: 0
         },
     };
 });
@@ -274,7 +303,6 @@ const ChatMessage = ({
     t
 }: IProps) => {
     const { classes, cx } = useStyles();
-    const [ isHovered, setIsHovered ] = useState(false);
     const [ isReactionsOpen, setIsReactionsOpen ] = useState(false);
     const messageRef = useRef<HTMLDivElement>(null);
 
@@ -307,14 +335,6 @@ const ChatMessage = ({
     const handleEditMessage = useCallback(() => {
         onEditMessage?.(message);
     }, [ message, onEditMessage ]);
-
-    const handleMouseEnter = useCallback(() => {
-        setIsHovered(true);
-    }, []);
-
-    const handleMouseLeave = useCallback(() => {
-        setIsHovered(false);
-    }, []);
 
     const handleReactionsOpen = useCallback(() => {
         setIsReactionsOpen(true);
@@ -378,11 +398,12 @@ const ChatMessage = ({
         return (
             <div className = { classes.editingNotice }>
                 <span>{t('chat.editingMessage', 'Editing')}</span>
-                <span
+                <button
                     className = { classes.cancelEdit }
-                    onClick = { onCancelEdit }>
+                    onClick = { onCancelEdit }
+                    type = 'button'>
                     {t('dialog.Cancel')}
-                </span>
+                </button>
             </div>
         );
     }
@@ -451,42 +472,41 @@ const ChatMessage = ({
                 </div>
             </Popover>
         );
-    }, [ message?.reactions, isHovered, isReactionsOpen ]);
+    }, [ message?.reactions, isReactionsOpen ]);
 
-    const messageText = message.isDeleted
-        ? (
-            message.messageType === MESSAGE_TYPE_LOCAL
-                ? t<string>('chat.deletedMessageByMe')
-                : t<string>('chat.deletedMessage')
-        )
-        : message.isModerated
-            ? t('chat.moderatedMessage')
+    // A moderation is shown over a retraction, as its reason is shown as well.
+    const messageText = message.isModerated
+        ? t('chat.moderatedMessage')
+        : message.isDeleted
+            ? (
+                message.messageType === MESSAGE_TYPE_LOCAL
+                    ? t<string>('chat.deletedMessageByMe')
+                    : t<string>('chat.deletedMessage')
+            )
             : getMessageText(message);
 
-    const canEdit = message.messageType === MESSAGE_TYPE_LOCAL
-        && !message.lobbyChat
-        && !message.isReaction
-        && !message.isFromVisitor
-        && !isFileMessage(message);
+    // A removed file message shows the text placeholder instead of the file.
+    const showFile = !message.isDeleted && !message.isModerated && isFileMessage(message);
+
+    // Shared with native, including the send permission for the message target.
+    const canEdit = Boolean(state && canEditMessage(state, message));
+    const canReact = Boolean(state && canReactToMessage(state, message));
 
     return (
         <div
             className = { cx(classes.chatMessageWrapper, className) }
             id = { message.messageId }
-            onMouseEnter = { handleMouseEnter }
-            onMouseLeave = { handleMouseLeave }
             tabIndex = { -1 }>
             <div className = { classes.sideBySideContainer }>
                 {!shouldDisplayMenuOnRight && (
                     <div className = { classes.optionsButtonContainer }>
-                        {isHovered && !message.isModerated && <MessageMenu
+                        {!message.isDeleted && !message.isModerated && <MessageMenu
                             canEdit = { canEdit }
                             displayName = { message.displayName }
                             enablePrivateChat = { Boolean(enablePrivateChat) }
                             isFileMessage = { isFileMessage(message) }
                             isFromVisitor = { message.isFromVisitor }
                             isLobbyMessage = { message.lobbyChat }
-                            isModerated = { message.isModerated }
                             message = { message }
                             onEditMessage = { handleEditMessage }
                             participantId = { message.participantId } />}
@@ -499,15 +519,15 @@ const ChatMessage = ({
                         className,
                         message.privateMessage && 'privatemessage',
                         message.lobbyChat && !knocking && 'lobbymessage',
-                        isFileMessage(message) && 'file',
+                        showFile && 'file',
                         isActiveSearchMatch && classes.searchMatchActive
                     ) }
                     ref = { messageRef }>
                     <div className = { classes.replyWrapper }>
                         <div className = { cx('messagecontent', classes.messageContent) }>
                             {showDisplayName && _renderDisplayName()}
-                            <div className = { cx('usermessage', classes.userMessage, message.isDeleted && message.isModerated && classes.deletedMessage) }>
-                                {!message.isModerated && isFileMessage(message) ? (
+                            <div className = { cx('usermessage', classes.userMessage, (message.isDeleted || message.isModerated) && classes.deletedMessage) }>
+                                {showFile ? (
                                     <FileMessage
                                         message = { message }
                                         screenReaderHelpText = { message.messageType === MESSAGE_TYPE_LOCAL
@@ -544,7 +564,7 @@ const ChatMessage = ({
                                             </>
                                         )}
                                     </div>
-                                    {message.isEdited && (
+                                    {message.isEdited && !message.isDeleted && !message.isModerated && (
                                         <div className = { classes.editedLabel }>
                                             {t('chat.edited', '(edited)')}
                                         </div>
@@ -557,24 +577,22 @@ const ChatMessage = ({
                 </div>
                 {shouldDisplayMenuOnRight && (
                     <div className = { classes.sideBySideContainer }>
-                        {!message.privateMessage && !message.lobbyChat
-                        && !message.isReaction && !message.isDeleted && !message.isModerated && <div>
+                        {canReact && <div>
                             <div className = { classes.optionsButtonContainer }>
-                                {isHovered && <ReactButton
+                                <ReactButton
                                     messageId = { message.messageId }
-                                    receiverId = { '' } />}
+                                    receiverId = { '' } />
                             </div>
                         </div>}
                         <div>
                             <div className = { classes.optionsButtonContainer }>
-                                {isHovered && !message.isDeleted && !message.isModerated && <MessageMenu
+                                {!message.isDeleted && !message.isModerated && <MessageMenu
                                     canEdit = { canEdit }
                                     displayName = { message.displayName }
                                     enablePrivateChat = { Boolean(enablePrivateChat) }
                                     isFileMessage = { isFileMessage(message) }
                                     isFromVisitor = { message.isFromVisitor }
                                     isLobbyMessage = { message.lobbyChat }
-                                    isModerated = { message.isModerated }
                                     message = { message }
                                     onEditMessage = { handleEditMessage }
                                     participantId = { message.participantId } />}
@@ -608,7 +626,9 @@ function _mapStateToProps(state: IReduxState, { message }: IProps) {
         ? { id: message.participantId, name: message.displayName, isVisitor: true as const }
         : participant;
 
-    const enablePrivateChat = (!message.isFromVisitor || message.privateMessage)
+    // Visitors and lobby senders are not in the main participant list. Anyone else who is missing has left.
+    const enablePrivateChat = (Boolean(participant) || message.isFromVisitor || message.lobbyChat)
+        && (!message.isFromVisitor || message.privateMessage)
         && isPrivateChatEnabled(participantForCheck, state);
 
     // Only the local messages appear on the right side of the chat therefore only for them the menu has to be on the
@@ -619,7 +639,8 @@ function _mapStateToProps(state: IReduxState, { message }: IProps) {
         shouldDisplayMenuOnRight,
         enablePrivateChat,
         isActiveSearchMatch,
-        searchQuery: getChatSearchQuery(state),
+        // A deleted or moderated message shows a placeholder, which is not searched, so do not highlight it.
+        searchQuery: message.isDeleted || message.isModerated ? '' : getChatSearchQuery(state),
         knocking,
         state
     };

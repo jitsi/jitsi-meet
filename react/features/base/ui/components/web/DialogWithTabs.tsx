@@ -14,6 +14,11 @@ import ContextMenuItem from './ContextMenuItem';
 
 const MOBILE_BREAKPOINT = 607;
 
+/**
+ * The id of the dialog title, which also names the desktop tab list.
+ */
+const TITLE_ID = 'dialog-with-tabs-title';
+
 const useStyles = makeStyles()(theme => {
     return {
         dialog: {
@@ -48,6 +53,11 @@ const useStyles = makeStyles()(theme => {
                 width: '100%',
                 borderRight: 'none'
             }
+        },
+
+        tabList: {
+            display: 'flex',
+            flexDirection: 'column'
         },
 
         menuItemMobile: {
@@ -160,6 +170,8 @@ interface IProps extends IBaseProps {
     tabs: IDialogTab<any>[];
 }
 
+const getTabButtonId = (tabName?: string) => `dialogtab-button-${tabName}`;
+
 const DialogWithTabs = ({
     className,
     defaultTab,
@@ -169,19 +181,36 @@ const DialogWithTabs = ({
     const { classes, cx } = useStyles();
     const dispatch = useDispatch();
     const { t } = useTranslation();
-    const [ selectedTab, setSelectedTab ] = useState<string | undefined>(defaultTab ?? tabs[0].name);
+    const [ chosenTab, setSelectedTab ] = useState<string | undefined>(defaultTab ?? tabs[0].name);
     const [ userSelected, setUserSelected ] = useState(false);
-    const [ tabStates, setTabStates ] = useState(tabs.map(tab => tab.props));
-    const videoSpaceWidth = useSelector((state: IReduxState) => state['features/base/responsive-ui'].videoSpaceWidth);
+    // Keyed by tab name: the tab list can change while the dialog is open (for example the moderator tab appears
+    // when the local participant is granted moderator), so a tab's position is not a stable key for its state.
+    const [ tabStates, setTabStates ] = useState<Record<string, IObject | undefined>>(
+        () => Object.fromEntries(tabs.map(tab => [ tab.name, tab.props ])));
+    // The dialog is a modal over the whole viewport and its styles switch on a viewport media query, so the
+    // layout decision must follow the viewport too. The video space shrinks when a side panel is open, which
+    // would put the dialog in mobile mode under the desktop styles.
+    const clientWidth = useSelector((state: IReduxState) => state['features/base/responsive-ui'].clientWidth);
     const [ isMobile, setIsMobile ] = useState(false);
 
+    // The chosen tab can be removed while the dialog is open (for example the moderator tab when the moderator
+    // rights are revoked): show the default selection then instead of an empty panel.
+    const isChosenTabShown = !chosenTab || tabs.some(tab => tab.name === chosenTab);
+    const selectedTab = isChosenTabShown ? chosenTab : isMobile ? undefined : tabs[0]?.name;
+
     useEffect(() => {
-        if (videoSpaceWidth <= MOBILE_BREAKPOINT) {
+        if (!isChosenTabShown) {
+            setSelectedTab(selectedTab);
+        }
+    }, [ isChosenTabShown, selectedTab ]);
+
+    useEffect(() => {
+        if (clientWidth <= MOBILE_BREAKPOINT) {
             !isMobile && setIsMobile(true);
         } else {
             isMobile && setIsMobile(false);
         }
-    }, [ videoSpaceWidth, isMobile ]);
+    }, [ clientWidth, isMobile ]);
 
     useEffect(() => {
         if (isMobile) {
@@ -207,12 +236,14 @@ const DialogWithTabs = ({
         if (userSelected) {
             document.querySelector<HTMLElement>(isMobile
                 ? `.${classes.title}`
-                : `#${`dialogtab-button-${selectedTab}`}`
+                : `#${getTabButtonId(selectedTab)}`
             )?.focus();
             setUserSelected(false);
         }
     }, [ isMobile, userSelected, selectedTab ]);
 
+    // Keep the cancel handlers of the tabs from when the dialog opened: some tabs apply their changes to redux
+    // right away (the virtual background preview), and only the cancel created before that knows what to restore.
     const onClose = useCallback((isCancel = true) => {
         if (isCancel) {
             tabs.forEach(({ cancel }) => {
@@ -227,6 +258,11 @@ const DialogWithTabs = ({
     }, []);
 
     const onTabKeyDown = useCallback((index: number) => (event: React.KeyboardEvent<HTMLDivElement>) => {
+        // Leave modified arrows (Cmd/Ctrl/Alt + arrow) to the browser and the OS.
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+            return;
+        }
+
         let newTab: IDialogTab<any> | null = null;
 
         if (event.key === 'ArrowUp') {
@@ -238,51 +274,76 @@ const DialogWithTabs = ({
         }
 
         if (newTab !== null) {
+            // The key is handled here, so stop the browser from also using it to scroll a scrollable
+            // ancestor.
+            event.preventDefault();
             onUserSelection(newTab.name);
         }
-    }, [ tabs.length ]);
+    }, [ tabs ]);
 
     const onMobileKeyDown = useCallback((tabName: string) => (event: React.KeyboardEvent<HTMLDivElement>) => {
         if (event.key === ' ' || event.key === 'Enter') {
+            // ContextMenuItem skips its own Space/Enter handling when onKeyDown is set, so consume the key
+            // here the same way, otherwise Space is left free to scroll.
+            event.preventDefault();
             onUserSelection(tabName);
         }
     }, [ classes.contentContainer ]);
 
+    /**
+     * Returns the state of a tab. A tab added after the dialog opened starts from its props, like the tabs that were
+     * there from the start.
+     *
+     * @param {IDialogTab} tab - The tab.
+     * @returns {IObject|undefined}
+     */
+    const getTabState = (tab: IDialogTab<any>) => (tab.name in tabStates ? tabStates[tab.name] : tab.props);
+
     const getTabProps = (tabId: number) => {
         const tabConfiguration = tabs[tabId];
-        const currentTabState = tabStates[tabId];
+        const currentTabState = getTabState(tabConfiguration);
 
         if (tabConfiguration.propsUpdateFunction) {
             return tabConfiguration.propsUpdateFunction(
                 currentTabState ?? {},
                 tabConfiguration.props ?? {},
-                tabStates);
+                tabs.map(getTabState));
         }
 
         return { ...currentTabState };
     };
 
     const onTabStateChange = useCallback((tabId: number, state: IObject) => {
-        const newTabStates = [ ...tabStates ];
+        const tabName = tabs[tabId]?.name;
 
-        newTabStates[tabId] = state;
-        setTabStates(newTabStates);
-    }, [ tabStates ]);
+        if (tabName === undefined) {
+            return;
+        }
+
+        setTabStates(prevTabStates => {
+            return {
+                ...prevTabStates,
+                [tabName]: state
+            };
+        });
+    }, [ tabs ]);
 
     const onSubmit = useCallback(() => {
-        tabs.forEach(({ submit }, idx) => {
-            submit?.(tabStates[idx]);
+        tabs.forEach(tab => {
+            tab.submit?.(getTabState(tab));
         });
         onClose(false);
-    }, [ tabs, tabStates ]);
+    }, [ onClose, tabs, tabStates ]);
 
     const selectedTabIndex = useMemo(() => {
         if (selectedTab) {
-            return tabs.findIndex(tab => tab.name === selectedTab);
+            const index = tabs.findIndex(tab => tab.name === selectedTab);
+
+            return index === -1 ? null : index;
         }
 
         return null;
-    }, [ selectedTab ]);
+    }, [ selectedTab, tabs ]);
 
     const selectedTabComponent = useMemo(() => {
         if (selectedTabIndex !== null) {
@@ -318,50 +379,57 @@ const DialogWithTabs = ({
             size = 'large'
             titleKey = { titleKey }>
             {(!isMobile || !selectedTab) && (
-                <div
-                    aria-label = { titleKey ? t(titleKey) : undefined }
-                    aria-orientation = 'vertical'
-                    className = { classes.sidebar }
-                    role = { isMobile ? undefined : 'tablist' }
-                    tabIndex = { 0 }>
+                <div className = { classes.sidebar }>
                     <div className = { classes.titleContainer }>
                         <h1
                             className = { classes.title }
+                            id = { TITLE_ID }
                             tabIndex = { -1 }>
                             {t(titleKey ?? '')}
                         </h1>
                         {isMobile && closeIcon}
                     </div>
-                    {tabs.map((tab, index) => {
-                        const label = t(tab.labelKey);
+                    {/* A tab list may only contain tabs, so the title and the mobile Close button stay outside
+                    of it. On mobile the items are plain buttons that open the sections, so the element has no
+                    role and no tab list attributes. The list itself takes no focus: only the selected tab is
+                    in the tab order and the arrow keys move between the tabs. */}
+                    <div
+                        aria-labelledby = { isMobile || !titleKey ? undefined : TITLE_ID }
+                        aria-orientation = { isMobile ? undefined : 'vertical' }
+                        className = { classes.tabList }
+                        role = { isMobile ? undefined : 'tablist' }>
+                        {tabs.map((tab, index) => {
+                            const label = t(tab.labelKey);
 
-                        /**
-                         * When not on mobile, the items behave as tabs,
-                         * that's why we set `controls`, `role` and `selected` attributes
-                         * only when not on mobile, they are useful only for the tab behavior.
-                         */
-                        return (
-                            <ContextMenuItem
-                                accessibilityLabel = { label }
-                                className = { cx(isMobile && classes.menuItemMobile) }
-                                controls = { isMobile ? undefined : `dialogtab-content-${tab.name}` }
-                                icon = { tab.icon }
-                                id = { `dialogtab-button-${tab.name}` }
-                                key = { tab.name }
-                                onClick = { onClick(tab.name) }
-                                onKeyDown = { isMobile ? onMobileKeyDown(tab.name) : onTabKeyDown(index) }
-                                role = { isMobile ? undefined : 'tab' }
-                                selected = { tab.name === selectedTab }
-                                text = { label } />
-                        );
-                    })}
+                            /**
+                             * When not on mobile, the items behave as tabs,
+                             * that's why we set `controls`, `role` and `selected` attributes
+                             * only when not on mobile, they are useful only for the tab behavior.
+                             */
+                            return (
+                                <ContextMenuItem
+                                    accessibilityLabel = { label }
+                                    className = { cx(isMobile && classes.menuItemMobile) }
+                                    controls = { isMobile ? undefined : `dialogtab-content-${tab.name}` }
+                                    icon = { tab.icon }
+                                    id = { getTabButtonId(tab.name) }
+                                    key = { tab.name }
+                                    onClick = { onClick(tab.name) }
+                                    onKeyDown = { isMobile ? onMobileKeyDown(tab.name) : onTabKeyDown(index) }
+                                    role = { isMobile ? undefined : 'tab' }
+                                    selected = { tab.name === selectedTab }
+                                    text = { label } />
+                            );
+                        })}
+                    </div>
                 </div>
             )}
             {(!isMobile || selectedTab) && (
                 <div
                     className = { classes.contentContainer }
                     tabIndex = { isMobile ? -1 : undefined }>
-                    {/* DOM order is important for keyboard users: show whole heading first when on mobile… */}
+                    {/* DOM order matters for keyboard users: on mobile the heading, Back and Close come first,
+                    so a tab's content is announced with its title before the content itself. */}
                     {isMobile && (
                         <div className = { cx(classes.buttonContainer, classes.header) }>
                             <span className = { classes.backContainer }>
@@ -381,7 +449,7 @@ const DialogWithTabs = ({
                     )}
                     {tabs.map(tab => (
                         <div
-                            aria-labelledby = { isMobile ? undefined : `${tab.name}-button` }
+                            aria-labelledby = { isMobile ? undefined : getTabButtonId(tab.name) }
                             className = { cx(classes.content, tab.name !== selectedTab && 'hide') }
                             id = { `dialogtab-content-${tab.name}` }
                             key = { tab.name }
@@ -389,13 +457,6 @@ const DialogWithTabs = ({
                             { tab.name === selectedTab && selectedTabComponent }
                         </div>
                     ))}
-                    {/* But show the close button *after* tab panels when not on mobile (using tabs).
-                    This is so that we can tab back and forth tab buttons and tab panels easily. */}
-                    {!isMobile && (
-                        <div className = { cx(classes.buttonContainer, classes.header) }>
-                            {closeIcon}
-                        </div>
-                    )}
                     <div
                         className = { cx(classes.buttonContainer, classes.footer) }>
                         <Button
@@ -410,6 +471,15 @@ const DialogWithTabs = ({
                             labelKey = { 'dialog.Ok' }
                             onClick = { onSubmit } />
                     </div>
+                    {/* The desktop Close button is rendered last, after Cancel and OK, so keyboard users reach it at
+                    the end of the dialog instead of between the tab content and the footer. CSS moves it to the
+                    top-right (classes.header has order: -1). Keeping it after the tab panels also means Tab from a
+                    selected tab still leads straight into that tab's content. */}
+                    {!isMobile && (
+                        <div className = { cx(classes.buttonContainer, classes.header) }>
+                            {closeIcon}
+                        </div>
+                    )}
                 </div>
             )}
         </BaseDialog>

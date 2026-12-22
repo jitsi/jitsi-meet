@@ -46,7 +46,10 @@
         "errorLimitReached": "No se pudo traducir a todos a la vez. Active la traducción para participantes individuales.",
         "errorRoomDisabled": "La traducción de audio está desactivada para esta reunión. Actívala en los ajustes del moderador.",
         "errorSpeakerUnavailable": "No se puede traducir a este participante: ya no está en la reunión.",
-        "labelTooltip": "Traducción en progreso"
+        "labelTooltip": "Traducción en progreso",
+        "labelTooltipPlaying": "El audio traducido aún se está reproduciendo — espere antes de hablar",
+        "stoppedForE2EE": "La traducción de audio ha sido desactivada porque el cifrado de extremo a extremo está activado.",
+        "unavailableWithE2EE": "La traducción de audio no está disponible mientras el cifrado de extremo a extremo esté activado."
     },
     "bandwidthSettings": {
         "assumedBandwidthBps": "por ejemplo 10000000 para 10 Mbps",
@@ -115,11 +118,13 @@
         }
     },
     "chat": {
+        "copy": "Copiar",
         "delete": "Eliminar",
         "deleteMessage": "Eliminar",
         "deletedMessage": "Este mensaje se ha eliminado.",
         "deletedMessageByMe": "Ha eliminado este mensaje.",
         "disabled": "El envío de mensajes de chat está desactivado.",
+        "edit": "Editar",
         "edited": "(editado)",
         "editingMessage": "Editando",
         "enter": "Entrar en la sala",
@@ -134,6 +139,7 @@
         "message": "Mensaje",
         "messageAccessibleTitle": "{{user}} dice:",
         "messageAccessibleTitleMe": "yo digo:",
+        "messageCopied": "Mensaje copiado",
         "messageTo": "Mensaje privado para {{recipient}}",
         "messagebox": "Escriba un mensaje",
         "moderatedMessage": "Eliminado por un moderador.",
@@ -156,6 +162,7 @@
             "titleWithPollsAndCCAndFileSharing": "Introduzca un apodo para usar el chat, las encuestas, los subtítulos y los archivos"
         },
         "noMessagesMessage": "No hay mensajes en la reunión. ¡Inicie una conversación!",
+        "privateMessage": "Mensaje privado",
         "privateNotice": "Mensaje privado para {{recipient}}",
         "search": {
             "close": "Cerrar búsqueda",
@@ -258,7 +265,8 @@
         "yes": "sí"
     },
     "customPanel": {
-        "close": "Cerrar"
+        "close": "Cerrar",
+        "title": "Asistente de IA"
     },
     "dateUtils": {
         "earlier": "Anterior",
@@ -268,7 +276,7 @@
     "deepLinking": {
         "appNotInstalled": "Necesita la aplicación {{app}} para unirse a esta reunión en el teléfono.",
         "description": "¿No pasó nada? Intentamos iniciar la reunión en la aplicación de escritorio {{app}}. Intente de nuevo o inicie en la aplicación web {{app}}.",
-        "descriptionNew": "¿No pasó nada? Intentamos iniciar la reunión en la aplicación de escritorio {{app}}. <br /><br /> Puede volver a intentarlo o iniciar en la aplicación web.",
+        "descriptionNew": "¿No pasó nada? Intentamos iniciar la reunión en la aplicación de escritorio {{app}}. <0/><0/> Puede volver a intentarlo o iniciar en la aplicación web.",
         "descriptionWithoutWeb": "¿No pasó nada? Intentamos iniciar su reunión en la aplicación de escritorio {{app}}.",
         "downloadApp": "Descargar la app",
         "downloadMobileApp": "Descargar desde la App Store",
@@ -282,7 +290,7 @@
         "noDesktopApp": "¿No tiene la app de escritorio?",
         "noMobileApp": "¿No tiene la aplicación?",
         "or": "O",
-        "termsAndConditions": "Al continuar aceptas nuestros <a href='{{termsAndConditionsLink}}' rel='noopener noreferrer' target='_blank'>términos y condiciones.</a>",
+        "termsAndConditions": "Al continuar aceptas nuestros <0>términos y condiciones.</0>",
         "title": "Iniciando la reunión en {{app}}…",
         "titleNew": "Iniciando la reunión.",
         "tryAgainButton": "Intentar de nuevo en el escritorio",
@@ -297,12 +305,6 @@
         "microphonePermission": "Error al obtener permiso del micrófono"
     },
     "deviceSelection": {
-        "hid": {
-            "callControl": "Control de llamadas",
-            "connectedDevices": "Dispositivos conectados:",
-            "deleteDevice": "Eliminar dispositivo",
-            "pairDevice": "Emparejar dispositivo"
-        },
         "noPermission": "Permiso no concedido",
         "previewUnavailable": "Vista previa no disponible",
         "selectADevice": "Seleccionar un dispositivo",
@@ -384,6 +386,8 @@
         "done": "Listo",
         "e2eeDescription": "El cifrado de extremo a extremo es actualmente EXPERIMENTAL. Tenga en cuenta que activarlo puede desactivar servicios como: grabación, transmisión en vivo y participación telefónica. Además, esta reunión solo funcionará con personas que se unan con un navegador.",
         "e2eeDisabledDueToMaxModeDescription": "No se puede activar el cifrado de extremo a extremo debido al gran número de participantes en la conferencia.",
+        "e2eeDisabledDueToTranscriptionDescription": "No se puede activar el cifrado de extremo a extremo mientras se está transcribiendo la reunión.",
+        "e2eeDisabledDueToTranslationDescription": "No se puede activar el cifrado de extremo a extremo mientras la traducción de audio está en uso.",
         "e2eeLabel": "Habilitar cifrado de extremo a extremo",
         "e2eeWarning": "ATENCIÓN: No todos los participantes de esta reunión admiten el cifrado de extremo a extremo. Si activa esta opción, no podrán verle ni oírle.",
         "e2eeWillDisableDueToMaxModeDescription": "ATENCIÓN: El cifrado de extremo a extremo se desactivará automáticamente si se unen más participantes a la reunión.",
@@ -907,7 +911,7 @@
         "desktopMutedRemotelyTitle": "{{participantDisplayName}} ha detenido su pantalla compartida",
         "disabledIframe": "La incrustación es solo para fines de demostración, por lo que esta llamada se desconectará en {{timeout}} minutos.",
         "disabledIframeSecondaryNative": "La incrustación de {{domain}} es solo para fines de demostración, por lo que esta llamada se desconectará en {{timeout}} minutos.",
-        "disabledIframeSecondaryWeb": "La incrustación de {{domain}} es solo para fines de demostración, por lo que esta llamada se desconectará en {{timeout}} minutos. Por favor, use <a href='{{jaasDomain}}' rel='noopener noreferrer' target='_blank'>Jitsi as a Service</a> para incrustación en producción.",
+        "disabledIframeSecondaryWeb": "La incrustación de {{domain}} es solo para fines de demostración, por lo que esta llamada se desconectará en {{timeout}} minutos. Por favor, use <0>Jitsi as a Service</0> para incrustación en producción.",
         "disconnected": "desconectado",
         "dismissError": "Error al descartar sugerencias",
         "dismissSuccess": "Sugerencias descartadas",
@@ -981,10 +985,12 @@
         "screenSharingAudioOnlyDescription": "Tenga en cuenta que, al compartir su pantalla, afecta al modo \"Mejor rendimiento\" y usará más ancho de banda.",
         "screenSharingAudioOnlyTitle": "Modo \"Mejor rendimiento\"",
         "selfViewTitle": "Siempre puede reactivar la vista propia en los ajustes",
+        "settingsIncompleteDescription": "No se han podido cargar algunos ajustes de la reunión y se han usado los valores predeterminados.",
+        "settingsIncompleteTitle": "Es posible que los ajustes de la reunión estén incompletos",
         "somebody": "Alguien",
         "startSilentDescription": "Vuelva a unirse a la reunión para activar el audio",
         "startSilentTitle": "¡Se ha unido sin salida de audio!",
-        "suboptimalBrowserWarning": "Tememos que su experiencia en la reunión no vaya a ser buena aquí. Estamos buscando formas de mejorarlo, pero hasta entonces pruebe a usar uno de los <a href='{{recommendedBrowserPageLink}}' target='_blank'>navegadores totalmente compatibles</a>.",
+        "suboptimalBrowserWarning": "Tememos que su experiencia en la reunión no vaya a ser buena aquí. Estamos buscando formas de mejorarlo, pero hasta entonces pruebe a usar uno de los <0>navegadores totalmente compatibles</0>.",
         "suboptimalExperienceTitle": "Advertencia del navegador",
         "suggestRecordingAction": "Iniciar",
         "suggestRecordingDescription": "¿Desea iniciar una grabación?",
@@ -1049,6 +1055,14 @@
             "visitorsList": "Espectadores ({{count}})",
             "waitingLobby": "Esperando en la sala de espera ({{count}})"
         },
+        "indicators": {
+            "audioDominantSpeaker": "Orador activo",
+            "audioForceMuted": "Audio silenciado, no puede quitar el silencio",
+            "audioMuted": "Audio silenciado",
+            "raisedHand": "Mano levantada",
+            "videoForceMuted": "Cámara desactivada, no puede activarla",
+            "videoMuted": "Cámara desactivada"
+        },
         "search": "Buscar participantes",
         "searchDescription": "Empiece a escribir para filtrar los participantes",
         "title": "Participantes"
@@ -1097,37 +1111,13 @@
     },
     "poweredby": "con tecnología de",
     "prejoin": {
-        "audioAndVideoError": "Error en audio y vídeo:",
         "audioDeviceProblem": "Hay un problema con su dispositivo de audio",
-        "audioOnlyError": "Error en audio:",
         "audioTrackError": "No se pudo crear la pista de audio.",
         "callMe": "Llámeme",
         "callMeAtNumber": "Llámeme a este número:",
         "calling": "Llamando",
         "configuringDevices": "Configurando dispositivos…",
         "connectedWithAudioQ": "¿Está conectado con audio?",
-        "connection": {
-            "failed": "¡Prueba de conexión fallida!",
-            "good": "¡Su conexión a internet es buena!",
-            "nonOptimal": "Su conexión a internet no es óptima",
-            "poor": "Tiene una conexión a internet deficiente",
-            "running": "Ejecutando prueba de conexión…"
-        },
-        "connectionDetails": {
-            "audioClipping": "Prevemos que su audio tendrá recortes.",
-            "audioHighQuality": "Prevemos que su audio tendrá excelente calidad.",
-            "audioLowNoVideo": "Prevemos que la calidad de su audio será baja y sin vídeo.",
-            "goodQuality": "¡Genial! La calidad de sus medios será excelente.",
-            "noMediaConnectivity": "No pudimos encontrar una forma de establecer la conectividad de medios para esta prueba. Esto suele ser causado por un firewall o NAT.",
-            "noVideo": "Prevemos que su vídeo será muy malo.",
-            "testFailed": "La prueba de conexión encontró problemas inesperados, pero esto podría no afectar su experiencia.",
-            "undetectable": "Si aún no puede realizar llamadas en el navegador, le recomendamos que se asegure de que los altavoces, el micrófono y la cámara estén configurados correctamente, de que haya concedido a su navegador permiso para usar el micrófono y la cámara, y de que la versión de su navegador esté actualizada. Si aún tiene problemas para llamar, debería ponerse en contacto con el desarrollador de la aplicación web.",
-            "veryPoorConnection": "Prevemos que la calidad de su llamada será realmente terrible.",
-            "videoFreezing": "Prevemos que su vídeo se congelará, se pondrá en negro y se pixelará.",
-            "videoHighQuality": "Prevemos que su vídeo tendrá buena calidad.",
-            "videoLowQuality": "Prevemos que su vídeo tendrá baja calidad en cuanto a velocidad de fotogramas y resolución.",
-            "videoTearing": "Prevemos que su vídeo se pixelará o tendrá artefactos visuales."
-        },
         "copyAndShare": "Copia y comparta el enlace de la reunión",
         "dialInMeeting": "Entrar con llamada telefónica",
         "dialInPin": "Llame a la reunión e introduzca el código PIN:",
@@ -1157,7 +1147,6 @@
         "screenSharingError": "Error al compartir pantalla:",
         "startWithPhone": "Iniciar con audio de llamada telefónica",
         "unsafeRoomConsent": "Comprendo los riesgos, quiero unirme a la reunión",
-        "videoOnlyError": "Error con el vídeo:",
         "videoTrackError": "No se pudo crear la pista de vídeo.",
         "viewAllNumbers": "ver todos los números"
     },
@@ -1271,7 +1260,7 @@
         "about": "Puede añadir una $t(lockRoomPassword) a la reunión. Los participantes deberán proporcionar la $t(lockRoomPassword) antes de que se les permita unirse a la reunión.",
         "aboutReadOnly": "Los participantes moderadores pueden añadir una $t(lockRoomPassword) a la reunión. Los participantes deberán proporcionar la $t(lockRoomPassword) antes de que se les permita unirse a la reunión.",
         "insecureRoomNameWarningNative": "El nombre de esta sala es inseguro. Participantes indeseados podrían entrar en su reunión. {{recommendAction}} Más información sobre cómo proteger su reunión ",
-        "insecureRoomNameWarningWeb": "El nombre de esta sala es inseguro. Participantes indeseados podrían entrar en su reunión. {{recommendAction}} Más información sobre cómo proteger su reunión <a href=\"{{securityUrl}}\" target=\"_blank\">aquí</a>.",
+        "insecureRoomNameWarningWeb": "El nombre de esta sala es inseguro. Participantes indeseados podrían entrar en su reunión. {{recommendAction}} Más información sobre cómo proteger su reunión <0>aquí</0>.",
         "title": "Opciones de seguridad",
         "unsafeRoomActions": {
             "meeting": "Considere hacer más segura su reunión con el botón de seguridad.",
@@ -1314,6 +1303,7 @@
         "participantKnocking": "Un participante ha entrado en la sala de espera",
         "participantLeft": "Un participante se ha ido",
         "playSounds": "Reproducir sonido",
+        "privateChatWithPermissions": "Desactivar el chat privado para los no moderadores",
         "reactions": "Reacciones de la reunión",
         "sameAsSystem": "Igual que el sistema ({{label}})",
         "selectAudioOutput": "Salida de audio",
@@ -1386,7 +1376,9 @@
         "seconds": "{{count}} s",
         "speakerStats": "Estadísticas de participantes",
         "speakerTime": "Tiempo hablado",
-        "surprised": "Sorprendido"
+        "surprised": "Sorprendido",
+        "timelineEnd": "Fin",
+        "timelineStart": "Inicio"
     },
     "startupoverlay": {
         "genericTitle": "La reunión debe utilizar su micrófono y su cámara.",
@@ -1397,6 +1389,10 @@
         "rejoinKeyTitle": "Reconectar",
         "text": "Pulse el botón <i>Reconectar</i> para volver a conectarse.",
         "title": "La videollamada se interrumpió porque este ordenador se suspendió."
+    },
+    "systemWideUserNotification": {
+        "button": "Más información",
+        "dontShowAgain": "No volver a mostrar"
     },
     "termsView": {
         "title": "Términos"
@@ -1462,6 +1458,7 @@
             "mute": "Silenciar micrófono",
             "muteEveryone": "Silenciar a todos",
             "muteEveryoneElse": "Silenciar a todos los demás",
+            "muteEveryoneElsesDesktopStream": "Detener el uso compartido de pantalla de todos los demás",
             "muteEveryoneElsesVideoStream": "Detener el vídeo del resto",
             "muteEveryonesVideoStream": "Detener el vídeo de todos",
             "muteGUMPending": "Conectando su micrófono",
@@ -1518,6 +1515,7 @@
                 "label": "Estéreo"
             }
         },
+        "aiAssist": "Asistente de IA",
         "audioRoute": "Seleccione el dispositivo de sonido",
         "audioSettings": "Ajustes de audio",
         "audioTranslation": "Traducir audio",
@@ -1532,7 +1530,6 @@
         "closeParticipantsPane": "Cerrar panel de participantes",
         "closeReactionsMenu": "Cerrar el menú de reacciones",
         "closedCaptions": "Subtítulos",
-        "copilot": "Copiloto",
         "disableNoiseSuppression": "Desactivar supresión de ruido",
         "disableReactionSounds": "Puede desactivar los sonidos de reacción para esta reunión",
         "documentClose": "Cerrar documento compartido",
@@ -1631,6 +1628,7 @@
         "alsoRecord": "¿También grabar esta reunión?",
         "ccButtonTooltip": "Iniciar o detener subtítulos",
         "expandedLabel": "Transcripción encendida",
+        "expandedOff": "La transcripción se ha detenido",
         "failed": "Error en la transcripción",
         "labelTooltip": "Esta reunión está siendo transcrita.",
         "labelTooltipExtra": "Además, una transcripción estará disponible más tarde.",
@@ -1640,14 +1638,16 @@
         "onWithRecording": "Una transcripción también estará disponible después de la reunión.",
         "openClosedCaptions": "Abrir subtítulos",
         "original": "Original",
-        "sourceLanguageDesc": "El idioma actual de la reunión es <b>{{sourceLanguage}}</b>. <br/> Puede cambiarlo desde ",
+        "sourceLanguageDesc": "El idioma actual de la reunión es <0>{{sourceLanguage}}</0>. <1/> Puede cambiarlo desde ",
         "sourceLanguageHere": "aquí",
         "start": "Mostrar subtítulos",
         "stop": "Dejar de mostrar subtítulos",
+        "stoppedForE2EE": "Los subtítulos han sido desactivados porque el cifrado de extremo a extremo está activado.",
         "subtitles": "Subtítulos",
         "subtitlesOff": "Desactivados",
         "tr": "TR",
-        "translateTo": "Traducir a"
+        "translateTo": "Traducir a",
+        "unavailableWithE2EE": "La transcripción no está disponible mientras el cifrado de extremo a extremo esté activado."
     },
     "unpinParticipant": "{{participantName}} - Dejar de fijar",
     "userMedia": {
@@ -1703,16 +1703,10 @@
         "mute": "Se silenció el participante",
         "muted": "Silenciado",
         "pinToStage": "Fijar en el escenario",
-        "receivingTranslatedAudio": "Está recibiendo audio traducido",
         "remoteControl": "Iniciar / detener el control remoto",
         "screenSharing": "El participante está compartiendo su pantalla",
         "show": "Mostrar en primer plano",
         "showSelfView": "Mostrar vista propia",
-        "translationEnabledForYou": "Traducción activada para usted",
-        "translationOnAndReceiving": "Traducción activada · recibiendo",
-        "translationStillListening": "{{count}} participante aún está escuchando la traducción: espere antes de hablar",
-        "translationStillListeningShort": "{{num}} aún escuchando",
-        "translationStillListening_plural": "{{count}} participantes aún están escuchando la traducción: espere antes de hablar",
         "unpinFromStage": "Dejar de fijar",
         "verify": "Verificar participante",
         "videoMuted": "Cámara desactivada",
@@ -1795,7 +1789,6 @@
         "join": "CREAR / UNIRSE",
         "logo": {
             "calendar": "Logotipo del calendario",
-            "desktopPreviewThumbnail": "Vista previa del escritorio en miniatura",
             "googleLogo": "Logotipo de Google",
             "logoDeepLinking": "Logotipo de la reunión de Jitsi",
             "microsoftLogo": "Logotipo de Microsoft",
@@ -1805,7 +1798,7 @@
         "mobileDownLoadLinkAndroid": "Descargar la aplicación móvil para Android",
         "mobileDownLoadLinkFDroid": "Descargar la aplicación móvil para F-Droid",
         "mobileDownLoadLinkIos": "Descargar la aplicación móvil para iOS",
-        "moderatedMessage": "O <a href=\"{{url}}\" rel=\"noopener noreferrer\" target=\"_blank\">reserve con antelación una URL de reunión</a> en la que usted sea el único moderador.",
+        "moderatedMessage": "O <0>reserve con antelación una URL de reunión</0> en la que usted sea el único moderador.",
         "privacy": "Privacidad",
         "recentList": "Reciente",
         "recentListDelete": "Eliminar la entrada",

@@ -1,7 +1,11 @@
 import { batch } from 'react-redux';
 
 import { IStore } from '../app/types';
-import { CONFERENCE_JOIN_IN_PROGRESS, CONFERENCE_LEFT } from '../base/conference/actionTypes';
+import {
+    CONFERENCE_JOIN_IN_PROGRESS,
+    CONFERENCE_LEFT,
+    UPDATE_CONFERENCE_METADATA
+} from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
 import { IJitsiConference } from '../base/conference/reducer';
 import { SET_CONFIG } from '../base/config/actionTypes';
@@ -20,8 +24,10 @@ import {
     hideConfirmPlayingDialog,
     resetSharedVideoStatus,
     setAllowedUrlDomians,
+    setConfirmShowVideo,
     setSharedVideoStatus,
-    showConfirmPlayingDialog
+    showConfirmPlayingDialog,
+    stopSharedVideo
 } from './actions';
 import {
     DEFAULT_ALLOWED_URL_DOMAINS,
@@ -30,7 +36,13 @@ import {
     SHARED_VIDEO,
     VIDEO_PLAYER_PARTICIPANT_NAME
 } from './constants';
-import { isSharedVideoEnabled, isSharingStatus, isURLAllowedForSharedVideo, sendShareVideoCommand } from './functions';
+import {
+    isShareVideoDisabled,
+    isSharedVideoEnabled,
+    isSharingStatus,
+    isURLAllowedForSharedVideo,
+    sendShareVideoCommand
+} from './functions';
 import logger from './logger';
 
 
@@ -69,10 +81,35 @@ MiddlewareRegistry.register(store => next => action => {
                     return;
                 }
 
+                const videoParticipant = getParticipantById(state, value);
+
+                // The command only ever adds or removes the shared video placeholder, never another participant.
+                if (videoParticipant && videoParticipant.fakeParticipant !== FakeParticipant.SharedVideo) {
+                    logger.warn(`User with id: ${from} sent shared video command: ${sharedVideoStatus} for ${value}.`);
+
+                    return;
+                }
+
+                const { pendingConfirm } = state['features/shared-video'];
+
                 if (isSharingStatus(sharedVideoStatus)) {
+                    // Only our start command makes us the owner. Any other command of ours that comes back while
+                    // we are not the owner was sent before we stopped the video, and must not start it again.
+                    if (!ownerId && localParticipantId === from && sharedVideoStatus !== PLAYBACK_START) {
+                        return;
+                    }
+
                     // confirmShowVideo is undefined the first time we receive
                     // when confirmShowVideo is false we ignore everything except stop that resets it
                     if (state['features/shared-video'].confirmShowVideo === false) {
+                        // Keep the asked video as its sharer plays it, to start it there once confirmed.
+                        if (pendingConfirm?.from === from && pendingConfirm.videoUrl === value
+                                && (pendingConfirm.attributes.state !== attributes.state
+                                    || pendingConfirm.attributes.time !== attributes.time
+                                    || pendingConfirm.attributes.muted !== attributes.muted)) {
+                            dispatch(setConfirmShowVideo(false, { ...pendingConfirm, attributes }));
+                        }
+
                         return;
                     }
 
@@ -87,23 +124,22 @@ MiddlewareRegistry.register(store => next => action => {
                             from
                         }, conference);
                     } else {
-                        dispatch(showConfirmPlayingDialog(getParticipantDisplayName(state, from), () => {
-
-                            handleSharingVideoStatus(store, value, {
-                                ...attributes,
-                                from
-                            }, conference);
-
-                            return true; // on mobile this is used to close the dialog
-                        }));
+                        dispatch(showConfirmPlayingDialog(getParticipantDisplayName(state, from), {
+                            attributes,
+                            conference,
+                            from,
+                            videoUrl: value
+                        }, video => handleSharingVideoStatus(store, video.videoUrl, {
+                            ...video.attributes,
+                            from: video.from
+                        }, video.conference)));
                     }
 
                     return;
                 }
 
-                if (sharedVideoStatus === 'stop') {
-                    const videoParticipant = getParticipantById(state, value);
-
+                // Only the sharer of the asked video ends the request.
+                if (sharedVideoStatus === 'stop' && (!pendingConfirm || pendingConfirm.from === from)) {
                     if (state['features/shared-video'].confirmShowVideo === false) {
                         dispatch(showWarningNotification({
                             titleKey: 'dialog.shareVideoLinkStopped',
@@ -115,9 +151,11 @@ MiddlewareRegistry.register(store => next => action => {
 
                     dispatch(hideConfirmPlayingDialog());
 
-                    dispatch(participantLeft(value, conference, {
-                        fakeParticipant: videoParticipant?.fakeParticipant
-                    }));
+                    if (videoParticipant) {
+                        dispatch(participantLeft(value, conference, {
+                            fakeParticipant: FakeParticipant.SharedVideo
+                        }));
+                    }
 
                     if (localParticipantId !== from) {
                         dispatch(resetSharedVideoStatus());
@@ -134,15 +172,47 @@ MiddlewareRegistry.register(store => next => action => {
     case PARTICIPANT_LEFT: {
         const state = getState();
         const conference = getCurrentConference(state);
-        const { ownerId: stateOwnerId, videoUrl: statevideoUrl } = state['features/shared-video'];
+        const { ownerId: stateOwnerId, pendingConfirm, videoUrl: statevideoUrl } = state['features/shared-video'];
 
         if (action.participant.id === stateOwnerId) {
+            const videoParticipant = statevideoUrl ? getParticipantById(state, statevideoUrl) : undefined;
+
             batch(() => {
                 dispatch(resetSharedVideoStatus());
-                dispatch(participantLeft(statevideoUrl ?? '', conference));
+
+                // The id may belong to a participant that joined after the shared video was started with it.
+                if (videoParticipant?.fakeParticipant === FakeParticipant.SharedVideo) {
+                    dispatch(participantLeft(statevideoUrl ?? '', conference, {
+                        fakeParticipant: FakeParticipant.SharedVideo
+                    }));
+                }
+            });
+        } else if (action.participant.id === pendingConfirm?.from) {
+            // The sharer left before being answered, and nobody will stop the video for them.
+            batch(() => {
+                dispatch(hideConfirmPlayingDialog());
+                dispatch(resetSharedVideoStatus());
             });
         }
         break;
+    }
+    case UPDATE_CONFERENCE_METADATA: {
+        const result = next(action);
+        const state = getState();
+        const { ownerId, status } = state['features/shared-video'];
+
+        // A moderator restricted video sharing while the local participant shares a video,
+        // and the local participant does not have the permission for it.
+        if (isShareVideoDisabled(state)
+                && ownerId === getLocalParticipant(state)?.id
+                && isSharingStatus(status ?? '')) {
+            dispatch(stopSharedVideo());
+            dispatch(showWarningNotification({
+                titleKey: 'notify.sharedVideoRestricted'
+            }, NOTIFICATION_TIMEOUT_TYPE.LONG));
+        }
+
+        return result;
     }
     case SET_CONFIG:
     case SET_DYNAMIC_BRANDING_DATA: {

@@ -4,6 +4,7 @@ import { makeStyles } from 'tss-react/mui';
 
 import Avatar from '../../../base/avatar/components/Avatar';
 import { translate } from '../../../base/i18n/functions';
+import Icon from '../../../base/icons/components/Icon';
 import ListItem from '../../../base/ui/components/web/ListItem';
 import {
     ACTION_TRIGGER,
@@ -22,6 +23,16 @@ interface IProps extends WithTranslation {
      * Type of trigger for the participant actions.
      */
     actionsTrigger?: ActionTrigger;
+
+    /**
+     * 1-based position of this item in a virtualized list.
+     */
+    ariaPosinset?: number;
+
+    /**
+     * Total number of items in a virtualized list.
+     */
+    ariaSetsize?: number;
 
     /**
      * Media state for audio.
@@ -110,7 +121,10 @@ const useStyles = makeStyles()(theme => {
 
         moderatorLabel: {
             ...theme.typography.labelBold,
-            color: theme.palette.participantModeratorLabel
+            color: theme.palette.participantModeratorLabel,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap'
         },
 
         avatar: {
@@ -127,6 +141,8 @@ const useStyles = makeStyles()(theme => {
  */
 function ParticipantItem({
     actionsTrigger = ACTION_TRIGGER.HOVER,
+    ariaPosinset,
+    ariaSetsize,
     audioMediaState = MEDIA_STATE.NONE,
     children,
     disableModeratorIndicator,
@@ -147,7 +163,7 @@ function ParticipantItem({
         () => openDrawerForParticipant?.({
             participantID,
             displayName
-        }), []);
+        }), [ displayName, openDrawerForParticipant, participantID ]);
 
     const { classes } = useStyles();
 
@@ -173,17 +189,37 @@ function ParticipantItem({
         </>
     );
 
+    const audioIconData = audioMediaState ? AudioStateIcons[audioMediaState] : null;
+    const videoIconData = videoMediaState ? VideoStateIcons[videoMediaState] : null;
+
     const indicators = (
         <>
             {raisedHand && <RaisedHandIndicator />}
-            {VideoStateIcons[videoMediaState]}
-            {AudioStateIcons[audioMediaState]}
+            {videoIconData && (
+                <Icon
+                    alt = { videoIconData.labelKey ? t(videoIconData.labelKey) : undefined }
+                    color = { videoIconData.color }
+                    id = { videoIconData.id }
+                    size = { 16 }
+                    src = { videoIconData.src } />
+            )}
+            {audioIconData && (
+                <Icon
+                    alt = { audioIconData.labelKey ? t(audioIconData.labelKey) : undefined }
+                    className = { audioIconData.className }
+                    color = { audioIconData.color }
+                    id = { audioIconData.id }
+                    size = { 16 }
+                    src = { audioIconData.src } />
+            )}
         </>
     );
 
     return (
         <ListItem
             actions = { children }
+            ariaPosinset = { ariaPosinset }
+            ariaSetsize = { ariaSetsize }
             hideActions = { local }
             icon = { icon }
             id = { `participant-item-${participantID}` }

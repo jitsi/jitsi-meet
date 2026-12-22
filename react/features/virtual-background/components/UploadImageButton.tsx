@@ -25,17 +25,12 @@ interface IProps extends WithTranslation {
     /**
      * Callback used to set the storedImages array.
      */
-    setStoredImages: Function;
+    setStoredImages: React.Dispatch<React.SetStateAction<Array<Image>>>;
 
     /**
      * If a label should be displayed alongside the button.
      */
     showLabel: boolean;
-
-    /**
-     * A list of images locally stored.
-     */
-    storedImages: Array<Image>;
 }
 
 const useStyles = makeStyles()(theme => {
@@ -74,35 +69,50 @@ function UploadImageButton({
     setOptions,
     setStoredImages,
     showLabel,
-    storedImages,
     t
 }: IProps) {
     const { classes } = useStyles();
     const uploadImageButton = useRef<HTMLInputElement>(null);
-    const uploadImageKeyPress = useCallback(e => {
+    const uploadImageKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (uploadImageButton.current && (e.key === ' ' || e.key === 'Enter')) {
             e.preventDefault();
-            uploadImageButton.current.click();
+
+            if (!e.repeat) {
+                uploadImageButton.current.click();
+            }
         }
-    }, [ uploadImageButton.current ]);
+    }, []);
 
 
     const uploadImage = useCallback(async e => {
-        const imageFile = e.target.files;
+        const imageFile = e.target.files?.[0];
 
-        if (imageFile.length === 0) {
+        // Clear the input so that selecting the same file again fires onChange.
+        e.target.value = '';
+
+        if (!imageFile) {
             return;
         }
 
         const reader = new FileReader();
 
-        reader.readAsDataURL(imageFile[0]);
+        reader.readAsDataURL(imageFile);
         reader.onload = async () => {
-            const url = await resizeImage(reader.result);
+            let url: string;
+
+            try {
+                url = await resizeImage(reader.result);
+            } catch (err) {
+                setLoading(false);
+                logger.error('Failed to process virtual background image!', err);
+
+                return;
+            }
+
             const uuId = uuidv4();
 
-            setStoredImages([
-                ...storedImages,
+            setStoredImages(images => [
+                ...images,
                 {
                     id: uuId,
                     src: url
@@ -114,21 +124,21 @@ function UploadImageButton({
                 selectedThumbnail: uuId,
                 virtualSource: url
             });
+            logger.info('New virtual background image uploaded!');
         };
-        logger.info('New virtual background image uploaded!');
 
         reader.onerror = () => {
             setLoading(false);
             logger.error('Failed to upload virtual image!');
         };
-    }, [ storedImages ]);
+    }, [ setLoading, setOptions, setStoredImages ]);
 
     return (
         <>
             {showLabel && <label
                 className = { classes.label }
                 htmlFor = 'file-upload'
-                onKeyPress = { uploadImageKeyPress }
+                onKeyDown = { uploadImageKeyDown }
                 tabIndex = { 0 } >
                 <Icon
                     className = { classes.addBackground }

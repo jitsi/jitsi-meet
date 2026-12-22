@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux';
 import { isScreenVideoShared } from '../screen-share/functions';
 
 import VideoBackgroundButton from './components/VideoBackgroundButton';
-import { checkBlurSupport, checkVirtualBackgroundEnabled } from './functions';
+import { checkVirtualBackgroundEnabled, isVirtualBackgroundSupported } from './functions';
 
 const virtualBackground = {
     key: 'select-background',
@@ -17,11 +17,11 @@ const virtualBackground = {
  *  @returns {Object | undefined}
  */
 export function useVirtualBackgroundButton() {
-    const _checkBlurSupport = checkBlurSupport();
+    const _isSupported = useSelector(isVirtualBackgroundSupported);
     const _isScreenVideoShared = useSelector(isScreenVideoShared);
     const _checkVirtualBackgroundEnabled = useSelector(checkVirtualBackgroundEnabled);
 
-    if (_checkBlurSupport && !_isScreenVideoShared && _checkVirtualBackgroundEnabled) {
+    if (_isSupported && !_isScreenVideoShared && _checkVirtualBackgroundEnabled) {
         return virtualBackground;
     }
 }

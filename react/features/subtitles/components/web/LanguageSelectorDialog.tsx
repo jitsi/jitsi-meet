@@ -1,10 +1,12 @@
 import i18next from 'i18next';
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import { openDialog } from '../../../base/dialog/actions';
-import { translate, translateToHTML } from '../../../base/i18n/functions';
+import TranslationWithMarkup from '../../../base/i18n/components/web/TranslationWithMarkup';
+import { createTranslationLineBreak, translate } from '../../../base/i18n/functions';
 import Dialog from '../../../base/ui/components/web/Dialog';
+import { onActivationKey } from '../../../base/ui/functions.web';
 import { RecordingTranscriptionDialog } from '../../../recording/components/Recording';
 import { openSettingsDialog } from '../../../settings/actions.web';
 import { SETTINGS_TABS } from '../../../settings/constants';
@@ -27,7 +29,7 @@ const useStyles = makeStyles()(theme => {
             fontWeight: 700,
             cursor: 'pointer',
             color: theme.palette.link01,
-            '&:hover': {
+            '&:hover, &:focus-visible': {
                 backgroundColor: theme.palette.languageSelectorHover,
                 color: theme.palette.link01Hover
             }
@@ -42,6 +44,8 @@ const LanguageSelectorDialog = (props: IAbstractLanguageSelectorDialogProps) => 
     const { classes: styles } = useStyles();
 
     const onSelected = useCallback((e: string) => {
+        dispatch(toggleLanguageSelectorDialog());
+
         if (startWithRecordingDialog) {
             dispatch(openDialog('RecordingTranscriptionDialog', RecordingTranscriptionDialog, {
                 recordAudioAndVideo: false
@@ -49,26 +53,30 @@ const LanguageSelectorDialog = (props: IAbstractLanguageSelectorDialogProps) => 
         } else {
             onLanguageSelected(e);
         }
-        dispatch(toggleLanguageSelectorDialog());
     }, [ startWithRecordingDialog, language ]);
 
     const onSourceLanguageClick = useCallback(() => {
         dispatch(openSettingsDialog(SETTINGS_TABS.MORE, false));
     }, []);
 
+    const onSourceLanguageKeyDown = useMemo(() => onActivationKey(onSourceLanguageClick), [ onSourceLanguageClick ]);
+
     return (
         <Dialog
             cancel = {{ hidden: true }}
+            disableEnter = { true }
             ok = {{ hidden: true }}
             titleKey = 'transcribing.subtitles'>
             <p className = { styles.paragraphWrapper } >
-                {
-                    translateToHTML(t, 'transcribing.sourceLanguageDesc', {
-                        'sourceLanguage': t(`languages:${i18next.language}`).toLowerCase()
-                    })
-                }<span
+                <TranslationWithMarkup
+                    components = { [ <b key = 'source-language' />, createTranslationLineBreak() ] }
+                    i18nKey = 'transcribing.sourceLanguageDesc'
+                    values = {{ sourceLanguage: t(`languages:${i18next.language}`).toLowerCase() }} /><span
                     className = { styles.spanWrapper }
-                    onClick = { onSourceLanguageClick }>{t('transcribing.sourceLanguageHere')}.</span>
+                    onClick = { onSourceLanguageClick }
+                    onKeyDown = { onSourceLanguageKeyDown }
+                    role = 'button'
+                    tabIndex = { 0 }>{t('transcribing.sourceLanguageHere')}.</span>
             </p>
             <LanguageList
                 items = { listItems }

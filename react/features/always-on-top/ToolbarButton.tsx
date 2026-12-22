@@ -42,12 +42,15 @@ const ToolbarButton = ({
     disabled = false,
     onClick,
     icon,
-    toggled = false
+    toggled
 }: IProps) => {
-    const onKeyPress = useCallback(event => {
+    const onKeyDown = useCallback((event: React.KeyboardEvent) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            onClick();
+
+            if (!event.repeat) {
+                onClick();
+            }
         }
     }, [ onClick ]);
 
@@ -57,7 +60,7 @@ const ToolbarButton = ({
         aria-pressed = { toggled }
         className = { `toolbox-button ${disabled ? ' disabled' : ''}` }
         onClick = { disabled ? undefined : onClick }
-        onKeyPress = { disabled ? undefined : onKeyPress }
+        onKeyDown = { disabled ? undefined : onKeyDown }
         role = 'button'
         tabIndex = { 0 }>
         <div className = { `toolbox-icon ${disabled ? 'disabled' : ''} ${customClass ?? ''}` }>

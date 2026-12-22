@@ -1,19 +1,4 @@
-import { IconPhoneRinging, IconWhiteboard } from '../icons/svg';
-
-/**
- * The relative path to the default/stock avatar (image) file used on both
- * Web/React and mobile/React Native (for the purposes of consistency).
- *
- * XXX (1) Web/React utilizes relativity on the Jitsi Meet deployment.
- * (2) Mobile/React Native utilizes relativity on the local file system at build
- * time. Unfortunately, the packager of React Native cannot deal with the
- * {@code const} early enough for {@code require} to succeed at runtime.
- * Anyway, be sure to synchronize the relative path on Web and mobile for the
- * purposes of consistency.
- *
- * @type {string}
- */
-export const DEFAULT_AVATAR_RELATIVE_PATH = 'images/avatar.png';
+import { IconAI, IconPhoneRinging, IconWhiteboard } from '../icons/svg';
 
 /**
  * The value for the "var" attribute of feature tag in disco-info packets.
@@ -80,6 +65,11 @@ export const LOWER_HAND_AUDIO_LEVEL = 0.2;
  * Icon URL for the whiteboard participant.
  */
 export const WHITEBOARD_PARTICIPANT_ICON = IconWhiteboard;
+
+/**
+ * The icon shown for a voice agent (fake participant) as its avatar.
+ */
+export const VOICE_AGENT_PARTICIPANT_ICON = IconAI;
 
 /**
  * The ID used for non-participant (system) messages coming from a transcriber.

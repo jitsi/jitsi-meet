@@ -1,3 +1,24 @@
+-- USAGE / DEPLOYMENT
+--   This is a server-to-server endpoint used by the Jigasi dial-in IVR
+--   (dialplan) to check whether a room is passcode protected and to validate
+--   the passcode entered by the caller. The dialplan runs outside the shard,
+--   so the endpoint is reachable through the web server (/_api/room-info in
+--   the example nginx config), which routes the request to the shard hosting
+--   the room.
+--
+--   The module must be enabled on a dedicated VirtualHost with its own token
+--   configuration, not on the main virtual host, see jaas.cfg.lua
+--   (VirtualHost "jigasi.meet.jitsi"): tokens are verified with that host's
+--   asap_key_server / asap_accepted_issuers / asap_accepted_audiences, so
+--   login tokens of the main virtual host are not accepted. Only the dial-in
+--   service holds the private key for those tokens. A valid token authorizes
+--   the caller for every room on the deployment. It is intentionally not
+--   bound to a room: there is no room claim check.
+--
+--   Enabling the module on the main virtual host, or disabling
+--   enable_password_token_verification, makes the endpoint accept any
+--   login token (or no token), so it must not then be publicly accessible.
+--
 -- HTTP module that exposes GET and PUT endpoints at /room-info for querying
 -- and validating MUC room password information.
 --
@@ -31,7 +52,6 @@
 --
 -- Copyright (C) 2023-present 8x8, Inc.
 
-local inspect = require "inspect";
 local formdecode = require "util.http".formdecode;
 local urlencode = require "util.http".urlencode;
 local jid = require "util.jid";
@@ -98,7 +118,7 @@ local function validate_and_get_room(request)
     local room_name = urlencode(params.room) or "";
     local subdomain = urlencode(params.prefix) or "";
 
-    if not room_name then
+    if not room_name or room_name == "" then
         module:log("warn", "Missing room param for %s", room_name);
         return 400, nil;
     end
@@ -169,8 +189,6 @@ function handle_validate_room_password (event)
         body = json_msg_str;
     };
 
-    -- module:log("debug","Sending response for room password validate: %s", inspect(PUT_response));
-
     return PUT_response;
 end
 
@@ -201,7 +219,6 @@ function handle_get_room_password (event)
         };
         body = json_msg_str;
     };
-    -- module:log("debug","Sending response for room password: %s", inspect(GET_response));
 
     return GET_response;
 end

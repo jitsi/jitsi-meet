@@ -77,7 +77,6 @@ function DialogPortal({ children, className, style, getRef, setSize, targetSelec
 
     useEffect(() => {
         if (portalTarget && getRef) {
-            getRef(portalTarget);
             portalTarget.style.zIndex = `${ZINDEX_DIALOG_PORTAL}`;
         }
     }, [ portalTarget, getRef ]);
@@ -87,7 +86,12 @@ function DialogPortal({ children, className, style, getRef, setSize, targetSelec
             width: 1,
             height: 1
         };
+        let active = true;
         const debouncedResizeCallback = debounce((entries: ResizeObserverEntry[]) => {
+            if (!active) {
+                return;
+            }
+
             const { contentRect } = entries[0];
 
             if (contentRect.width !== size.width || contentRect.height !== size.height) {
@@ -107,13 +111,19 @@ function DialogPortal({ children, className, style, getRef, setSize, targetSelec
         if (document.body) {
             document.body.appendChild(portalTarget);
             observer.observe(target ?? portalTarget);
+
+            // Hand out the reference only once the target is attached to the document.
+            getRef?.(portalTarget);
         }
 
         return () => {
+            active = false;
+            clearTimeout(timerRef.current);
             observer.unobserve(target ?? portalTarget);
             if (document.body) {
                 document.body.removeChild(portalTarget);
             }
+            getRef?.(null);
         };
     }, [ videoSpaceWidth ]);
 

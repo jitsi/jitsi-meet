@@ -37,7 +37,7 @@ describe('Codec selection', () => {
         expect(await p2.execute(() => JitsiMeetJS.app.testing.isLargeVideoReceived())).toBe(true);
 
         // Check if p1 is sending VP9 and p2 is sending VP8 as per their codec preferences.
-        // Except on older versions of Firefox because they don't support VP9 encode.
+        // Except on Firefox versions that don't encode VP9, see supportsVp9Encode.
         const p1ExpectedCodec = supportsVp9Encode(p1) ? VP9 : VP8;
 
         await Promise.all([
@@ -46,7 +46,7 @@ describe('Codec selection', () => {
         ]);
     });
 
-    it('asymmetric codecs with AV1', async () => {
+    it('asymmetric codecs with AV1', async function() {
         await ensureThreeParticipants({
             configOverwrite: {
                 videoQuality: {
@@ -56,13 +56,20 @@ describe('Codec selection', () => {
         });
         const { p1, p2, p3 } = ctx;
 
+        const majorVersion = parseInt(p1.driver.capabilities.browserVersion || '0', 10);
+
+        // Skip on Firefox 156: it can't decode layered AV1 (L2T3_KEY) and stalls, so AV1 is disabled
+        // when a Firefox client is present. https://bugzilla.mozilla.org/show_bug.cgi?id=2071030
+        if (p1.driver.isFirefox && majorVersion === 156) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
         // Check if media is playing on p3.
         expect(await p3.execute(() => JitsiMeetJS.app.testing.isLargeVideoReceived())).toBe(true);
 
-        const majorVersion = parseInt(p1.driver.capabilities.browserVersion || '0', 10);
-
         // Check if p1 is encoding in VP9, p2 in VP8 and p3 in AV1 as per their codec preferences.
-        // Except on older versions of Firefox because they don't support VP9 encode.
+        // Except on Firefox versions that don't encode VP9, see supportsVp9Encode.
         const p1ExpectedCodec = supportsVp9Encode(p1) ? VP9 : VP8;
         const p3ExpectedCodec = (p1.driver.isFirefox && majorVersion < 136) ? VP9 : AV1;
 
@@ -73,7 +80,7 @@ describe('Codec selection', () => {
         ]);
     });
 
-    it('codec switch over', async () => {
+    it('codec switch over', async function() {
         await hangupAllParticipants();
 
         await ensureTwoParticipants({
@@ -87,7 +94,8 @@ describe('Codec selection', () => {
 
         // Disable this test on Firefox because it doesn't support VP9 encode.
         if (p1.driver.isFirefox) {
-            return;
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
         }
 
         // Check if p1 and p2 are encoding in VP9 which is the default codec.
@@ -133,7 +141,8 @@ async function waitForCodec(p: Participant, codec: string) {
 
 /**
  * Whether the given participant's browser is able to encode VP9. Firefox only supports VP9 encode on version 151 and
- * above, see https://bugzilla.mozilla.org/show_bug.cgi?id=1633876.
+ * above, see https://bugzilla.mozilla.org/show_bug.cgi?id=1633876, and lib-jitsi-meet doesn't use it on 154-162,
+ * see https://bugzilla.mozilla.org/show_bug.cgi?id=2073405.
  *
  * @param p The participant.
  */
@@ -142,5 +151,7 @@ function supportsVp9Encode(p: Participant) {
         return true;
     }
 
-    return parseInt(p.driver.capabilities.browserVersion || '0', 10) >= 151;
+    const majorVersion = parseInt(p.driver.capabilities.browserVersion || '0', 10);
+
+    return majorVersion >= 151 && (majorVersion < 154 || majorVersion >= 163);
 }

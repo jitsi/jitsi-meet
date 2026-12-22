@@ -1,11 +1,15 @@
+import { xml } from '@xmpp/client';
 import assert from 'assert';
 
 import { mintAsapToken } from './helpers/jwt.js';
+import { getServerFeatures } from './helpers/server_features.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
 const CONFERENCE = 'conference.localhost';
 const METADATA_COMPONENT = 'metadata.localhost';
 const JITMEET_NS = 'http://jitsi.org/jitmeet';
+const CHAT_PERMISSIONS_FEATURE = 'http://jitsi.org/protocol/filter_messages#chat_permissions';
+const SHARED_VIDEO_PERMISSIONS_FEATURE = 'http://jitsi.org/protocol/filter_messages#shared_video_permissions';
 
 let _counter = 0;
 const nextRoom = () => `filter-msg-${++_counter}@${CONFERENCE}`;
@@ -46,8 +50,8 @@ const connectModerator = roomJid => connect(roomJid, { contextUser: { moderator:
  *
  * @param {object} mod      Moderator XMPP client (occupant of the room).
  * @param {string} roomJid  Full room JID.
- * @param {string} [key]    Permission to set: 'groupChatRestricted' (default)
- *                          or 'privateChatRestricted'.
+ * @param {string} [key]    Permission to set: 'groupChatRestricted' (default),
+ *                          'privateChatRestricted' or 'sharedVideoRestricted'.
  */
 async function restrictChat(mod, roomJid, key = 'groupChatRestricted') {
     mod.sendMetadataUpdate(METADATA_COMPONENT, roomJid, 'permissions', { [key]: true });
@@ -65,6 +69,33 @@ async function restrictChat(mod, roomJid, key = 'groupChatRestricted') {
             return false;
         }
     }, 3000);
+}
+
+/**
+ * Builds the shared-video element that the client sends in its presence.
+ *
+ * @param {string} state    Playback state, e.g. 'start' or 'stop'.
+ * @param {string} [value]  The id of the video.
+ */
+const sharedVideoEl = (state = 'start', value = 'https://example.com/video.mp4') => xml('shared-video', { from: 'abc',
+    state,
+    time: '0' }, value);
+
+/**
+ * Sends a presence update with a shared-video element from `sender` and
+ * resolves with the copy of it that `observer` receives.
+ *
+ * @param {object} sender    Occupant that shares the video.
+ * @param {object} observer  Another occupant of the room.
+ * @param {string} roomJid   Full room JID.
+ * @param {string} [state]   Playback state of the shared video.
+ */
+async function sendSharedVideo(sender, observer, roomJid, state) {
+    const from = `${roomJid}/${sender.nick}`;
+
+    await sender.sendPresence(from, [ sharedVideoEl(state) ]);
+
+    return observer.waitForPresenceFrom(from);
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -282,6 +313,21 @@ describe('mod_filter_messages', () => {
         assert.notEqual(reply.attrs.type, 'error',
             'body-less message must pass through even when chat is restricted');
     });
+
+    // ── feature advertised to clients ─────────────────────────────────────────
+
+    it('advertises the chat and shared video permissions features on the main virtual host', async () => {
+        const c = await createXmppClient();
+
+        clients.push(c);
+
+        const { disco, jiconop } = await getServerFeatures(c);
+
+        for (const feature of [ CHAT_PERMISSIONS_FEATURE, SHARED_VIDEO_PERMISSIONS_FEATURE ]) {
+            assert.ok(jiconop.includes(feature), `jiconop must contain ${feature}`);
+            assert.ok(disco.includes(feature), `disco#info must contain ${feature}`);
+        }
+    });
 });
 
 // ─── privateChatRestricted ────────────────────────────────────────────────────
@@ -486,5 +532,295 @@ describe('mod_filter_messages private messages', () => {
 
         assert.strictEqual(received.attrs.type, 'chat',
             'body-less message must pass through even when private chat is restricted');
+    });
+});
+
+describe('mod_filter_messages shared video', () => {
+
+    const clients = [];
+
+    afterEach(async () => {
+        await Promise.all(clients.map(c => c.disconnect()));
+        clients.length = 0;
+    });
+
+    describe('sharedVideoRestricted', () => {
+
+        /**
+         * Joins a moderator and an occupant to a fresh room and drains the
+         * join presence of the occupant on the moderator.
+         *
+         * @param {object} [opts]  Options for the occupant connection.
+         */
+        async function setup(opts) {
+            const r = nextRoom();
+            const focus = await joinWithFocus(r);
+            const mod = await connectModerator(r);
+
+            clients.push(focus, mod);
+            await mod.joinRoom(r);
+
+            const sender = opts ? await connect(r, opts) : await createXmppClient();
+
+            clients.push(sender);
+            await sender.joinRoom(r);
+
+            // Drain the presence that each of them received for the other on join.
+            await mod.waitForPresenceFrom(`${r}/${sender.nick}`);
+            await sender.waitForPresenceFrom(`${r}/${mod.nick}`);
+
+            return { r,
+                mod,
+                sender };
+        }
+
+        it('shared video passes when sharedVideoRestricted is not set', async () => {
+            const { r, mod, sender } = await setup();
+
+            const received = await sendSharedVideo(sender, mod, r);
+
+            assert.ok(received.getChild('shared-video'), 'shared-video must pass when not restricted');
+        });
+
+        it('shared video of an anonymous occupant is removed when sharedVideoRestricted is true', async () => {
+            const { r, mod, sender } = await setup();
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const received = await sendSharedVideo(sender, mod, r);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video must be removed');
+            assert.notEqual(received.attrs.type, 'error', 'the rest of the presence must pass');
+        });
+
+        it('stop command of an anonymous occupant passes when sharedVideoRestricted is true', async () => {
+            const { r, mod, sender } = await setup();
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const received = await sendSharedVideo(sender, mod, r, 'stop');
+
+            assert.strictEqual(received.getChild('shared-video')?.attrs.state, 'stop',
+                'a stop command must pass, so a video shared before the restriction can be stopped');
+        });
+
+        it('a share after a stop in the same presence is removed when sharedVideoRestricted is true', async () => {
+            const { r, mod, sender } = await setup();
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const from = `${r}/${sender.nick}`;
+
+            await sender.sendPresence(from, [ sharedVideoEl('stop'), sharedVideoEl('start') ]);
+
+            const received = await mod.waitForPresenceFrom(from);
+            const states = received.getChildren('shared-video').map(el => el.attrs.state);
+
+            assert.deepStrictEqual(states, [ 'stop' ], 'only the stop command must pass');
+        });
+
+        it('a shared video in another namespace is removed when sharedVideoRestricted is true', async () => {
+            const { r, mod, sender } = await setup();
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const from = `${r}/${sender.nick}`;
+
+            await sender.sendPresence(from, [
+                xml('shared-video', { from: 'abc',
+                    state: 'start',
+                    xmlns: 'urn:example:other' }, 'https://example.com/video.mp4')
+            ]);
+
+            const received = await mod.waitForPresenceFrom(from);
+
+            assert.strictEqual(received.getChildren('shared-video').length, 0,
+                'shared-video must be removed whatever its namespace');
+        });
+
+        it('occupant with share-video=true passes when sharedVideoRestricted is true', async () => {
+            const { r, mod, sender } = await setup({ features: { 'share-video': true } });
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const received = await sendSharedVideo(sender, mod, r);
+
+            assert.ok(received.getChild('shared-video'), 'shared-video must pass with share-video=true');
+        });
+
+        it('occupant with share-video=false is blocked when sharedVideoRestricted is true', async () => {
+            const { r, mod, sender } = await setup({ features: { 'share-video': false } });
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const received = await sendSharedVideo(sender, mod, r);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video must be removed with share-video=false');
+        });
+
+        it('shared video in the join presence of an anonymous occupant is removed', async () => {
+            const r = nextRoom();
+            const focus = await joinWithFocus(r);
+            const mod = await connectModerator(r);
+
+            clients.push(focus, mod);
+            await mod.joinRoom(r);
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const sender = await createXmppClient();
+
+            clients.push(sender);
+            await sender.joinRoom(r, undefined, { extensions: [ sharedVideoEl() ] });
+
+            const received = await mod.waitForPresenceFrom(`${r}/${sender.nick}`);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video must be removed from the join presence');
+        });
+
+        it('shared video in the join presence is removed after the features of another meeting', async () => {
+            const r = nextRoom();
+            const other = nextRoom();
+
+            clients.push(await joinWithFocus(r), await joinWithFocus(other));
+
+            const mod = await connectModerator(r);
+
+            clients.push(mod);
+            await mod.joinRoom(r);
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            // A moderator of the other room grants owner to the sender there, which gives
+            // the sender the features of that moderator, share-video included.
+            const granter = await connect(other, { contextUser: { moderator: true },
+                features: { 'share-video': true } });
+            const sender = await createXmppClient();
+
+            clients.push(granter, sender);
+            await granter.joinRoom(other);
+            await sender.joinRoom(other);
+            await granter.sendMucAdmin(other, { jid: sender.jid.split('/')[0],
+                affiliation: 'owner' });
+            await sender.leaveRoom(other);
+
+            await sender.joinRoom(r, undefined, { extensions: [ sharedVideoEl() ] });
+
+            const received = await mod.waitForPresenceFrom(`${r}/${sender.nick}`);
+
+            assert.ok(!received.getChild('shared-video'),
+                'the features of the other room must not apply to the join presence in this room');
+        });
+
+        it('a participant that joins later does not get a removed shared video', async () => {
+            const { r, mod, sender } = await setup();
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const received = await sendSharedVideo(sender, mod, r);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video must be removed');
+
+            // The MUC sends the stored presence of each occupant to a participant that joins.
+            // The whitelisted domain bypasses the occupant limit of the test MUC.
+            const late = await createXmppClient({ domain: 'whitelist.localhost' });
+
+            clients.push(late);
+            await late.joinRoom(r);
+
+            const stored = await late.waitForPresenceFrom(`${r}/${sender.nick}`);
+
+            assert.ok(!stored.getChild('shared-video'), 'the stored presence must not carry the shared video');
+        });
+
+        it('stop command with the nick of another occupant is removed', async () => {
+            const { r, mod, sender } = await setup();
+            const from = `${r}/${sender.nick}`;
+
+            await sender.sendPresence(from, [ sharedVideoEl('stop', mod.nick) ]);
+
+            const received = await mod.waitForPresenceFrom(from);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video with an occupant nick must be removed');
+            assert.notEqual(received.attrs.type, 'error', 'the rest of the presence must pass');
+        });
+
+        it('stop command with the nick of the sender is removed', async () => {
+            const { r, mod, sender } = await setup();
+            const from = `${r}/${sender.nick}`;
+
+            await sender.sendPresence(from, [ sharedVideoEl('stop', sender.nick) ]);
+
+            const received = await mod.waitForPresenceFrom(from);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video with the sender nick must be removed');
+        });
+
+        it('start command with the nick of another occupant is removed', async () => {
+            const { r, mod, sender } = await setup();
+            const from = `${r}/${sender.nick}`;
+
+            await sender.sendPresence(from, [ sharedVideoEl('start', mod.nick) ]);
+
+            const received = await mod.waitForPresenceFrom(from);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video with an occupant nick must be removed');
+        });
+
+        it('only the command with an occupant nick is removed from a presence', async () => {
+            const { r, mod, sender } = await setup();
+            const from = `${r}/${sender.nick}`;
+
+            await sender.sendPresence(from, [ sharedVideoEl('stop', mod.nick), sharedVideoEl('stop') ]);
+
+            const received = await mod.waitForPresenceFrom(from);
+            const values = received.getChildren('shared-video').map(el => el.getText());
+
+            assert.deepStrictEqual(values, [ 'https://example.com/video.mp4' ], 'the stop for the video must pass');
+        });
+
+        it('command with the nick of an occupant in the join presence is removed', async () => {
+            const r = nextRoom();
+            const focus = await joinWithFocus(r);
+            const mod = await connectModerator(r);
+
+            clients.push(focus, mod);
+            await mod.joinRoom(r);
+
+            const sender = await createXmppClient();
+
+            clients.push(sender);
+            await sender.joinRoom(r, undefined, { extensions: [ sharedVideoEl('stop', mod.nick) ] });
+
+            const received = await mod.waitForPresenceFrom(`${r}/${sender.nick}`);
+
+            assert.ok(!received.getChild('shared-video'), 'shared-video must be removed from the join presence');
+        });
+
+        it('a participant that joins later does not get a command with an occupant nick', async () => {
+            const { r, mod, sender } = await setup();
+            const from = `${r}/${sender.nick}`;
+
+            await sender.sendPresence(from, [ sharedVideoEl('stop', sender.nick) ]);
+            await mod.waitForPresenceFrom(from);
+
+            // The whitelisted domain bypasses the occupant limit of the test MUC.
+            const late = await createXmppClient({ domain: 'whitelist.localhost' });
+
+            clients.push(late);
+            await late.joinRoom(r);
+
+            const stored = await late.waitForPresenceFrom(from);
+
+            assert.ok(!stored.getChild('shared-video'), 'the stored presence must not carry the command');
+        });
+
+        it('moderator with no features in token passes when sharedVideoRestricted is true', async () => {
+            const { r, mod, sender } = await setup();
+
+            await restrictChat(mod, r, 'sharedVideoRestricted');
+
+            const received = await sendSharedVideo(mod, sender, r);
+
+            assert.ok(received.getChild('shared-video'), 'a moderator must keep sharing a video');
+        });
     });
 });

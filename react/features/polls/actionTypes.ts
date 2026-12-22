@@ -42,6 +42,17 @@ export const EDIT_POLL = 'EDIT_POLL';
 export const RECEIVE_POLL = 'RECEIVE_POLL';
 
 /**
+ * The type of the action which signals that a poll was closed, thus it does not take answers anymore.
+ *
+ * {
+ *     type: RECEIVE_POLL_CLOSED,
+ *     answers: Array<IAnswerData>,
+ *     pollId: string
+ * }
+ */
+export const RECEIVE_POLL_CLOSED = 'RECEIVE_POLL_CLOSED';
+
+/**
  * The type of the action which signals that a new Answer was received.
  *
  * {
@@ -61,6 +72,11 @@ export const RECEIVE_ANSWER = 'RECEIVE_ANSWER';
  * }
  */
 export const REGISTER_VOTE = 'REGISTER_VOTE';
+
+/**
+ * Restores the previous vote after a rejected submission.
+ */
+export const RESTORE_VOTE = 'RESTORE_VOTE';
 
 /**
  * The type of the action which signals that we need to remove poll.

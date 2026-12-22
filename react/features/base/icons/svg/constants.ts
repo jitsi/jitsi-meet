@@ -73,6 +73,7 @@ import { default as IconPlay } from './play.svg';
 import { default as IconPlus } from './plus.svg';
 import { default as IconRaiseHand } from './raise-hand.svg';
 import { default as IconRecord } from './record.svg';
+import { default as IconReplay } from './replay.svg';
 import { default as IconReply } from './reply.svg';
 import { default as IconRestore } from './restore.svg';
 import { default as IconScreenshare } from './screenshare.svg';
@@ -85,12 +86,14 @@ import { default as IconShare } from './share.svg';
 import { default as IconShortcuts } from './shortcuts.svg';
 import { default as IconSip } from './sip.svg';
 import { default as IconSites } from './sites.svg';
+import { default as IconSliders } from './sliders.svg';
 import { default as IconRemoteControlStart } from './start-remote-control.svg';
 import { default as IconRemoteControlStop } from './stop-remote-control.svg';
 import { default as IconStop } from './stop.svg';
 import { default as IconSubtitles } from './subtitles.svg';
 import { default as IconTileView } from './tile-view.svg';
 import { default as IconTranscription } from './transcription.svg';
+import { default as IconTranslateWave } from './translate-wave.svg';
 import { default as IconTranslate } from './translate.svg';
 import { default as IconTrash } from './trash.svg';
 import { default as IconUserDeleted } from './user-deleted.svg';
@@ -189,12 +192,14 @@ export const DEFAULT_ICON: Record<string, any> = {
     IconRecord,
     IconTranscription,
     IconTranslate,
+    IconTranslateWave,
     IconRecordAccount,
     IconRecordContact,
     IconRecordLead,
     IconRecordOpportunity,
     IconRemoteControlStart,
     IconRemoteControlStop,
+    IconReplay,
     IconReply,
     IconRestore,
     IconRingGroup,
@@ -208,6 +213,7 @@ export const DEFAULT_ICON: Record<string, any> = {
     IconShortcuts,
     IconSip,
     IconSites,
+    IconSliders,
     IconStop,
     IconSubtitles,
     IconTileView,

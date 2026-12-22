@@ -26,10 +26,13 @@ class MuteEveryoneDialog extends AbstractMuteEveryoneDialog<IProps> {
      * @returns {React$Component}
      */
     _renderSwitch() {
+        const moderationAudioLabel = this.props.t('dialog.moderationAudioLabel');
+
         return (
             this.props.exclude.length === 0
             && <Dialog.Switch
-                label = { this.props.t('dialog.moderationAudioLabel') }
+                accessibilityLabel = { moderationAudioLabel }
+                label = { moderationAudioLabel }
                 onValueChange = { this._onToggleModeration }
                 value = { !this.state.audioModerationEnabled } />
         );
@@ -47,7 +50,6 @@ class MuteEveryoneDialog extends AbstractMuteEveryoneDialog<IProps> {
                 descriptionKey = { this.state.content }
                 onSubmit = { this._onSubmit }
                 title = { this.props.title } >
-                {/* @ts-ignore */}
                 <Divider style = { styles.dividerDialog as ViewStyle } />
                 { this._renderSwitch() }
             </ConfirmDialog>

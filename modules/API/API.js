@@ -5,14 +5,19 @@ import { createApiEvent } from '../../react/features/analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../react/features/analytics/functions';
 import {
     approveParticipantAudio,
+    approveParticipantDesktop,
     approveParticipantVideo,
     rejectParticipantAudio,
+    rejectParticipantDesktop,
     rejectParticipantVideo,
     requestDisableAudioModeration,
+    requestDisableDesktopModeration,
     requestDisableVideoModeration,
     requestEnableAudioModeration,
+    requestEnableDesktopModeration,
     requestEnableVideoModeration
 } from '../../react/features/av-moderation/actions';
+import { MEDIA_TYPE as AV_MODERATION_MEDIA_TYPE } from '../../react/features/av-moderation/constants';
 import { isEnabledFromState, isForceMuted } from '../../react/features/av-moderation/functions';
 import {
     endConference,
@@ -67,13 +72,20 @@ import {
     removeBreakoutRoom,
     sendParticipantToRoom
 } from '../../react/features/breakout-rooms/actions';
-import { getBreakoutRooms, getRoomsInfo } from '../../react/features/breakout-rooms/functions';
+import {
+    getBreakoutRooms,
+    getMainRoom,
+    getRoomsInfo,
+    isBreakoutRoomJoinAllowed
+} from '../../react/features/breakout-rooms/functions';
 import {
     sendMessage,
     setPrivateMessageRecipient,
     toggleChat
 } from '../../react/features/chat/actions';
-import { openChat } from '../../react/features/chat/actions.web';
+import { openChat, openChatTab } from '../../react/features/chat/actions.web';
+import { ChatTabs } from '../../react/features/chat/constants';
+import { getFocusedTab } from '../../react/features/chat/functions';
 import { showDesktopPicker } from '../../react/features/desktop-picker/actions';
 import {
     processExternalDeviceRequest
@@ -81,6 +93,7 @@ import {
 import { appendSuffix } from '../../react/features/display-name/functions';
 import { isEnabled as isDropboxEnabled } from '../../react/features/dropbox/functions';
 import { setMediaEncryptionKey, toggleE2EE } from '../../react/features/e2ee/actions';
+import { getE2EEBlockingService } from '../../react/features/e2ee/functions';
 import {
     addStageParticipant,
     resizeFilmStrip,
@@ -99,8 +112,9 @@ import {
     resizeLargeVideo
 } from '../../react/features/large-video/actions.web';
 import { answerKnockingParticipant, toggleLobbyMode } from '../../react/features/lobby/actions';
+import { getLobbyEnabled } from '../../react/features/lobby/functions';
 import { setSecondScreen } from '../../react/features/multi-screen/actions.web';
-import { setNoiseSuppressionEnabled } from '../../react/features/noise-suppression/actions';
+import { setNoiseSuppressionEnabled, toggleNoiseSuppression } from '../../react/features/noise-suppression/actions';
 import { hideNotification, showNotification } from '../../react/features/notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../../react/features/notifications/constants';
 import {
@@ -120,13 +134,14 @@ import {
     setStartRecordingIntent,
     setStopRecordingIntent,
     startLocalVideoRecording,
-    stopLocalVideoRecording
+    stopLocalVideoRecording,
+    updateRecordingMetadata
 } from '../../react/features/recording/actions.any';
 import { grantRecordingConsent, grantRecordingConsentAndUnmute } from '../../react/features/recording/actions.web';
-import { RECORDING_METADATA_ID, RECORDING_TYPES } from '../../react/features/recording/constants';
+import { RECORDING_TYPES } from '../../react/features/recording/constants';
 import { getActiveSession, supportsLocalRecording } from '../../react/features/recording/functions';
 import { startAudioScreenShareFlow, startScreenShareFlow } from '../../react/features/screen-share/actions';
-import { isScreenAudioSupported } from '../../react/features/screen-share/functions';
+import { isScreenAudioSupported, isScreenVideoShared } from '../../react/features/screen-share/functions';
 import {
     openCameraCaptureDialog,
     toggleScreenshotCaptureSummary
@@ -144,6 +159,13 @@ import { muteAllParticipants, muteRemote } from '../../react/features/video-menu
 import { setVideoQuality } from '../../react/features/video-quality/actions';
 import { toggleBackgroundEffect, toggleBlurredBackgroundEffect } from '../../react/features/virtual-background/actions';
 import { VIRTUAL_BACKGROUND_TYPE } from '../../react/features/virtual-background/constants';
+import { approveRequest, demoteRequest, denyRequest } from '../../react/features/visitors/actions';
+import {
+    getPromotionRequests,
+    iAmVisitor,
+    isVisitorsSupported
+} from '../../react/features/visitors/functions';
+import { allowVoiceAgent, declineVoiceAgent } from '../../react/features/voice-agents/actions';
 import { toggleWhiteboard } from '../../react/features/whiteboard/actions.web';
 import { getJitsiMeetTransport } from '../transport';
 
@@ -153,6 +175,14 @@ import {
 } from './constants';
 
 const logger = Logger.getLogger('api:core');
+
+const chatTabsByName = new Map([
+    [ 'chat', ChatTabs.CHAT ],
+    [ 'polls', ChatTabs.POLLS ],
+    [ 'captions', ChatTabs.CLOSED_CAPTIONS ],
+    [ 'files', ChatTabs.FILE_SHARING ]
+]);
+const chatTabNames = new Map(Array.from(chatTabsByName, ([ name, tab ]) => [ tab, name ]));
 
 /**
  * List of the available commands.
@@ -181,6 +211,49 @@ let audioAvailable = true;
 let videoAvailable = true;
 
 /**
+ * Returns the error to reject an iframe API request with. The transport serializes its messages with
+ * JSON.stringify, which turns an Error object into {}, so a plain object with the same name and message is sent:
+ * the embedder can read error.message from it.
+ *
+ * @param {string} message - The error message.
+ * @returns {Object}
+ */
+function requestError(message) {
+    return {
+        name: 'Error',
+        message
+    };
+}
+
+/**
+ * Answers the request of a visitor to join the main room. The visitors component can only answer a request it
+ * knows about, so a request that is not pending is ignored.
+ *
+ * @param {string} id - The ID of the visitor, as in the visitorPromotionRequested event.
+ * @param {boolean} approved - Whether the visitor may join the main room.
+ * @returns {void}
+ */
+function answerVisitorPromotionRequest(id, approved) {
+    const state = APP.store.getState();
+
+    if (!isLocalParticipantModerator(state)) {
+        logger.error('Missing moderator rights to answer a visitor request to join');
+
+        return;
+    }
+
+    const request = getPromotionRequests(state).find(r => r.from === id);
+
+    if (!request) {
+        logger.error(`No pending request to join from visitor ${id}`);
+
+        return;
+    }
+
+    APP.store.dispatch(approved ? approveRequest(request) : denyRequest(request));
+}
+
+/**
  * Initializes supported commands.
  *
  * @returns {void}
@@ -198,6 +271,13 @@ function initCommands() {
         'answer-knocking-participant': (id, approved) => {
             APP.store.dispatch(answerKnockingParticipant(id, approved));
         },
+        'approve-desktop': participantId => {
+            if (!isLocalParticipantModerator(APP.store.getState())) {
+                return;
+            }
+
+            APP.store.dispatch(approveParticipantDesktop(participantId));
+        },
         'approve-video': participantId => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
                 return;
@@ -211,6 +291,29 @@ function initCommands() {
             }
 
             APP.store.dispatch(approveParticipantAudio(participantId));
+        },
+        'approve-visitor': id => {
+            answerVisitorPromotionRequest(id, true);
+        },
+        'demote-to-visitor': participantId => {
+            const state = APP.store.getState();
+            const localId = getLocalParticipant(state)?.id;
+            const id = participantId || localId;
+
+            if (!id || iAmVisitor(state) || !isVisitorsSupported(state)) {
+                logger.error('Cannot demote to visitor: not in the main room or visitors are not supported');
+
+                return;
+            }
+
+            // Every participant can leave the main room, only a moderator can move another participant.
+            if (id !== localId && !isLocalParticipantModerator(state)) {
+                logger.error('Missing moderator rights to demote another participant to visitor');
+
+                return;
+            }
+
+            APP.store.dispatch(demoteRequest(id));
         },
         'auto-assign-to-breakout-rooms': () => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
@@ -231,6 +334,17 @@ function initCommands() {
         'grant-recording-consent': unmute => {
             unmute ? APP.store.dispatch(grantRecordingConsentAndUnmute())
                 : APP.store.dispatch(grantRecordingConsent());
+        },
+        'grant-voice-agent-consent': (id, allow = true) => {
+            const { agents, consent } = APP.store.getState()['features/voice-agents'];
+
+            // An id that is not a present agent decides nothing (and must not touch an open dialog).
+            if (id && !Object.hasOwn(agents, id)) {
+                return;
+            }
+            const ids = id ? [ id ] : Object.keys(agents).filter(agentId => consent[agentId] !== true);
+
+            ids.forEach(agentId => APP.store.dispatch(allow ? allowVoiceAgent(agentId) : declineVoiceAgent(agentId)));
         },
         'display-name': displayName => {
             sendAnalytics(createApiEvent('display.name.changed'));
@@ -258,13 +372,14 @@ function initCommands() {
             const muteMediaType = mediaType ? mediaType : MEDIA_TYPE.AUDIO;
             const localParticipant = getLocalParticipant(state);
 
-            // Check if targeting the local participant
+            // Check if targeting the local participant. Always mute here, never toggle, so that
+            // repeating the command on an already muted local participant does not unmute them.
             if (participantId === localParticipant?.id) {
 
                 if (muteMediaType === MEDIA_TYPE.AUDIO) {
-                    APP.conference.toggleAudioMuted(false);
+                    APP.conference.muteAudio(true);
                 } else if (muteMediaType === MEDIA_TYPE.VIDEO) {
-                    APP.conference.toggleVideoMuted(false, true);
+                    APP.conference.muteVideo(true);
                 }
 
                 return;
@@ -278,8 +393,20 @@ function initCommands() {
 
             APP.store.dispatch(muteRemote(participantId, muteMediaType));
         },
-        'toggle-lobby': isLobbyEnabled => {
-            APP.store.dispatch(toggleLobbyMode(isLobbyEnabled));
+        'toggle-lobby': enabled => {
+            APP.store.dispatch(toggleLobbyMode(enabled));
+        },
+        'open-chat-tab': name => {
+            const tab = chatTabsByName.get(name);
+
+            if (!tab) {
+                logger.warn(`Ignoring openChatTab command for an unknown tab: ${name}`);
+
+                return;
+            }
+
+            sendAnalytics(createApiEvent('chat.tab.opened', { tab: name }));
+            APP.store.dispatch(openChatTab(tab));
         },
         'password': password => {
             const { conference, passwordRequired }
@@ -294,6 +421,12 @@ function initCommands() {
                     password
                 ));
             } else {
+                if (!conference) {
+                    logger.error('The password can only be set after the conference is joined');
+
+                    return;
+                }
+
                 sendAnalytics(createApiEvent('password.changed'));
 
                 APP.store.dispatch(setPassword(
@@ -354,9 +487,23 @@ function initCommands() {
                 return;
             }
 
-            const reject = mediaType === MEDIA_TYPE.VIDEO ? rejectParticipantVideo : rejectParticipantAudio;
+            const type = mediaType || AV_MODERATION_MEDIA_TYPE.AUDIO;
+            const reject = {
+                [AV_MODERATION_MEDIA_TYPE.AUDIO]: rejectParticipantAudio,
+                [AV_MODERATION_MEDIA_TYPE.DESKTOP]: rejectParticipantDesktop,
+                [AV_MODERATION_MEDIA_TYPE.VIDEO]: rejectParticipantVideo
+            }[type];
+
+            if (!reject) {
+                logger.error(`reject-participant: unsupported media type ${type}`);
+
+                return;
+            }
 
             APP.store.dispatch(reject(participantId));
+        },
+        'reject-visitor': id => {
+            answerVisitorPromotionRequest(id, false);
         },
         'remove-breakout-room': breakoutRoomJid => {
             if (!isLocalParticipantModerator(APP.store.getState())) {
@@ -491,16 +638,22 @@ function initCommands() {
                 return;
             }
 
-            const enable = mediaType === MEDIA_TYPE.VIDEO
-                ? requestEnableVideoModeration : requestEnableAudioModeration;
-            const disable = mediaType === MEDIA_TYPE.VIDEO
-                ? requestDisableVideoModeration : requestDisableAudioModeration;
+            const type = mediaType || AV_MODERATION_MEDIA_TYPE.AUDIO;
+            const actions = {
+                [AV_MODERATION_MEDIA_TYPE.AUDIO]: [ requestEnableAudioModeration, requestDisableAudioModeration ],
+                [AV_MODERATION_MEDIA_TYPE.DESKTOP]: [ requestEnableDesktopModeration, requestDisableDesktopModeration ],
+                [AV_MODERATION_MEDIA_TYPE.VIDEO]: [ requestEnableVideoModeration, requestDisableVideoModeration ]
+            }[type];
 
-            if (enabled) {
-                APP.store.dispatch(enable());
-            } else {
-                APP.store.dispatch(disable());
+            if (!actions) {
+                logger.error(`toggle-moderation: unsupported media type ${type}`);
+
+                return;
             }
+
+            const [ enable, disable ] = actions;
+
+            APP.store.dispatch(enabled ? enable() : disable());
         },
         'toggle-participants-pane': enabled => {
             const toggleParticipantsPane = enabled
@@ -521,7 +674,7 @@ function initCommands() {
         },
         'toggle-share-audio': () => {
             sendAnalytics(createApiEvent('audio.screen.sharing.toggled'));
-            if (isScreenAudioSupported()) {
+            if (isScreenAudioSupported(APP.store.getState())) {
                 APP.store.dispatch(startAudioScreenShareFlow());
 
                 return;
@@ -549,6 +702,9 @@ function initCommands() {
         },
         'set-noise-suppression-enabled': (options = {}) => {
             APP.store.dispatch(setNoiseSuppressionEnabled(options.enabled));
+        },
+        'toggle-noise-suppression': () => {
+            APP.store.dispatch(toggleNoiseSuppression());
         },
         'toggle-subtitles': () => {
             APP.store.dispatch(toggleRequestingSubtitles());
@@ -625,6 +781,13 @@ function initCommands() {
             APP.store.dispatch(overwriteParticipantsNames(participantList));
         },
         'toggle-e2ee': enabled => {
+            const blockingService = enabled && getE2EEBlockingService(APP.store.getState());
+
+            if (blockingService) {
+                logger.warn(`Not turning on end-to-end encryption while ${blockingService} is in use`);
+
+                return;
+            }
             APP.store.dispatch(toggleE2EE(enabled));
         },
         'set-media-encryption-key': keyInfo => {
@@ -829,6 +992,8 @@ function initCommands() {
             }
 
             const wantsRecording = mode === JitsiRecordingConstants.mode.FILE;
+            const recordingRequested = wantsRecording
+                || Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
             const wantsTranscription = Boolean(transcription);
 
             // Seed startRecordingIntent so maybeNotifyRecordingStart can coordinate
@@ -853,12 +1018,9 @@ function initCommands() {
             // which writes both metadata fields atomically; otherwise we write
             // the recording-only metadata directly, mirroring the start dialog.
             if (wantsTranscription) {
-                APP.store.dispatch(setRequestingSubtitles(true, false, null, true, wantsRecording));
+                APP.store.dispatch(setRequestingSubtitles(true, false, null, true, recordingRequested));
             } else if (wantsRecording) {
-                conference.getMetadataHandler().setMetadata(RECORDING_METADATA_ID, {
-                    isRecordingRequested: true,
-                    isTranscribingEnabled: false
-                });
+                APP.store.dispatch(updateRecordingMetadata({ isRecordingRequested: true }));
             }
         },
 
@@ -907,18 +1069,18 @@ function initCommands() {
                 }));
             }
 
+            const recordingKeepsRunning = wantsStopTranscription && !wantsStopRecording
+                && Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
+
             if (wantsStopTranscription) {
-                APP.store.dispatch(setRequestingSubtitles(false, false, null, true));
+                APP.store.dispatch(setRequestingSubtitles(false, false, null, true, false, recordingKeepsRunning));
             }
 
-            // Mirror AbstractStopRecordingDialog — clear both fields atomically so
-            // remote clients see the end of the recording/transcription intent.
-            // Covers recording-only, transcription-only, and combined stops.
-            if (wantsStopRecording || wantsStopTranscription) {
-                conference.getMetadataHandler().setMetadata(RECORDING_METADATA_ID, {
-                    isRecordingRequested: false,
-                    isTranscribingEnabled: false
-                });
+            if (wantsStopRecording || recordingKeepsRunning) {
+                APP.store.dispatch(updateRecordingMetadata({
+                    ...wantsStopRecording && { isRecordingRequested: false },
+                    ...wantsStopTranscription && { isTranscribingEnabled: false }
+                }));
             }
 
             APP.store.dispatch(toggleScreenshotCaptureSummary(false));
@@ -951,6 +1113,16 @@ function initCommands() {
             APP.store.dispatch(closeBreakoutRoom(roomId));
         },
         'join-breakout-room': roomId => {
+            const state = APP.store.getState();
+            const room = roomId ? getBreakoutRooms(state)[roomId.split('@')[0]] : getMainRoom(state);
+
+            // The server rejects a join that is not allowed as well.
+            if (!isBreakoutRoomJoinAllowed(state, room)) {
+                logger.error('Joining breakout rooms is restricted to the rooms that a moderator assigns');
+
+                return;
+            }
+
             APP.store.dispatch(moveToRoom(roomId));
         },
         'send-participant-to-room': (participantId, roomId) => {
@@ -977,7 +1149,6 @@ function initCommands() {
                 defaultTab: SETTINGS_TABS.VIRTUAL_BACKGROUND }));
         },
         'end-conference': () => {
-            APP.store.dispatch(endConference());
             const state = APP.store.getState();
             const conference = getCurrentConference(state);
 
@@ -1044,16 +1215,13 @@ function initCommands() {
         case 'capture-largevideo-screenshot' :
             APP.store.dispatch(captureLargeVideoScreenshot())
                 .then(dataURL => {
-                    let error;
-
                     if (!dataURL) {
-                        error = new Error('No large video found!');
+                        callback(undefined, transportError('No large video found!'));
+
+                        return;
                     }
 
-                    callback({
-                        error,
-                        dataURL
-                    });
+                    callback({ dataURL });
                 });
             break;
         case 'capture-camera-picture' : {
@@ -1061,8 +1229,8 @@ function initCommands() {
 
             if (!isMobileBrowser()) {
                 logger.error('This feature is only supported on mobile');
-
-                return;
+                callback(undefined, requestError('This feature is only supported on mobile'));
+                break;
             }
 
             APP.store.dispatch(openCameraCaptureDialog(callback, { cameraFacingMode,
@@ -1071,6 +1239,13 @@ function initCommands() {
             break;
         }
         case 'connection-stats': {
+            // getStats() reads the room of conference.js, which is only set while in a conference.
+            if (!APP.conference._room) {
+                logger.error('Conference is not defined');
+                callback(undefined, requestError('Conference is not defined'));
+                break;
+            }
+
             callback({
                 ...APP.conference.getStats(),
                 iceConnected: APP.conference.getConnectionState() === 'connected'
@@ -1078,15 +1253,13 @@ function initCommands() {
             break;
         }
         case 'deployment-info':
-            callback(APP.store.getState()['features/base/config'].deploymentInfo);
+            callback(APP.store.getState()['features/base/config'].deploymentInfo ?? {});
             break;
         case 'invite': {
             const { invitees } = request;
 
             if (!Array.isArray(invitees) || invitees.length === 0) {
-                callback({
-                    error: new Error('Unexpected format of invitees')
-                });
+                callback(undefined, transportError('Unexpected format of invitees'));
 
                 break;
             }
@@ -1096,19 +1269,13 @@ function initCommands() {
             APP.store.dispatch(
                 invite(invitees, true))
                 .then(failedInvitees => {
-                    let error;
-                    let result;
-
                     if (failedInvitees.length) {
-                        error = new Error('One or more invites failed!');
-                    } else {
-                        result = true;
+                        callback(undefined, transportError('One or more invites failed!'));
+
+                        return;
                     }
 
-                    callback({
-                        error,
-                        result
-                    });
+                    callback({ result: true });
                 });
             break;
         }
@@ -1148,10 +1315,21 @@ function initCommands() {
             callback(videoAvailable);
             break;
         case 'is-sharing-screen':
-            callback(Boolean(APP.conference.isSharingScreen));
+            callback(Boolean(isScreenVideoShared(APP.store.getState())));
+            break;
+        case 'is-lobby-enabled':
+            callback(Boolean(getLobbyEnabled(APP.store.getState())));
             break;
         case 'is-start-silent':
             callback(Boolean(APP.store.getState()['features/base/config'].startSilent));
+            break;
+        case 'get-visitor-promotion-requests':
+            callback(getPromotionRequests(APP.store.getState()).map(({ from, nick }) => {
+                return {
+                    displayName: nick,
+                    id: from
+                };
+            }));
             break;
         case 'get-content-sharing-participants': {
             const sharingParticipantIds = getScreenshareParticipantIds(APP.store.getState());
@@ -1195,9 +1373,9 @@ function initCommands() {
             break;
         }
         case 'get-shared-document-url': {
-            const { etherpad } = APP.store.getState()['features/etherpad'];
+            const { documentUrl } = APP.store.getState()['features/etherpad'];
 
-            callback(etherpad?.documentUrl || '');
+            callback(documentUrl || '');
             break;
         }
         case 'get-p2p-status': {
@@ -1232,7 +1410,7 @@ function initCommands() {
             break;
         }
         default:
-            callback({ error: new Error('UnknownRequestError') });
+            callback(undefined, transportError('UnknownRequestError'));
 
             return false;
         }
@@ -1271,6 +1449,17 @@ function toggleScreenSharing(enable) {
     if (JitsiMeetJS.isDesktopSharingEnabled()) {
         APP.store.dispatch(startScreenShareFlow(enable));
     }
+}
+
+/**
+ * Builds an error that survives the transport, which serializes an Error object to {}.
+ *
+ * @param {string} message - The error message.
+ * @returns {{name: string, message: string}}
+ */
+function transportError(message) {
+    return { name: 'Error',
+        message };
 }
 
 /**
@@ -1430,10 +1619,13 @@ class API {
      * @returns {void}
      */
     notifyChatUpdated(unreadCount, isOpen) {
+        const focusedTab = isOpen ? getFocusedTab(APP.store.getState()) : undefined;
+
         this._sendEvent({
             name: 'chat-updated',
             unreadCount,
-            isOpen
+            isOpen,
+            tab: chatTabNames.get(focusedTab) ?? null
         });
     }
 
@@ -1507,6 +1699,19 @@ class API {
     }
 
     /**
+     * Notify the external application that the lobby mode status has changed.
+     *
+     * @param {boolean} enabled - Whether or not lobby mode is enabled.
+     * @returns {void}
+     */
+    notifyLobbyModeChanged(enabled) {
+        this._sendEvent({
+            name: 'lobby-mode-changed',
+            enabled
+        });
+    }
+
+    /**
      * Notify the external application that a participant was approved on moderation.
      *
      * @param {string} participantId - The ID of the participant that got approved.
@@ -1533,6 +1738,35 @@ class API {
             name: 'moderation-participant-rejected',
             id: participantId,
             mediaType
+        });
+    }
+
+    /**
+     * Notify the external application that a visitor asked to join the main room. Only moderators receive it.
+     *
+     * @param {string} id - The ID of the visitor, to pass to the approveVisitor and rejectVisitor commands.
+     * @param {string} displayName - The display name of the visitor.
+     * @returns {void}
+     */
+    notifyVisitorPromotionRequested(id, displayName) {
+        this._sendEvent({
+            name: 'visitor-promotion-requested',
+            id,
+            displayName
+        });
+    }
+
+    /**
+     * Notify the external application that a request of a visitor to join the main room is no longer pending: the
+     * visitor lowered the hand or a moderator answered the request from this client.
+     *
+     * @param {string} id - The ID of the visitor.
+     * @returns {void}
+     */
+    notifyVisitorPromotionRequestCleared(id) {
+        this._sendEvent({
+            name: 'visitor-promotion-request-cleared',
+            id
         });
     }
 
@@ -1758,6 +1992,22 @@ class API {
         this._sendEvent({
             name: 'device-list-changed',
             devices
+        });
+    }
+
+    /**
+     * Notify external application (if API is enabled) that the permission status of the camera or the microphone
+     * changed.
+     *
+     * @param {Object} permissions - The status by media type, audio and video, each missing while unknown:
+     * {@code { state, reason }} where state is granted, denied or prompt, and the optional reason (user, browser, os
+     * or policy) says why access was denied, or with prompt, that the user dismissed the browser's prompt.
+     * @returns {void}
+     */
+    notifyDevicePermissionsChanged(permissions) {
+        this._sendEvent({
+            name: 'device-permissions-changed',
+            permissions
         });
     }
 
@@ -2127,6 +2377,21 @@ class API {
     notifyRecordingConsentDialogOpen(open) {
         this._sendEvent({
             name: 'recording-consent-dialog-open',
+            open
+        });
+    }
+
+    /**
+     * Notify external application that the voice-agent consent dialog was opened or closed.
+     *
+     * @param {boolean} open - Whether the dialog is open.
+     * @param {string} id - The agent the dialog is about.
+     * @returns {void}
+     */
+    notifyVoiceAgentConsentDialogOpen(open, id) {
+        this._sendEvent({
+            name: 'voice-agent-consent-dialog-open',
+            id,
             open
         });
     }
@@ -2645,6 +2910,19 @@ class API {
     notifyLowBandwidthModeChanged(enabled) {
         this._sendEvent({
             name: 'low-bandwidth-mode-changed',
+            enabled
+        });
+    }
+
+    /**
+     * Notify the external application (if API is enabled) when noise suppression is enabled or disabled.
+     *
+     * @param {boolean} enabled - Whether noise suppression is enabled or not.
+     * @returns {void}
+     */
+    notifyNoiseSuppressionChanged(enabled) {
+        this._sendEvent({
+            name: 'noise-suppression-changed',
             enabled
         });
     }

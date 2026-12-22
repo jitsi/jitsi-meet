@@ -1,3 +1,4 @@
+import { ISystemWideUserNotificationConfig } from '../../system-wide-user-notification/types';
 import { ToolbarButton } from '../../toolbox/types';
 import { ILoggingConfig } from '../logging/types';
 import { IAudioSettings } from '../settings/reducer';
@@ -86,6 +87,12 @@ export type Sounds = 'ASKED_TO_UNMUTE_SOUND' |
     'RECORDING_OFF_SOUND' |
     'RECORDING_ON_SOUND' |
     'TALK_WHILE_MUTED_SOUND';
+
+export interface ICustomPanelConfig {
+    advisorAvailabilityUrl?: string;
+    enabled?: boolean;
+    url?: string;
+}
 
 export interface IDeeplinkingPlatformConfig {
     appName: string;
@@ -191,6 +198,8 @@ export interface IVirtualBackgroundConfig {
 export interface IConfig {
     _desktopSharingSourceDevice?: string;
     _immediateReloadThreshold?: string;
+    _peerConnStatusOutOfLastNTimeout?: number;
+    _peerConnStatusRtcMuteTimeout?: number;
     _screenshotHistoryRegionUrl?: number;
     analytics?: {
         amplitudeAPPKey?: string;
@@ -212,6 +221,10 @@ export interface IConfig {
     apiLogLevels?: Array<'warn' | 'log' | 'error' | 'info' | 'debug'>;
     appId?: string;
     audioLevelsInterval?: number;
+    audioOutput?: {
+        manager?: boolean;
+        switchTimeout?: number;
+    };
     audioQuality?: {
         enableAdvancedAudioSettings?: boolean;
         opusMaxAverageBitrate?: number | null;
@@ -224,8 +237,9 @@ export interface IConfig {
      */
     audioTranslation?: {
         duckedVolume?: number;
-        enableSendingChangeEvents?: boolean;
         enabled?: boolean;
+        translationLanguages?: Array<string>;
+        translationLanguagesHead?: Array<string>;
     };
     /**
      * @deprecated Use `transcription.autoTranscribeOnRecord` instead.
@@ -236,6 +250,7 @@ export interface IConfig {
      * @deprecated Use `lobby.autoKnock` instead.
      */
     autoKnockLobby?: boolean;
+    avgRtpStatsN?: number;
     backgroundAlpha?: number;
     bosh?: string;
     brandingDataUrl?: string;
@@ -287,6 +302,7 @@ export interface IConfig {
         };
     };
     corsAvatarURLs?: Array<string>;
+    customPanel?: ICustomPanelConfig;
     customParticipantMenuButtons?: Array<{ icon: string; id: string; text: string; }>;
     customToolbarButtons?: Array<{ backgroundColor?: string; icon: string; id: string; text: string; }>;
     deeplinking?: IDeeplinkingConfig;
@@ -310,6 +326,7 @@ export interface IConfig {
         max?: number;
         min?: number;
     };
+    desktopSharingMacOSSystemAudio?: boolean;
     desktopSharingSources?: Array<DesktopSharingSourceType>;
     dialInConfCodeUrl?: string;
     dialInNumbersUrl?: string;
@@ -348,6 +365,8 @@ export interface IConfig {
     disableLocalVideoFlip?: boolean;
     disableModeratorIndicator?: boolean;
     disableNS?: boolean;
+    disablePermissionGuidanceDialog?: boolean;
+    disablePermissionPromptDialog?: boolean;
     disablePolls?: boolean;
     disableProfile?: boolean;
     disableReactions?: boolean;
@@ -435,7 +454,6 @@ export interface IConfig {
     enableSaveLogs?: boolean;
     enableTalkWhileMuted?: boolean;
     enableTcc?: boolean;
-    enableWebHIDFeature?: boolean;
     /**
      * @deprecated Use `welcomePage.disabled` instead.
      */
@@ -462,6 +480,10 @@ export interface IConfig {
     fileSharing?: {
         apiUrl?: string;
         enabled?: boolean;
+
+        /**
+         * Maximum file size limit in bytes (-1 disables the limit).
+         */
         maxFileSize?: number;
     };
     filmstrip?: {
@@ -572,6 +594,13 @@ export interface IConfig {
     microsoftApiApplicationClientID?: string;
     moderatedRoomServiceUrl?: string;
     mouseMoveCallbackInterval?: number;
+
+    /**
+     * Mobile only: name of a native video frame processor, registered by the host app with the SDK,
+     * to apply to the local front camera track. Empty or absent means no effect. Top-level, not in
+     * `virtualBackground`, so a shallow `overwriteConfig` cannot drop `virtualBackground.disabled`.
+     */
+    nativeVideoEffect?: string;
     noiseSuppression?: INoiseSuppressionConfig;
     noticeMessage?: string;
     notificationTimeouts?: {
@@ -641,11 +670,14 @@ export interface IConfig {
      */
     preferredTranscribeLanguage?: string;
     prejoinConfig?: {
+        disableAudioChoice?: boolean;
         enabled?: boolean;
         hideDisplayName?: boolean;
         hideExtraJoinButtons?: Array<string>;
         preCallTestEnabled?: boolean;
+        preCallTestHelpUrl?: string;
         preCallTestICEUrl?: string;
+        showAudioTest?: boolean;
         showHangUp?: boolean;
     };
     raisedHands?: {
@@ -684,6 +716,13 @@ export interface IConfig {
     resolution?: number;
     roomPasswordNumberOfDigits?: number;
     salesforceUrl?: string;
+    screenShareSettings?: {
+        desktopDisplaySurface?: string;
+        desktopPreferCurrentTab?: boolean;
+        desktopSelfBrowserSurface?: string;
+        desktopSurfaceSwitching?: string;
+        desktopSystemAudio?: string;
+    };
     screenshotCapture?: {
         enabled?: boolean;
         mode?: 'always' | 'recording';
@@ -705,7 +744,11 @@ export interface IConfig {
     };
     serviceUrl?: string;
     sharedVideoAllowedURLDomains?: Array<string>;
+    showBreakoutRoomJoinPermissionsModeratorSetting?: boolean;
     showChatPermissionsModeratorSetting?: boolean;
+    showEndPollButton?: boolean;
+    showPollSingleAnswerSetting?: boolean;
+    showSharedVideoPermissionsModeratorSetting?: boolean;
     sipInviteUrl?: string;
     speakerStats?: {
         disableSearch?: boolean;
@@ -726,6 +769,7 @@ export interface IConfig {
     startWithVideoMuted?: boolean;
     stereo?: boolean;
     subject?: string;
+    systemWideUserNotification?: ISystemWideUserNotificationConfig;
     testing?: {
         assumeBandwidth?: boolean;
         debugAudioLevels?: boolean;
@@ -821,6 +865,14 @@ export interface IConfig {
         hideVisitorCountForVisitors?: boolean;
         queueService: string;
         showJoinMeetingDialog?: boolean;
+    };
+    /**
+     * Voice agents (bot participants). Every participant is subscribed to an agent's audio automatically;
+     * set requireConsent to true to prompt each participant before the agent may hear them or be heard.
+     */
+    voiceAgents?: {
+        consentLearnMoreLink?: string;
+        requireConsent?: boolean;
     };
     watchRTCConfigParams?: IWatchRTCConfiguration;
     webhookProxyUrl?: string;

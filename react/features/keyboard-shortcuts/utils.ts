@@ -5,6 +5,7 @@
  */
 const _elementsBlacklist = [
     'input',
+    'select',
     'textarea',
     'button',
     '[role=button]',
@@ -13,7 +14,7 @@ const _elementsBlacklist = [
     '[role=tab]',
     '[role=option]',
     '[role=switch]',
-    '[role=range]',
+    '[role=slider]',
     '[role=log]'
 ];
 
@@ -24,6 +25,27 @@ const _elementsBlacklist = [
 */
 export const getPriorityFocusedElement = (): HTMLElement | null =>
     document.querySelector(`:focus:is(${_elementsBlacklist.join(',')})`);
+
+/**
+ * Checks whether the keyboard handling of an element is preferred over the global shortcuts.
+ *
+ * @param {EventTarget|null} target - The target of the keyboard event.
+ * @returns {boolean}
+ */
+export const isPriorityElement = (target: EventTarget | null): boolean =>
+    target instanceof Element && target.matches(_elementsBlacklist.join(','));
+
+export const getShortcutKey = (character: string, alt?: boolean, ctrl?: boolean): string => {
+    if (ctrl && alt) {
+        return `-:${character}`;
+    } else if (alt) {
+        return `:${character}`;
+    } else if (ctrl) {
+        return `-${character}`;
+    }
+
+    return character;
+};
 
 /**
 * Returns the keyboard key from a KeyboardEvent.
@@ -41,12 +63,8 @@ export const getKeyboardKey = (e: KeyboardEvent): string => {
 
     const replacedKey = code.replace('Key', '');
 
-    if (ctrlKey && altKey) {
-        return `-:${replacedKey}`;
-    }
-
     if (altKey) {
-        return `:${replacedKey}`;
+        return getShortcutKey(replacedKey, altKey, ctrlKey);
     }
 
     // If e.key is a string, then it is assumed it already plainly states
@@ -56,7 +74,7 @@ export const getKeyboardKey = (e: KeyboardEvent): string => {
     // further analyzed by jitsi to a key using e.which.
     if (typeof key === 'string' && key !== 'Unidentified') {
         if (ctrlKey) {
-            return `-${key}`;
+            return getShortcutKey(key, false, ctrlKey);
         }
 
         if (code.startsWith('Key')) {
