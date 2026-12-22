@@ -140,10 +140,12 @@ export default function usePanelResize({
     // Set up global event listeners for drag tracking.
     useEffect(() => {
         document.addEventListener('pointerup', onDragPointerUp);
+        document.addEventListener('pointercancel', onDragPointerUp);
         document.addEventListener('pointermove', onPointerMove);
 
         return () => {
             document.removeEventListener('pointerup', onDragPointerUp);
+            document.removeEventListener('pointercancel', onDragPointerUp);
             document.removeEventListener('pointermove', onPointerMove);
         };
     }, [ onDragPointerUp, onPointerMove ]);

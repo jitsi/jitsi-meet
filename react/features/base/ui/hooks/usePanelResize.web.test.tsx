@@ -136,4 +136,32 @@ describe('usePanelResize', () => {
         expect(document.body.style.userSelect).toBe('');
         expect(setIsResizingMock).toHaveBeenLastCalledWith(false);
     });
+
+    it('resets document.body styles and isResizing on pointercancel', () => {
+        flushSync(() => {
+            root?.render(<TestComponent />);
+        });
+
+        const handle = container.querySelector('[data-testid="handle"]') as HTMLDivElement;
+
+        flushSync(() => {
+            handle.dispatchEvent(new PointerEvent('pointerdown', {
+                bubbles: true,
+                clientX: 100
+            }));
+        });
+
+        expect(document.body.style.cursor).toBe('col-resize');
+        expect(document.body.style.userSelect).toBe('none');
+
+        flushSync(() => {
+            document.dispatchEvent(new PointerEvent('pointercancel', {
+                bubbles: true
+            }));
+        });
+
+        expect(document.body.style.cursor).toBe('');
+        expect(document.body.style.userSelect).toBe('');
+        expect(setIsResizingMock).toHaveBeenLastCalledWith(false);
+    });
 });
