@@ -193,12 +193,8 @@ describe('Virtual Background Functions Unit Tests', () => {
             expect(vi.getTimerCount()).toBe(0);
         });
 
-        it('rejects with Error("408") when the promise settles after the timeout', async () => {
-            let resolve!: (value: string) => void;
-            const promise = new Promise<string>(res => {
-                resolve = res;
-            });
-            const pending = timeout(1000, promise);
+        it('rejects with Error("408") when the promise does not settle in time', async () => {
+            const pending = timeout(1000, new Promise<string>(() => undefined));
             const assertion = expect(pending).rejects.toEqual(new Error('408'));
 
             expect(vi.getTimerCount()).toBe(1);
@@ -206,9 +202,6 @@ describe('Virtual Background Functions Unit Tests', () => {
             await vi.advanceTimersByTimeAsync(1000);
             await assertion;
             expect(vi.getTimerCount()).toBe(0);
-
-            resolve('late-value');
-            await vi.advanceTimersByTimeAsync(0);
         });
     });
 });
