@@ -170,6 +170,12 @@ export const microsoftCalendarApi = {
                     (screen.height / 2) - (h / 2)}, left=${
                     (screen.width / 2) - (w / 2)}`);
 
+            if (!popupAuthWindow) {
+                dispatch(setCalendarAPIAuthState(undefined));
+
+                return Promise.reject(new Error('Unable to open the Microsoft sign-in window.'));
+            }
+
             const windowCloseCheck = setInterval(() => {
                 if (popupAuthWindow?.closed) {
                     signInDeferred.reject(
