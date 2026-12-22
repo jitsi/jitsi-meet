@@ -19,7 +19,6 @@ const useStyles = makeStyles()(theme => {
             margin: '24px',
             padding: '16px',
             backgroundColor: theme.palette.pollsBackground,
-            border: `1px solid ${theme.palette.pollsPaneBorder}`,
             borderRadius: '8px',
             wordBreak: 'break-word'
         },
@@ -27,25 +26,26 @@ const useStyles = makeStyles()(theme => {
             cursor: 'pointer',
             float: 'right'
         },
+        header: {
+            marginBottom: '24px'
+        },
         question: {
             ...theme.typography.heading6,
             color: theme.palette.pollsQuestion,
-            marginBottom: '8px'
+            marginBottom: '8px',
+            padding: 0
         },
         creator: {
             ...theme.typography.bodyShortRegular,
-            color: theme.palette.pollsSubtitle,
-            marginBottom: '12px'
+            color: theme.palette.pollsSubtitle
         },
         answerList: {
-            listStyleType: 'none',
-            margin: 0,
-            padding: 0,
             marginBottom: '24px'
         },
         answer: {
             display: 'flex',
-            marginBottom: '16px'
+            marginBottom: '16px',
+            width: 'fit-content'
         },
         footer: {
             display: 'flex',
@@ -88,7 +88,7 @@ const PollAnswer = ({
     const { classes } = useStyles();
 
     return (
-        <form
+        <div
             className = { classes.container }
             id = { `poll-${poll.pollId}` }>
             {
@@ -101,18 +101,19 @@ const PollAnswer = ({
                     tabIndex = { 0 } />
             }
             <fieldset className = { classes.answerList }>
-                <legend
-                    className = { classes.question }>
+                <legend className = { classes.question }>
                     { poll.question }
                 </legend>
-                <p className = { classes.creator }>
-                    { t('polls.by', { name: creatorName }) }
-                </p>
-                {
-                    poll.singleAnswer && <p className = { classes.creator }>
-                        { t('polls.answer.singleAnswerHint') }
+                <div className = { classes.header }>
+                    <p className = { classes.creator }>
+                        { t('polls.by', { name: creatorName }) }
                     </p>
-                }
+                    {
+                        poll.singleAnswer && <p className = { classes.creator }>
+                            { t('polls.answer.singleAnswerHint') }
+                        </p>
+                    }
+                </div>
                 {
                     poll.answers.map((answer, index: number) => (
                         <Checkbox
@@ -168,7 +169,7 @@ const PollAnswer = ({
                     </button>
                 </div>
             }
-        </form>
+        </div>
     );
 };
 

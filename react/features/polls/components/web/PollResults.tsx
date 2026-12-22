@@ -1,6 +1,8 @@
 import React from 'react';
 import { makeStyles } from 'tss-react/mui';
 
+import Icon from '../../../base/icons/components/Icon';
+import { IconArrowDown, IconArrowUp } from '../../../base/icons/svg';
 import AbstractPollResults, { AbstractProps } from '../AbstractPollResults';
 
 const useStyles = makeStyles()(theme => {
@@ -98,6 +100,11 @@ const useStyles = makeStyles()(theme => {
                 ...theme.typography.bodyShortRegular,
                 color: theme.palette.link01
             }
+        },
+        detailsButton: {
+            alignItems: 'center',
+            display: 'flex',
+            gap: '4px'
         }
     };
 });
@@ -122,24 +129,14 @@ const PollResults = ({
     t,
     toggleIsDetailed
 }: AbstractProps) => {
-    const { classes } = useStyles();
-
-    const handleKeyDown = React.useCallback((fn: Function): React.KeyboardEventHandler<HTMLButtonElement> =>
-        (event: React.KeyboardEvent<HTMLButtonElement>) => {
-            if (event.key === 'Enter') {
-                fn();
-            }
-        }, []);
+    const { classes, theme } = useStyles();
 
     return (
         <div
-            aria-labelledby = { `poll-question-${pollId}` }
             className = { classes.container }
             id = { `poll-${pollId}` }>
             <div className = { classes.header }>
-                <h2
-                    className = { classes.question }
-                    id = { `poll-question-${pollId}` }>
+                <h2 className = { classes.question }>
                     {question}
                 </h2>
                 <p className = { classes.creator }>
@@ -151,28 +148,30 @@ const PollResults = ({
                     </p>
                 }
             </div>
-            <ul
-                aria-label = { question }
-                className = { classes.resultList }>
+            <ul className = { classes.resultList }>
                 {answers.map(({ name, percentage, voters, voterCount }, index) =>
                     (<li key = { index }>
-                        <p className = { classes.answerName }>
+                        <p
+                            className = { classes.answerName }
+                            id = { `poll-result-name-${pollId}-${index}` }>
                             {name}
                         </p>
                         <div
-                            aria-label = { name }
                             className = { classes.answerResultContainer }
-                            id = { `poll-result-${pollId}-${index}` }
-                            role = 'group'>
-                            <div className = { classes.barContainer }>
+                            id = { `poll-result-${pollId}-${index}` }>
+                            <div
+                                aria-labelledby = { `poll-result-name-${pollId}-${index}` }
+                                aria-valuemax = { 100 }
+                                aria-valuemin = { 0 }
+                                aria-valuenow = { percentage }
+                                aria-valuetext = { t('polls.results.value', {
+                                    percent: percentage,
+                                    votes: voterCount
+                                }) }
+                                className = { classes.barContainer }
+                                role = 'progressbar'>
                                 <div
-                                    aria-label = { name }
-                                    aria-valuemax = { 100 }
-                                    aria-valuemin = { 0 }
-                                    aria-valuenow = { percentage }
-                                    aria-valuetext = { t('polls.result.value', { percent: percentage }) }
                                     className = { classes.bar }
-                                    role = 'progressbar'
                                     style = {{ width: `${percentage}%` }} />
                             </div>
                             <p
@@ -182,27 +181,31 @@ const PollResults = ({
                             </p>
                         </div>
                         {showDetails && voters && voterCount > 0 && (
-                            <div aria-label = { `Voters for ${name}` }>
-                                <ul className = { classes.voters }>
-                                    { voters.map(voter => (
-                                        <li key = { voter.id }>{ voter.name }</li>
-                                    ))}
-                                </ul>
-                            </div>
+                            <ul
+                                aria-label = { t('polls.results.voters', { answer: name }) }
+                                className = { classes.voters }>
+                                { voters.map(voter =>
+                                    <li key = { voter.id }>{ voter.name }</li>
+                                )}
+                            </ul>
                         )}
                     </li>)
                 )}
             </ul>
             <div className = { classes.buttonsContainer }>
                 <button
-                    onClick = { toggleIsDetailed }
-                    onKeyDown = { handleKeyDown(toggleIsDetailed) }>
-                    {showDetails ? t('polls.results.hideDetailedResults') : t('polls.results.showDetailedResults')}
+                    aria-expanded = { showDetails }
+                    className = { classes.detailsButton }
+                    onClick = { toggleIsDetailed }>
+                    {t('polls.results.details')}
+                    <Icon
+                        color = { theme.palette.link01 }
+                        size = { 16 }
+                        src = { showDetails ? IconArrowUp : IconArrowDown } />
                 </button>
                 {
                     !closed && <button
-                        onClick = { changeVote }
-                        onKeyDown = { handleKeyDown(changeVote) }>
+                        onClick = { changeVote }>
                         {haveVoted ? t('polls.results.changeVote') : t('polls.results.vote')}
                     </button>
                 }

@@ -1220,12 +1220,14 @@
         "results": {
             "changeVote": "Antwort ändern",
             "closed": "Umfrage beendet",
+            "details": "Details",
             "empty": "Es gibt bisher keine Umfragen in dieser Konferenz.",
             "endPoll": "Umfrage beenden",
             "hideDetailedResults": "Details verbergen",
             "showDetailedResults": "Details anzeigen",
-            "value": "{{ percent }} Prozent",
-            "vote": "Abstimmen"
+            "value": "Stimmen: {{ votes }}, {{ percent }} Prozent",
+            "vote": "Abstimmen",
+            "voters": "Stimmen für {{ answer }}"
         }
     },
     "poweredby": "Betrieben von",
