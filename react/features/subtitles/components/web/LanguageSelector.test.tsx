@@ -51,13 +51,17 @@ import LanguageSelector from './LanguageSelector';
 
 describe('LanguageSelector', () => {
     let container: HTMLDivElement;
+    let errors: unknown[];
     let root: Root | null;
 
     beforeEach(() => {
+        errors = [];
         stateHolder.translationEnabled = true;
         container = document.createElement('div');
         document.body.appendChild(container);
-        root = createRoot(container);
+        root = createRoot(container, {
+            onUncaughtError: (error: unknown) => errors.push(error)
+        } as any);
     });
 
     afterEach(() => {
@@ -74,21 +78,20 @@ describe('LanguageSelector', () => {
         flushSync(() => {
             root?.render(<LanguageSelector />);
         });
+        expect(errors).toEqual([]);
 
         stateHolder.translationEnabled = false;
 
-        expect(() => {
-            flushSync(() => {
-                root?.render(<LanguageSelector />);
-            });
-        }).not.toThrow();
+        flushSync(() => {
+            root?.render(<LanguageSelector />);
+        });
+        expect(errors).toEqual([]);
 
         stateHolder.translationEnabled = true;
 
-        expect(() => {
-            flushSync(() => {
-                root?.render(<LanguageSelector />);
-            });
-        }).not.toThrow();
+        flushSync(() => {
+            root?.render(<LanguageSelector />);
+        });
+        expect(errors).toEqual([]);
     });
 });

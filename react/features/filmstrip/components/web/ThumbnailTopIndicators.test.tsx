@@ -2,74 +2,8 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
+import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('react-redux', () => ({
-    connect: () => (component: unknown) => component,
-    useSelector: (selector: (state: any) => unknown) => selector({
-        'features/base/config': {
-            connectionIndicators: {
-                autoHide: true,
-                disabled: false
-            }
-        },
-        'features/base/participants': {
-            local: { id: 'local' },
-            remote: new Map()
-        }
-    })
-}));
-
-vi.mock('../../../../../modules/UI/videolayout/LargeVideoManager', () => ({}));
-vi.mock('../../../../../modules/UI/videolayout/VideoContainer', () => ({}));
-vi.mock('../../../base/environment/environment', () => ({}));
-vi.mock('../../../base/i18n/languageDetector.web', () => ({
-    default: {}
-}));
-vi.mock('../../../base/i18n/i18next', () => ({
-    default: {
-        t: (key: string) => key
-    }
-}));
-vi.mock('../../../base/lib-jitsi-meet', () => ({
-    JitsiRecordingConstants: {
-        status: {
-            OFF: 'off',
-            ON: 'on',
-            PENDING: 'pending'
-        }
-    },
-    JitsiTrackErrors: {}
-}));
-vi.mock('../../../base/lib-jitsi-meet/_', () => ({
-    default: {
-        analytics: {},
-        constants: {
-            iceRestartReason: {},
-            mediaConnectivityStatus: {},
-            recording: {},
-            sipVideoGW: {},
-            transcription: {}
-        },
-        errors: {
-            audioTranslation: {},
-            conference: {},
-            connection: {},
-            track: {}
-        },
-        events: {
-            conference: {},
-            connection: {},
-            detection: {},
-            e2eping: {},
-            mediaDevices: {},
-            track: {}
-        },
-        util: {
-            browser: {}
-        }
-    }
-}));
 
 vi.mock('../../../base/environment/utils', () => ({
     isMobileBrowser: () => false
@@ -81,6 +15,14 @@ vi.mock('../../../base/participants/functions', () => ({
 
 vi.mock('../../../connection-indicator/components/web/ConnectionIndicator', () => ({
     default: () => null
+}));
+
+vi.mock('../../../multi-screen/components/SendToSecondScreenIcon', () => ({
+    default: () => null
+}));
+
+vi.mock('../../functions.web', () => ({
+    getIndicatorsTooltipPosition: () => 'top'
 }));
 
 vi.mock('./PinnedIndicator', () => ({
@@ -99,21 +41,42 @@ vi.mock('./VideoMenuTriggerButton', () => ({
     default: () => null
 }));
 
-vi.mock('./SecondScreenIndicator', () => ({
-    default: () => null
-}));
+import { THUMBNAIL_TYPE } from '../../constants';
 
 import ThumbnailTopIndicators from './ThumbnailTopIndicators';
 
 describe('ThumbnailTopIndicators', () => {
     let container: HTMLDivElement;
+    let errors: unknown[];
     let root: Root | null;
 
+    const store = {
+        dispatch: vi.fn(),
+        getState: () => ({
+            'features/base/config': {
+                connectionIndicators: {
+                    autoHide: true,
+                    disabled: false
+                }
+            },
+            'features/base/participants': {
+                local: { id: 'local' },
+                remote: new Map()
+            }
+        }),
+        subscribe: () => () => {
+            // no-op
+        }
+    } as any;
+
     beforeEach(() => {
+        errors = [];
         (globalThis as any).interfaceConfig = {};
         container = document.createElement('div');
         document.body.appendChild(container);
-        root = createRoot(container);
+        root = createRoot(container, {
+            onUncaughtError: (error: unknown) => errors.push(error)
+        } as any);
     });
 
     afterEach(() => {
@@ -128,31 +91,35 @@ describe('ThumbnailTopIndicators', () => {
 
     it('does not throw when disableConnectionIndicator changes while mounted', () => {
         const baseProps = {
-            currentLayout: 'tile-view',
             disableConnectionIndicator: true,
             hidePopover: vi.fn(),
             indicatorsClassName: '',
             isHovered: false,
-            isVirtualScreenshareParticipant: false,
             local: false,
             participantId: 'p1',
             popoverVisible: false,
             showPopover: vi.fn(),
-            thumbnailType: 'TILE_VIEW'
+            thumbnailType: THUMBNAIL_TYPE.TILE
         };
 
         flushSync(() => {
-            root?.render(<ThumbnailTopIndicators { ...baseProps } />);
+            root?.render(
+                <Provider store = { store }>
+                    <ThumbnailTopIndicators { ...baseProps } />
+                </Provider>
+            );
         });
+        expect(errors).toEqual([]);
 
-        expect(() => {
-            flushSync(() => {
-                root?.render(
+        flushSync(() => {
+            root?.render(
+                <Provider store = { store }>
                     <ThumbnailTopIndicators
                         { ...baseProps }
                         disableConnectionIndicator = { false } />
-                );
-            });
-        }).not.toThrow();
+                </Provider>
+            );
+        });
+        expect(errors).toEqual([]);
     });
 });
