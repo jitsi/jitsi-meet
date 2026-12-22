@@ -76,6 +76,18 @@ class CalendarList extends AbstractPage<IProps> {
     }
 
     /**
+     * Clears the popup-blocked message when the calendar error is cleared.
+     *
+     * @param {IProps} prevProps - The previous component props.
+     * @inheritdoc
+     */
+    override componentDidUpdate(prevProps: IProps) {
+        if (prevProps._calendarError && !this.props._calendarError && this.state.microsoftPopupBlocked) {
+            this.setState({ microsoftPopupBlocked: false });
+        }
+    }
+
+    /**
      * Implements React's {@link Component#render}.
      *
      * @inheritdoc
