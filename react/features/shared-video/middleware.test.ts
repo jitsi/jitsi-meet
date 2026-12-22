@@ -15,6 +15,7 @@ import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import { SET_CONFIRM_SHOW_VIDEO } from './actionTypes';
+import { playSharedVideo, setSharedVideoStatus, stopSharedVideo } from './actions';
 import { ShareVideoConfirmDialog } from './components';
 import { SHARED_VIDEO } from './constants';
 
@@ -91,6 +92,7 @@ interface IFakeConference {
 
 let actions: AnyAction[];
 let conference: IFakeConference;
+let echoed: number;
 let store: IStore;
 
 /**
@@ -119,6 +121,7 @@ function createConference(hidden = false): IFakeConference {
  */
 function joinConference(next: IFakeConference) {
     conference = next;
+    echoed = 0;
     store.dispatch({ type: 'TEST_SET_CONFERENCE', conference });
     store.dispatch({ type: CONFERENCE_JOIN_IN_PROGRESS, conference });
 }
@@ -195,6 +198,35 @@ function receive(from: string, value: string, state: string, time = 0, muted = f
     conference.listener?.({ attributes: { ...other, muted: String(muted), state, time: String(time) }, value }, from);
 }
 
+/**
+ * The server sends back to the local participant the commands they sent since the last call, in order.
+ *
+ * @param {number} count - How many commands to send back, all of them by default.
+ * @returns {void}
+ */
+function echo(count = Infinity) {
+    const { calls } = conference.sendCommandOnce.mock;
+
+    // Only the commands sent by now: delivering one can send another.
+    calls.slice(echoed, echoed + Math.min(count, calls.length - echoed)).forEach(([ , { attributes, value } ]) => {
+        echoed++;
+        receive(LOCAL_ID, value, attributes.state, attributes.time, attributes.muted);
+    });
+}
+
+/**
+ * The player of the local participant, who shares the video, reports its playback state.
+ *
+ * @param {string} videoUrl - The shared video URL.
+ * @param {string} status - The playback state: playing or pause.
+ * @param {number} time - The playback position.
+ * @returns {void}
+ */
+function reportPlayback(videoUrl: string, status: string, time = 0) {
+    store.dispatch(setSharedVideoStatus({ muted: false, ownerId: LOCAL_ID, status, time, videoUrl }));
+}
+
+const sentStates = () => conference.sendCommandOnce.mock.calls.map(([ , { attributes } ]) => attributes.state);
 const sharedVideo = () => store.getState()['features/shared-video'];
 const dialogState = () => store.getState()['features/base/dialog'];
 const dialogProps = () => dialogState().componentProps as { actorName: string; onSubmit: () => unknown; };
@@ -570,5 +602,61 @@ describe('shared video confirmation', () => {
             expect(sharedVideo().confirmShowVideo).toBeUndefined();
             expect(isVideoShown(URL)).toBe(false);
         });
+    });
+});
+
+describe('sharing a video', () => {
+    beforeEach(() => {
+        setUp();
+        store.dispatch(playSharedVideo(URL));
+    });
+
+    it('starts the video when the start command comes back', () => {
+        expect(sharedVideo().ownerId).toBeUndefined();
+
+        echo();
+
+        expect(sharedVideo()).toMatchObject({ ownerId: LOCAL_ID, status: 'start', videoUrl: URL });
+        expect(isVideoShown(URL)).toBe(true);
+        expect(sentStates()).toEqual([ 'start' ]);
+    });
+
+    it.each([ 'playing', 'pause' ])('stays stopped when a %s command sent before the stop comes back', status => {
+        echo();
+        reportPlayback(URL, status, 1);
+        store.dispatch(stopSharedVideo());
+        echo(1);
+
+        expect(sharedVideo().ownerId).toBeUndefined();
+
+        echo();
+
+        expect(sharedVideo().ownerId).toBeUndefined();
+        expect(sharedVideo().status).toBeUndefined();
+        expect(isVideoShown(URL)).toBe(false);
+
+        // Nothing after the stop, which would start the video again for the other participants.
+        expect(sentStates()).toEqual([ 'start', status, 'stop' ]);
+    });
+
+    it.each([
+        { url: URL, video: 'the same video' },
+        { url: OTHER_URL, video: 'another video' }
+    ])('shares $video right after the stop', ({ url }) => {
+        echo();
+        reportPlayback(URL, 'playing', 1);
+        store.dispatch(stopSharedVideo());
+        store.dispatch(playSharedVideo(url));
+        echo();
+
+        expect(sharedVideo()).toMatchObject({ ownerId: LOCAL_ID, status: 'start', time: 0, videoUrl: url });
+        expect(isVideoShown(url)).toBe(true);
+        expect(sentStates()).toEqual([ 'start', 'playing', 'stop', 'start' ]);
+
+        reportPlayback(url, 'playing', 2);
+        echo();
+
+        expect(sharedVideo()).toMatchObject({ ownerId: LOCAL_ID, status: 'playing', time: 2, videoUrl: url });
+        expect(sentStates()).toEqual([ 'start', 'playing', 'stop', 'start', 'playing' ]);
     });
 });

@@ -422,7 +422,7 @@ const LocalRecordingManager: ILocalRecordingManager = {
             && !isMobileBrowser()
 
             // @ts-expect-error
-            && Boolean(navigator.mediaDevices.setCaptureHandleConfig)
+            && Boolean(navigator.mediaDevices?.setCaptureHandleConfig)
             // @ts-expect-error
             && typeof window.showSaveFilePicker !== 'undefined'
             && MediaRecorder.isTypeSupported(PREFERRED_MEDIA_TYPE);

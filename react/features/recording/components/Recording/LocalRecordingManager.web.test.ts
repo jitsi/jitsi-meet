@@ -730,4 +730,14 @@ describe('LocalRecordingManager', () => {
         expect(() => update(createLocalTrack(microphone))).not.toThrow();
         expect(() => share(new FakeTrack('audio', 'shared audio'))).not.toThrow();
     });
+
+    it('isSupported returns false when navigator.mediaDevices is undefined', () => {
+        vi.stubGlobal('navigator', {});
+
+        expect(LocalRecordingManager.isSupported()).toBe(false);
+    });
+
+    it('isSupported returns true when all required browser APIs are available', () => {
+        expect(LocalRecordingManager.isSupported()).toBe(true);
+    });
 });

@@ -32,7 +32,8 @@ export function setNoiseSuppressionEnabledState(enabled: boolean): any {
 let pendingChange: Promise<void> = Promise.resolve();
 
 /**
- * The maximum time, in milliseconds, a queued noise suppression change is waited for before moving on to the next one.
+ * The maximum time, in milliseconds, a caller waits for a queued noise suppression change. The change itself continues
+ * running, and the next queued change starts only after it finishes.
  */
 const CHANGE_TIMEOUT = 10_000;
 
@@ -43,20 +44,21 @@ const CHANGE_TIMEOUT = 10_000;
  * @returns {Promise<void>}
  */
 function queueChange(change: () => Promise<void>): Promise<void> {
-    // A change which never settles (e.g. the noise suppressor worklet failing to load) would otherwise block all the
-    // later changes, as well as the callers awaiting them (e.g. screen sharing with audio).
-    const result = pendingChange.then(() => timeoutPromise(change(), CHANGE_TIMEOUT).catch(error => {
+    // Keep changes serialized: timing out the caller must not let another setEffect call start while this one is still
+    // running, because JitsiLocalTrack rejects overlapping setEffect calls. Callers (e.g. screen sharing with audio)
+    // still stop waiting after CHANGE_TIMEOUT, while the queue waits for the active change before starting the next.
+    const changePromise = pendingChange.then(change);
+
+    // Keep the queue going if a change fails. The caller still receives the failure through the timed promise below.
+    pendingChange = changePromise.catch(() => undefined);
+
+    return timeoutPromise(changePromise, CHANGE_TIMEOUT).catch(error => {
         if (error?.message !== 'timeout') {
             throw error;
         }
 
-        logger.error(`Noise suppression change did not complete within ${CHANGE_TIMEOUT}ms, moving on`);
-    }));
-
-    // Keep the queue going even if a change fails, the failure is still reported to the caller through result.
-    pendingChange = result.catch(() => undefined);
-
-    return result;
+        logger.error(`Noise suppression change did not complete within ${CHANGE_TIMEOUT}ms, not waiting for it any longer`);
+    });
 }
 
 /**

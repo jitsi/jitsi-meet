@@ -8,13 +8,12 @@ import { IMessage } from '../../types';
 
 import MessageContainer from './MessageContainer';
 
-vi.mock('./ChatMessageGroup', () => {
+vi.mock('./ChatMessage', () => ({
+    default: ({ message }: { message: IMessage; }) => <span>{message.message}</span>
+}));
+vi.mock('../../../base/avatar/components/Avatar', () => {
     return {
-        default: ({ messages }: { messages: IMessage[]; }) => (
-            <div data-testid = 'group'>
-                {messages.map(m => <span key = { m.messageId }>{m.message}</span>)}
-            </div>
-        )
+        default: () => null
     };
 });
 vi.mock('./NewMessagesButton', () => {
@@ -72,5 +71,35 @@ describe('MessageContainer', () => {
         expect(container.querySelector('#chatconversation')).not.toBeNull();
         expect(container.textContent).toContain('Hello');
         expect(container.textContent).toContain('World');
+    });
+
+    it('exposes each message as a list item within its sender group', () => {
+        const container = document.createElement('div');
+        const message: IMessage = {
+            displayName: 'Alice',
+            isReaction: false,
+            lobbyChat: false,
+            message: 'Hello',
+            messageId: '1',
+            messageType: MESSAGE_TYPE_REMOTE,
+            participantId: 'alice',
+            privateMessage: false,
+            reactions: new Map(),
+            recipient: '',
+            timestamp: 1
+        };
+        const messages = [
+            message,
+            { ...message, message: 'Welcome', messageId: '2' },
+            { ...message, displayName: 'Bob', message: 'Thanks', messageId: '3', participantId: 'bob' }
+        ];
+
+        container.innerHTML = renderToStaticMarkup(<MessageContainer messages = { messages } />);
+
+        const groups = container.querySelectorAll('[role="log"] ul');
+
+        expect(groups).toHaveLength(2);
+        expect(Array.from(groups[0].querySelectorAll('li'), item => item.textContent)).toEqual([ 'Hello', 'Welcome' ]);
+        expect(groups[1].querySelector('li')?.textContent).toBe('Thanks');
     });
 });

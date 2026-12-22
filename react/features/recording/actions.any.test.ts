@@ -50,6 +50,7 @@ import {
     showStoppedRecordingNotification,
     startLocalVideoRecording,
     stopLocalVideoRecording,
+    updateRecordingMetadata,
     updateRecordingSessionData
 } from './actions.any';
 import {
@@ -534,5 +535,55 @@ describe('Recording Actions Unit Tests', () => {
             );
             expect(showNotification).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('updateRecordingMetadata', () => {
+    const run = (existing: object | undefined, changes: Parameters<typeof updateRecordingMetadata>[0]) => {
+        const setMetadata = vi.fn();
+        const state = {
+            'features/base/conference': {
+                conference: {
+                    getMetadataHandler: () => ({
+                        getMetadata: () => ({ recording: existing }),
+                        setMetadata
+                    })
+                }
+            }
+        } as unknown as IReduxState;
+
+        updateRecordingMetadata(changes)(vi.fn(), () => state);
+
+        return setMetadata;
+    };
+
+    it('keeps a running transcription when a recording starts', () => {
+        expect(run({ isTranscribingEnabled: true }, { isRecordingRequested: true })).toHaveBeenCalledWith(
+            'recording', { isRecordingRequested: true, isTranscribingEnabled: true });
+    });
+
+    it('keeps a running recording when the transcription stops', () => {
+        expect(run(
+            { isRecordingRequested: true, isTranscribingEnabled: true },
+            { isTranscribingEnabled: false }
+        )).toHaveBeenCalledWith('recording', { isRecordingRequested: true, isTranscribingEnabled: false });
+    });
+
+    it('keeps a running transcription when the recording stops', () => {
+        expect(run(
+            { isRecordingRequested: true, isTranscribingEnabled: true },
+            { isRecordingRequested: false }
+        )).toHaveBeenCalledWith('recording', { isRecordingRequested: false, isTranscribingEnabled: true });
+    });
+
+    it('writes only the changes when there is no metadata yet', () => {
+        expect(run(undefined, { isRecordingRequested: true })).toHaveBeenCalledWith(
+            'recording', { isRecordingRequested: true });
+    });
+
+    it('does nothing without a conference', () => {
+        const state = { 'features/base/conference': {} } as unknown as IReduxState;
+
+        expect(() => updateRecordingMetadata({ isRecordingRequested: true })(vi.fn(), () => state)).not.toThrow();
     });
 });

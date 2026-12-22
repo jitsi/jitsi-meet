@@ -31,7 +31,7 @@ import {
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
 import { CHAT_SIZE, ChatTabs, MAX_CHAT_MESSAGES, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from './constants';
-import { addPendingEntry, isChatTabVisible } from './functions';
+import { addPendingEntry, isChatTabVisible, isFileSharingTabVisible } from './functions';
 import { IMessage, IPendingEditsMap, IPendingModerationsMap } from './types';
 
 const DEFAULT_STATE = {
@@ -559,13 +559,16 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         };
 
     case _FILE_LIST_RECEIVED: {
-        const remoteFilesCount = Object.values(action.files).filter(
-            (file: any) => file.authorParticipantId !== action.localParticipantId
-        ).length;
+        // The file sharing component sends the list on every room join
+        // (for example, a breakout room move), when the panel can already
+        // be open on Files.
+        if (isFileSharingTabVisible(state) || !action.newRemoteFilesCount) {
+            return state;
+        }
 
         return {
             ...state,
-            unreadFilesCount: remoteFilesCount
+            unreadFilesCount: state.unreadFilesCount + action.newRemoteFilesCount
         };
     }
 

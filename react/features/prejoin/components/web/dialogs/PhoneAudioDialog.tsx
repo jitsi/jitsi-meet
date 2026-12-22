@@ -69,7 +69,6 @@ const PhoneAudioDialog = ({ prejoin = false }: IProps) => {
     return (
         <Dialog
             cancel = {{ translationKey: prejoin ? 'dialog.Cancel' : 'prejoin.phoneAudio.notNow' }}
-            disableEnter = { missingNumber }
             ok = {{
                 disabled: missingNumber,
                 translationKey: audio === PrejoinAudio.CALL_ME ? callMeOkKey : dialInOkKey

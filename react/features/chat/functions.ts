@@ -128,6 +128,18 @@ export function isChatTabVisible(chatState: { focusedTab?: ChatTabs; isOpen: boo
 }
 
 /**
+ * Whether the side panel is open on the Files tab.
+ *
+ * @param {Object} chatState - The chat state.
+ * @param {ChatTabs} [chatState.focusedTab] - The focused side-panel tab.
+ * @param {boolean} chatState.isOpen - Whether the side panel is open.
+ * @returns {boolean}
+ */
+export function isFileSharingTabVisible(chatState: { focusedTab?: ChatTabs; isOpen: boolean; }): boolean {
+    return chatState.isOpen && chatState.focusedTab === ChatTabs.FILE_SHARING;
+}
+
+/**
  * Reactions, messages sent by the local user, and chat errors are not unread.
  *
  * @param {IMessage} message - The message to test.

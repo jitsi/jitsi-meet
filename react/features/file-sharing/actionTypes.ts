@@ -34,7 +34,8 @@ export const ADD_FILE = 'ADD_FILE';
  *
  * {
  *    type: _FILE_LIST_RECEIVED,
- *    files: Array<IFileMetadata>
+ *    files: Record<string, IFileMetadata>,
+ *    newRemoteFilesCount: number
  * }
  */
 export const _FILE_LIST_RECEIVED = '_FILE_LIST_RECEIVED';
