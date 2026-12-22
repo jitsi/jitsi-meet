@@ -1,6 +1,19 @@
+import { IReduxState } from '../app/types';
 import { MODERATION_NOTIFICATIONS, MediaType } from '../av-moderation/constants';
 import { IStateful } from '../base/app/types';
 import { toState } from '../base/redux/functions';
+
+const EMPTY_NOTIFICATIONS = Object.freeze([]);
+
+/**
+ * Returns the visible queue, keeping the same reference while there is nothing to display.
+ *
+ * @param {IReduxState} state - Redux state.
+ * @returns {Array}
+ */
+export function getVisibleNotifications(state: IReduxState) {
+    return areThereNotifications(state) ? state['features/notifications'].notifications : EMPTY_NOTIFICATIONS;
+}
 
 /**
  * Tells whether or not the notifications are enabled and if there are any
