@@ -153,15 +153,18 @@ Component "focus.jitmeet.example.com" "client_proxy"
 
 Component "speakerstats.jitmeet.example.com" "speakerstats_component"
     muc_component = "conference.jitmeet.example.com"
+    admins = { "focusUser@auth.jitmeet.example.com" }
 
 Component "endconference.jitmeet.example.com" "end_conference"
     muc_component = "conference.jitmeet.example.com"
 
 Component "avmoderation.jitmeet.example.com" "av_moderation_component"
     muc_component = "conference.jitmeet.example.com"
+    admins = { "focusUser@auth.jitmeet.example.com" }
 
 Component "filesharing.jitmeet.example.com" "filesharing_component"
     muc_component = "conference.jitmeet.example.com"
+    admins = { "focusUser@auth.jitmeet.example.com" }
 
 Component "lobby.jitmeet.example.com" "muc"
     storage = "memory"
