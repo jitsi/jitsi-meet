@@ -50,6 +50,11 @@ if token_util == nil then
     return;
 end
 
+-- With allow_empty_token = true on the parent host, a client with no token (a
+-- guest) can join a room that does not need authentication. The option on the
+-- MUC component itself is not used.
+token_util:set_allow_empty_token(parentCtx:get_option_boolean("allow_empty_token", false));
+
 module:log("debug",
     "%s - starting MUC token verifier app_id: %s allow empty: %s",
     tostring(host), tostring(token_util.appId), tostring(token_util.allowEmptyToken));
