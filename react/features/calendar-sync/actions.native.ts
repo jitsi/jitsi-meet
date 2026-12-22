@@ -3,11 +3,11 @@ import { generateRoomWithoutSeparator } from '@jitsi/js-utils/random';
 import { getDefaultURL } from '../app/functions';
 import { IStore } from '../app/types';
 import { openDialog } from '../base/dialog/actions';
-import { showErrorNotification } from '../notifications/actions';
+import AlertDialog from '../base/dialog/components/native/AlertDialog';
 
 import { refreshCalendar } from './actions';
 import UpdateCalendarEventDialog from './components/UpdateCalendarEventDialog.native';
-import { addLinkToCalendarEntry } from './functions.native';
+import { CalendarEventNotFoundError, addLinkToCalendarEntry } from './functions.native';
 import logger from './logger';
 
 export * from './actions.any';
@@ -41,8 +41,10 @@ export function updateCalendarEvent(eventId: string) {
         return addLinkToCalendarEntry(getState(), eventId, `${defaultUrl}/${roomName}`)
             .catch(error => {
                 logger.error('Failed to add a meeting URL to a calendar event', error);
-                dispatch(showErrorNotification({
-                    titleKey: 'calendarSync.error.addMeetingURLFailed'
+                dispatch(openDialog('AlertDialog', AlertDialog, {
+                    contentKey: error instanceof CalendarEventNotFoundError
+                        ? 'calendarSync.error.eventNotFound'
+                        : 'calendarSync.error.addMeetingURLFailed'
                 }));
             })
             .finally(() => {

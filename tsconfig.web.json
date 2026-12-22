@@ -22,6 +22,7 @@
         "**/mobile/*",
         "**/native/*",
         "**/*.native.ts",
+        "**/*.native.test.ts",
         "**/*.native.tsx",
         "**/*.ios.ts",
         "**/*.android.ts"
