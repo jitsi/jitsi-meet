@@ -22,7 +22,12 @@ import {
     setFollowMeState
 } from './actions';
 import { FOLLOW_ME_COMMAND } from './constants';
-import { isFollowMeActive, parseMaxStageParticipants, parsePinnedStageParticipants } from './functions';
+import {
+    IPinnedStageParticipant,
+    isFollowMeActive,
+    parseMaxStageParticipants,
+    parsePinnedStageParticipants
+} from './functions';
 import logger from './logger';
 
 import './subscriber';
@@ -242,7 +247,7 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
             // stage, unpinned, until it stops speaking.
             toRemove.forEach(({ participantId }) => {
                 const pinnedLocally = getPinnedActiveParticipants(store.getState())
-                    .some(p => p.participantId === participantId);
+                    .some((p: IPinnedStageParticipant) => p.participantId === participantId);
 
                 // An already unpinned participant is managed by the local stage timer.
                 if (pinnedLocally) {
