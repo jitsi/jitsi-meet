@@ -52,15 +52,18 @@ local ROOM_JID = 'room@' .. MUC_HOST
 local verified
 local pre_join_fn
 local pre_create_fn
--- Set to true for a token_util that lets a session without a token through, as with
--- allow_empty_token = true.
+-- The value that the module gave to token_util:set_allow_empty_token, nil if it did not call it.
 local allow_empty_token
 
--- By default a session without a token does not match any room, as with allow_empty_token = false.
+-- A session without a token does not match any room, unless the module called
+-- set_allow_empty_token(true).
 local token_util_stub = {
+    set_allow_empty_token = function(_, allow)
+        allow_empty_token = allow
+    end,
     verify_room = function(_, session, room_jid)
         table.insert(verified, room_jid)
-        return allow_empty_token or session.auth_token ~= nil
+        return allow_empty_token == true or session.auth_token ~= nil
     end,
 }
 
@@ -69,11 +72,13 @@ local util_stub = {
     strip_jwt_signature = function(t) return t end,
 }
 
-local function load_module(options)
+-- options: the options of the MUC component. parent_options: the options of the parent host.
+local function load_module(options, parent_options)
+    parent_options = parent_options or {}
     verified = {}
     pre_join_fn = nil
     pre_create_fn = nil
-    allow_empty_token = options.allow_empty_token
+    allow_empty_token = nil
 
     _G.prosody = { hosts = {} }
     _G.module = {
@@ -81,7 +86,14 @@ local function load_module(options)
         _log = function() end,
         log = function() end,
         measure = function() return function() end end,
-        context = function() return {} end,
+        context = function()
+            return {
+                get_option_boolean = function(_, key, default)
+                    if parent_options[key] ~= nil then return parent_options[key] end
+                    return default
+                end,
+            }
+        end,
         get_option_boolean = function(_, key) return options[key] end,
         get_option_string = function(_, key) return options[key] end,
         get_option_set = function(_, key)
@@ -146,6 +158,10 @@ describe('mod_token_verification', function()
     describe('on the main prosody', function()
         before_each(function() load_module({}) end)
 
+        it('does not let a session without a token through', function()
+            assert.is_false(allow_empty_token)
+        end)
+
         it('refuses a join that comes over s2s', function()
             local session = new_session('s2sin')
 
@@ -175,8 +191,12 @@ describe('mod_token_verification', function()
         end)
     end)
 
-    describe('on the main prosody with allow_empty_token', function()
-        before_each(function() load_module({ allow_empty_token = true }) end)
+    describe('on the main prosody with allow_empty_token on the parent host', function()
+        before_each(function() load_module({}, { allow_empty_token = true }) end)
+
+        it('lets a session without a token through', function()
+            assert.is_true(allow_empty_token)
+        end)
 
         it('lets a client without a token join after the room check', function()
             local session = new_session('c2s')
@@ -192,6 +212,14 @@ describe('mod_token_verification', function()
             assert.is_true(join(pre_join_fn, session, 'visitor@v0.meet.jitsi/res'))
             assert.are.equal(0, #verified)
             assert.are.equal('not-allowed', session.sent[1].condition)
+        end)
+    end)
+
+    describe('with allow_empty_token only on the MUC component', function()
+        before_each(function() load_module({ allow_empty_token = true }) end)
+
+        it('does not let a session without a token through', function()
+            assert.is_false(allow_empty_token)
         end)
     end)
 
