@@ -18,6 +18,8 @@ import logger from './logger';
 import { googleCalendarApi } from './web/googleCalendar';
 import { microsoftCalendarApi } from './web/microsoftCalendar';
 
+const pendingRefreshes = new WeakMap<IStore, symbol>();
+
 /**
  * Determines whether the calendar feature is enabled by the web.
  *
@@ -45,9 +47,9 @@ export function isCalendarEnabled(stateful: IStateful) {
  * @param {boolean|undefined} _forcePermission - Whether to force to re-ask for
  * the permission or not.
  * @private
- * @returns {void}
+ * @returns {Promise<void>}
  */
-export function _fetchCalendarEntries(
+export async function _fetchCalendarEntries(
         store: IStore,
         _maybePromptForPermission: boolean,
         _forcePermission?: boolean) {
@@ -62,35 +64,53 @@ export function _fetchCalendarEntries(
         return;
     }
 
+    // Disconnect clears the loading flag. A new refresh can set it again,
+    // even if the user reconnects to the same provider.
+    const refresh = Symbol();
+    const isPending = () => pendingRefreshes.get(store) === refresh
+        && Boolean(getState()['features/calendar-sync'].isLoadingEvents);
+    const isCurrent = () => isPending() && getState()['features/calendar-sync'].integrationType === integrationType;
+
+    pendingRefreshes.set(store, refresh);
     dispatch(setLoadingCalendarEvents(true));
 
-    dispatch(integration.load())
-        .then(() => dispatch(integration._isSignedIn()))
-        .then((signedIn: boolean) => {
-            if (signedIn) {
-                return Promise.resolve();
-            }
+    try {
+        await dispatch(integration.load());
 
-            return Promise.reject({
-                error: ERRORS.AUTH_FAILED
-            });
-        })
-        .then(() => dispatch(integration.getCalendarEntries(
-            FETCH_START_DAYS, FETCH_END_DAYS)))
-        .then((events: Object[]) => _updateCalendarEntries.call({
-            dispatch,
-            getState
-        }, events))
-        .then(() => {
+        if (!isCurrent()) {
+            return;
+        }
+
+        const signedIn = await dispatch(integration._isSignedIn(isCurrent));
+
+        if (!isCurrent()) {
+            return;
+        }
+
+        if (!signedIn) {
+            // Keep the selected integration so the user only has to sign in again.
+            dispatch(setCalendarError({ error: ERRORS.AUTH_FAILED }));
+
+            return;
+        }
+
+        const events = await dispatch(integration.getCalendarEntries(FETCH_START_DAYS, FETCH_END_DAYS));
+
+        if (isCurrent()) {
+            _updateCalendarEntries.call(store, events);
             dispatch(setCalendarError());
-        }, (error: any) => {
+        }
+    } catch (error: any) {
+        if (isCurrent()) {
             logger.error('Error fetching calendar.', error);
-
-            // On AUTH_FAILED the selected integration is kept, so the user
-            // only has to sign in again.
             dispatch(setCalendarError(error));
-        })
-        .then(() => dispatch(setLoadingCalendarEvents(false)));
+        }
+    } finally {
+        if (isPending()) {
+            pendingRefreshes.delete(store);
+            dispatch(setLoadingCalendarEvents(false));
+        }
+    }
 }
 
 /**
