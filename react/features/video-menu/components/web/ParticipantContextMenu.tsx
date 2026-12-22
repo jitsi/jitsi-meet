@@ -237,8 +237,6 @@ const ParticipantContextMenu = ({
         };
     }, [ _getCurrentParticipantId, buttonsWithNotifyClick, notifyClick ]);
 
-    // Called on every render: remoteControlState can change while the menu is open, and a hook that is only called
-    // when it is set would change the number of hooks between renders.
     const onRemoteControlToggle = useCallback(() => {
         if (remoteControlState === REMOTE_CONTROL_MENU_STATES.STARTED) {
             dispatch(stopController(true));
