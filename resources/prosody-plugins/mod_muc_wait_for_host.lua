@@ -1,8 +1,12 @@
 -- Loaded on the main MUC component.
 -- Holds unauthenticated guests in a persistent lobby until an authenticated host joins.
--- A "host" is any session with a JWT auth_token verified by mod_auth_token or with PLAIN
--- credentials whose JID domain matches muc_mapper_domain_base. Prosody admins (e.g. jicofo) bypass the check
--- and are not counted as hosts.
+-- A "host" is any session with a JWT auth_token verified by mod_auth_token, or any session whose
+-- JID domain matches muc_mapper_domain_base (the main VirtualHost). Prosody admins (e.g. jicofo)
+-- bypass the check and are not counted as hosts.
+-- The main VirtualHost must accept only authenticated users: password authentication, or token
+-- authentication with allow_empty_token = false. Guests must connect to a separate VirtualHost
+-- (anonymousdomain in config.js). Do not use this module when the main VirtualHost has
+-- allow_empty_token = true or anonymous authentication: every user there counts as a host.
 -- When the first guest arrives before any host, a persistent lobby room is created via
 -- mod_persistent_lobby + mod_muc_lobby_rooms, and guests are held there. When an
 -- authenticated host joins the main room the lobby is destroyed and guests are admitted.
