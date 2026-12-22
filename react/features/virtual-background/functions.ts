@@ -145,27 +145,8 @@ export function resizeImage(base64image: any, width = 1920, height = 1080): Prom
  */
 export function timeout<T>(milliseconds: number, promise: Promise<T>): Promise<T> {
     return new Promise((resolve, reject) => {
-        let timerId: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
-            timerId = undefined;
-            reject(new Error('408'));
-        }, milliseconds);
+        const timerId = setTimeout(() => reject(new Error('408')), milliseconds);
 
-        const clearTimer = () => {
-            if (timerId !== undefined) {
-                clearTimeout(timerId);
-                timerId = undefined;
-            }
-        };
-
-        promise.then(
-            value => {
-                clearTimer();
-                resolve(value);
-            },
-            reason => {
-                clearTimer();
-                reject(reason);
-            }
-        );
+        promise.then(resolve, reject).finally(() => clearTimeout(timerId));
     });
 }
