@@ -17,6 +17,8 @@ import ReducerRegistry from '../base/redux/ReducerRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { isTestModeEnabled } from '../base/testing/functions';
 import { BUTTON_TYPES } from '../base/ui/constants.any';
+import { REMOVE_LOBBY_CHAT_PARTICIPANT, SET_LOBBY_CHAT_RECIPIENT } from '../chat/actionTypes';
+import '../chat/reducer';
 import {
     LOBBY_NOTIFICATION_ID,
     NOTIFICATION_ICON,
@@ -48,7 +50,7 @@ const mocks = vi.hoisted(() => ({
     handleLobbyChatInitialized: vi.fn((id: string) => ({ id, type: 'HANDLE_LOBBY_CHAT_INITIALIZED' })),
     hideLobbyScreen: vi.fn(() => ({ type: 'HIDE_LOBBY_SCREEN' })),
     hideNotification: vi.fn((uid: string) => ({ type: 'HIDE_NOTIFICATION', uid })),
-    knockingParticipantLeft: vi.fn((id: string) => ({ id, type: 'KNOCKING_PARTICIPANT_LEFT_ACTION' })),
+    knockingParticipantLeft: vi.fn((id: string) => ({ id, type: KNOCKING_PARTICIPANT_LEFT })),
     openChat: vi.fn((participant?: unknown, disablePolls?: boolean) => ({ disablePolls, participant, type: 'OPEN_CHAT' })),
     openLobbyScreen: vi.fn(() => ({ type: 'OPEN_LOBBY_SCREEN' })),
     openParticipantsPane: vi.fn(() => ({ type: 'OPEN_PARTICIPANTS_PANE' })),
@@ -59,7 +61,7 @@ const mocks = vi.hoisted(() => ({
     playSound: vi.fn((soundID: string) => ({ soundID, type: 'PLAY_SOUND' })),
     registerSound: vi.fn((soundID: string, file: string) => ({ file, soundID, type: 'REGISTER_SOUND' })),
     rejectKnockingParticipant: vi.fn((id: string) => ({ id, type: 'REJECT_KNOCKING_PARTICIPANT' })),
-    removeLobbyChatParticipant: vi.fn(() => ({ type: 'REMOVE_LOBBY_CHAT_PARTICIPANT' })),
+    removeLobbyChatParticipant: vi.fn(() => ({ type: REMOVE_LOBBY_CHAT_PARTICIPANT })),
     setLobbyMessageListener: vi.fn(() => ({ type: 'SET_LOBBY_MESSAGE_LISTENER' })),
     setLobbyModeEnabled: vi.fn((enabled: boolean) => ({ enabled, type: 'SET_LOBBY_MODE_ENABLED' })),
     setPasswordJoinFailed: vi.fn((failed: boolean) => ({ failed, type: 'SET_PASSWORD_JOIN_FAILED' })),
@@ -133,6 +135,7 @@ vi.mock('../chat/actions.any', () => ({
     handleLobbyChatInitialized: mocks.handleLobbyChatInitialized,
     removeLobbyChatParticipant: mocks.removeLobbyChatParticipant
 }));
+vi.mock('../chat/functions', () => ({}));
 vi.mock('../conference/functions.any', () => ({
     arePollsDisabled: mocks.arePollsDisabled
 }));
@@ -183,6 +186,7 @@ vi.mock('./sounds', () => ({
     KNOCKING_PARTICIPANT_FILE: 'knock.mp3'
 }));
 
+const chatReducer: Reducer<IReduxState['features/chat']> = ReducerRegistry._elements['features/chat'];
 const lobbyReducer: Reducer<ILobbyState> = ReducerRegistry._elements['features/lobby'];
 
 const createState = (overrides: {
@@ -200,6 +204,7 @@ const createState = (overrides: {
     'features/base/settings': {
         ...overrides['features/base/settings']
     },
+    'features/chat': chatReducer(undefined, { type: 'INIT' }),
     'features/lobby': {
         ...lobbyReducer(undefined, { type: 'INIT' }),
         ...overrides['features/lobby']
@@ -227,6 +232,7 @@ const createTestStore = (
 
             return {
                 ...state,
+                'features/chat': chatReducer(state['features/chat'], action),
                 'features/lobby': lobbyReducer(state['features/lobby'], action)
             };
         },
@@ -585,18 +591,52 @@ describe('Lobby Middleware Unit Tests', () => {
     });
 
     describe('StateListenerRegistry conference listeners', () => {
+        const createConference = () => {
+            const listeners = new Map<string, Function>();
+            const conference = {
+                on: (event: string, cb: Function) => listeners.set(event, cb)
+            } as unknown as IReduxState['features/base/conference']['conference'];
+
+            return { conference, listeners };
+        };
+
+        it('keeps the lobby chat open until its recipient leaves', () => {
+            const { conference, listeners } = createConference();
+            const { store, updateState } = createTestStore({}, true);
+            const bob = { id: 'bob', name: 'Bob' };
+
+            updateState({
+                'features/base/conference': { conference },
+                'features/lobby': { knockingParticipants: [ bob, { id: 'charlie', name: 'Charlie' } ] }
+            });
+            store.dispatch({ type: SET_LOBBY_CHAT_RECIPIENT, participant: bob, open: true });
+
+            const leave = listeners.get(JitsiConferenceEvents.LOBBY_USER_LEFT);
+
+            leave?.('charlie');
+            leave?.('charlie');
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ bob ]);
+            expect(store.getState()['features/chat']).toMatchObject({
+                isLobbyChatActive: true,
+                isOpen: true,
+                lobbyMessageRecipient: bob
+            });
+            expect(mocks.updateLobbyParticipantOnLeave).toHaveBeenCalledWith('charlie');
+
+            leave?.('bob');
+            expect(store.getState()['features/chat']).toMatchObject({
+                isLobbyChatActive: false,
+                isOpen: false,
+                lobbyMessageRecipient: undefined
+            });
+        });
+
         it('registers lobby listeners on conference change and handles all lobby events', () => {
             const notifyKnockingParticipant = vi.fn();
 
             vi.stubGlobal('APP', { API: { notifyKnockingParticipant } });
 
-            const listeners = new Map<string, Function>();
-            const conference = {
-                on: vi.fn((event: string, cb: Function) => {
-                    listeners.set(event, cb);
-                })
-            } as unknown as IReduxState['features/base/conference']['conference'];
-
+            const { conference, listeners } = createConference();
             const { updateState } = createTestStore({}, true);
 
             updateState({
@@ -641,7 +681,7 @@ describe('Lobby Middleware Unit Tests', () => {
 
             listeners.get(JitsiConferenceEvents.LOBBY_USER_LEFT)?.('k1');
             expect(mocks.knockingParticipantLeft).toHaveBeenCalledWith('k1');
-            expect(mocks.removeLobbyChatParticipant).toHaveBeenCalledTimes(1);
+            expect(mocks.removeLobbyChatParticipant).not.toHaveBeenCalled();
             expect(mocks.updateLobbyParticipantOnLeave).toHaveBeenCalledWith('k1');
         });
     });

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
     getKeyboardKey,
     getPriorityFocusedElement,
-    getShortcutKey
+    getShortcutKey,
+    isPriorityElement
 } from './utils';
 
 describe('keyboard-shortcuts utils', () => {
@@ -147,6 +148,15 @@ describe('keyboard-shortcuts utils', () => {
         });
     });
 
+    const priorityElements = [
+        '<input>',
+        '<select></select>',
+        '<textarea></textarea>',
+        '<button></button>',
+        ...[ 'button', 'menuitem', 'radio', 'tab', 'option', 'switch', 'slider', 'log' ]
+            .map(role => `<div role="${role}" tabindex="0"></div>`)
+    ];
+
     describe('getPriorityFocusedElement', () => {
         afterEach(() => {
             document.body.innerHTML = '';
@@ -162,13 +172,7 @@ describe('keyboard-shortcuts utils', () => {
             return element;
         };
 
-        it.each([
-            '<input>',
-            '<textarea></textarea>',
-            '<button></button>',
-            ...[ 'button', 'menuitem', 'radio', 'tab', 'option', 'switch', 'range', 'log' ]
-                .map(role => `<div role="${role}" tabindex="0"></div>`)
-        ])('returns the focused %s', html => {
+        it.each(priorityElements)('returns the focused %s', html => {
             const element = focus(html);
 
             expect(getPriorityFocusedElement()).toBe(element);
@@ -184,6 +188,20 @@ describe('keyboard-shortcuts utils', () => {
             document.body.innerHTML = '<input>';
 
             expect(getPriorityFocusedElement()).toBeNull();
+        });
+    });
+
+    describe('isPriorityElement', () => {
+        it.each(priorityElements)('returns true for %s', html => {
+            const container = document.createElement('div');
+
+            container.innerHTML = html;
+
+            expect(isPriorityElement(container.firstElementChild)).toBe(true);
+        });
+
+        it('returns false for a plain div', () => {
+            expect(isPriorityElement(document.createElement('div'))).toBe(false);
         });
     });
 });

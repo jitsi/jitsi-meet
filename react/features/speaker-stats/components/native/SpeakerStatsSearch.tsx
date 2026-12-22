@@ -23,7 +23,7 @@ const SpeakerStatsSearch = () => {
 
     const onSearch = useCallback((criteria = '') => {
         dispatch(initSearch(escapeRegexp(criteria)));
-        setSearchQuery(escapeRegexp(criteria));
+        setSearchQuery(criteria);
     }, [ dispatch ]);
 
 

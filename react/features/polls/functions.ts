@@ -69,12 +69,37 @@ export function isSubmitAnswerDisabled(checkBoxStates: Array<boolean>) {
  * @returns {boolean} - Returns true if the answers are identical.
  */
 export function hasIdenticalAnswers(currentAnswers: Array<IAnswerData>): boolean {
+    const names = currentAnswers.map(answer => answer.name.trim()).filter(Boolean);
 
-    const nonEmptyCurrentAnswers = currentAnswers.filter((answer): boolean => answer.name !== '');
+    return new Set(names).size !== names.length;
+}
 
-    const currentAnswersSet = new Set(nonEmptyCurrentAnswers.map(answer => answer.name));
+/**
+ * Returns the answers to send when the poll is created: each name without its surrounding whitespace, and the blank
+ * answers dropped.
+ *
+ * @param {Array<IAnswerData>} answers - The answers as typed in the poll creation form.
+ * @returns {Array<IAnswerData>} - The answers to send.
+ */
+export function getPollAnswersToSend(answers: Array<IAnswerData>): Array<IAnswerData> {
+    return answers
+        .map(answer => ({ ...answer, name: answer.name.trim() }))
+        .filter(answer => answer.name.length > 0);
+}
 
-    return currentAnswersSet.size !== nonEmptyCurrentAnswers.length;
+/**
+ * Check if the answer at the given index repeats one of the answers before it. Answers are compared without their
+ * surrounding whitespace, which does not tell two options apart, so "Yes" and "Yes " are the same option. A blank
+ * or whitespace-only answer is dropped when the poll is created, so it repeats nothing.
+ *
+ * @param {Array<IAnswerData>} answers - The answers.
+ * @param {number} index - The index of the answer to check.
+ * @returns {boolean} - Returns true if the answer repeats an earlier one.
+ */
+export function isIdenticalToPreviousAnswer(answers: Array<IAnswerData>, index: number): boolean {
+    const name = answers[index]?.name.trim();
+
+    return Boolean(name) && answers.slice(0, index).some(prevAnswer => prevAnswer.name.trim() === name);
 }
 
 /**

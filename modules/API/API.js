@@ -134,10 +134,11 @@ import {
     setStartRecordingIntent,
     setStopRecordingIntent,
     startLocalVideoRecording,
-    stopLocalVideoRecording
+    stopLocalVideoRecording,
+    updateRecordingMetadata
 } from '../../react/features/recording/actions.any';
 import { grantRecordingConsent, grantRecordingConsentAndUnmute } from '../../react/features/recording/actions.web';
-import { RECORDING_METADATA_ID, RECORDING_TYPES } from '../../react/features/recording/constants';
+import { RECORDING_TYPES } from '../../react/features/recording/constants';
 import { getActiveSession, supportsLocalRecording } from '../../react/features/recording/functions';
 import { startAudioScreenShareFlow, startScreenShareFlow } from '../../react/features/screen-share/actions';
 import { isScreenAudioSupported, isScreenVideoShared } from '../../react/features/screen-share/functions';
@@ -991,6 +992,8 @@ function initCommands() {
             }
 
             const wantsRecording = mode === JitsiRecordingConstants.mode.FILE;
+            const recordingRequested = wantsRecording
+                || Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
             const wantsTranscription = Boolean(transcription);
 
             // Seed startRecordingIntent so maybeNotifyRecordingStart can coordinate
@@ -1015,12 +1018,9 @@ function initCommands() {
             // which writes both metadata fields atomically; otherwise we write
             // the recording-only metadata directly, mirroring the start dialog.
             if (wantsTranscription) {
-                APP.store.dispatch(setRequestingSubtitles(true, false, null, true, wantsRecording));
+                APP.store.dispatch(setRequestingSubtitles(true, false, null, true, recordingRequested));
             } else if (wantsRecording) {
-                conference.getMetadataHandler().setMetadata(RECORDING_METADATA_ID, {
-                    isRecordingRequested: true,
-                    isTranscribingEnabled: false
-                });
+                APP.store.dispatch(updateRecordingMetadata({ isRecordingRequested: true }));
             }
         },
 
@@ -1069,18 +1069,18 @@ function initCommands() {
                 }));
             }
 
+            const recordingKeepsRunning = wantsStopTranscription && !wantsStopRecording
+                && Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
+
             if (wantsStopTranscription) {
-                APP.store.dispatch(setRequestingSubtitles(false, false, null, true));
+                APP.store.dispatch(setRequestingSubtitles(false, false, null, true, false, recordingKeepsRunning));
             }
 
-            // Mirror AbstractStopRecordingDialog — clear both fields atomically so
-            // remote clients see the end of the recording/transcription intent.
-            // Covers recording-only, transcription-only, and combined stops.
-            if (wantsStopRecording || wantsStopTranscription) {
-                conference.getMetadataHandler().setMetadata(RECORDING_METADATA_ID, {
-                    isRecordingRequested: false,
-                    isTranscribingEnabled: false
-                });
+            if (wantsStopRecording || recordingKeepsRunning) {
+                APP.store.dispatch(updateRecordingMetadata({
+                    ...wantsStopRecording && { isRecordingRequested: false },
+                    ...wantsStopTranscription && { isTranscribingEnabled: false }
+                }));
             }
 
             APP.store.dispatch(toggleScreenshotCaptureSummary(false));

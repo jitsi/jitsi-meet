@@ -53,6 +53,7 @@ import {
     isChatDisabled,
     isChatTabVisible,
     isFileMessage,
+    isFileSharingTabVisible,
     isGroupChatRestricted,
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
@@ -378,6 +379,14 @@ describe('Chat Functions Unit Tests', () => {
 
             expect(isChatTabVisible({ focusedTab: ChatTabs.CHAT, isOpen: false })).toBe(true);
             expect(isChatTabVisible({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true })).toBe(false);
+        });
+    });
+
+    describe('isFileSharingTabVisible', () => {
+        it('is true only when the panel is open on the Files tab', () => {
+            expect(isFileSharingTabVisible({ focusedTab: ChatTabs.FILE_SHARING, isOpen: false })).toBe(false);
+            expect(isFileSharingTabVisible({ focusedTab: ChatTabs.CHAT, isOpen: true })).toBe(false);
+            expect(isFileSharingTabVisible({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true })).toBe(true);
         });
     });
 

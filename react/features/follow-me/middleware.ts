@@ -12,7 +12,8 @@ import { PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import { pinParticipant } from '../base/participants/actions';
 import { getParticipantById, getPinnedParticipant } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
-import { addStageParticipant, removeStageParticipant, setFilmstripVisible } from '../filmstrip/actions';
+import { addStageParticipant, setFilmstripVisible, togglePinStageParticipant } from '../filmstrip/actions';
+import { getPinnedActiveParticipants } from '../filmstrip/functions';
 import { setTileView } from '../video-layout/actions.any';
 
 import {
@@ -237,7 +238,17 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
             const toRemove = differenceWith(oldStageParticipants, stageParticipants, isEqual);
             const toAdd = differenceWith(stageParticipants, oldStageParticipants, isEqual);
 
-            toRemove.forEach(p => store.dispatch(removeStageParticipant(p.participantId)));
+            // Take the participants off the stage as the moderator did: unpinning keeps the active speaker on the
+            // stage, unpinned, until it stops speaking.
+            toRemove.forEach(({ participantId }) => {
+                const pinnedLocally = getPinnedActiveParticipants(store.getState())
+                    .some(p => p.participantId === participantId);
+
+                // An already unpinned participant is managed by the local stage timer.
+                if (pinnedLocally) {
+                    store.dispatch(togglePinStageParticipant(participantId));
+                }
+            });
             toAdd.forEach(p => store.dispatch(addStageParticipant(p.participantId, true)));
         }
     }
