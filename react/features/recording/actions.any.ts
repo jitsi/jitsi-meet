@@ -612,3 +612,24 @@ export function setLocalRecordingRunning(running: boolean) {
         running
     };
 }
+
+/**
+ * Updates the recording room metadata. The metadata key is replaced as a whole on the server, so the changes
+ * are merged into the current value to avoid dropping the flag of the service that is not being changed.
+ *
+ * @param {Object} changes - The metadata fields to change.
+ * @param {boolean} [changes.isRecordingRequested] - Whether a file recording is requested.
+ * @param {boolean} [changes.isTranscribingEnabled] - Whether transcription is enabled.
+ * @returns {Function}
+ */
+export function updateRecordingMetadata(changes: { isRecordingRequested?: boolean; isTranscribingEnabled?: boolean; }) {
+    return (_dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const { conference } = getState()['features/base/conference'];
+        const metadataHandler = conference?.getMetadataHandler();
+
+        metadataHandler?.setMetadata(RECORDING_METADATA_ID, {
+            ...metadataHandler.getMetadata()?.[RECORDING_METADATA_ID],
+            ...changes
+        });
+    };
+}
