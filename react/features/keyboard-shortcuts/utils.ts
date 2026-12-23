@@ -5,6 +5,7 @@
  */
 const _elementsBlacklist = [
     'input',
+    'select',
     'textarea',
     'button',
     '[role=button]',
@@ -13,7 +14,7 @@ const _elementsBlacklist = [
     '[role=tab]',
     '[role=option]',
     '[role=switch]',
-    '[role=range]',
+    '[role=slider]',
     '[role=log]'
 ];
 
@@ -24,6 +25,15 @@ const _elementsBlacklist = [
 */
 export const getPriorityFocusedElement = (): HTMLElement | null =>
     document.querySelector(`:focus:is(${_elementsBlacklist.join(',')})`);
+
+/**
+ * Checks whether the keyboard handling of an element is preferred over the global shortcuts.
+ *
+ * @param {EventTarget|null} target - The target of the keyboard event.
+ * @returns {boolean}
+ */
+export const isPriorityElement = (target: EventTarget | null): boolean =>
+    target instanceof Element && target.matches(_elementsBlacklist.join(','));
 
 export const getShortcutKey = (character: string, alt?: boolean, ctrl?: boolean): string => {
     if (ctrl && alt) {

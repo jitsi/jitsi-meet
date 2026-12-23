@@ -84,10 +84,8 @@ function verify_token(token, room_address)
         return true;
     end
 
-    -- if enableTokenVerification is enabled and we do not have token
-    -- stop here, cause the main virtual host can have guest access enabled
-    -- (allowEmptyToken = true) and we will allow access to rooms info without
-    -- a token
+    -- A request without a token is refused. The token util refuses it too, as
+    -- this module does not call set_allow_empty_token, but this gives a clear log line.
     if token == nil then
         module:log("warn", "no token provided for %s", room_address);
         return false;
@@ -118,7 +116,7 @@ local function validate_and_get_room(request)
     local room_name = urlencode(params.room) or "";
     local subdomain = urlencode(params.prefix) or "";
 
-    if not room_name then
+    if not room_name or room_name == "" then
         module:log("warn", "Missing room param for %s", room_name);
         return 400, nil;
     end

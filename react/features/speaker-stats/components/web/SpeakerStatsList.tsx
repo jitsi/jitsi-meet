@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { makeStyles } from 'tss-react/mui';
 
 import { MOBILE_BREAKPOINT } from '../../constants';
@@ -53,12 +54,17 @@ const useStyles = makeStyles()(theme => {
  */
 const SpeakerStatsList = () => {
     const { classes } = useStyles();
+    const { t } = useTranslation();
     const items = abstractSpeakerStatsList(SpeakerStatsItem);
 
     return (
         <div className = { classes.list }>
             <div className = 'separator' />
-            {items}
+            <div
+                aria-label = { t('speakerStats.participantsList') }
+                role = 'list'>
+                {items}
+            </div>
         </div>
     );
 };

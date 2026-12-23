@@ -41,18 +41,22 @@ export async function sendFeedbackToJaaSRequest(url: string | undefined, feedbac
         comments: message
     };
 
+    let res: Response;
+
     try {
-        const res = await fetch(url, {
+        res = await fetch(url, {
             method: 'POST',
             headers,
             body: JSON.stringify(data)
         });
-
-        if (!res.ok) {
-            logger.error('Status error:', res.status);
-        }
     } catch (err) {
         logger.error('Could not send request', err);
+        throw err;
+    }
+
+    if (!res.ok) {
+        logger.error('Status error:', res.status);
+        throw new Error(`Status error: ${res.status}`);
     }
 }
 

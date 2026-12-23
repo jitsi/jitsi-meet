@@ -100,8 +100,11 @@ local function make_session(opts)
     }
 end
 
-local function run_pre_join(room, occupant, session)
-    pre_join_fn({ room = room, occupant = occupant, origin = session })
+-- is_first_session is true when prosody created the occupant for this join, and false when the nick is
+-- already held by an existing occupant (a nick conflict, or another session of the same user).
+local function run_pre_join(room, occupant, session, is_first_session)
+    if is_first_session == nil then is_first_session = true end
+    pre_join_fn({ room = room, occupant = occupant, origin = session, is_first_session = is_first_session })
 end
 
 -- ---------------------------------------------------------------------------
@@ -149,6 +152,15 @@ describe("mod_token_affiliation", function()
             local occupant = make_occupant(fresh_jid())
             run_pre_join(room, occupant, nil)
             assert.equal(0, #room.affiliation_log)
+        end)
+
+        it("existing occupant (nick already taken) — no affiliation set, role unchanged", function()
+            local room     = make_room()
+            local occupant = make_occupant(fresh_jid())
+            local session  = make_session({ context_user = { moderator = true } })
+            run_pre_join(room, occupant, session, false)
+            assert.equal(0, #room.affiliation_log)
+            assert.equal("participant", occupant.role)
         end)
 
     end)

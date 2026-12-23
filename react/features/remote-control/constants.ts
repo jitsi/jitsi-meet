@@ -62,6 +62,28 @@ export const EVENTS = {
 };
 
 /**
+ * The rate limit for the mouse messages that the controller sends. In each
+ * 1/60 of a second, the controller sends at most one mousemove and one
+ * mousescroll message.
+ *
+ * The browser delivers mousemove at the refresh rate of the display (60 to 144
+ * or more per second). The controlled side moves the cursor to each received
+ * position, and the controller sees the result in the screen share, which runs
+ * at 5 to 30 frames per second. A limit of 60 is higher than the frame rate of
+ * the screen share, and it is the same as the rate of a 60 Hz display.
+ */
+export const MAX_MOUSE_EVENTS_PER_SECOND = 60;
+
+/**
+ * The controller does not send a mousemove or a mousescroll message while the
+ * bridge channel has more than this number of bytes that it did not transmit
+ * yet. It keeps the latest values and sends them when the channel drains. One
+ * message is about 130 bytes, so this is about 30 messages, or half a second
+ * of mouse moves.
+ */
+export const MAX_BUFFERED_AMOUNT_FOR_MOUSE_EVENTS = 4096;
+
+/**
  * Types of remote-control requests.
  *
   * @readonly

@@ -1,11 +1,12 @@
 import i18next from 'i18next';
-import { chunk, filter, shuffle } from 'lodash-es';
+import { filter, shuffle, sortBy } from 'lodash-es';
 
 import { createBreakoutRoomsEvent } from '../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../analytics/functions';
 import { IStore } from '../app/types';
 import {
     conferenceLeft,
+    conferenceTimestampChanged,
     conferenceWillLeave,
     createConference
 } from '../base/conference/actions';
@@ -129,18 +130,22 @@ export function removeBreakoutRoom(breakoutRoomJid: string) {
 export function autoAssignToBreakoutRooms() {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         const rooms = getBreakoutRooms(getState);
-        const breakoutRooms = filter(rooms, room => !room.isMainRoom);
+        const breakoutRooms = sortBy(
+            filter(rooms, room => !room.isMainRoom),
+            room => Object.keys(room.participants).length);
 
-        if (breakoutRooms) {
+        if (breakoutRooms.length) {
             sendAnalytics(createBreakoutRoomsEvent('auto.assign'));
-            const participantIds = Array.from(getRemoteParticipants(getState).keys());
-            const length = Math.ceil(participantIds.length / breakoutRooms.length);
 
-            chunk(shuffle(participantIds), length).forEach((group, index) =>
-                group.forEach(participantId => {
-                    dispatch(sendParticipantToRoom(participantId, breakoutRooms[index].id));
-                })
-            );
+            // Leave out the shared video, the whiteboard and the screen shares, which cannot be moved.
+            const participantIds = Array.from(getRemoteParticipants(getState).values())
+                .filter(p => !p.fakeParticipant)
+                .map(p => p.id);
+
+            // Start with the least populated rooms so they get the extra participants on each auto-assignment.
+            shuffle(participantIds).forEach((participantId, index) => {
+                dispatch(sendParticipantToRoom(participantId, breakoutRooms[index % breakoutRooms.length].id));
+            });
         }
     };
 }
@@ -229,7 +234,10 @@ export function moveToRoom(roomId?: string) {
                 await conference?.leave(CONFERENCE_LEAVE_REASONS.SWITCH_ROOM);
             } catch (error) {
                 logger.warn('JitsiConference.leave() rejected with:', error);
+            }
 
+            if (conference && getState()['features/base/conference'].leaving === conference) {
+                dispatch(conferenceTimestampChanged(0));
                 dispatch(conferenceLeft(conference));
             }
 
@@ -239,6 +247,7 @@ export function moveToRoom(roomId?: string) {
             dispatch(setVideoMuted(Boolean(video.muted)));
             dispatch(createDesiredLocalTracks());
         } else {
+            const conference = getCurrentConference(getState);
             const localTracks = getLocalTracks(getState()['features/base/tracks']);
             const isAudioMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.AUDIO);
             const isVideoMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.VIDEO);
@@ -249,8 +258,11 @@ export function moveToRoom(roomId?: string) {
                     () => APP.API.notifyConferenceLeft(APP.conference.roomName));
             } catch (error) {
                 logger.warn('APP.conference.leaveRoom() rejected with:', error);
+            }
 
-                // TODO: revisit why we don't dispatch CONFERENCE_LEFT here.
+            if (conference && getState()['features/base/conference'].leaving === conference) {
+                dispatch(conferenceTimestampChanged(0));
+                dispatch(conferenceLeft(conference));
             }
 
             APP.conference.joinRoom(_roomId, {

@@ -136,7 +136,7 @@ MiddlewareRegistry.register(store => next => action => {
             && !joinLeaveNotificationsDisabled()
             && !p.isReplacing) {
             dispatch(showParticipantJoinedNotification(
-                getParticipantDisplayName(state, p.id)
+                getParticipantDisplayName(getState(), p.id)
             ));
         }
 

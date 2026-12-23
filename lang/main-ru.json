@@ -528,9 +528,6 @@
         "title": "Встроить эту встречу"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Ваш выбор: {{rating}}"
-        },
         "average": "Средне",
         "bad": "Плохо",
         "detailsLabel": "Расскажите подробнее.",
@@ -1528,7 +1525,6 @@
         "join": "СОЗДАТЬ / ПРИСОЕДИНИТЬСЯ",
         "logo": {
             "calendar": "Calendar логотип",
-            "desktopPreviewThumbnail": "Миниатюра предварительного просмотра на рабочем столе",
             "googleLogo": "Google логотип",
             "logoDeepLinking": "Логотип Navek",
             "microsoftLogo": "Логотип Майкрософт",

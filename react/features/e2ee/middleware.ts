@@ -209,7 +209,7 @@ function _updateMaxMode(dispatch: IStore['dispatch'], getState: IStore['getState
         dispatch(setE2EEMaxMode(newMaxMode));
     }
 
-    if (isMaxModeThresholdReachedValue && !enabled) {
+    if (isMaxModeThresholdReachedValue && enabled) {
         dispatch(toggleE2EE(false));
     }
 }

@@ -5,7 +5,7 @@ import { makeStyles } from 'tss-react/mui';
 
 import { IReduxState } from '../../../app/types';
 import { useCustomPanelApi } from '../../api.web';
-import { buildCustomPanelUrl, getCustomPanelUrl } from '../../functions.web';
+import { buildCustomPanelUrl, getCustomPanelMeetingUrl, getCustomPanelUrl } from '../../functions.web';
 
 const useStyles = makeStyles()(() => {
     return {
@@ -27,7 +27,7 @@ const useStyles = makeStyles()(() => {
 });
 
 /**
- * Renders the advisor web app in an iframe, loaded with the meeting JWT and id.
+ * Renders the advisor web app in an iframe, loaded with the meeting JWT, id and URL.
  * The {@link CustomPanel} container owns the resize, the close button and the positioning.
  *
  * @returns {JSX.Element | null} The custom panel content or null.
@@ -37,9 +37,10 @@ const CustomPanelContent = (): JSX.Element | null => {
     const jwt = useSelector((state: IReduxState) => state['features/base/jwt'].jwt);
     const conference = useSelector((state: IReduxState) => state['features/base/conference'].conference);
     const meetingId = conference?.getMeetingUniqueId();
+    const meetingUrl = useSelector(getCustomPanelMeetingUrl);
     const { classes } = useStyles();
     const { t } = useTranslation();
-    const fullUrl = buildCustomPanelUrl(baseUrl, jwt, meetingId);
+    const fullUrl = buildCustomPanelUrl(baseUrl, jwt, meetingId, meetingUrl);
 
     // Owns the postMessage Transport lifecycle. In the current ownership
     // model the iframe creates the MessageChannel and the meeting listens

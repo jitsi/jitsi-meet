@@ -18,6 +18,19 @@
 @import Foundation;
 
 #import <JitsiMeetSDK/JitsiMeetConferenceOptions.h>
+#import <WebRTC/RTCVideoCapturer.h>
+#import <WebRTC/RTCVideoFrame.h>
+
+/**
+ * Changes local camera frames before they are sent, e.g. to replace the background.
+ * Called on the camera capture queue for every frame; return the frame to send.
+ */
+@protocol JitsiVideoFrameProcessor <NSObject>
+
+- (RTCVideoFrame *_Nonnull)capturer:(RTCVideoCapturer *_Nonnull)capturer
+               didCaptureVideoFrame:(RTCVideoFrame *_Nonnull)frame;
+
+@end
 
 // Matches RTCLoggingSeverity from RTCLogging.h
 typedef NS_ENUM(NSInteger, WebRTCLoggingSeverity) {
@@ -98,5 +111,24 @@ typedef NS_ENUM(NSInteger, WebRTCLoggingSeverity) {
  * Shows the splash screen.
  */
 - (void)showSplashScreen;
+
+#pragma mark - Video effects
+
+/**
+ * Registers a processor under a name. Set the `nativeVideoEffect` config to that name (config
+ * override at join, or `overwriteConfig` during the meeting) to apply it to the local front camera
+ * track; `virtualBackground.disabled` turns it off. Set `nativeVideoEffect` to an empty string to
+ * stop the effect.
+ *
+ * Register before you join: the SDK looks up the name only when the track, the camera or the effect
+ * changes, and react-native-webrtc reads the registry with no lock.
+ */
+- (void)registerVideoFrameProcessor:(id<JitsiVideoFrameProcessor> _Nonnull)processor
+                            forName:(NSString *_Nonnull)name;
+
+/**
+ * A processor that is in use keeps running until the track, the camera or the effect changes.
+ */
+- (void)unregisterVideoFrameProcessorForName:(NSString *_Nonnull)name;
 
 @end

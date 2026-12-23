@@ -1,3 +1,4 @@
+import { xml } from '@xmpp/client';
 import assert from 'assert';
 
 import { mintAsapToken } from './helpers/jwt.js';
@@ -10,6 +11,7 @@ import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 // initiator's identity to app_data.file_recording_metadata.initiator. Jicofo
 // copies app_data into the iq it sends to jibri.
 
+const JIBRI_STATUS_NS = 'http://jitsi.org/protocol/jibri';
 const CONFERENCE = 'conference.localhost';
 const CONFERENCE_SUB = 'conference.subdomain.localhost';
 
@@ -65,14 +67,39 @@ describe('mod_jibri_session', () => {
     });
 
     /**
+     * Joins a room as focus, with a running session. The jibri filter lets a stop IQ pass only for the
+     * feature of that session.
+     *
+     * @param {string} room  Room JID to join.
+     * @param {string} mode  The recording_mode of the session: file or stream.
+     * @returns {Promise<object>}
+     */
+    async function joinFocusWithSession(room, mode) {
+        const focus = await createXmppClient({
+            domain: 'auth.localhost',
+            username: 'focus',
+            password: 'focussecret'
+        });
+
+        await focus.joinRoom(room, 'focus', { extensions: [ xml('jibri-recording-status', {
+            xmlns: JIBRI_STATUS_NS,
+            status: 'on',
+            // eslint-disable-next-line camelcase
+            recording_mode: mode }) ] });
+
+        return focus;
+    }
+
+    /**
      * Joins a fresh room as focus, then as a client whose token allows
      * recording, and returns the client, the focus and the room's meetingId.
      *
      * @param {string} room  Room JID to join.
+     * @param {object} [options]  The activeMode of the session that the focus reports.
      * @returns {Promise<{client: object, focus: object, meetingId: string}>}
      */
-    async function setup(room) {
-        const focus = await joinWithFocus(room);
+    async function setup(room, { activeMode } = {}) {
+        const focus = activeMode ? await joinFocusWithSession(room, activeMode) : await joinWithFocus(room);
 
         clients.push(focus);
 
@@ -228,7 +255,7 @@ describe('mod_jibri_session', () => {
 
         it('does not touch app_data of a stop iq', async () => {
             const room = nextRoom();
-            const { client } = await setup(room);
+            const { client } = await setup(room, { activeMode: 'file' });
 
             await client.sendJibriIq(room, 'stop', 'file');
 

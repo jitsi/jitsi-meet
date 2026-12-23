@@ -232,7 +232,6 @@ export default function Toolbox({
     const rootClassNames = `new-toolbox ${toolbarVisible ? 'visible' : ''} ${
         toolbarButtonsToUse.length ? '' : 'no-buttons'}`;
 
-    const toolbarAccLabel = 'toolbar.accessibilityLabel.moreActionsMenu';
     const containerClassName = `toolbox-content${isMobile || isNarrowLayout ? ' toolbox-content-mobile' : ''}`;
 
     const normalUIButtons = getVisibleButtons({
@@ -334,7 +333,7 @@ export default function Toolbox({
                                     notifyMode = { buttonsWithNotifyClick?.get('hangup-menu') }
                                     onVisibilityChange = { onSetHangupVisible }>
                                     <ContextMenu
-                                        accessibilityLabel = { t(toolbarAccLabel) }
+                                        accessibilityLabel = { t('toolbar.accessibilityLabel.hangup') }
                                         className = { classes.hangupMenu }
                                         hidden = { false }
                                         inDrawer = { overflowDrawer }

@@ -38,6 +38,7 @@ function SpeakerStatsLabel() {
             content = { t('speakerStats.labelTooltip', { count }) }
             position = { 'bottom' }>
             <Label
+                accessibilityText = { t('speakerStats.labelAccessibilityText') }
                 color = { COLORS.white }
                 icon = { IconUsers }
                 iconColor = '#fff'

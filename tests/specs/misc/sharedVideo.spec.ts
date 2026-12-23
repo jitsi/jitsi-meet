@@ -1,7 +1,9 @@
 import { extractYoutubeIdOrURL } from '../../../react/features/shared-video/youtube';
 import { Participant } from '../../helpers/Participant';
 import { setTestProperties } from '../../helpers/TestProperties';
-import { ensureTwoParticipants, joinThirdParticipant } from '../../helpers/participants';
+import { expectations } from '../../helpers/expectations';
+import { ensureOneParticipant, ensureTwoParticipants, joinThirdParticipant } from '../../helpers/participants';
+import { OK_BUTTON } from '../../pageobjects/BaseDialog';
 
 setTestProperties(__filename, {
     usesBrowsers: [ 'p1', 'p2', 'p3' ]
@@ -11,10 +13,12 @@ setTestProperties(__filename, {
  * A YouTube id, so remote participants play it without a confirmation dialog.
  */
 const VIDEO_ID = 'xvFZjo5PgG0';
+const YOUTUBE_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 
 describe('Shared video', () => {
     let p1: Participant, p2: Participant;
     let p1Id: string, p2Id: string;
+    let iFrameApi: boolean;
 
     it('extracts YouTube ID or URL from various formats', () => {
         const tests = [
@@ -26,6 +30,9 @@ describe('Shared video', () => {
             { expected: 'dQw4w9WgXcQ', input: 'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
             { expected: 'dQw4w9WgXcQ', input: 'https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share' },
             { expected: 'dQw4w9WgXcQ', input: 'https://www.youtube.com/shorts/dQw4w9WgXcQ#t=10' },
+            { expected: 'dQw4w9WgXcQ', input: 'https://www.youtube.com/live/dQw4w9WgXcQ' },
+            { expected: 'dQw4w9WgXcQ', input: 'https://www.youtube.com/live/dQw4w9WgXcQ?feature=share' },
+            { expected: 'dQw4w9WgXcQ', input: 'https://www.youtube.com/live/dQw4w9WgXcQ#t=10' },
             { expected: 'https://www.youtube.com/shorts/dQw4w9WgXcQ1', input: 'https://www.youtube.com/shorts/dQw4w9WgXcQ1' },
             { expected: 'https://example.com/video.mp4', input: 'https://example.com/video.mp4' }
         ];
@@ -36,6 +43,8 @@ describe('Shared video', () => {
     });
 
     it('setup', async () => {
+        iFrameApi = expectations.iframe.enabled && !multiRemoteBrowser.getInstance('p1').isFirefox;
+        await ensureOneParticipant({}, { name: 'p1', iFrameApi });
         await ensureTwoParticipants();
         p1 = ctx.p1;
         p2 = ctx.p2;
@@ -54,6 +63,76 @@ describe('Shared video', () => {
 
         await waitForSharedVideoParticipant(p1, true);
         await waitForSharedVideoParticipant(p2, true);
+    });
+
+    it('share and stop a video via iframe API commands', async function() {
+        if (!iFrameApi) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('startShareVideo', YOUTUBE_URL);
+
+        await p1.switchToIFrame();
+
+        // Wait for the SharedVideo fake participant on both participants
+        await waitForSharedVideoParticipant(p1);
+        await waitForSharedVideoParticipant(p2);
+
+        // Stop via iframe API command
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('stopShareVideo');
+
+        await p1.switchToIFrame();
+
+        await waitForSharedVideoParticipant(p1, true);
+        await waitForSharedVideoParticipant(p2, true);
+    });
+
+    it('handles startShareVideo with non-video domain by not adding fake participant on receivers', async function() {
+        if (!iFrameApi) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
+        const invalidUrl = new URL('/sounds/outgoingStart.mp3', await p2.driver.getUrl()).href;
+
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('startShareVideo', invalidUrl);
+
+        await p1.switchToIFrame();
+
+        // Sharer plays its own URL regardless of domain
+        await p1.driver.waitUntil(
+            async () => (await getParticipantInfo(p1, invalidUrl)).exists,
+            {
+                timeout: 10_000,
+                timeoutMsg: 'Shared video participant was not added on p1'
+            }
+        );
+
+        // The domain check applies to receivers: verify p2 does not register the shared video participant
+        await waitForConfirmation(p2);
+
+        expect((await getParticipantInfo(p2, invalidUrl)).exists).toBe(false);
+
+        await p1.driver.pause(3000);
+
+        // Clean up the running video on p1
+        await p1.switchToMainFrame();
+        await p1.getIframeAPI().executeCommand('stopShareVideo');
+        await p1.switchToIFrame();
+
+        await p1.driver.waitUntil(
+            async () => !(await getParticipantInfo(p1, invalidUrl)).exists,
+            {
+                timeout: 10_000,
+                timeoutMsg: 'Shared video participant was not removed on p1'
+            }
+        );
+
+        await waitForConfirmation(p2, true);
     });
 
     it('start with the id of a participant', async () => {
@@ -90,6 +169,31 @@ describe('Shared video', () => {
 
         expect(await getParticipantInfo(p3, p1Id)).toEqual({ exists: true, fake: false });
         expect(await getParticipantInfo(p3, p2Id)).toEqual({ exists: true, fake: false });
+    });
+
+    it('a video to confirm goes away when its sharer leaves', async () => {
+        const { p3 } = ctx;
+
+        // The deployment is not on the default allowlist, so the others are asked whether to play its file. It has to be
+        // one that plays: p2 stops sharing a video that fails to load, and that closes the dialogs as well.
+        const url = new URL('/sounds/outgoingStart.mp3', await p2.driver.getUrl()).href;
+
+        await sendSharedVideoCommand(p2, url, 'start');
+        await p2.driver.waitUntil(
+            () => p2.execute(() =>
+                [ 'playing', 'pause' ].includes(APP.store.getState()['features/shared-video'].status ?? '')), {
+                timeout: 10_000,
+                timeoutMsg: 'p2 does not play the video it shares'
+            });
+        await Promise.all([ waitForConfirmation(p1), waitForConfirmation(p3) ]);
+
+        // Leaving sends no stop command, the others only see the participant leave.
+        await p2.hangup();
+        await Promise.all([ waitForConfirmation(p1, true), waitForConfirmation(p3, true) ]);
+
+        // A video shared afterwards plays, instead of being ignored as the unanswered one is.
+        await sendSharedVideoCommand(p3, VIDEO_ID, 'start');
+        await waitForSharedVideoParticipant(p1);
     });
 });
 
@@ -134,6 +238,21 @@ function getParticipantInfo(observer: Participant, id: string) {
             fake: Boolean(participant?.fakeParticipant)
         };
     }, id);
+}
+
+/**
+ * Waits for the dialog asking the observer whether to play a shared video to show up, or to go away.
+ *
+ * @param {Participant} observer - The participant who is asked.
+ * @param {boolean} reverse - Whether to wait for the dialog to go away.
+ * @returns {Promise<void>}
+ */
+async function waitForConfirmation(observer: Participant, reverse = false) {
+    await observer.driver.$(`#${OK_BUTTON}`).waitForDisplayed({
+        reverse,
+        timeout: 10_000,
+        timeoutMsg: `${observer.name} was ${reverse ? 'still' : 'not'} asked to play the shared video`
+    });
 }
 
 /**

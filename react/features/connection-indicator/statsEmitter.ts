@@ -8,15 +8,9 @@ import { trackCodecChanged } from '../base/tracks/actions.any';
 import { getLocalTracks } from '../base/tracks/functions.any';
 
 /**
- * Contains all the callbacks to be notified when stats are updated.
- *
- * ```
- * {
- *     userId: Function[]
- * }
- * ```
+ * Contains all the callbacks to be notified when stats are updated, by user id.
  */
-const subscribers: any = {};
+const subscribers: Map<string, Function[]> = new Map();
 
 interface IStats {
     codec?: Object;
@@ -58,11 +52,13 @@ const statsEmitter = {
             return;
         }
 
-        if (!subscribers[id]) {
-            subscribers[id] = [];
-        }
+        const callbacks = subscribers.get(id);
 
-        subscribers[id].push(callback);
+        if (callbacks) {
+            callbacks.push(callback);
+        } else {
+            subscribers.set(id, [ callback ]);
+        }
     },
 
     /**
@@ -76,17 +72,19 @@ const statsEmitter = {
      * @returns {void}
      */
     unsubscribeToClientStats(id: string, callback: Function) {
-        if (!subscribers[id]) {
+        const callbacks = subscribers.get(id);
+
+        if (!callbacks) {
             return;
         }
 
-        const filteredSubscribers = subscribers[id].filter(
+        const filteredSubscribers = callbacks.filter(
             (subscriber: Function) => subscriber !== callback);
 
         if (filteredSubscribers.length) {
-            subscribers[id] = filteredSubscribers;
+            subscribers.set(id, filteredSubscribers);
         } else {
-            delete subscribers[id];
+            subscribers.delete(id);
         }
     },
 
@@ -99,7 +97,7 @@ const statsEmitter = {
      * @returns {void}
      */
     _emitStatsUpdate(id: string, stats: IStats = {}) {
-        const callbacks = subscribers[id] || [];
+        const callbacks = subscribers.get(id) ?? [];
 
         callbacks.forEach((callback: Function) => {
             callback(stats);

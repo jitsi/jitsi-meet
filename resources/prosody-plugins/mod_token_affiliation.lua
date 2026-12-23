@@ -51,6 +51,12 @@ end
 module:hook("muc-occupant-pre-join", function(event)
     local room, occupant, session = event.room, event.occupant, event.origin
 
+    -- When the nick is already taken, prosody fires pre-join with the occupant holding it and rejects the join
+    -- after that, so only set the affiliation of a new occupant created for the sender of the join.
+    if not event.is_first_session then
+        return
+    end
+
     if is_healthcheck_room(room.jid) or is_admin(occupant.bare_jid) then
         module:log(LOGLEVEL, "skip, %s", occupant.jid)
         return

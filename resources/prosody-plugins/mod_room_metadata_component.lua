@@ -29,8 +29,9 @@
 -- Initial delivery: a stanza filter intercepts the self-presence (status 110)
 -- about to be sent to a newly-joining occupant and, before it goes out, pushes
 -- the current metadata to that client. TURN credentials (from external_services)
--- are included in this initial push. room.sent_initial_metadata[bare_jid] is
--- set to prevent double-delivery on admin reconnects.
+-- are included in this initial push when any are configured.
+-- room.sent_initial_metadata[bare_jid] is set to prevent double-delivery on
+-- admin reconnects.
 --
 -- Broadcast: broadcastMetadata() / send_metadata() send a <json-message> to
 -- every occupant. Admins (jicofo) additionally receive the room's participant
@@ -69,6 +70,8 @@ local get_room_from_jid = util.get_room_from_jid;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
+local has_invalid_xml_chars = util.has_invalid_xml_chars;
 local table_shallow_copy = util.table_shallow_copy;
 local table_add = util.table_add;
 local table_equals = util.table_equals;
@@ -119,6 +122,7 @@ local blocked_metadata_keys = module:get_option_set('room_metadata_blocked_keys'
     'services',
     'transcriberType',
     'transcription',
+    'translation',
     'visitorsEnabled',
 });
 
@@ -172,6 +176,9 @@ function broadcastMetadata(room)
     if not client_json then
         return;
     end
+
+    -- Clean it once here: send_metadata does not clean a payload that it gets, and the text can be long.
+    client_json = remove_invalid_xml_chars(client_json);
 
     for _, occupant in room:each_occupant() do
         send_metadata(occupant, room, client_json)
@@ -227,10 +234,10 @@ function send_metadata(occupant, room, json_msg, include_services)
             metadata_to_send = get_client_metadata(room);
 
             if include_services then
-                metadata_to_send.services = {};
+                local services = {};
 
                 for _, srv in ipairs(get_services()) do
-                    table.insert(metadata_to_send.services, {
+                    table.insert(services, {
                         type = srv.type;
                         transport = srv.transport;
                         host = srv.host;
@@ -241,10 +248,19 @@ function send_metadata(occupant, room, json_msg, include_services)
                         restricted = srv.restricted and '1' or nil;
                     });
                 end
+
+                -- Send services only when there are some. An empty table is encoded as a JSON object ({}),
+                -- and the client takes any services value as its full list of ICE servers: it would drop
+                -- the STUN servers from its own config and P2P would gather only host candidates.
+                if #services > 0 then
+                    metadata_to_send.services = services;
+                end
             end
         end
 
-        json_msg = getMetadataJSON(room, metadata_to_send);
+        -- the metadata has keys and values of clients and of other modules, which can have characters that
+        -- XML 1.0 does not permit
+        json_msg = remove_invalid_xml_chars(getMetadataJSON(room, metadata_to_send));
     end
 
     local stanza = st.message({ from = module.host; to = occupant.jid; })
@@ -324,6 +340,14 @@ function on_message(event)
     if type(jsonData.key) ~= 'string' then
         module:log('error', 'Invalid JSON payload, key is not a string: %s', messageText);
         return true;
+    end
+
+    -- The characters that XML 1.0 does not permit are removed from the text of the broadcast. Refuse such a key,
+    -- so that the key that is left after the removal is not a name that this check did not see.
+    if has_invalid_xml_chars(jsonData.key) then
+        module:log('warn', 'Invalid JSON payload, the key has characters that XML 1.0 does not permit: %s',
+            messageText);
+        return false;
     end
 
     if jsonData.key == nil or jsonData.data == nil or jsonData.data == json.null then

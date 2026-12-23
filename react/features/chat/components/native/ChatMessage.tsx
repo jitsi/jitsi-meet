@@ -259,11 +259,14 @@ class ChatMessage extends Component<IChatMessageProps> {
     _renderAvatar() {
         const { message } = this.props;
 
+        // The ID of a visitor is not the ID of a participant, so it is not used to look up an avatar.
+        const avatarParticipantId = message.isFromVisitor ? undefined : message.participantId;
+
         return (
             <View style = { styles.avatarWrapper }>
                 { this.props.showAvatar && <Avatar
                     displayName = { message.displayName }
-                    participantId = { message.participantId }
+                    participantId = { avatarParticipantId }
                     size = { styles.avatarWrapper.width } />
                 }
             </View>

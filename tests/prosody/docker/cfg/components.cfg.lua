@@ -135,6 +135,12 @@ Component "conference-waitforhost.localhost" "muc"
     muc_mapper_domain_base = "conference.localhost"
     muc_mapper_domain_prefix = "conference"
 
+    -- mod_time_restricted (loaded on demand by mod_time_restricted_spec): the
+    -- same short limits as conference.localhost, for the wait-for-host cases.
+    conference_max_minutes = 0.125
+    conference_grace_seconds = 3
+    conference_blocked_cleanup_hours = 0.002
+
 -- Isolated MUC component for mod_muc_allowners tests.
 -- No muc_meeting_id (no jicofo lock) and no token_verification, so anonymous
 -- clients can join freely. In non-moderated rooms every occupant is promoted
@@ -149,7 +155,7 @@ Component "conference-allowners.localhost" "muc"
     }
     muc_mapper_domain_base = "localhost"
     muc_mapper_domain_prefix = "conference"
-    allowners_moderated_rooms = { "moderated-room-1"; "moderated-room-2" }
+    allowners_moderated_rooms = { "moderated-room-1"; "moderated-room-2"; "moderated-room-3" }
 
 -- MUC component paired with VirtualHost "noregex.test". Its parent host
 -- (derived from the component name by mod_token_verification) sets

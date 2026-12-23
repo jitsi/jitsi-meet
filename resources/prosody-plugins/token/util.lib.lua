@@ -11,6 +11,7 @@ local path = require "util.paths";
 local sha256 = require "util.hashes".sha256;
 local main_util = module:require "util";
 local ends_with = main_util.ends_with;
+local has_invalid_xml_chars = main_util.has_invalid_xml_chars;
 local http_get_with_retry = main_util.http_get_with_retry;
 local extract_subdomain = main_util.extract_subdomain;
 local starts_with = main_util.starts_with;
@@ -64,6 +65,66 @@ end
 -- matches a room name against a room claim that is flagged as a pattern
 local match_room_pattern = module:require "token/room_pattern".match;
 
+-- The limits of the walk over the claims of a token (see claims_problem). A real token has some tens of
+-- entries and no more than five levels. The limits bound the time of the walk, and a token that goes over one
+-- is refused: a check that stops early would leave the rest of the claims unchecked.
+local MAX_CLAIMS_DEPTH = 32;
+local MAX_CLAIMS_ENTRIES = 10000;
+
+--- Looks at all the strings of the claims of a token: the keys and the values, at all levels. The claims can
+-- be copied into a stanza (the name of the user, the features, the group), and Prosody writes a character that
+-- XML 1.0 does not permit to the stream as it is. The check covers also the claims that no module copies
+-- today, so that a module that copies one later gets a value that is fine.
+-- The walk is iterative, so the depth of the claims does not use the stack, and it counts the entries, so the
+-- time is bounded also for a table that has a reference to itself or to the same table many times.
+-- @param claims the claims that jwt.verify returned
+-- @return nil when the claims are fine, or the reason why the token is refused. The reason names the claim
+-- of the top level that has the problem, when its name is short and has no character that XML 1.0 does not
+-- permit. It has no value of a claim.
+local function claims_problem(claims)
+    local tables, depths, roots, top = { claims }, { 1 }, { false }, 1;
+    local entries = 0;
+
+    -- the part of a reason that names a claim of the top level
+    local function where(root)
+        if type(root) == 'string' and #root <= 64 and not has_invalid_xml_chars(root) then
+            return ' in the claim "' .. root .. '"';
+        end
+
+        return '';
+    end
+
+    while top > 0 do
+        local current, depth, root = tables[top], depths[top], roots[top];
+        tables[top], depths[top], roots[top] = nil, nil, nil;
+        top = top - 1;
+
+        for key, value in pairs(current) do
+            entries = entries + 1;
+            if entries > MAX_CLAIMS_ENTRIES then
+                return 'claims have too many entries';
+            end
+
+            -- a claim of the top level is its own root
+            local claim = root or key;
+
+            if has_invalid_xml_chars(key) or has_invalid_xml_chars(value) then
+                return 'claims have a character that XML 1.0 does not permit' .. where(claim);
+            end
+
+            if type(value) == 'table' then
+                if depth >= MAX_CLAIMS_DEPTH then
+                    return 'claims are nested too deeply' .. where(claim);
+                end
+                top = top + 1;
+                tables[top], depths[top], roots[top] = value, depth + 1, claim;
+            end
+        end
+    end
+
+    return nil;
+end
+
 local Util = {}
 Util.__index = Util
 
@@ -83,7 +144,9 @@ function Util.new(module)
     -- If the response Cache-Control header we will respect it and refresh it
     self.cacheKeysUrl = module:get_option_string("cache_keys_url");
     self.signatureAlgorithm = module:get_option_string("signature_algorithm");
-    self.allowEmptyToken = module:get_option_boolean("allow_empty_token");
+    -- A session without a token is refused by default. The allow_empty_token option of the host is
+    -- not read here: only a module that must let such a session through calls set_allow_empty_token.
+    self.allowEmptyToken = false;
 
     self.cache = require"util.cache".new(cacheSize);
 
@@ -132,10 +195,6 @@ function Util.new(module)
      --]]
     self.regexEnabled = module:get_option_boolean('token_regex_enabled', true);
     self.regexRoomMaxLength = module:get_option_number('token_regex_room_max_length', 128);
-
-    if self.allowEmptyToken == true then
-        module:log("warn", "WARNING - empty tokens allowed");
-    end
 
     if self.appId == nil then
         module:log("error", "'app_id' must not be empty");
@@ -274,6 +333,25 @@ function Util:set_asap_require_room_claim(checkRoom)
     self.requireRoomClaim = checkRoom;
 end
 
+--- Sets whether a session without a token is let through.
+-- By default, process_and_verify_token refuses a session without a token, and
+-- verify_room handles it as a token with no room claim, and refuses it for a room that sets
+-- allowUnauthenticatedAccess to false.
+-- When allowed, process_and_verify_token accepts a session without a token, and
+-- verify_room lets it join a room that exists, unless the room sets
+-- allowUnauthenticatedAccess to false.
+-- Call it only for the checks of a client session that can join as a guest:
+-- the authentication of the client (mod_auth_token) and the room join
+-- (mod_token_verification). A check of a token that a request must carry, for
+-- example in an HTTP API, must not call it.
+-- @param allow true to let a session without a token through
+function Util:set_allow_empty_token(allow)
+    self.allowEmptyToken = allow == true;
+    if self.allowEmptyToken then
+        module:log("warn", "WARNING - empty tokens allowed");
+    end
+end
+
 function Util:clear_asap_cache()
     self.cache = require"util.cache".new(cacheSize);
 end
@@ -312,6 +390,8 @@ end
 
 --- Verifies token and process needed values to be stored in the session.
 -- Token is obtained from session.auth_token.
+-- Refuses a token whose claims have a character that XML 1.0 does not permit, or that are too large or too
+-- deeply nested (see claims_problem). The session gets no claim of such a token.
 -- Stores in session the following values:
 -- session.jitsi_meet_room - the room name value from the token
 -- session.jitsi_meet_domain - the domain name value from the token
@@ -384,6 +464,12 @@ function Util:process_and_verify_token(session)
         self.acceptedAudiences
     )
     if claims ~= nil then
+        -- Before any claim is used or stored. The text of the claim is not written to the log.
+        local problem = claims_problem(claims);
+        if problem then
+            return false, "not-allowed", problem;
+        end
+
         if self.requireRoomClaim then
             local roomClaim = claims["room"];
             if roomClaim == nil then
@@ -472,11 +558,15 @@ function Util:verify_room(session, room_address)
         return false, 'room-does-not-exist', 'Room does not exist';
     end
 
-    if self.allowEmptyToken and session.auth_token == nil then
+    if session.auth_token == nil then
+        -- A room that needs authentication refuses a session without a token, also when the room claim
+        -- is optional or the domain check is off.
         if room_instance._data.allowUnauthenticatedAccess == false then
             return false, 'authentication-required', 'Authentication required';
         end
-        return true;
+        if self.allowEmptyToken then
+            return true;
+        end
     end
 
     local auth_room_is_pattern = is_regex_room_claim(session.jitsi_meet_context_room);

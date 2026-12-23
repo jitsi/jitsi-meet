@@ -218,7 +218,6 @@ function _conferenceFailed({ dispatch, getState }: IStore, next: Function, actio
     case JitsiConferenceErrors.CONFERENCE_RESTARTED: {
         if (enableForcedReload) {
             dispatch(showErrorNotification({
-                description: 'Restart initiated because of a bridge failure',
                 titleKey: 'dialog.sessionRestarted'
             }));
         }
@@ -434,7 +433,7 @@ function _conferenceJoined({ dispatch, getState }: IStore, next: Function, actio
     window.addEventListener(pageUnloadEventName, beforeUnloadHandler, _getUnloadHandlerOptions(pageUnloadEventName));
 
     if (requireDisplayName
-        && !getLocalParticipant(getState)?.name
+        && !hasDisplayName(getLocalParticipant(getState)?.name ?? '')
         && !conference.isHidden()) {
         dispatch(openDisplayNamePrompt({
             validateInput: hasDisplayName

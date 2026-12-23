@@ -499,9 +499,6 @@
         "title": "이 회의를 임베드하기"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "귀하의 선택: {{rating}}"
-        },
         "average": "보통",
         "bad": "나쁨",
         "detailsLabel": "더 자세히 알려주십시오",
@@ -1502,7 +1499,6 @@
         "join": "가입",
         "logo": {
             "calendar": "캘린더 로고",
-            "desktopPreviewThumbnail": "데스크톱 미리보기 썸네일",
             "googleLogo": "구글 로고",
             "logoDeepLinking": "Jitsi meet 로고",
             "microsoftLogo": "마이크로소프트 로고",

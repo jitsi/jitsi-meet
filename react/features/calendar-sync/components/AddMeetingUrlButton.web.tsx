@@ -48,7 +48,7 @@ class AddMeetingUrlButton extends Component<IProps> {
 
         // Bind event handler so it is only bound once for every instance.
         this._onClick = this._onClick.bind(this);
-        this._onKeyPress = this._onKeyPress.bind(this);
+        this._onKeyDown = this._onKeyDown.bind(this);
     }
 
     /**
@@ -60,10 +60,12 @@ class AddMeetingUrlButton extends Component<IProps> {
         return (
             <Tooltip content = { this.props.t('calendarSync.addMeetingURL') }>
                 <div
+                    aria-label = { this.props.t('calendarSync.addMeetingURL') }
                     className = 'button add-button'
                     onClick = { this._onClick }
-                    onKeyPress = { this._onKeyPress }
-                    role = 'button'>
+                    onKeyDown = { this._onKeyDown }
+                    role = 'button'
+                    tabIndex = { 0 }>
                     <Icon src = { IconPlus } />
                 </div>
             </Tooltip>
@@ -84,16 +86,21 @@ class AddMeetingUrlButton extends Component<IProps> {
     }
 
     /**
-     * KeyPress handler for accessibility.
+     * KeyDown handler for accessibility. Enter and Space activate the button. The default action is prevented so
+     * Space does not scroll the page, and repeated key events from a held key are ignored so a single press adds only
+     * one meeting URL.
      *
-     * @param {Object} e - The key event to handle.
+     * @param {KeyboardEvent} e - The key event to handle.
      *
      * @returns {void}
      */
-    _onKeyPress(e: React.KeyboardEvent) {
+    _onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
         if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
-            this._onClick();
+
+            if (!e.repeat) {
+                this._onClick();
+            }
         }
     }
 }

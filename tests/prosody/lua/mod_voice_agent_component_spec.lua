@@ -93,6 +93,10 @@ local verify_room_ok = true;
 local verify_room_calls = {};
 -- What the module asked of set_asap_require_room_claim, in load order.
 local require_room_claim_calls = {};
+-- The key servers the module gave set_asap_key_server, in load order.
+local key_server_calls = {};
+-- The key server each verified token was checked against, in request order.
+local token_key_servers = {};
 -- A breakout room the room lookups return for its JID, when a test sets one.
 local breakout_room = nil;
 -- Room JIDs the lookups no longer find, as after a room is destroyed.
@@ -102,8 +106,12 @@ local timers = {};
 local host_hooks = {};
 -- The same hooks keyed by the host they were installed on (the module hooks the main and breakout MUC hosts).
 local host_hooks_by_host = {};
+-- The priority each hook was installed with, by host and event name.
+local host_hook_priorities = {};
 -- module:log calls, as { level, text }.
 local logs = {};
+-- How often each module:measure was called, by its name.
+local counts = {};
 -- Module events the module fires (module:fire_event); `fire_event_error` makes the next hook fail.
 local module_events = {};
 local fire_event_error = false;
@@ -132,9 +140,11 @@ local util_stub = {
     is_healthcheck_room = function(_) return false; end,
     process_host_module = function(host, cb)
         host_hooks_by_host[host] = host_hooks_by_host[host] or {};
-        cb({ hook = function(_, name, fn)
+        host_hook_priorities[host] = host_hook_priorities[host] or {};
+        cb({ hook = function(_, name, fn, priority)
             host_hooks[name] = fn;
             host_hooks_by_host[host][name] = fn;
+            host_hook_priorities[host][name] = priority;
         end; fire_event = function(_, name)
             if name == 'room-metadata-changed' then metadata_events = metadata_events + 1; end
         end });
@@ -180,14 +190,20 @@ local key_cached = true;
 
 local token_util_stub = {
     new = function()
+        -- The key server of this instance, as the real token/util keeps one per instance.
+        local instance_key_server;
         return {
             enableDomainVerification = true,
             requireRoomClaim = false,
-            set_asap_key_server = function() end,
+            set_asap_key_server = function(_, key_server)
+                instance_key_server = key_server;
+                table.insert(key_server_calls, key_server);
+            end,
             set_asap_require_room_claim = function(_, required)
                 table.insert(require_room_claim_calls, required);
             end,
             process_and_verify_token = function(_, session)
+                token_key_servers[#token_key_servers + 1] = instance_key_server;
                 if not key_cached then
                     require('util.async').waiter();
                 end
@@ -255,7 +271,9 @@ _G.module = {
     get_option_number = function(_, key, default) return option(key, default); end,
     get_option_boolean = function(_, key, default) return option(key, default); end,
     get_option_array = function(_, key, default) return option(key, default or {}); end,
-    measure = function() return function() end; end,
+    measure = function(_, name)
+        return function() counts[name] = (counts[name] or 0) + 1; end;
+    end,
     depends = function() end,
     add_timer = function(_, delay, fn) table.insert(timers, { delay = delay, fn = fn }); end,
     require = function(_, name)
@@ -491,6 +509,7 @@ describe('mod_voice_agent_component', function()
         timers = {};
         name_lookups = {};
         logs = {};
+        counts = {};
         module_events = {};
         fire_event_error = false;
         key_cached = true;
@@ -699,6 +718,27 @@ describe('mod_voice_agent_component', function()
                 endpoint = { url = 'wss://agents.example.com/s'; authorization = 'Bearer k\r\nX: 1' } }).status_code);
         end)
 
+        it('rejects an endpoint.url with userinfo', function()
+            for _, url in ipairs({ 'wss://user@agents.example.com/s', 'wss://user:pass@agents.example.com/s',
+                                   'wss:///user:pass@agents.example.com/s', 'wss:////user@agents.example.com/s',
+                                   'wss://\\user@agents.example.com/s' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; endpoint = { url = url } }).status_code, url);
+                assert.are.equal('endpoint.url must not contain credentials', encoded[#encoded].error);
+            end
+            assert.are.equal(0, #agent_ids(mock_room));
+        end)
+
+        it('accepts an endpoint.url without userinfo, an @ past the first slash included', function()
+            for i, url in ipairs({ 'wss://agents.example.com', 'wss://agents.example.com:8443/s?room=r',
+                                   'wss://agents.example.com/s/@me?as=bot@example.com',
+                                   'wss://agents.example.com?as=bot@example.com' }) do
+                assert.are.equal(200, invite({ conference = 'r'; displayName = 'B'; agentId = 'a' .. i;
+                    endpoint = { url = url } }).status_code, url);
+                assert.are.equal(url, mock_room._data.voice_agents['agent-a' .. i].endpoint.url);
+            end
+        end)
+
         it('keeps the endpoint and its secret out of the client-facing entry', function()
             invite({
                 conference = 'r';
@@ -797,9 +837,21 @@ describe('mod_voice_agent_component', function()
             return encoded[#encoded];
         end
 
-        it('defaults to per-source in the dial response', function()
+        it('defaults to mix in the dial response', function()
             invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            assert.are.equal('mix', dial_body().fanIn);
+        end)
+
+        it('defaults to per-source for an Opus agent, which cannot be mixed', function()
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                mediaFormat = { encoding = 'audio/opus' } }).status_code);
             assert.are.equal('per-source', dial_body().fanIn);
+        end)
+
+        it('keeps the mix options of an invite that leaves the fan-in to the default', function()
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                mix = { bufferMs = 80 } }).status_code);
+            assert.are.same({ bufferMs = 80 }, dial_body().mix);
         end)
 
         it('carries dominant to the dial response and keeps it out of the client-facing entry', function()
@@ -816,15 +868,23 @@ describe('mod_voice_agent_component', function()
             assert.are.equal(0, #agent_ids(mock_room));
         end)
 
-        it('is part of the idempotency check, the default matching an explicit per-source', function()
+        it('is part of the idempotency check, the default matching an explicit mix', function()
             invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
             assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
-                fanIn = 'per-source' }).status_code);
-            -- A record from before fanIn existed counts as the default.
-            mock_room._data.voice_agents['agent-support'].fanIn = nil;
-            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+                fanIn = 'mix' }).status_code);
             assert.are.equal(409, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
-                fanIn = 'dominant' }).status_code);
+                fanIn = 'per-source' }).status_code);
+            -- A record from before fanIn existed was per-source, whatever the default is now.
+            mock_room._data.voice_agents['agent-support'].fanIn = nil;
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support';
+                fanIn = 'per-source' }).status_code);
+            assert.are.equal(409, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+        end)
+
+        it('dials a record from before fanIn existed as per-source, not as the relay would default it', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            mock_room._data.voice_agents['agent-support'].fanIn = nil;
+            assert.are.equal('per-source', dial_body().fanIn);
         end)
     end)
 
@@ -1046,6 +1106,51 @@ describe('mod_voice_agent_component', function()
             local failed = webhook_payloads('agent.failed');
             assert.are.equal(1, #failed);
             assert.are.equal('dial refused', failed[1].reason);
+            assert.is_nil(failed[1].code);
+        end)
+
+        it('passes the code of a failure on in agent.failed', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; callbackUrl = CALLBACK });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'endpoint refused: HTTP 401'; code = 'endpoint_unavailable' });
+            local failed = webhook_payloads('agent.failed');
+            assert.are.equal(1, #failed);
+            assert.are.equal('endpoint_unavailable', failed[1].code);
+            assert.are.equal('endpoint refused: HTTP 401', failed[1].reason);
+        end)
+
+        it('keeps a code of 64 characters', function()
+            local longest = ('x'):rep(64);
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; callbackUrl = CALLBACK });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed'; reason = 'x'; code = longest });
+            assert.are.equal(longest, webhook_payloads('agent.failed')[1].code);
+        end)
+
+        it('drops a code that is not a short lower-case token', function()
+            local bad = { 'Endpoint_Unavailable', 'endpoint unavailable', '_endpoint', '9lives', '', 'a@b',
+                ('x'):rep(65), 42, true, { 'endpoint_unavailable' } };
+            for i, code in ipairs(bad) do
+                local id = 'bad' .. i;
+                invite({ conference = 'r'; displayName = 'Bot'; agentId = id; callbackUrl = CALLBACK });
+                assert.are.equal(200, status({ conference = 'r'; agentId = 'agent-' .. id; state = 'failed';
+                    reason = 'dial refused'; code = code }).status_code);
+                -- A failed agent counts toward the room cap until it has ended.
+                status({ conference = 'r'; agentId = 'agent-' .. id; state = 'ended' });
+            end
+            local failed = webhook_payloads('agent.failed');
+            assert.are.equal(#bad, #failed);
+            for _, payload in ipairs(failed) do
+                assert.is_nil(payload.code);
+                assert.are.equal('dial refused', payload.reason);
+            end
+        end)
+
+        it('reads a code only from a failed report', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; callbackUrl = CALLBACK });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active'; code = 'endpoint_unavailable' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'ended'; code = 'endpoint_unavailable' });
+            assert.is_nil(webhook_payloads('agent.connected')[1].code);
+            assert.is_nil(webhook_payloads('agent.ended')[1].code);
         end)
 
         it('tears the agent down on ended and fires agent.ended', function()
@@ -1144,6 +1249,11 @@ describe('mod_voice_agent_component', function()
             host_hooks['muc-room-destroyed']({ room = mock_room });
             assert.are.equal(1, #webhook_payloads('agent.ended'));
         end)
+
+        it('hooks the room destroy ahead of the modules that report it at priority 1', function()
+            assert.is_true(host_hook_priorities['conference.localhost']['muc-room-destroyed'] > 1);
+            assert.is_true(host_hook_priorities['breakout.localhost']['muc-room-destroyed'] > 1);
+        end)
     end)
 
     describe('voice-agent-lifecycle module event', function()
@@ -1180,6 +1290,16 @@ describe('mod_voice_agent_component', function()
             assert.are.equal(1, #events);
             assert.are.equal('agent.failed', events[1].payload.event);
             assert.are.equal('no bridge available', events[1].payload.reason);
+            assert.is_nil(events[1].payload.code);
+        end)
+
+        it('carries the code of a failure', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'endpoint refused: HTTP 401'; code = 'endpoint_unavailable' });
+            local events = lifecycle_events();
+            assert.are.equal(1, #events);
+            assert.are.equal('endpoint_unavailable', events[1].payload.code);
         end)
 
         it('fires on room destroy with the same payload as the webhook', function()
@@ -1461,6 +1581,45 @@ describe('mod_voice_agent_component', function()
                 callbackUrl = 'https://eu.app.example.com:8443/hook' }).status_code);
         end)
 
+        it('refuses a callbackUrl with userinfo, on the listed host too', function()
+            for _, url in ipairs({ 'https://user@app.example.com/hook', 'https://user:pass@app.example.com/hook',
+                                   'https://app.example.com@app.example.com/hook' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; callbackUrl = url }).status_code, url);
+                assert.are.equal('callbackUrl must not contain credentials', encoded[#encoded].error);
+            end
+            assert.are.equal(0, #agent_ids(mock_room));
+        end)
+
+        it('refuses an @ before the first slash behind a ? or #, which net.http can read as userinfo', function()
+            for _, url in ipairs({ 'https://app.example.com?@other.example.net/hook',
+                                   'https://app.example.com#@other.example.net/hook' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; callbackUrl = url }).status_code, url);
+                assert.are.equal('callbackUrl must not contain credentials', encoded[#encoded].error);
+            end
+        end)
+
+        it('refuses a callbackUrl whose host net.http would read past a ?, # or backslash', function()
+            for _, url in ipairs({ 'https://app.example.com?.other.example.net/hook',
+                                   'https://app.example.com#.other.example.net/hook',
+                                   'https://app.example.com\\.other.example.net/hook',
+                                   'https://app.example.com?tenant=acme' }) do
+                assert.are.equal(400,
+                    invite({ conference = 'r'; displayName = 'B'; callbackUrl = url }).status_code, url);
+                assert.are.equal('Invalid callbackUrl', encoded[#encoded].error);
+            end
+        end)
+
+        it('accepts a callbackUrl without userinfo, an @ past the first slash included', function()
+            for i, url in ipairs({ 'https://app.example.com', 'https://app.example.com:8443/hook?tenant=acme',
+                                   'https://app.example.com/hook/@me?as=bot@example.com' }) do
+                assert.are.equal(200, invite({ conference = 'r'; displayName = 'B'; agentId = 'a' .. i;
+                    callbackUrl = url }).status_code, url);
+                assert.are.equal(url, mock_room._data.voice_agents['agent-a' .. i].callbackUrl);
+            end
+        end)
+
         it('logs only the host when a delivery gives up, never the URL\'s query string', function()
             http_next_code = 500;
             invite({ conference = 'r'; displayName = 'B'; agentId = 'support'; callbackUrl = CALLBACK .. '?token=sekrit' });
@@ -1651,6 +1810,160 @@ describe('mod_voice_agent_component', function()
         end)
     end)
 
+    describe('what the module counts and logs', function()
+        local ROOM = 'room room1@conference.localhost,meeting_id:meeting-1';
+
+        -- The texts logged at a level that contain the given text.
+        local function logged(level, text)
+            local found = {};
+            for _, entry in ipairs(logs) do
+                if entry.level == level and entry.text:find(text, 1, true) then
+                    table.insert(found, entry.text);
+                end
+            end
+            return found;
+        end
+
+        before_each(function()
+            mock_room._data.meetingId = 'meeting-1';
+        end)
+
+        it('counts an accepted invite as a success and not as a refusal', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            assert.are.equal(1, counts.voice_agent_invite_rate);
+            assert.are.equal(1, counts.voice_agent_invite_success);
+            assert.is_nil(counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+        end)
+
+        it('does not count the repeat of an invite as a refusal', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+            assert.are.equal(2, counts.voice_agent_invite_rate);
+            assert.is_nil(counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+        end)
+
+        it('counts a refused invite and logs the room, the meeting and the cause', function()
+            local response = invite({ conference = 'r'; displayName = 'Bot'; fanIn = 'everything' });
+            assert.are.equal(400, response.status_code);
+            assert.are.equal(1, counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+            assert.is_nil(counts.voice_agent_invite_success);
+            assert.are.same({ 'Voice agent invite refused for ' .. ROOM .. ': 400 fanIn must be per-source, dominant or mix' },
+                logged('info', 'invite refused'));
+        end)
+
+        it('counts and logs each refusal that depends on the state of the room', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            invite({ conference = 'r'; displayName = 'Another'; agentId = 'support' });
+            for n = 2, 5 do
+                invite({ conference = 'r'; displayName = 'Bot'; agentId = 'bot' .. n });
+            end
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'bot6' });
+            mock_room.occupants = { occupant({ ['jitsi_participant_e2ee.enabled'] = 'true' }) };
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'bot7' });
+            assert.are.equal(3, counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+            assert.are.same({
+                'Voice agent invite refused for ' .. ROOM .. ': 409 agentId already exists with different parameters';
+                'Voice agent invite refused for ' .. ROOM .. ': 409 Too many agents in the room';
+                'Voice agent invite refused for ' .. ROOM .. ': 409 End-to-end encryption is on in this meeting';
+            }, logged('info', 'invite refused'));
+        end)
+
+        it('counts apart an invite that is turned away before a room takes it, and logs no refusal for it', function()
+            assert.are.equal(401, invite({ conference = 'r'; displayName = 'Bot' }, { omitAuth = true }).status_code);
+            -- A body that does not decode.
+            assert.are.equal(400, post('POST voice-agent/invite', nil).status_code);
+            assert.are.equal(404, invite({ conference = 'missing'; displayName = 'Bot' }).status_code);
+            verify_room_ok = false;
+            assert.are.equal(403, invite({ conference = 'r'; displayName = 'Bot' }).status_code);
+            assert.are.equal(4, counts.voice_agent_invite_rate);
+            assert.are.equal(4, counts.voice_agent_invite_no_room);
+            assert.is_nil(counts.voice_agent_invite_refused);
+            assert.are.same({}, logged('info', 'invite refused'));
+        end)
+
+        it('counts and logs an agent that connects', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active' });
+            assert.are.equal(1, counts.voice_agent_connected);
+            assert.are.same({ 'Voice agent agent-support is active in ' .. ROOM }, logged('info', ' is active '));
+        end)
+
+        it('logs a state that it does not count', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'connecting' });
+            assert.are.same({ 'Voice agent agent-support is connecting in ' .. ROOM }, logged('info', ' is connecting '));
+            assert.is_nil(counts.voice_agent_connected);
+        end)
+
+        it('neither counts nor logs a status that changes nothing', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'connecting' });
+            assert.are.equal(1, counts.voice_agent_connected);
+            assert.are.equal(1, #logged('info', ' is active '));
+            assert.are.equal(0, #logged('info', ' is connecting '));
+        end)
+
+        it('counts a failure under its code and logs the code and the reason', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'endpoint refused: HTTP 401'; code = 'endpoint_unavailable' });
+            assert.are.equal(1, counts.voice_agent_failed_endpoint_unavailable);
+            assert.is_nil(counts.voice_agent_failed_other);
+            assert.are.same(
+                { 'Voice agent agent-support failed in ' .. ROOM .. ': code endpoint_unavailable, endpoint refused: HTTP 401' },
+                logged('warn', ' failed in '));
+        end)
+
+        it('has a count for each failure code that the reporters send', function()
+            for _, code in ipairs({ 'endpoint_unavailable', 'invalid_config', 'protocol_violation' }) do
+                local id = code:gsub('_', '-');
+                invite({ conference = 'r'; displayName = 'Bot'; agentId = id });
+                status({ conference = 'r'; agentId = 'agent-' .. id; state = 'failed'; reason = 'x'; code = code });
+                assert.are.equal(1, counts['voice_agent_failed_' .. code]);
+            end
+            assert.is_nil(counts.voice_agent_failed_other);
+        end)
+
+        it('counts a failure with no code, or with one it does not know, as other', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'one' });
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'two' });
+            status({ conference = 'r'; agentId = 'agent-one'; state = 'failed'; reason = 'no bridge' });
+            status({ conference = 'r'; agentId = 'agent-two'; state = 'failed'; reason = 'new'; code = 'a_new_code' });
+            assert.are.equal(2, counts.voice_agent_failed_other);
+            assert.are.equal(1, #logged('warn', 'agent-one failed in ' .. ROOM .. ': code nil, no bridge'));
+        end)
+
+        it('logs the reason of a failure as customers get it, so that it cannot forge a line', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'boom\nJan 01 00:00:00 forged line from focus@auth.localhost/x' });
+            local lines = logged('warn', ' failed in ');
+            assert.are.equal(1, #lines);
+            assert.is_nil(lines[1]:find('\n', 1, true));
+            assert.is_nil(lines[1]:find('focus@auth.localhost', 1, true));
+            assert.is_truthy(lines[1]:find('boom Jan 01 00:00:00 forged line from <internal>', 1, true));
+        end)
+
+        it('logs an agent that its reporter ends, with the reason', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'ended'; reason = 'agent ended' });
+            assert.are.same({ 'Voice agent agent-support ended (agent ended) in ' .. ROOM }, logged('info', ' ended ('));
+        end)
+
+        it('logs each agent that a destroyed room takes with it, once', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            host_hooks['muc-room-destroyed']({ room = mock_room });
+            host_hooks['muc-room-destroyed']({ room = mock_room });
+            assert.are.same({ 'Voice agent agent-support ended (room-destroyed) in ' .. ROOM }, logged('info', ' ended ('));
+        end)
+    end)
+
     describe('alternate configurations (module reloaded)', function()
         -- Reloads the module with option overrides into the same `routes` table, so the request helpers above
         -- drive the reloaded module; the defaults are restored afterwards.
@@ -1659,11 +1972,25 @@ describe('mod_voice_agent_component', function()
             for k in pairs(routes) do routes[k] = nil; end
             for k in pairs(shared_store) do shared_store[k] = nil; end
             logs = {};
+            key_server_calls = {};
+            token_key_servers = {};
             assert(pcall(dofile, 'mod_voice_agent_component.lua'));
         end
         after_each(function()
             reload_with({});
         end)
+
+        -- Whether the load logged a line of that level holding every given text.
+        local function logged(level, ...)
+            for _, entry in ipairs(logs) do
+                local matches = entry.level == level;
+                for _, text in ipairs({ ... }) do
+                    matches = matches and entry.text:find(text, 1, true) ~= nil;
+                end
+                if matches then return true; end
+            end
+            return false;
+        end
 
         it('shares streams across the hosts the module is loaded on: a destroy seen by another instance reaches them', function()
             reload_with({});
@@ -1715,11 +2042,65 @@ describe('mod_voice_agent_component', function()
             assert.is_nil(next(routes), 'no route may be registered');
             local said_why = false;
             for _, entry in ipairs(logs) do
-                if entry.level == 'error' and entry.text:find('prosody_password_public_key_repo_url', 1, true) then
+                if entry.level == 'error' and entry.text:find('prosody_password_public_key_repo_url', 1, true)
+                        and entry.text:find('voice_agent_asap_key_server', 1, true) then
                     said_why = true;
                 end
             end
-            assert.is_true(said_why);
+            assert.is_true(said_why, 'the error must name both key repository options');
+            assert.are.same({}, key_server_calls);
+        end)
+
+        it('uses prosody_password_public_key_repo_url while voice_agent_asap_key_server is unset', function()
+            reload_with({});
+            assert.are.same({ 'https://keys.example.com/' }, key_server_calls);
+            reload_with({ voice_agent_asap_key_server = '' });
+            assert.are.same({ 'https://keys.example.com/' }, key_server_calls, 'an empty option counts as unset');
+        end)
+
+        it('verifies every token against voice_agent_asap_key_server alone when it is set', function()
+            reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/' });
+            assert.are.same({ 'https://agent-keys.example.com/' }, key_server_calls);
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+            -- An ASAP token on the internal routes takes the same path as one on the provisioning routes.
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'connecting' }, { token = 'Bearer asap' });
+            dial('conference=r&agentId=agent-support', { token = 'Bearer asap' });
+            assert.are.same({ 'https://agent-keys.example.com/', 'https://agent-keys.example.com/',
+                'https://agent-keys.example.com/' }, token_key_servers);
+        end)
+
+        it('warns when it falls back to the shared key repository, and not when it has its own', function()
+            reload_with({});
+            assert.is_true(logged('warn', 'voice_agent_asap_key_server is not set',
+                'prosody_password_public_key_repo_url'));
+            reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/' });
+            assert.is_false(logged('warn', 'voice_agent_asap_key_server is not set'));
+        end)
+
+        it('warns when its own key repository is set and jicofo or the relay has no shared secret', function()
+            local own = 'https://agent-keys.example.com/';
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_status_secret = '';
+                voice_agent_dial_secret = '' });
+            assert.is_true(logged('warn', 'is set without voice_agent_status_secret and voice_agent_dial_secret'));
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_status_secret = '' });
+            assert.is_true(logged('warn', 'is set without voice_agent_status_secret:'));
+            -- The relay falls back to jicofo's secret, and with both set nobody depends on ASAP there.
+            reload_with({ voice_agent_asap_key_server = own; voice_agent_dial_secret = '' });
+            assert.is_false(logged('warn', 'is set without'));
+            reload_with({ voice_agent_asap_key_server = own });
+            assert.is_false(logged('warn', 'is set without'));
+        end)
+
+        it('does not warn about missing shared secrets while the shared key repository is in use', function()
+            reload_with({ voice_agent_status_secret = ''; voice_agent_dial_secret = '' });
+            assert.is_false(logged('warn', 'is set without'));
+        end)
+
+        it('loads with voice_agent_asap_key_server as the only key repository', function()
+            reload_with({ voice_agent_asap_key_server = 'https://agent-keys.example.com/';
+                prosody_password_public_key_repo_url = '' });
+            assert.is_function(routes['POST voice-agent/invite']);
+            assert.are.same({ 'https://agent-keys.example.com/' }, key_server_calls);
         end)
 
         it('a dev rig without auth replays every missed event, rooms gone or not', function()

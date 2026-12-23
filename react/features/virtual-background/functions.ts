@@ -1,4 +1,7 @@
 import { IReduxState } from '../app/types';
+import { isMobileBrowser } from '../base/environment/utils';
+
+import { VIRTUAL_BACKGROUND_TYPE } from './constants';
 
 let filterSupport: boolean | undefined;
 
@@ -18,6 +21,33 @@ export function checkBlurSupport() {
     }
 
     return filterSupport;
+}
+
+/**
+ * Checks whether the configured engine can draw a virtual background in this browser.
+ * It is off on mobile browsers; only V1 needs the canvas filter for every background type.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @returns {boolean}
+ */
+export function isVirtualBackgroundSupported(state: IReduxState) {
+    if (isMobileBrowser()) {
+        return false;
+    }
+
+    return state['features/base/config'].virtualBackground?.enableV2 !== false || checkBlurSupport();
+}
+
+/**
+ * Checks whether a background of the given type can be drawn in this browser.
+ * Blur needs the canvas filter on both engines.
+ *
+ * @param {IReduxState} state - The state of the app.
+ * @param {string} [backgroundType] - The background type.
+ * @returns {boolean}
+ */
+export function isBackgroundTypeSupported(state: IReduxState, backgroundType?: string) {
+    return isVirtualBackgroundSupported(state) && (backgroundType !== VIRTUAL_BACKGROUND_TYPE.BLUR || checkBlurSupport());
 }
 
 /**
@@ -74,8 +104,10 @@ export function resizeImage(base64image: any, width = 1920, height = 1080): Prom
     // a promise mechanism. The reason why it 'works' without this mechanism in Chrome is actually 'by accident' because
     // the image happens to be in the cache and the browser is able to deliver the uncompressed/decoded image
     // before using the image in the drawImage call.
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         const img = document.createElement('img');
+
+        img.onerror = () => reject(new Error('Failed to load image'));
 
         img.onload = function() {
             // Create an off-screen canvas.
@@ -111,14 +143,10 @@ export function resizeImage(base64image: any, width = 1920, height = 1080): Prom
  * after the specified timeout is to be implemented.
  * @returns {Promise}
  */
-export function timeout(milliseconds: number, promise: Promise<any>): Promise<Object> {
+export function timeout<T>(milliseconds: number, promise: Promise<T>): Promise<T> {
     return new Promise((resolve, reject) => {
-        setTimeout(() => {
-            reject(new Error('408'));
+        const timerId = setTimeout(() => reject(new Error('408')), milliseconds);
 
-            return;
-        }, milliseconds);
-
-        promise.then(resolve, reject);
+        promise.then(resolve, reject).finally(() => clearTimeout(timerId));
     });
 }

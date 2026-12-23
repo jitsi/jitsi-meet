@@ -52,23 +52,6 @@ function LanguageSelector() {
     ));
     const translationEnabled = useSelector(isTranslationEnabled);
 
-    if (!translationEnabled) {
-        return null;
-    }
-
-    /**
-     * Maps available languages to Select component options format.
-     *
-     * @type {Array<{value: string, label: string}>}
-     */
-    const languages = [ 'transcribing.original', ...languageCodes.map(lang => `translation-languages:${lang}`) ]
-        .map(lang => {
-            return {
-                value: lang,
-                label: t(lang)
-            };
-        });
-
     /**
      * Handles language selection changes.
      * Dispatches the setRequestingSubtitles action with the new language.
@@ -88,6 +71,23 @@ function LanguageSelector() {
             value = value.replace('translation-languages:', '');
         }
     }, [ dispatch ]);
+
+    if (!translationEnabled) {
+        return null;
+    }
+
+    /**
+     * Maps available languages to Select component options format.
+     *
+     * @type {Array<{value: string, label: string}>}
+     */
+    const languages = [ 'transcribing.original', ...languageCodes.map(lang => `translation-languages:${lang}`) ]
+        .map(lang => {
+            return {
+                value: lang,
+                label: t(lang)
+            };
+        });
 
     return (
         <div className = { classes.container }>

@@ -13,6 +13,7 @@ import Input from '../../../base/ui/components/web/Input';
 import { BUTTON_TYPES } from '../../../base/ui/constants.any';
 import ChatInput from '../../../chat/components/web/ChatInput';
 import MessageContainer from '../../../chat/components/web/MessageContainer';
+import { hasDisplayName } from '../../../prejoin/utils';
 import AbstractLobbyScreen, {
     IProps,
     _mapStateToProps
@@ -131,7 +132,8 @@ class LobbyScreen extends AbstractLobbyScreen<IProps> {
                         ariaLabel = { t('toolbar.closeChat') }
                         onClick = { this._onToggleChat }
                         role = 'button'
-                        src = { IconCloseLarge } />
+                        src = { IconCloseLarge }
+                        tabIndex = { 0 } />
                 </div>
                 <MessageContainer
                     messages = { _lobbyChatMessages }
@@ -161,7 +163,7 @@ class LobbyScreen extends AbstractLobbyScreen<IProps> {
     override _renderParticipantInfo() {
         const { displayName } = this.state;
         const { _isDisplayNameRequiredActive, t } = this.props;
-        const showError = _isDisplayNameRequiredActive && !displayName;
+        const showError = _isDisplayNameRequiredActive && !hasDisplayName(displayName);
 
         return (
             <>
@@ -246,7 +248,7 @@ class LobbyScreen extends AbstractLobbyScreen<IProps> {
             <>
                 {_knocking || <Button
                     className = 'lobby-button-margin'
-                    disabled = { !this.state.displayName }
+                    disabled = { !hasDisplayName(this.state.displayName) }
                     fullWidth = { true }
                     labelKey = 'lobby.knockButton'
                     onClick = { this._onAskToJoin }

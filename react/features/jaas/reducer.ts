@@ -5,7 +5,7 @@ import {
 } from './actionTypes';
 import { STATUSES } from './constants';
 
-const DEFAULT_STATE = {
+export const DEFAULT_STATE = {
     disabledFeatures: [],
     status: STATUSES.ACTIVE
 };
@@ -22,7 +22,10 @@ ReducerRegistry.register<IJaaSState>(
         switch (action.type) {
 
         case SET_DETAILS: {
-            return action.payload;
+            return {
+                ...DEFAULT_STATE,
+                ...action.payload
+            };
         }
 
         default:

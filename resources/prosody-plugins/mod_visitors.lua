@@ -13,9 +13,11 @@ local jid = require 'util.jid';
 local new_id = require 'util.id'.medium;
 local util = module:require 'util';
 local filter_identity_from_presence = util.filter_identity_from_presence;
+local get_room_action_child = util.get_room_action_child;
 local is_admin = util.is_admin;
 local presence_check_status = util.presence_check_status;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local is_jibri = util.is_jibri;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local json = require 'cjson.safe';
@@ -88,12 +90,14 @@ local function send_visitors_iq(conference_service, room, type)
         visitors_iq:up();
 
         -- files that are shared in the room
+        -- the files, the polls and the metadata below have strings of clients, which can have characters
+        -- that XML 1.0 does not permit
         if room.jitsi_shared_files then
             visitors_iq:tag('files', { xmlns = 'jitsi:visitors' });
             for k, v in pairs(room.jitsi_shared_files) do
                 visitors_iq:tag('file', {
-                    id = k
-                }):text(json.encode(v)):up();
+                    id = remove_invalid_xml_chars(k)
+                }):text(remove_invalid_xml_chars(json.encode(v))):up();
             end
             visitors_iq:up();
         end
@@ -122,7 +126,7 @@ local function send_visitors_iq(conference_service, room, type)
                 module:log('error', 'Error encoding data room:%s error:%s', room.jid, error);
             end
 
-            visitors_iq:tag('polls'):text(json_msg_str):up();
+            visitors_iq:tag('polls'):text(remove_invalid_xml_chars(json_msg_str)):up();
         end
     end
 
@@ -131,7 +135,7 @@ local function send_visitors_iq(conference_service, room, type)
     if room.jitsiMetadata then
         local json_metadata, metadata_error = json.encode(room.jitsiMetadata);
         if json_metadata then
-            visitors_iq:tag('metadata', { xmlns = 'jitsi:visitors' }):text(json_metadata):up();
+            visitors_iq:tag('metadata', { xmlns = 'jitsi:visitors' }):text(remove_invalid_xml_chars(json_metadata)):up();
         else
             module:log('error', 'Error encoding metadata for room:%s error:%s', room.jid, metadata_error);
         end
@@ -435,6 +439,14 @@ process_host_module(main_muc_component_config, function(host_module, host)
             return;
         end
 
+        -- The message is sent from the room jid below, thus it must not carry anything that
+        -- the client handles as an action of the room. A visitor node does not forward these.
+        local room_action = get_room_action_child(stanza);
+        if room_action then
+            module:log('warn', 'Dropping %s in a message from %s to %s', room_action, from, to);
+            return true;
+        end
+
         -- a message from visitor occupant of known visitor node
         stanza.attr.from = to;
         for _, o in room:each_occupant() do
@@ -504,6 +516,13 @@ process_host_module(main_muc_component_config, function(host_module, host)
                 -- message, the same as the group-chat route above does.
                 if host_module:fire_event('jitsi-visitor-private-message-pre-route', event) then
                     -- message filtered
+                    return true;
+                end
+
+                -- The message is sent from the room jid below, see the group-chat route above.
+                local room_action = get_room_action_child(stanza);
+                if room_action then
+                    module:log('warn', 'Dropping %s in a private message from %s to %s', room_action, from, to);
                     return true;
                 end
 
@@ -585,13 +604,15 @@ process_host_module(main_muc_component_config, function(host_module, host)
             return;
         end
 
-        local from = stanza.attr.from;
+        -- a visitor node sends a vote from the voter's jid in its room, room@conference.vN.meet.jitsi/<occupant-id>
+        -- (see 'answer-poll' in mod_fmuc), so its host is the conference service of that node
+        local from_host = jid.host(stanza.attr.from);
 
         -- we need to update all vnodes
         local vnodes = visitors_nodes[room.jid].nodes;
         for conference_service in pairs(vnodes) do
             -- skip sending the answer to the node from where it originates
-            if conference_service ~= from then
+            if conference_service ~= from_host then
                 send_visitors_iq(conference_service, room, 'update');
             end
         end

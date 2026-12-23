@@ -488,9 +488,6 @@
         "title": "Enigi ĉi-tiun renkontiĝon"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Via elekto: {{rating}}"
-        },
         "average": "Mezbona",
         "bad": "Malbona",
         "detailsLabel": "Diru al ni pli pri ĝi.",
@@ -1446,7 +1443,6 @@
         "join": "KREI / ALIĜI",
         "logo": {
             "calendar": "Kalendara",
-            "desktopPreviewThumbnail": "Miniaturo de kundividado de ekrano",
             "googleLogo": "Logotipo de Google",
             "logoDeepLinking": "Logotipo de Jitsi Meet",
             "microsoftLogo": "Logotipo de Microsoft",

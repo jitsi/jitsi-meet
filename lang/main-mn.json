@@ -559,9 +559,6 @@
         "title": "Энэ уулзалтыг нэгтгэх"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Таны сонголт: {{rating}}"
-        },
         "average": "Дундаж",
         "bad": "Муу",
         "detailsLabel": "Энэ талаар илүү дэлгэрэнгүй.",
@@ -1651,7 +1648,6 @@
         "join": "ҮҮСГЭХ / НЭГДЭХ",
         "logo": {
             "calendar": "Хуанли лого",
-            "desktopPreviewThumbnail": "Десктоп урьдчилан харах",
             "googleLogo": "Google лого",
             "logoDeepLinking": "Jitsi meet лого",
             "microsoftLogo": "Microsoft лого",

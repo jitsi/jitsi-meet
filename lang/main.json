@@ -39,6 +39,72 @@
         "phone": "Phone",
         "speaker": "Speaker"
     },
+    "audioTest": {
+        "chooseDescription": "Say a few words and we'll play them back to you, so you hear what others will hear in a meeting.",
+        "chooseDescriptionPrejoin": "Choose the microphone and speakers you'll join with, then start the test.",
+        "chooseStep": "Choose devices",
+        "chooseTitle": "Check your microphone and speakers",
+        "done": "Done",
+        "doneDescription": "We'll use these devices for your meetings. You can change them anytime in Settings › Audio.",
+        "doneHeader": "Audio test complete",
+        "doneTitle": "You're all set",
+        "header": "Audio test",
+        "headphonesHint": "Wearing headphones? Choose them as your speakers.",
+        "heardQuestion": "Did you hear yourself clearly?",
+        "introDescription": "Say a few words and we'll play them back, so you hear what others will hear. It takes about 15 seconds.",
+        "introHint": "You can test anytime in Settings › Audio.",
+        "introStart": "Test my audio",
+        "introTitle": "Check how you sound before you join",
+        "issue": {
+            "echo": "It sounded echoey or distorted",
+            "quiet": "My voice was too quiet or cut out",
+            "silent": "I couldn't hear anything"
+        },
+        "listenDescription": "Through {{speaker}}",
+        "listenDescriptionDefault": "Through your default speakers. This browser can't choose others.",
+        "listenStep": "Listen",
+        "listenTitle": "Playing it back",
+        "microphone": "Microphone",
+        "microphoneLevel": "Microphone level",
+        "no": "No, something's off",
+        "noiseSuppressionHint": "Noise suppression is on, so others will hear less background noise than in this recording.",
+        "playbackError": "Couldn't play the recording. Press Replay to try again.",
+        "playbackProgress": "Playback progress",
+        "promptButton": "Test my audio devices",
+        "promptDescription": "Record a few seconds and hear it played back.",
+        "promptTitle": "Not sure how you sound?",
+        "recordDescription": "Say something like “Testing, one, two, three.”",
+        "recordStep": "Record",
+        "recordTitle": "Listening…",
+        "recording": "Recording · {{seconds}} seconds",
+        "recordingError": "Couldn't record from this microphone. Try again, or choose another one.",
+        "recordingProgress": "Recording progress",
+        "replay": "Replay",
+        "retry": "Try again",
+        "settingsTip": {
+            "autoGainControl": "You can also try turning Automatic gain control on or off in Settings › Audio.",
+            "echoCancellation": "Acoustic echo cancellation is off. Turn it on in Settings › Audio to reduce echo.",
+            "noiseSuppression": "You can also turn on Extra noise suppression from the toolbar."
+        },
+        "skip": "Skip",
+        "speakers": "Speakers",
+        "speakersError": "Couldn't play on the chosen speakers, so it played on your default ones.",
+        "start": "Start test",
+        "step": "Step {{step}} of 3 · {{name}}",
+        "stop": "Stop and play back",
+        "testAgain": "Test again",
+        "tip": {
+            "echo": "Try headphones, or move your microphone away from your speakers.",
+            "quiet": "Move closer to your microphone, check its input volume in your computer's sound settings, or choose a different one below.",
+            "silent": "Check that your microphone and speakers aren't muted in your computer's sound settings, or choose different speakers below."
+        },
+        "troubleshootDescription": "What went wrong?",
+        "troubleshootTitle": "Let's sort it out",
+        "unmutedHint": "You're unmuted, so others in the meeting will hear your test.",
+        "useAnyway": "Use these devices anyway",
+        "waveform": "Waveform of the recording",
+        "yes": "Yes, sounds good"
+    },
     "audioTranslation": {
         "disabledForRoom": "Audio translation has been turned off for this meeting.",
         "errorBadRequest": "The meeting server rejected the translation request. If this keeps happening, ask your administrator to check the configured translation languages.",
@@ -55,6 +121,7 @@
     "bandwidthSettings": {
         "assumedBandwidthBps": "e.g. 10000000 for 10 Mbps",
         "assumedBandwidthBpsWarning": "Higher values might cause network issues.",
+        "assumedBandwidthInfo": "Show assumed bandwidth information",
         "customValue": "custom value",
         "customValueEffect": "to set the actual bps value",
         "leaveEmpty": "leave empty",
@@ -94,9 +161,12 @@
         "addMeetingURL": "Add a meeting link",
         "confirmAddLink": "Do you want to add a Jitsi link to this event?",
         "error": {
+            "addMeetingURLFailed": "Could not add a meeting link to this event. Check your calendar permissions and try again.",
             "appConfiguration": "Calendar integration is not properly configured.",
+            "eventNotFound": "This calendar event no longer exists.",
             "generic": "An error has occurred. Please check your calendar settings or try refreshing the calendar.",
-            "notSignedIn": "An error occurred while authenticating to see calendar events. Please check your calendar settings and try logging in again."
+            "notSignedIn": "An error occurred while authenticating to see calendar events. Please check your calendar settings and try logging in again.",
+            "popupBlocked": "The Microsoft sign-in popup was blocked. Allow popups for this site and try again."
         },
         "join": "Join",
         "joinTooltip": "Join the meeting",
@@ -167,6 +237,7 @@
             "titleWithPollsAndCCAndFileSharing": "Enter a nickname to use chat, polls, closed captions and files"
         },
         "noMessagesMessage": "There are no messages in the meeting yet. Start a conversation here!",
+        "openEmojiPicker": "Open emoji picker",
         "privateMessage": "Private message",
         "privateNotice": "Private message to {{recipient}}",
         "reactions": {
@@ -299,6 +370,8 @@
         "launchWebButton": "Launch in web",
         "noDesktopApp": "You don't have the app?",
         "noMobileApp": "You don't have the app?",
+        "noMobileAppDescription": "Please use {{app}} on desktop to join calls.",
+        "noMobileAppTitle": "Video chat isn't available on mobile.",
         "or": "OR",
         "termsAndConditions": "By continuing you agree to our <0>terms & conditions.</0>",
         "title": "Launching your meeting in {{app}}…",
@@ -388,7 +461,7 @@
         "copied": "Copied",
         "copy": "Copy",
         "currentLinks": "Current Links",
-        "demoteParticipantDialog": "Are you sure you want to move this participant to viewer?",
+        "demoteParticipantDialog": "Are you sure you want to move this participant to viewer? New participants may also join as viewers and can raise their hand to request to participate.",
         "demoteParticipantTitle": "Move to viewer",
         "dismiss": "Dismiss",
         "dismissAll": "Dismiss All",
@@ -437,6 +510,8 @@
         "loginOnResume": "Your authentication session has expired. You need to login again to continue the meeting.",
         "loginPopupBlocked": "Login popup was blocked by your browser.",
         "loginQuestion": "Are you sure you want to login and leave the conference?",
+        "logoutFailed": "Logout failed.",
+        "logoutFailedDescription": "We could not confirm that you were logged out. Please try again.",
         "logoutQuestion": "Are you sure you want to logout and leave the conference?",
         "logoutTitle": "Logout",
         "maxUsersLimitReached": "The limit for maximum number of participants has been reached. The conference is full. Please contact the meeting owner or try again later!",
@@ -512,6 +587,7 @@
         "remoteControlStopMessage": "The remote control session ended!",
         "remoteControlTitle": "Remote desktop control",
         "remoteUserControls": "Remote user controls of {{username}}",
+        "removeItem": "Remove {{name}}",
         "removePassword": "Remove $t(lockRoomPassword)",
         "removeSharedVideoMsg": "Are you sure you would like to remove your shared video?",
         "removeSharedVideoTitle": "Remove shared video",
@@ -564,7 +640,7 @@
         "sharedVideoDialogError": "Error: Invalid or forbidden URL",
         "sharedVideoLinkPlaceholder": "YouTube link or direct video link",
         "show": "Show",
-        "start": "Start ",
+        "start": "Start",
         "startBoth": "Start both",
         "startLiveStreaming": "Start live stream",
         "startRecording": "Start recording",
@@ -582,6 +658,7 @@
         "streamKey": "Live stream key",
         "suggestedAccounts": "Suggested Accounts",
         "suggestedDeals": "Suggested Deals",
+        "suggestions": "Suggestions",
         "thankYou": "Thank you for using {{appName}}!",
         "token": "token",
         "tokenAuthFailed": "Sorry, you're not allowed to join this call.",
@@ -636,9 +713,6 @@
         "title": "Embed this meeting"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Your choice: {{rating}}"
-        },
         "average": "Average",
         "bad": "Bad",
         "detailsLabel": "Tell us more about it.",
@@ -666,7 +740,8 @@
         "uploadDisabled": "Not allowed to upload files. Ask a moderator for permission rights for that operation.",
         "uploadFailedDescription": "Please try again.",
         "uploadFailedTitle": "Upload failed",
-        "uploadFile": "Share file"
+        "uploadFile": "Share file",
+        "uploadFileFailedTitle": "Upload of '{{ fileName }}' failed"
     },
     "filmstrip": {
         "accessibilityLabel": {
@@ -743,7 +818,7 @@
         "searchPlaceholder": "Participant or phone number",
         "send": "Send"
     },
-    "jitsiHome": "{{logo}} Logo, links to  Homepage",
+    "jitsiHome": "{{logo}} Logo, links to Homepage",
     "keyboardShortcuts": {
         "focusLocal": "Focus on your video",
         "focusRemote": "Focus on another person's video",
@@ -1241,6 +1316,12 @@
     },
     "poweredby": "powered by",
     "prejoin": {
+        "audioChoice": {
+            "callMe": "Call me at",
+            "dialIn": "I'll dial in",
+            "dialInHint": "You'll get a number and PIN to call after you join.",
+            "recommended": "Best for your network"
+        },
         "audioDeviceProblem": "There is a problem with your audio device",
         "audioTrackError": "Could not create audio track.",
         "callMe": "Call me",
@@ -1251,6 +1332,7 @@
         "connection": {
             "blocked": {
                 "description": "We couldn't reach our servers. A firewall, VPN or proxy may be blocking them. Try another network, or ask your IT team for help.",
+                "descriptionComputer": "Computer audio may not connect. Phone audio is more reliable.",
                 "title": "Your network may be blocking calls"
             },
             "checkAgain": "Check again",
@@ -1262,6 +1344,8 @@
             }
         },
         "copyAndShare": "Copy & share meeting link",
+        "countryCode": "Country code +{{dialCode}}",
+        "countryList": "Country list",
         "devicesError": "Failed to access your microphone and camera",
         "dialInMeeting": "Dial into the meeting",
         "dialInPin": "Dial into the meeting and enter PIN code:",
@@ -1279,6 +1363,7 @@
         "errorValidation": "Number validation failed",
         "iWantToDialIn": "I want to dial in",
         "initiated": "Call initiated",
+        "joinAndCallMe": "Join and call me",
         "joinAudioByPhone": "Join with phone audio",
         "joinMeeting": "Join meeting",
         "joinMeetingInLowBandwidthMode": "Join in low bandwidth mode",
@@ -1288,6 +1373,30 @@
         "linkCopied": "Link copied to clipboard",
         "lookGood": "Your devices are working properly",
         "or": "or",
+        "phoneAudio": {
+            "callFailed": "The meeting can't call your phone",
+            "calling": "We're calling your phone",
+            "callingDescription": "Answer it to hear the meeting.",
+            "description": "Your phone carries the meeting's audio. This computer's microphone and speakers are off.",
+            "dialInDescription": "Call this number, then enter the PIN followed by #.",
+            "dialInInstead": "Dial in with the number and PIN instead.",
+            "dialInOption": "Dial in",
+            "dialInTitle": "Connect your audio by phone",
+            "joinDescription": "Your phone carries the meeting's audio, and this computer's microphone and speakers turn off. Video and chat stay on this computer.",
+            "lateDescription": "Audio and video couldn't connect. You can hear the meeting and talk by phone instead.",
+            "mainRoom": "Your phone is still in the main room",
+            "mainRoomDescription": "It carries the main room's audio, so people in this room can't hear you.",
+            "notNow": "Not now",
+            "number": "Number",
+            "pin": "PIN",
+            "showNumber": "Show the number",
+            "switchDescription": "Your phone carries the meeting's audio. This computer stops trying to connect audio and video, and stays in the meeting for chat and the participant list. To try them again, rejoin the meeting.",
+            "switchTitle": "Switch to phone audio",
+            "title": "You're on phone audio",
+            "unavailable": "Phone audio isn't available in this meeting",
+            "unavailableDescription": "This computer's microphone and speakers are off. Rejoin the meeting to use them.",
+            "use": "Use phone audio"
+        },
         "premeeting": "Pre meeting",
         "proceedAnyway": "Proceed anyway",
         "recordingWarning": "Other participants may be recording this call",
@@ -1408,6 +1517,7 @@
     "security": {
         "about": "You can add a $t(lockRoomPassword) to your meeting. Participants will need to provide the $t(lockRoomPassword) before they are allowed to join the meeting.",
         "aboutReadOnly": "Moderator participants can add a $t(lockRoomPassword) to the meeting. Participants will need to provide the $t(lockRoomPassword) before they are allowed to join the meeting.",
+        "insecureRoomNameLabel": "Unsafe room name",
         "insecureRoomNameWarningNative": "The room name is unsafe. Unwanted participants may join your meeting. {{recommendAction}} Learn more about securing your meeting ",
         "insecureRoomNameWarningWeb": "The room name is unsafe. Unwanted participants may join your meeting. {{recommendAction}} Learn more about securing your meeting <0>here</0>.",
         "title": "Security Options",
@@ -1519,10 +1629,12 @@
         "fearful": "Fearful",
         "happy": "Happy",
         "hours": "{{count}}h",
+        "labelAccessibilityText": "Number of participants",
         "labelTooltip": "Number of participants: {{count}}",
         "minutes": "{{count}}m",
         "name": "Name",
         "neutral": "Neutral",
+        "participantsList": "Participants",
         "sad": "Sad",
         "search": "Search",
         "searchDescription": "Start typing to filter participants",
@@ -1729,6 +1841,7 @@
         "noAudioSignalDescSuggestion": "If you did not purposely mute it from system settings or hardware, consider switching to the suggested device.",
         "noAudioSignalDialInDesc": "You can also dial-in using:",
         "noAudioSignalDialInLinkDesc": "Dial-in numbers",
+        "noAudioSignalSwitchTo": "Switch to {{deviceLabel}}",
         "noAudioSignalTitle": "There is no input coming from your mic!",
         "noiseSuppression": "Extra noise suppression",
         "noisyAudioInputDesc": "It sounds like your microphone is making noise, please consider muting or changing the device.",
@@ -1856,12 +1969,14 @@
         "mirrorVideo": "Mirror my video",
         "moderator": "Moderator",
         "mute": "Participant is muted",
+        "muteForMe": "Mute for me",
         "muted": "Muted",
         "pinToStage": "Pin to stage",
         "remoteControl": "Start / Stop remote control",
         "screenSharing": "Participant is sharing their screen",
         "show": "Show on stage",
         "showSelfView": "Show self view",
+        "unmuteForMe": "Unmute for me",
         "unpinFromStage": "Unpin",
         "verify": "Verify participant",
         "videoMuted": "Camera disabled",
@@ -1885,7 +2000,7 @@
         "image3": "White empty room",
         "image4": "Black floor lamp",
         "image5": "Mountain",
-        "image6": "Forest ",
+        "image6": "Forest",
         "image7": "Sunrise",
         "none": "None",
         "oldestBackgroundRemoved": "The oldest custom background has been removed to add the new one.",
@@ -1905,6 +2020,7 @@
             "title": "Joining meeting",
             "wishToSpeak": "If you wish to speak, please raise your hand below and wait for the moderator's approval."
         },
+        "labelAccessibilityText": "Number of viewers",
         "labelTooltip": "Number of viewers: {{count}}",
         "notification": {
             "demoteDescription": "Sent here by {{actor}}, raise your hand to participate",
@@ -1958,7 +2074,6 @@
         "join": "CREATE / JOIN",
         "logo": {
             "calendar": "Calendar logo",
-            "desktopPreviewThumbnail": "Desktop preview thumbnail",
             "googleLogo": "Google Logo",
             "logoDeepLinking": "Jitsi meet logo",
             "microsoftLogo": "Microsoft logo",

@@ -23,11 +23,17 @@ export function getSharedDocumentUrl(stateful: IStateful) {
         return undefined;
     }
 
-    const params = new URLSearchParams(ETHERPAD_OPTIONS);
+    const url = new URL(documentUrl);
 
-    if (displayName) {
-        params.append('userName', displayName);
+    for (const [ key, value ] of Object.entries(ETHERPAD_OPTIONS)) {
+        if (!url.searchParams.has(key)) {
+            url.searchParams.set(key, value);
+        }
     }
 
-    return `${documentUrl}?${params.toString()}`;
+    if (displayName) {
+        url.searchParams.set('userName', displayName);
+    }
+
+    return url.toString();
 }

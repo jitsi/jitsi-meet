@@ -155,10 +155,12 @@ export interface IJitsiConference {
     enableLobby: Function;
     end: Function;
     getBreakoutRooms: Function;
+    getBridgeChannelBufferedAmount?: () => number;
     getConnection: Function;
     getFileSharing: Function;
     getLocalParticipantProperty: Function;
     getLocalTracks: Function;
+    getMediaConnectivity: Function;
     getMeetingUniqueId: Function;
     getMetadataHandler: Function;
     getName: Function;
@@ -225,6 +227,7 @@ export interface IJitsiConference {
     setIsSilent: Function;
     setLocalParticipantProperty: Function;
     setMediaEncryptionKey: Function;
+    setMediaRecovery?: (recovery: 'full' | 'none' | 'restart-only') => void;
     setParticipantTranslationLanguage: (participantId: string, language: string | null) => void;
     setReceiverConstraints: Function;
     setReceiverTranslationLanguage: (language: string | null) => void;

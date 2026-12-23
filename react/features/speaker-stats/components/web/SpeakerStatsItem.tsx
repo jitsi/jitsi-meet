@@ -71,7 +71,8 @@ const SpeakerStatsItem = (props: IProps) => {
     const timeClass = `time ${props.isDominantSpeaker ? 'dominant' : ''}`;
 
     return (
-        <div key = { props.participantId }>
+        <div
+            role = 'listitem'>
             <div className = { rowDisplayClass } >
                 <div className = 'avatar' >
                     {
@@ -91,14 +92,11 @@ const SpeakerStatsItem = (props: IProps) => {
                     }
                 </div>
                 <div className = { nameTimeClass }>
-                    <div
-                        aria-label = { props.t('speakerStats.speakerStats') }
-                        className = 'display-name'>
+                    <div className = 'display-name'>
                         { props.displayName }
                     </div>
-                    <div
-                        aria-label = { props.t('speakerStats.speakerTime') }
-                        className = { timeClass }>
+                    <div className = { timeClass }>
+                        <span className = 'sr-only'>{ `${props.t('speakerStats.speakerTime')}: ` }</span>
                         <TimeElapsed
                             time = { props.dominantSpeakerTime } />
                     </div>

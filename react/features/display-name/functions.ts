@@ -69,6 +69,7 @@ export function shouldDisplayStageParticipantBadge(state: IReduxState) {
     const showDisplayName = isDisplayNameVisible(state);
 
     return Boolean(showDisplayName
+        && selectedId
         && nameToDisplay
         && selectedId !== localId
         && !isTileView

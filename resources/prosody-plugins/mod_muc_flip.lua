@@ -54,6 +54,12 @@ module:hook("muc-occupant-pre-join", function(event)
     if is_healthcheck_room(room.jid) or is_admin(occupant.bare_jid) then
         return ;
     end
+    -- When the nick is already taken, prosody fires pre-join with the occupant holding it and rejects the join
+    -- after that. Such a join is not a flip: only a new occupant created for the sender of the join can be one.
+    if not event.is_first_session then
+        remove_flip_tag(stanza);
+        return;
+    end
     local flip_device_tag = stanza:get_child("flip_device");
     if session.jitsi_meet_context_user and session.jitsi_meet_context_user.id then
         local id = session.jitsi_meet_context_user.id;

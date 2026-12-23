@@ -500,9 +500,6 @@
         "title": "Integrar aquesta reünion"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Vòstra causida : {{rating}}"
-        },
         "average": "Mejana",
         "bad": "Marrida",
         "detailsLabel": "Digatz-nos-ne mai a prepaus d’aquò.",
@@ -1503,7 +1500,6 @@
         "join": "CREAR / REJÓNHER",
         "logo": {
             "calendar": "Logotipe Calendar",
-            "desktopPreviewThumbnail": "Vinheta d'apercebut del burèu",
             "googleLogo": "Logotipe Google",
             "logoDeepLinking": "Logotipe Jitsi meet",
             "microsoftLogo": "Logotipe Microsoft",

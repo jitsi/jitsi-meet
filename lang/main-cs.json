@@ -500,9 +500,6 @@
         "title": "Vložit toto setkání"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Vaše volba: {{rating}}"
-        },
         "average": "Průměrná",
         "bad": "Špatná",
         "detailsLabel": "Řekněte nám o tom víc.",
@@ -1503,7 +1500,6 @@
         "join": "VYTVOŘIT / PŘIPOJIT",
         "logo": {
             "calendar": "Logo kalendáře",
-            "desktopPreviewThumbnail": "Náhled zobrazení plochy",
             "googleLogo": "Google Logo",
             "logoDeepLinking": "Jitsi meet logo",
             "microsoftLogo": "Microsoft logo",

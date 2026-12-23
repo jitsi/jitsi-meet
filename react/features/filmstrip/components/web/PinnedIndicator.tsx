@@ -20,8 +20,7 @@ interface IProps {
     iconSize: number;
 
     /**
-     * The participant id who we want to render the raised hand indicator
-     * for.
+     * The id of the participant whose pin indicator is rendered.
      */
     participantId: string;
 
@@ -45,7 +44,8 @@ const useStyles = makeStyles()(() => {
 });
 
 /**
- * Thumbnail badge showing that the participant would like to speak.
+ * Thumbnail badge showing that the participant is pinned: to the stage when the stage filmstrip is available,
+ * otherwise to the large video.
  *
  * @returns {ReactElement}
  */
@@ -55,10 +55,12 @@ const PinnedIndicator = ({
     tooltipPosition
 }: IProps) => {
     const stageFilmstrip = useSelector(isStageFilmstripAvailable);
-    const pinned = useSelector((state: IReduxState) => getParticipantById(state, participantId))?.pinned;
-    const activePinnedParticipants: Array<{ participantId: string; pinned?: boolean; }>
-        = useSelector(getPinnedActiveParticipants);
-    const isPinned = activePinnedParticipants.find(p => p.participantId === participantId);
+    const pinned = useSelector((state: IReduxState) => getParticipantById(state, participantId)?.pinned);
+
+    // Select only whether this participant is pinned, not the list: the list changes whenever any participant is
+    // pinned or unpinned, which would re-render the indicator of every thumbnail.
+    const isPinned = useSelector((state: IReduxState) =>
+        getPinnedActiveParticipants(state).some(p => p.participantId === participantId));
     const { classes: styles } = useStyles();
 
     if ((stageFilmstrip && !isPinned) || (!stageFilmstrip && !pinned)) {

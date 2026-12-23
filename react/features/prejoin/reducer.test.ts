@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
-import { SET_PREJOIN_DEVICE_ERRORS } from './actionTypes';
+import { SET_PREJOIN_AUDIO_CHOICE, SET_PREJOIN_DEVICE_ERRORS } from './actionTypes';
+import { PrejoinAudio } from './constants';
 import './reducer';
 
 vi.mock('../base/redux/PersistenceRegistry', () => ({ default: { register: vi.fn() } }));
@@ -41,5 +42,14 @@ describe('prejoin device status', () => {
         [ 'no errors', {}, 'prejoin.lookGood' ]
     ])('names the problem for %s', (_, errors, text) => {
         expect(statusFor(errors)).toBe(text);
+    });
+});
+
+describe('prejoin audio choice', () => {
+    it('stores the audio chosen', () => {
+        const reducer = ReducerRegistry.combineReducers();
+        const state = reducer(undefined, { type: SET_PREJOIN_AUDIO_CHOICE, value: PrejoinAudio.DIAL_IN });
+
+        expect(state['features/prejoin'].audioChoice).toBe(PrejoinAudio.DIAL_IN);
     });
 });

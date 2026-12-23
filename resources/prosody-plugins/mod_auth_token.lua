@@ -13,6 +13,10 @@ if token_util == nil then
     return;
 end
 
+-- With allow_empty_token = true, a client with no token can log in. A token
+-- that the client sends is still verified.
+token_util:set_allow_empty_token(module:get_option_boolean("allow_empty_token", false));
+
 module:depends("jitsi_session");
 
 local measure_pre_fetch_fail = module:measure('pre_fetch_fail', 'counter');

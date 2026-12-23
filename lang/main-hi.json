@@ -583,9 +583,6 @@
         "title": "इस बैठक को एम्बेड करें"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "आपकी पसंद: {{rating}}"
-        },
         "average": "औसत",
         "bad": "बुरा",
         "detailsLabel": "इसके बारे में अधिक बताएं।",
@@ -1707,7 +1704,6 @@
         "join": "बनाये / जुड़े ",
         "logo": {
             "calendar": "कैलेंडर लोगो",
-            "desktopPreviewThumbnail": "डेस्कटॉप पूर्वावलोकन थंबनेल",
             "googleLogo": "Google लोगो",
             "logoDeepLinking": "Jitsi meet लोगो",
             "microsoftLogo": "Microsoft लोगो",

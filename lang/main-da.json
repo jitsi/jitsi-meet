@@ -551,9 +551,6 @@
         "title": "Indlejr dette møde"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Dit valg: {{rating}}"
-        },
         "average": "Gennemsnit",
         "bad": "Dårligt",
         "detailsLabel": "Fortæl os mere om det.",
@@ -1627,7 +1624,6 @@
         "join": "Opret / Deltag",
         "logo": {
             "calendar": "Kalenderlogo",
-            "desktopPreviewThumbnail": "Desktop preview miniaturebillede",
             "googleLogo": "Google Logo",
             "logoDeepLinking": "Jitsi Meet logo",
             "microsoftLogo": "Microsoft Logo",

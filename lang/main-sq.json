@@ -556,9 +556,6 @@
         "title": "Trupëzojeni këtë takim"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Zgjedhja juaj: {{rating}}"
-        },
         "average": "Çka",
         "bad": "I dobët",
         "detailsLabel": "Na thoni më tepër rreth tij.",
@@ -1635,7 +1632,6 @@
         "join": "KRIJONI / MERRNI PJESË",
         "logo": {
             "calendar": "Stemë kalendari",
-            "desktopPreviewThumbnail": "Miniaturë paraparjeje desktopi",
             "googleLogo": "Stemë Google-i",
             "logoDeepLinking": "Stemë “Jitsi meet”",
             "microsoftLogo": "Stemë Microsoft-i",

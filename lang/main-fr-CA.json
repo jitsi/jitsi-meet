@@ -539,9 +539,6 @@
         "title": "Intégrer cette réunion"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Votre choix: {{rating}}"
-        },
         "average": "Moyenne",
         "bad": "Mauvaise",
         "detailsLabel": "Dites-nous en plus.",
@@ -1614,7 +1611,6 @@
         "join": "CRÉER / REJOINDRE",
         "logo": {
             "calendar": "Logo Calendar",
-            "desktopPreviewThumbnail": "Miniature d'aperçu du bureau",
             "googleLogo": "Logo Google",
             "logoDeepLinking": "Logo Jitsi meet",
             "microsoftLogo": "Logo Microsoft",

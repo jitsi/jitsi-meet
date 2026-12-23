@@ -9,9 +9,10 @@ import { IconArrowUp } from '../../../base/icons/svg';
 import JitsiMeetJS from '../../../base/lib-jitsi-meet/_';
 import { IGUMPendingState } from '../../../base/media/types';
 import ToolboxButtonWithIcon from '../../../base/toolbox/components/web/ToolboxButtonWithIcon';
-import { toggleAudioSettings } from '../../../settings/actions.web';
+import { openSettingsDialog, toggleAudioSettings } from '../../../settings/actions.web';
 import AudioSettingsPopup from '../../../settings/components/web/audio/AudioSettingsPopup';
-import { getAudioSettingsVisibility } from '../../../settings/functions.web';
+import { SETTINGS_TABS } from '../../../settings/constants';
+import { getAudioSettingsVisibility, isSettingEnabled } from '../../../settings/functions.web';
 import { isAudioSettingsButtonDisabled } from '../../functions.web';
 
 import AudioMuteButton from './AudioMuteButton';
@@ -44,6 +45,11 @@ interface IProps extends WithTranslation {
     isDisabled: boolean;
 
     /**
+     * Whether the shortcut opens the Audio tab in a dialog on mobile web.
+     */
+    isMobile: boolean;
+
+    /**
      * Defines is popup is open.
      */
     isOpen: boolean;
@@ -60,8 +66,12 @@ interface IProps extends WithTranslation {
     onAudioOptionsClick: Function;
 
     /**
+     * Opens the Audio tab in the settings dialog.
+     */
+    onOpenAudioSettings: Function;
+
+    /**
      * Flag controlling the visibility of the button.
-     * AudioSettings popup is disabled on mobile browsers.
      */
     visible: boolean;
 }
@@ -105,7 +115,13 @@ class AudioSettingsButton extends Component<IProps> {
      * @returns {void}
      */
     _onClick(e?: React.MouseEvent) {
-        const { onAudioOptionsClick, isOpen } = this.props;
+        const { isMobile, isOpen, onAudioOptionsClick, onOpenAudioSettings } = this.props;
+
+        if (isMobile) {
+            onOpenAudioSettings();
+
+            return;
+        }
 
         if (isOpen) {
             e?.stopPropagation();
@@ -119,34 +135,38 @@ class AudioSettingsButton extends Component<IProps> {
      * @inheritdoc
      */
     override render() {
-        const { gumPending, hasPermissions, isDisabled, visible, isOpen, buttonKey, notifyMode, t } = this.props;
-        const settingsDisabled = !hasPermissions
-            || isDisabled
-            || !JitsiMeetJS.mediaDevices.isMultipleAudioInputSupported();
+        const { gumPending, hasPermissions, isDisabled, isMobile, visible, isOpen, buttonKey, notifyMode, t } = this.props;
+        const muteButton = (
+            <AudioMuteButton
+                buttonKey = { buttonKey }
+                notifyMode = { notifyMode } />
+        );
 
-        return visible ? (
-            <AudioSettingsPopup>
-                <ToolboxButtonWithIcon
-                    ariaControls = 'audio-settings-dialog'
-                    ariaExpanded = { isOpen }
-                    ariaHasPopup = { true }
-                    ariaLabel = { t('toolbar.audioSettings') }
-                    buttonKey = { buttonKey }
-                    icon = { IconArrowUp }
-                    iconDisabled = { settingsDisabled || gumPending !== IGUMPendingState.NONE }
-                    iconId = 'audio-settings-button'
-                    iconTooltip = { t('toolbar.audioSettings') }
-                    notifyMode = { notifyMode }
-                    onIconClick = { this._onClick }
-                    onIconKeyDown = { this._onEscClick }>
-                    <AudioMuteButton
-                        buttonKey = { buttonKey }
-                        notifyMode = { notifyMode } />
-                </ToolboxButtonWithIcon>
-            </AudioSettingsPopup>
-        ) : <AudioMuteButton
-            buttonKey = { buttonKey }
-            notifyMode = { notifyMode } />;
+        if (!visible) {
+            return muteButton;
+        }
+
+        const settingsDisabled = isDisabled || gumPending !== IGUMPendingState.NONE
+            || (!isMobile && (!hasPermissions || !JitsiMeetJS.mediaDevices.isMultipleAudioInputSupported()));
+        const settingsButton = (
+            <ToolboxButtonWithIcon
+                ariaControls = { isMobile ? undefined : 'audio-settings-dialog' }
+                ariaExpanded = { isMobile ? undefined : isOpen }
+                ariaHasPopup = { isMobile ? 'dialog' : true }
+                ariaLabel = { t('toolbar.audioSettings') }
+                buttonKey = { buttonKey }
+                icon = { IconArrowUp }
+                iconDisabled = { settingsDisabled }
+                iconId = 'audio-settings-button'
+                iconTooltip = { t('toolbar.audioSettings') }
+                notifyMode = { notifyMode }
+                onIconClick = { this._onClick }
+                onIconKeyDown = { isMobile ? undefined : this._onEscClick }>
+                { muteButton }
+            </ToolboxButtonWithIcon>
+        );
+
+        return isMobile ? settingsButton : <AudioSettingsPopup>{ settingsButton }</AudioSettingsPopup>;
     }
 }
 
@@ -160,18 +180,21 @@ function mapStateToProps(state: IReduxState) {
     const { permissions = { audio: false } } = state['features/base/devices'];
     const { isNarrowLayout } = state['features/base/responsive-ui'];
     const { gumPending } = state['features/base/media'].audio;
+    const isMobile = isMobileBrowser();
 
     return {
         gumPending,
         hasPermissions: permissions.audio,
         isDisabled: Boolean(isAudioSettingsButtonDisabled(state)),
+        isMobile,
         isOpen: Boolean(getAudioSettingsVisibility(state)),
-        visible: !isMobileBrowser() && !isNarrowLayout
+        visible: isMobile ? isSettingEnabled('devices') : !isNarrowLayout
     };
 }
 
 const mapDispatchToProps = {
-    onAudioOptionsClick: toggleAudioSettings
+    onAudioOptionsClick: toggleAudioSettings,
+    onOpenAudioSettings: () => openSettingsDialog(SETTINGS_TABS.AUDIO)
 };
 
 export default translate(connect(

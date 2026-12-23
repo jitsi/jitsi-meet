@@ -619,9 +619,6 @@
         "title": "جاسازی این جلسه"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "انتخاب شما: {{rating}}"
-        },
         "average": "میانگین",
         "bad": "بد",
         "detailsLabel": "دربارهٔ آن بیش‌تر به ما بگویید.",
@@ -1773,7 +1770,6 @@
         "join": "ایجاد / پیوستن",
         "logo": {
             "calendar": "نشان‌وارهٔ تقویم",
-            "desktopPreviewThumbnail": "تصویر بندانگشتی پیش‌نمایش میزکار",
             "googleLogo": "نشان‌وارهٔ گوگل",
             "logoDeepLinking": "نشان‌وارهٔ Jitsi Meet",
             "microsoftLogo": "نشان‌وارهٔ Microsoft",

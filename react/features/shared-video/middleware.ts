@@ -24,6 +24,7 @@ import {
     hideConfirmPlayingDialog,
     resetSharedVideoStatus,
     setAllowedUrlDomians,
+    setConfirmShowVideo,
     setSharedVideoStatus,
     showConfirmPlayingDialog,
     stopSharedVideo
@@ -89,10 +90,26 @@ MiddlewareRegistry.register(store => next => action => {
                     return;
                 }
 
+                const { pendingConfirm } = state['features/shared-video'];
+
                 if (isSharingStatus(sharedVideoStatus)) {
+                    // Only our start command makes us the owner. Any other command of ours that comes back while
+                    // we are not the owner was sent before we stopped the video, and must not start it again.
+                    if (!ownerId && localParticipantId === from && sharedVideoStatus !== PLAYBACK_START) {
+                        return;
+                    }
+
                     // confirmShowVideo is undefined the first time we receive
                     // when confirmShowVideo is false we ignore everything except stop that resets it
                     if (state['features/shared-video'].confirmShowVideo === false) {
+                        // Keep the asked video as its sharer plays it, to start it there once confirmed.
+                        if (pendingConfirm?.from === from && pendingConfirm.videoUrl === value
+                                && (pendingConfirm.attributes.state !== attributes.state
+                                    || pendingConfirm.attributes.time !== attributes.time
+                                    || pendingConfirm.attributes.muted !== attributes.muted)) {
+                            dispatch(setConfirmShowVideo(false, { ...pendingConfirm, attributes }));
+                        }
+
                         return;
                     }
 
@@ -107,21 +124,22 @@ MiddlewareRegistry.register(store => next => action => {
                             from
                         }, conference);
                     } else {
-                        dispatch(showConfirmPlayingDialog(getParticipantDisplayName(state, from), () => {
-
-                            handleSharingVideoStatus(store, value, {
-                                ...attributes,
-                                from
-                            }, conference);
-
-                            return true; // on mobile this is used to close the dialog
-                        }));
+                        dispatch(showConfirmPlayingDialog(getParticipantDisplayName(state, from), {
+                            attributes,
+                            conference,
+                            from,
+                            videoUrl: value
+                        }, video => handleSharingVideoStatus(store, video.videoUrl, {
+                            ...video.attributes,
+                            from: video.from
+                        }, video.conference)));
                     }
 
                     return;
                 }
 
-                if (sharedVideoStatus === 'stop') {
+                // Only the sharer of the asked video ends the request.
+                if (sharedVideoStatus === 'stop' && (!pendingConfirm || pendingConfirm.from === from)) {
                     if (state['features/shared-video'].confirmShowVideo === false) {
                         dispatch(showWarningNotification({
                             titleKey: 'dialog.shareVideoLinkStopped',
@@ -154,7 +172,7 @@ MiddlewareRegistry.register(store => next => action => {
     case PARTICIPANT_LEFT: {
         const state = getState();
         const conference = getCurrentConference(state);
-        const { ownerId: stateOwnerId, videoUrl: statevideoUrl } = state['features/shared-video'];
+        const { ownerId: stateOwnerId, pendingConfirm, videoUrl: statevideoUrl } = state['features/shared-video'];
 
         if (action.participant.id === stateOwnerId) {
             const videoParticipant = statevideoUrl ? getParticipantById(state, statevideoUrl) : undefined;
@@ -168,6 +186,12 @@ MiddlewareRegistry.register(store => next => action => {
                         fakeParticipant: FakeParticipant.SharedVideo
                     }));
                 }
+            });
+        } else if (action.participant.id === pendingConfirm?.from) {
+            // The sharer left before being answered, and nobody will stop the video for them.
+            batch(() => {
+                dispatch(hideConfirmPlayingDialog());
+                dispatch(resetSharedVideoStatus());
             });
         }
         break;

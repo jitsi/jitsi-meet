@@ -94,8 +94,10 @@ const ThumbnailTopIndicators = ({
     const _indicatorIconSize = NORMAL;
     const _connectionIndicatorAutoHideEnabled = Boolean(
         useSelector((state: IReduxState) => state['features/base/config'].connectionIndicators?.autoHide) ?? true);
+    const _connectionIndicatorConfigDisabled = Boolean(
+        useSelector((state: IReduxState) => state['features/base/config'].connectionIndicators?.disabled));
     const _connectionIndicatorDisabled = _isMobile || disableConnectionIndicator
-        || Boolean(useSelector((state: IReduxState) => state['features/base/config'].connectionIndicators?.disabled));
+        || _connectionIndicatorConfigDisabled;
     const showConnectionIndicator = isHovered || !_connectionIndicatorAutoHideEnabled;
     const isVirtualScreenshareParticipant = useSelector(
         (state: IReduxState) => isScreenShareParticipantById(state, participantId)

@@ -8,6 +8,8 @@ import Icon from '../../../../base/icons/components/Icon';
 import { IconCheck, IconCopy } from '../../../../base/icons/svg';
 import { copyText } from '../../../../base/util/copyText.web';
 
+const LIVE_STREAM_URL_ID = 'live-stream-url-sr-text';
+
 interface IProps extends WithTranslation {
 
     /**
@@ -46,6 +48,24 @@ function LiveStreamSection({ liveStreamViewURL, t }: IProps) {
     }
 
     /**
+     * KeyDown handler for accessibility.
+     *
+     * @param {React.KeyboardEventHandler<HTMLDivElement>} e - The key event to handle.
+     *
+     * @returns {void}
+     */
+    function onKeyDown(e: React.KeyboardEvent) {
+        if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (!e.repeat) {
+                onClick();
+            }
+        }
+    }
+
+    /**
      * Hover handler for the element.
      *
      * @returns {void}
@@ -75,7 +95,7 @@ function LiveStreamSection({ liveStreamViewURL, t }: IProps) {
             return (
                 <>
                     <div className = 'invite-more-dialog stream-text selected'>
-                        {t('addPeople.linkCopied')}
+                        <span role = { 'alert' }>{t('addPeople.linkCopied')}</span>
                     </div>
                     <Icon src = { IconCheck } />
                 </>
@@ -96,12 +116,24 @@ function LiveStreamSection({ liveStreamViewURL, t }: IProps) {
         <>
             <span>{t('addPeople.shareStream')}</span>
             <div
+                aria-describedby = { LIVE_STREAM_URL_ID }
+                aria-label = { t('addPeople.copyStream') }
                 className = { `invite-more-dialog stream${isClicked ? ' clicked' : ''}` }
+                onBlur = { onHoverOut }
                 onClick = { onClick }
+                onFocus = { onHoverIn }
+                onKeyDown = { onKeyDown }
                 onMouseOut = { onHoverOut }
-                onMouseOver = { onHoverIn }>
+                onMouseOver = { onHoverIn }
+                role = 'button'
+                tabIndex = { 0 }>
                 { renderLinkContent() }
             </div>
+            <span
+                className = 'sr-only'
+                id = { LIVE_STREAM_URL_ID }>
+                { liveStreamViewURL }
+            </span>
             <div className = 'invite-more-dialog separator' />
         </>
     );

@@ -1,21 +1,33 @@
 import { differenceWith, isEqual } from 'lodash-es';
 
 import { IStore } from '../app/types';
-import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import {
+    CONFERENCE_FAILED,
+    CONFERENCE_JOIN_IN_PROGRESS,
+    CONFERENCE_LEFT,
+    CONFERENCE_WILL_LEAVE
+} from '../base/conference/actionTypes';
+import { getCurrentConference } from '../base/conference/functions';
 import { PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import { pinParticipant } from '../base/participants/actions';
 import { getParticipantById, getPinnedParticipant } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
-import { updateSettings } from '../base/settings/actions';
-import { addStageParticipant, removeStageParticipant, setFilmstripVisible } from '../filmstrip/actions';
+import { addStageParticipant, setFilmstripVisible, togglePinStageParticipant } from '../filmstrip/actions';
+import { getPinnedActiveParticipants } from '../filmstrip/functions';
 import { setTileView } from '../video-layout/actions.any';
 
 import {
+    setFollowMeMaxStageParticipants,
     setFollowMeModerator,
     setFollowMeState
 } from './actions';
 import { FOLLOW_ME_COMMAND } from './constants';
-import { isFollowMeActive } from './functions';
+import {
+    IPinnedStageParticipant,
+    isFollowMeActive,
+    parseMaxStageParticipants,
+    parsePinnedStageParticipants
+} from './functions';
 import logger from './logger';
 
 import './subscriber';
@@ -62,6 +74,18 @@ MiddlewareRegistry.register(store => next => action => {
             FOLLOW_ME_COMMAND, ({ attributes }: any, id: string) => {
                 _onFollowMeCommand(attributes, id, store);
             });
+        break;
+    }
+    case CONFERENCE_FAILED:
+    case CONFERENCE_LEFT:
+    case CONFERENCE_WILL_LEAVE: {
+        const state = store.getState();
+        const currentConference = getCurrentConference(state);
+
+        if ((isFollowMeActive(state) || state['features/follow-me'].maxStageParticipants !== undefined)
+            && (!action.conference || !currentConference || action.conference === currentConference)) {
+            store.dispatch(setFollowMeModerator());
+        }
         break;
     }
     case PARTICIPANT_LEFT:
@@ -144,8 +168,23 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
     }
 
     const oldState = state['features/follow-me'].state || {};
+    let stageParticipants;
+    let nextState = attributes;
 
-    store.dispatch(setFollowMeState(attributes));
+    if (attributes.pinnedStageParticipants !== undefined) {
+        stageParticipants = parsePinnedStageParticipants(attributes.pinnedStageParticipants);
+
+        if (stageParticipants === undefined) {
+            logger.warn('Received invalid pinnedStageParticipants in follow-me command',
+                attributes.pinnedStageParticipants);
+            nextState = {
+                ...attributes,
+                pinnedStageParticipants: oldState.pinnedStageParticipants
+            };
+        }
+    }
+
+    store.dispatch(setFollowMeState(nextState));
 
     // XMPP will translate all booleans to strings, so explicitly check against
     // the string form of the boolean {@code true}.
@@ -181,30 +220,42 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
         store.dispatch(pinParticipant(null));
     }
 
-    if (attributes.pinnedStageParticipants !== undefined) {
-        const stageParticipants = JSON.parse(attributes.pinnedStageParticipants);
-        let oldStageParticipants = [];
+    if (attributes.maxStageParticipants !== undefined
+        && oldState.maxStageParticipants !== attributes.maxStageParticipants) {
+        const maxStageParticipants = parseMaxStageParticipants(attributes.maxStageParticipants);
 
-        if (oldState.pinnedStageParticipants !== undefined) {
-            oldStageParticipants = JSON.parse(oldState.pinnedStageParticipants);
+        if (maxStageParticipants === undefined) {
+            logger.warn('Received invalid maxStageParticipants in follow-me command',
+                attributes.maxStageParticipants);
+        } else if (store.getState()['features/follow-me'].maxStageParticipants !== maxStageParticipants) {
+            store.dispatch(setFollowMeMaxStageParticipants(maxStageParticipants));
         }
+    } else if (attributes.maxStageParticipants === undefined
+        && oldState.maxStageParticipants !== undefined
+        && store.getState()['features/follow-me'].maxStageParticipants !== undefined) {
+        store.dispatch(setFollowMeMaxStageParticipants(undefined));
+    }
+
+    if (stageParticipants !== undefined) {
+        const oldStageParticipants = parsePinnedStageParticipants(oldState.pinnedStageParticipants) ?? [];
 
         if (!isEqual(stageParticipants, oldStageParticipants)) {
             const toRemove = differenceWith(oldStageParticipants, stageParticipants, isEqual);
             const toAdd = differenceWith(stageParticipants, oldStageParticipants, isEqual);
 
-            toRemove.forEach((p: { participantId: string; }) =>
-                store.dispatch(removeStageParticipant(p.participantId)));
-            toAdd.forEach((p: { participantId: string; }) =>
-                store.dispatch(addStageParticipant(p.participantId, true)));
-        }
-    }
+            // Take the participants off the stage as the moderator did: unpinning keeps the active speaker on the
+            // stage, unpinned, until it stops speaking.
+            toRemove.forEach(({ participantId }) => {
+                const pinnedLocally = getPinnedActiveParticipants(store.getState())
+                    .some((p: IPinnedStageParticipant) => p.participantId === participantId);
 
-    if (attributes.maxStageParticipants !== undefined
-        && oldState.maxStageParticipants !== attributes.maxStageParticipants) {
-        store.dispatch(updateSettings({
-            maxStageParticipants: Number(attributes.maxStageParticipants)
-        }));
+                // An already unpinned participant is managed by the local stage timer.
+                if (pinnedLocally) {
+                    store.dispatch(togglePinStageParticipant(participantId));
+                }
+            });
+            toAdd.forEach(p => store.dispatch(addStageParticipant(p.participantId, true)));
+        }
     }
 }
 

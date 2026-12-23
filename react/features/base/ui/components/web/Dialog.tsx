@@ -110,22 +110,26 @@ const Dialog = ({
     }, [ onCancel ]);
 
     const submit = useCallback(() => {
-        if ((document.activeElement && !operatesWithEnterKey(document.activeElement)) || !document.activeElement) {
-            !disableAutoHideOnSubmit && dispatch(hideDialog());
-            onSubmit?.();
+        !disableAutoHideOnSubmit && dispatch(hideDialog());
+        onSubmit?.();
+    }, [ disableAutoHideOnSubmit, onSubmit ]);
+
+    const onEnter = useCallback(() => {
+        if (!document.activeElement || !operatesWithEnterKey(document.activeElement)) {
+            submit();
         }
-    }, [ onSubmit ]);
+    }, [ submit ]);
 
     return (
         <BaseDialog
             className = { className }
             description = { description }
             disableBackdropClose = { disableBackdropClose }
-            disableEnter = { disableEnter }
+            disableEnter = { disableEnter || ok.disabled }
             disableEscape = { disableEscape }
             onClose = { onClose }
             size = { size }
-            submit = { submit }
+            submit = { onEnter }
             testId = { testId }
             title = { title }
             titleKey = { titleKey }>

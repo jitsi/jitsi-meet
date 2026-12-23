@@ -499,9 +499,6 @@
         "title": "Bu toplantıyı yerleştir"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Seçiminiz: {{rating}}"
-        },
         "average": "Orta",
         "bad": "Kötü",
         "detailsLabel": "Bize daha fazla bilgi verin.",
@@ -1492,7 +1489,6 @@
         "join": "KATIL",
         "logo": {
             "calendar": "Takvim logo",
-            "desktopPreviewThumbnail": "Masaüstü önizleme küçük resmi",
             "googleLogo": "Google Logo",
             "logoDeepLinking": "Jitsi meet logo",
             "microsoftLogo": "Microsoft logo",

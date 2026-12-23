@@ -500,9 +500,6 @@
         "title": "Bygg inn dette møtet"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Ditt valg: {{rating}}"
-        },
         "average": "Gjennomsnittlig",
         "bad": "Dårlig",
         "detailsLabel": "Fortell oss mer om det.",
@@ -1504,7 +1501,6 @@
         "join": "OPPRETT / BLI MED",
         "logo": {
             "calendar": "Kalenderlogo",
-            "desktopPreviewThumbnail": "Forhåndsvisningsminiatyr for skrivebord",
             "googleLogo": "Google-logo",
             "logoDeepLinking": "Jitsi Meet-logo",
             "microsoftLogo": "Microsoft-logo",

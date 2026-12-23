@@ -554,9 +554,6 @@
         "title": "Upota tämä kokous"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Valintasi: {{rating}}"
-        },
         "average": "Keskiverto",
         "bad": "Huono",
         "detailsLabel": "Kerro lisää.",
@@ -1632,7 +1629,6 @@
         "join": "LIITY",
         "logo": {
             "calendar": "Kalenterin logo",
-            "desktopPreviewThumbnail": "Työpöydän esikatselun pikkukuva",
             "googleLogo": "Googlen logo",
             "logoDeepLinking": "Jitsi meet -logo",
             "microsoftLogo": "Microsoftin logo",
