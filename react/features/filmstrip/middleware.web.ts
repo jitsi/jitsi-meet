@@ -6,7 +6,8 @@ import { IReduxState, IStore } from '../app/types';
 import {
     DOMINANT_SPEAKER_CHANGED,
     PARTICIPANT_JOINED,
-    PARTICIPANT_LEFT
+    PARTICIPANT_LEFT,
+    PARTICIPANT_UPDATED
 } from '../base/participants/actionTypes';
 import {
     getDominantSpeakerParticipant,
@@ -191,6 +192,17 @@ MiddlewareRegistry.register(store => next => action => {
         }
 
         updateRemoteParticipants(store, false, action.participant?.id);
+        break;
+    }
+    case PARTICIPANT_UPDATED: {
+        const { sortedRemoteParticipants } = store.getState()['features/base/participants'];
+
+        result = next(action);
+
+        // A name change can move the participant in the list.
+        if (store.getState()['features/base/participants'].sortedRemoteParticipants !== sortedRemoteParticipants) {
+            updateRemoteParticipants(store);
+        }
         break;
     }
     case SETTINGS_UPDATED: {
