@@ -11,6 +11,7 @@ setTestProperties(__filename, {
 const PANE_SELECTOR = '#participants-pane';
 const SEARCH_INPUT_SELECTOR = 'input[placeholder="Search participants"]';
 const MUTE_EVERYONE_SELECTOR = 'button=Mute everyone';
+const AUDIO_MODERATION_OPTION_SELECTOR = 'div=Unmute themselves';
 
 describe('Participants pane', () => {
     it('joining the meeting', async () => {
@@ -61,11 +62,14 @@ describe('Participants pane', () => {
         const { p1, p2 } = ctx;
         const pane = p1.getParticipantsPane();
 
+        await pane.waitForMuteAudioAction(p2);
         await pane.muteAudio(p2);
         await pane.assertAudioMuteIconIsDisplayed(p2);
 
-        await pane.clickContextMenuButton();
         await p1.driver.$(MUTE_EVERYONE_SELECTOR).waitForDisplayed({ timeout: 3000 });
+        await pane.clickContextMenuButton();
+        await p1.driver.$(AUDIO_MODERATION_OPTION_SELECTOR).waitForDisplayed({ timeout: 3000 });
+        await p1.driver.keys(Key.Escape);
     });
 
     it('closes the participants pane', async () => {
