@@ -103,6 +103,17 @@ export function formatTimestamp(timestamp: number): string {
 }
 
 /**
+ * Tells whether a drag carries files, as opposed to text or a link dragged from a page. Only the types of the
+ * dragged data can be read before the drop, so this checks those.
+ *
+ * @param {Object | null} dataTransfer - The data of the drag event.
+ * @returns {boolean}
+ */
+export function isFileDrag(dataTransfer?: { types?: ArrayLike<string>; } | null): boolean {
+    return Boolean(dataTransfer?.types && Array.from(dataTransfer.types).includes('Files'));
+}
+
+/**
  * Processes a list of files for upload.
  *
  * @param {FileList|File[]} fileList - The list of files to process.

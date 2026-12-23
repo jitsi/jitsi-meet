@@ -16,7 +16,7 @@ import { openChatTab } from '../../../chat/actions.web';
 import Chat from '../../../chat/components/web/Chat';
 import { ChatTabs } from '../../../chat/constants';
 import CustomPanel from '../../../custom-panel/components/web/CustomPanel';
-import { isFileUploadingEnabled, processFiles } from '../../../file-sharing/functions.any';
+import { isFileDrag, isFileUploadingEnabled, processFiles } from '../../../file-sharing/functions.any';
 import MainFilmstrip from '../../../filmstrip/components/web/MainFilmstrip';
 import ScreenshareFilmstrip from '../../../filmstrip/components/web/ScreenshareFilmstrip';
 import StageFilmstrip from '../../../filmstrip/components/web/StageFilmstrip';
@@ -498,19 +498,33 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
     const isFileUploadEnabled = useSelector(isFileUploadingEnabled);
     const isOnPrejoin = useSelector(isPrejoinPageVisible);
 
+    // Text or a link dragged over the meeting is not an upload, so it keeps the browser's own behaviour, such as
+    // dropping into the chat input, and does not open the Files tab.
     const handleDragEnter = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
         setIsDragging(true);
     }, []);
 
     const handleDragLeave = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
         setIsDragging(false);
     }, []);
 
     const handleDragOver = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
 
@@ -525,6 +539,10 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
     }, [ dispatch, isDragging, isFileUploadEnabled, isOnPrejoin ]);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
         setIsDragging(false);
