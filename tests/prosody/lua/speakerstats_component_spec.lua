@@ -679,16 +679,16 @@ describe('occupant_joined', function()
 
     -- Adds an occupant with the given id to the room and runs the join handler for it.
     -- Returns the occupant, and the table that the handler encoded for it (nil when it sent nothing).
-    local function join(id)
+    local function join(id, context_user, nick)
         local occupant = {
             jid = id .. '@test.example.com/res',
             bare_jid = id .. '@test.example.com',
-            nick = ROOM_JID .. '/' .. id,
+            nick = ROOM_JID .. '/' .. (nick or id),
         }
         room.occupants[occupant.jid] = occupant
 
         local before = #encoded
-        occupant_joined({ room = room, occupant = occupant, origin = {} })
+        occupant_joined({ room = room, occupant = occupant, origin = { jitsi_meet_context_user = context_user } })
 
         return occupant, encoded[before + 1]
     end
@@ -719,6 +719,14 @@ describe('occupant_joined', function()
                 get_child = function(_, name) return name == 'speakerstats' and child or nil end,
             },
         })
+    end
+
+    local function leave(occupant)
+        occupant.get_presence = function()
+            return { get_child_text = function() return 'Name' end }
+        end
+        occupant_leaving({ room = room, occupant = occupant })
+        room.occupants[occupant.jid] = nil
     end
 
     local function new_room()
@@ -850,6 +858,80 @@ describe('occupant_joined', function()
         assert.same({}, payload.users['sender01'].faceLandmarks)
     end)
 
+    describe('when an occupant joins again', function()
+
+        it('sends the returning occupant its speaking time under the new nick', function()
+            local sender = join('sender01')
+
+            send_dominant_speaker(sender)
+            set_clock(5000)
+            leave(sender)
+
+            local _, payload = join('sender01', nil, 'newnick01')
+
+            assert.is_nil(payload.users['sender01'])
+            assert.equal(5000, payload.users['newnick01'].totalDominantSpeakerTime)
+        end)
+
+        it('keeps the speaking time and the face landmarks', function()
+            local sender = join('sender01')
+
+            send_dominant_speaker(sender)
+            send_face_landmarks(sender, 1)
+            set_clock(5000)
+            leave(sender)
+
+            join('sender01', nil, 'newnick01')
+
+            local _, payload = join('joiner02')
+
+            assert.equal(5000, payload.users['newnick01'].totalDominantSpeakerTime)
+            assert.equal(1, #payload.users['newnick01'].faceLandmarks)
+            assert.is_nil(payload.users['sender01'])
+        end)
+
+        it('does not count the time that it was away as speaking time', function()
+            local sender = join('sender01')
+
+            send_dominant_speaker(sender)
+            set_clock(2000)
+            leave(sender)
+            set_clock(9000)
+
+            local rejoined = join('sender01')
+
+            assert.is_false(room.speakerStats[rejoined.jid]:isDominantSpeaker())
+            assert.equal(2000, room.speakerStats[rejoined.jid].totalDominantSpeakerTime)
+        end)
+
+        it('starts with empty stats for another context user', function()
+            local sender = join('sender01', { id = 'user-a' })
+
+            send_dominant_speaker(sender)
+            send_face_landmarks(sender, 1)
+            set_clock(5000)
+            leave(sender)
+
+            local rejoined = join('sender01', { id = 'user-b' })
+
+            assert.equal(0, room.speakerStats[rejoined.jid].totalDominantSpeakerTime)
+            assert.equal(0, room.speakerStats[rejoined.jid].faceLandmarks:count())
+        end)
+
+        it('starts with empty stats when only one of the joins has a context user', function()
+            local sender = join('sender01')
+
+            send_dominant_speaker(sender)
+            set_clock(5000)
+            leave(sender)
+
+            local rejoined = join('sender01', { id = 'user-b' })
+
+            assert.equal(0, room.speakerStats[rejoined.jid].totalDominantSpeakerTime)
+        end)
+
+    end)
+
     describe('with a faceLandmarks_history_size of 1', function()
 
         before_each(function()
@@ -897,3 +979,40 @@ describe('occupant_joined', function()
     end)
 
 end) -- occupant_joined
+
+describe('hooks', function()
+    local hooks
+
+    before_each(function()
+        hooks = {}
+        util_stub.process_host_module = function(host, callback)
+            local host_module = {
+                host = host,
+                hook = function(_, event, _, priority)
+                    hooks[#hooks + 1] = { host = host, event = event, priority = priority }
+                end,
+            }
+            prosody.hosts[host] = { modules = { muc = {} } }
+            callback(host_module, host)
+        end
+        reload_module()
+    end)
+
+    after_each(function()
+        util_stub.process_host_module = function() end
+        reload_module()
+    end)
+
+    it('handles a leave before the rate limit of mod_muc_rate_limit, which runs at 0 and can stop it', function()
+        local found = 0
+
+        for _, hook in ipairs(hooks) do
+            if hook.event == 'muc-occupant-pre-leave' then
+                found = found + 1
+                assert.is_true(hook.priority > 0)
+            end
+        end
+
+        assert.equal(2, found)
+    end)
+end)

@@ -291,6 +291,14 @@ function breakout_room_created(event)
     room.speakerStats.sessionId = main_room._data.meetingId;
 end
 
+local function is_same_context_user(first, second)
+    if first == nil or second == nil then
+        return first == second;
+    end
+
+    return first.id == second.id;
+end
+
 -- Create SpeakerStats object for the joined user
 function occupant_joined(event)
     local occupant, room, stanza = event.occupant, event.room, event.stanza;
@@ -305,6 +313,16 @@ function occupant_joined(event)
     local nick = jid_resource(occupant.nick);
 
     if room.speakerStats then
+        local context_user = event.origin and event.origin.jitsi_meet_context_user or nil;
+        local previous = room.speakerStats[occupant.jid];
+
+        if type(previous) == 'table' and is_same_context_user(previous.context_user, context_user) then
+            previous:setDominantSpeaker(false, false);
+            previous.nick = nick;
+        else
+            room.speakerStats[occupant.jid] = new_SpeakerStats(nick, context_user);
+        end
+
         -- lets send the current speaker stats to that user, so he can update
         -- its local stats
         if next(room.speakerStats) ~= nil then
@@ -352,9 +370,6 @@ function occupant_joined(event)
                 end
             end
         end
-
-        local context_user = event.origin and event.origin.jitsi_meet_context_user or nil;
-        room.speakerStats[occupant.jid] = new_SpeakerStats(nick, context_user);
     end
 end
 
@@ -404,7 +419,7 @@ function process_main_muc_loaded(main_muc, host_module)
     module:log("info", "Main muc service %s", main_muc_service)
     host_module:hook("muc-room-created", room_created, -1);
     host_module:hook("muc-occupant-joined", occupant_joined, -1);
-    host_module:hook("muc-occupant-pre-leave", occupant_leaving, -1);
+    host_module:hook("muc-occupant-pre-leave", occupant_leaving, 1); -- mod_muc_rate_limit handles it at 0 and can stop it
     host_module:hook("muc-room-destroyed", room_destroyed, 1); -- prosody handles it at 0
 end
 
@@ -413,7 +428,7 @@ function process_breakout_muc_loaded(breakout_muc, host_module)
     module:log("info", "Hook to muc events on %s", host_module.host);
     host_module:hook("muc-room-created", breakout_room_created, -1);
     host_module:hook("muc-occupant-joined", occupant_joined, -1);
-    host_module:hook("muc-occupant-pre-leave", occupant_leaving, -1);
+    host_module:hook("muc-occupant-pre-leave", occupant_leaving, 1); -- mod_muc_rate_limit handles it at 0 and can stop it
     host_module:hook("muc-room-destroyed", room_destroyed, 1); -- prosody handles it at 0
 end
 
