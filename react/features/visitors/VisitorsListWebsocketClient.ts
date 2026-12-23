@@ -46,6 +46,10 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             deltaCallback: (updates: Array<{ n: string; r: string; s: string; }>) => void,
             token: string | undefined,
             connectCallback?: () => void) {
+        // The previous client is detached synchronously, so there is no need to wait for it to close.
+        this.disconnect();
+        this.retriesCount = 0;
+
         const client = new Client({
             brokerURL: queueServiceURL,
             forceBinaryWSFrames: true,
@@ -86,6 +90,8 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             if (this.stompClient !== client) {
                 return;
             }
+
+            this.retriesCount = 0;
 
             logger.debug('Connected to visitors list websocket');
             connectCallback?.();

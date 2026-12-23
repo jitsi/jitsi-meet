@@ -60,6 +60,10 @@ export class WebsocketClient {
             callback: (response: StateResponse | VisitorResponse) => void,
             token: string | undefined,
             connectCallback?: () => void): void {
+        // The previous client is detached synchronously, so there is no need to wait for it to close.
+        this.disconnect();
+        this.retriesCount = 0;
+
         const client = new Client({
             brokerURL: queueServiceURL,
             forceBinaryWSFrames: true,
