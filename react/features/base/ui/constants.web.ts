@@ -137,11 +137,6 @@ export const commonStyles = (theme: Theme) => {
             height: '400px',
             width: '375px',
 
-            '.prejoin-dialog--small': {
-                height: 300,
-                width: 400
-            },
-
             '.prejoin-dialog-label': {
                 fontSize: '1rem',
                 lineHeight: '1.5rem'
@@ -156,19 +151,6 @@ export const commonStyles = (theme: Theme) => {
                 height: '24px',
                 marginRight: theme.spacing(2),
                 width: '24px'
-            },
-
-            '.prejoin-dialog-container': {
-                alignItems: 'center',
-                background: 'rgba(0,0,0,0.6)',
-                display: 'flex',
-                height: '100dvh',
-                justifyContent: 'center',
-                left: 0,
-                position: 'absolute' as const,
-                top: 0,
-                width: '100vw',
-                zIndex: 3
             },
 
             '.prejoin-dialog-flag': {

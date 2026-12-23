@@ -1,4 +1,4 @@
-import React, { ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import React, { ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { FocusOn } from 'react-focus-on';
 import { useTranslation } from 'react-i18next';
 import { keyframes } from 'tss-react';
@@ -165,11 +165,19 @@ const BaseDialog = ({
 
     // Dialogs are often opened from a popover menu which closes right after the dialog opens, so by the time the
     // dialog closes the element which opened it is gone. Remember the popover's trigger to return the focus to it.
-    const [ popoverTrigger ] = useState(() => getPopoverTrigger(document.activeElement));
+    // Otherwise remember the focused element itself: content which focuses itself when it mounts does so before the
+    // focus lock is activated, and the lock would take it for the opener.
+    const [ returnTarget ] = useState(() => getPopoverTrigger(document.activeElement) ?? document.activeElement);
+    const dialogRef = useRef<HTMLDivElement | null>(null);
+
+    // Keep the element when the dialog unmounts, as the focus is returned after the refs are cleared.
+    const setDialogRef = useCallback((element: HTMLDivElement | null) => {
+        dialogRef.current = element ?? dialogRef.current;
+    }, []);
 
     const returnFocus = useCallback((opener: Element) => {
         // The focus lock may get activated only after the popover has closed, in which case it saw the body as focused.
-        if (!popoverTrigger || (opener.isConnected && opener !== document.body)) {
+        if (opener.isConnected && opener !== document.body && !dialogRef.current?.contains(opener)) {
             // If we return the focus to an element outside the viewport the page will scroll to
             // this element which in our case is undesirable and the element is outside of the
             // viewport on purpose (to be hidden). For example if we return the focus to the toolbox
@@ -183,10 +191,12 @@ const BaseDialog = ({
         // lock still handles focus events, so it would pull the focus back. Defer it the same way react-focus-lock
         // defers its own return focus.
         Promise.resolve().then(
-            () => isElementInTheViewport(popoverTrigger) && popoverTrigger.focus({ preventScroll: true }));
+            () => returnTarget instanceof HTMLElement
+                && isElementInTheViewport(returnTarget)
+                && returnTarget.focus({ preventScroll: true }));
 
         return false;
-    }, [ popoverTrigger ]);
+    }, [ returnTarget ]);
 
     const onBackdropClick = useCallback(() => {
         !disableBackdropClose && onClose?.();
@@ -222,6 +232,7 @@ const BaseDialog = ({
                     aria-modal = { true }
                     className = { cx(classes.modal, isUnmounting && 'unmount', size, className) }
                     data-autofocus = { true }
+                    ref = { setDialogRef }
                     role = 'dialog'
                     tabIndex = { -1 }>
                     {children}

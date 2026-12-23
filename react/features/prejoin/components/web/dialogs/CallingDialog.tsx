@@ -72,9 +72,11 @@ function CallingDialog(props: IProps) {
                     src = { IconCloseLarge }
                     tabIndex = { 0 } />
             </div>
-            <Label className = 'prejoin-dialog-calling-label'>
-                {t(status)}
-            </Label>
+            <div role = 'status'>
+                <Label className = 'prejoin-dialog-calling-label'>
+                    {t(status)}
+                </Label>
+            </div>
             <Avatar size = { 72 } />
             <div className = 'prejoin-dialog-calling-number'>{number}</div>
         </div>

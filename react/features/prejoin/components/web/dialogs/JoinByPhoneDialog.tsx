@@ -1,7 +1,8 @@
-import React, { PureComponent } from 'react';
+import React, { PureComponent, createRef } from 'react';
 import { connect } from 'react-redux';
 
 import { IReduxState } from '../../../../app/types';
+import BaseDialog from '../../../../base/ui/components/web/BaseDialog';
 import { updateDialInNumbers } from '../../../../invite/actions.web';
 import { getConferenceId, getDefaultDialInNumber } from '../../../../invite/functions';
 import {
@@ -97,6 +98,11 @@ type State = {
  */
 class JoinByPhoneDialog extends PureComponent<IProps, State> {
     /**
+     * The element which wraps the current step.
+     */
+    _contentRef = createRef<HTMLDivElement>();
+
+    /**
      * Initializes a new {@code JoinByPhoneDialog} instance.
      *
      * @param {IProps} props - The props of the component.
@@ -169,6 +175,22 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
     }
 
     /**
+     * Implements React's {@link Component#componentDidUpdate()}. The control that switches to another step is removed
+     * with its step, which would drop the focus, so move it to the dialog, whose name describes the new step.
+     *
+     * @inheritdoc
+     */
+    override componentDidUpdate(_prevProps: IProps, prevState: State) {
+        const { isCalling, showDialIn, showDialOut } = this.state;
+
+        if (isCalling !== prevState.isCalling
+                || showDialIn !== prevState.showDialIn
+                || showDialOut !== prevState.showDialOut) {
+            this._contentRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
+        }
+    }
+
+    /**
      * Implements React's {@link Component#render()}.
      *
      * @inheritdoc
@@ -190,13 +212,21 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
             _showDialOutDialog
         } = this;
         const { isCalling, showDialOut, showDialIn } = this.state;
-        const className = isCalling
-            ? 'prejoin-dialog prejoin-dialog--small'
-            : 'prejoin-dialog';
+        let titleKey = 'prejoin.startWithPhone';
+
+        if (isCalling) {
+            titleKey = 'prejoin.calling';
+        } else if (showDialIn) {
+            titleKey = 'prejoin.dialInMeeting';
+        }
 
         return (
-            <div className = 'prejoin-dialog-container'>
-                <div className = { className }>
+            <BaseDialog
+                className = 'prejoin-dialog'
+                disableBackdropClose = { true }
+                onClose = { onClose }
+                titleKey = { titleKey }>
+                <div ref = { this._contentRef }>
                     {showDialOut && (
                         <DialOutDialog
                             onClose = { onClose }
@@ -219,7 +249,7 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
                             status = { dialOutStatus } />
                     )}
                 </div>
-            </div>
+            </BaseDialog>
         );
     }
 }
