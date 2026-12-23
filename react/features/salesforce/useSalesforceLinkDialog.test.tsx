@@ -170,4 +170,32 @@ describe('useSalesforceLinkDialog search', () => {
         expect(searchSalesforce).not.toHaveBeenCalled();
         expect(hook.searchResults).toBeNull();
     });
+
+    it('ignores a search that answers while a newer term is still waiting for debounce', async () => {
+        await type('ac');
+        await wait(500);
+        await type('zebra');
+        await wait(100);
+        await answer('ac', results('ac'));
+
+        expect(hook.searchResults).toBeNull();
+        expect(hook.isSearching).toBe(true);
+    });
+
+    it('ignores the failure of a search that answers while a newer term is still waiting for debounce', async () => {
+        await type('ac');
+        await wait(500);
+        await type('zebra');
+        await wait(100);
+        await fail('ac');
+
+        expect(hook.error).toBeNull();
+        expect(hook.isSearching).toBe(true);
+
+        await wait(400);
+        await answer('zebra', results('zebra'));
+
+        expect(hook.searchResults).toEqual(results('zebra'));
+        expect(hook.isSearching).toBe(false);
+    });
 });

@@ -77,8 +77,6 @@ export const useSalesforceLinkDialog = () => {
         }
     }, [ salesforceUrl, jwt, sessionId, t ]);
 
-    // Track if component is mounted
-    const isMounted = useRef(true);
     const latestSearchId = useRef(0);
 
     /**
@@ -98,14 +96,14 @@ export const useSalesforceLinkDialog = () => {
         try {
             const results = await searchSalesforce(salesforceUrl, jwt, query);
 
-            if (searchId !== latestSearchId.current || !isMounted.current) {
+            if (searchId !== latestSearchId.current) {
                 return;
             }
 
             setSearchResults(results);
             setError(null);
         } catch (err: any) {
-            if (searchId !== latestSearchId.current || !isMounted.current) {
+            if (searchId !== latestSearchId.current) {
                 return;
             }
 
@@ -113,7 +111,7 @@ export const useSalesforceLinkDialog = () => {
             setError(err?.error || t('dialog.searchResultsError'));
             setSearchResults(null);
         } finally {
-            if (searchId === latestSearchId.current && isMounted.current) {
+            if (searchId === latestSearchId.current) {
                 setIsSearching(false);
             }
         }
@@ -124,6 +122,9 @@ export const useSalesforceLinkDialog = () => {
         () => debounce(performSearch, 500),
         [ performSearch ]
     );
+
+    // Track if component is mounted
+    const isMounted = useRef(true);
 
     useEffect(() => {
         isMounted.current = true;
@@ -152,14 +153,13 @@ export const useSalesforceLinkDialog = () => {
         if (searchTerm.length >= 2) {
             debouncedSearch(searchTerm);
         } else {
-            debouncedSearch.cancel();
-            latestSearchId.current += 1;
             setSearchResults(null);
             setIsSearching(false);
         }
 
         return () => {
             debouncedSearch.cancel();
+            latestSearchId.current += 1;
         };
     }, [ searchTerm, debouncedSearch ]);
 
