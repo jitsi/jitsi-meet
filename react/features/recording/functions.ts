@@ -223,13 +223,16 @@ export function getRecordingServiceOptions({
  * @returns {boolean}
  */
 export function isFileRecordingRequested(state: IReduxState) {
-    const { startRecordingIntent, stopRecordingIntent } = state['features/recording'];
+    const { sessionDatas, startRecordingIntent, stopRecordingIntent } = state['features/recording'];
 
     if (stopRecordingIntent?.recording) {
         return false;
     }
 
-    return isCloudRecordingRunning(state)
+    const { mode, status } = JitsiRecordingConstants;
+
+    return sessionDatas.some(session => session.mode === mode.FILE && !session.error
+        && (session.status === status.ON || session.status === status.PENDING))
         || Boolean(startRecordingIntent?.recording
             && !startRecordingIntent.recordingStarted
             && !startRecordingIntent.recordingFailed);
