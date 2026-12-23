@@ -28,10 +28,11 @@ jobs:
       - name: Install Lua and busted
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends lua5.4 luarocks libssl-dev
-          sudo luarocks install busted
-          sudo luarocks install openssl
-          sudo luarocks install lua-cjson
+          sudo apt-get install -y --no-install-recommends lua5.4 liblua5.4-dev luarocks libssl-dev
+          # The luarocks package also installs Lua 5.1 and uses it by default
+          sudo luarocks --lua-version=5.4 install busted
+          sudo luarocks --lua-version=5.4 install openssl
+          sudo luarocks --lua-version=5.4 install lua-cjson
 
       - name: Install test dependencies
         run: npm install
