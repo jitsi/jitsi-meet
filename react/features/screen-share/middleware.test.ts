@@ -14,10 +14,6 @@ const { registered, reducers } = vi.hoisted(() => {
 vi.mock('../base/conference/functions', () => ({
     getCurrentConference: (state: any) => state['features/base/conference'].conference
 }));
-// Imports the settings, which need interfaceConfig. The same selector as the real one.
-vi.mock('../base/media/functions', () => ({
-    isScreenshareMuted: (state: any) => Boolean(state['features/base/media'].screenshare.muted)
-}));
 vi.mock('../base/redux/StateListenerRegistry', () => ({
     default: {
         register: (selector: Function, listener: Function) => registered.listeners.push({ listener, selector })
@@ -52,6 +48,8 @@ vi.mock('./functions', () => ({
 }));
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }));
 
+import { SCREENSHARE_MUTISM_AUTHORITY } from '../base/media/constants';
+
 import { SET_SCREENSHARE_TRACKS, SET_SCREEN_AUDIO_SHARE_STATE } from './actionTypes';
 import logger from './logger';
 import './middleware';
@@ -77,14 +75,14 @@ function createTrack(dispose = vi.fn(() => Promise.resolve())) {
  * @returns {Object}
  */
 function createStore(options: {
-    authRequired?: any; desktopAudioTrack?: any; error?: any; isSharingAudio?: boolean; screenshareMuted?: boolean;
+    authRequired?: any; desktopAudioTrack?: any; error?: any; isSharingAudio?: boolean; screenshareMuted?: number;
     videoShared?: boolean;
 } = {}) {
     const { authRequired, desktopAudioTrack, error, isSharingAudio, videoShared = false } = options;
-    const { screenshareMuted = !videoShared } = options;
+    const { screenshareMuted = videoShared ? 0 : SCREENSHARE_MUTISM_AUTHORITY.USER } = options;
     let state: any = {
         'features/base/conference': { authRequired, error },
-        'features/base/media': { screenshare: { muted: screenshareMuted ? 1 : 0 } },
+        'features/base/media': { screenshare: { muted: screenshareMuted } },
         'features/large-video': { participantId: 'local' },
         'features/screen-share': { desktopAudioTrack, isSharingAudio },
         testVideoShared: videoShared
@@ -148,10 +146,32 @@ describe('screen-share conference cleanup', () => {
         expect(API.notifyScreenSharingStatusChanged).toHaveBeenCalledWith(false, {});
     });
 
-    it('leaves the stop event to an explicit stop that already began', async () => {
+    it('reports the end of a video share started in low-bandwidth mode', () => {
+        // Starting a share clears only the USER authority, so low-bandwidth mode stays set while it runs.
+        const store = createStore({
+            desktopAudioTrack: createTrack(),
+            screenshareMuted: SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE,
+            videoShared: true
+        });
+
+        listener(undefined, store, MAIN);
+
+        expect(API.notifyScreenSharingStatusChanged).toHaveBeenCalledTimes(1);
+        expect(API.notifyScreenSharingStatusChanged).toHaveBeenCalledWith(false, {});
+    });
+
+    it.each([
+        [ 'explicit stop', SCREENSHARE_MUTISM_AUTHORITY.USER ],
+        [
+            'explicit stop in low-bandwidth mode',
+
+            // eslint-disable-next-line no-bitwise
+            SCREENSHARE_MUTISM_AUTHORITY.USER | SCREENSHARE_MUTISM_AUTHORITY.LOW_BANDWIDTH_MODE
+        ]
+    ])('leaves the stop event to an %s that already began', async (_, screenshareMuted) => {
         // The explicit stop mutes the screenshare in base/media at once, the track itself later.
         const track = createTrack();
-        const store = createStore({ desktopAudioTrack: track, screenshareMuted: true, videoShared: true });
+        const store = createStore({ desktopAudioTrack: track, screenshareMuted, videoShared: true });
 
         listener(undefined, store, MAIN);
         await flush();

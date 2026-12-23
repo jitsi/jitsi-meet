@@ -1,8 +1,7 @@
 import { IStore } from '../app/types';
 import { CONFERENCE_JOINED } from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
-import { MEDIA_TYPE } from '../base/media/constants';
-import { isScreenshareMuted } from '../base/media/functions';
+import { MEDIA_TYPE, SCREENSHARE_MUTISM_AUTHORITY } from '../base/media/constants';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 
@@ -74,10 +73,13 @@ StateListenerRegistry.register(
         }
 
         const { desktopAudioTrack, isSharingAudio } = state['features/screen-share'];
+        const { muted } = state['features/base/media'].screenshare;
 
         // base/tracks disposes the local tracks asynchronously, so the shared video is still in the state here. An
-        // explicit stop that already began mutes the screenshare in base/media at once and reports the stop itself.
-        if (isScreenVideoShared(state) && !isScreenshareMuted(state)) {
+        // explicit stop that already began sets the USER authority in base/media at once and reports the stop itself.
+        // Other authorities, such as low-bandwidth mode, can be set while the share runs.
+        // eslint-disable-next-line no-bitwise
+        if (isScreenVideoShared(state) && !(muted & SCREENSHARE_MUTISM_AUTHORITY.USER)) {
             APP.API.notifyScreenSharingStatusChanged(false, {});
         }
 
