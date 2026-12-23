@@ -309,6 +309,11 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
             .catch((error: Error) => {
                 logger.error('MultiSelectAutocomplete error in query', error);
 
+                // A newer query replaced this one, so its failure no longer applies.
+                if (this.state.filterValue !== filterValue) {
+                    return;
+                }
+
                 this.setState({
                     error: true,
                     loading: false,
