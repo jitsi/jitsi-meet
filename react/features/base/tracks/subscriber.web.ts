@@ -19,7 +19,7 @@ StateListenerRegistry.register(
             const { participantId } = store.getState()['features/large-video'];
 
             // Check if any new screenshare participants were added
-            const newParticipants = participantIDs.filter((id: string) => !previousParticipantIDs.includes(id));
+            const newParticipants = participantIDs.filter((id: string) => !previousParticipantIDs?.includes(id));
 
             // If the current large video participant is a new screensharer, update the display. This is needed when
             // the track is created much later after the action for auto-pinning is dispatched. This usually happens in
@@ -35,6 +35,9 @@ StateListenerRegistry.register(
         if (!isEqual(sortBy(participantIDs), sortBy(previousParticipantIDs))) {
             APP.API.notifySharingParticipantsChanged(participantIDs);
         }
+    },
+    {
+        deepEquals: true
     }
 );
 

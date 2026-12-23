@@ -1,4 +1,5 @@
 import { getGravatarURL } from '@jitsi/js-utils/avatar';
+import { createSelector } from 'reselect';
 
 import { IReduxState, IStore } from '../../app/types';
 import { isSendPrivateChatDisabled, isVisitorChatParticipant } from '../../chat/functions';
@@ -462,6 +463,23 @@ export function getScreenshareParticipantDisplayName(stateful: IStateful, id: st
 }
 
 /**
+ * Stable empty-array reference returned when no participant is screensharing, so repeated calls
+ * return the same reference instead of allocating a new empty array each time.
+ */
+const EMPTY_ARRAY: Array<string> = [];
+
+const _getScreenshareParticipantIds = createSelector(
+    (state: IReduxState) => state['features/base/tracks'],
+    tracks => {
+        const ids = tracks
+            .filter(track => track.videoType === VIDEO_TYPE.DESKTOP && !track.muted)
+            .map(t => t.participantId);
+
+        return ids.length ? ids : EMPTY_ARRAY;
+    }
+);
+
+/**
  * Returns a list of IDs of the participants that are currently screensharing.
  *
  * @param {(Function|Object)} stateful - The (whole) redux state, or redux's {@code getState} function to be used to
@@ -469,9 +487,7 @@ export function getScreenshareParticipantDisplayName(stateful: IStateful, id: st
  * @returns {Array<string>}
  */
 export function getScreenshareParticipantIds(stateful: IStateful): Array<string> {
-    return toState(stateful)['features/base/tracks']
-        .filter(track => track.videoType === VIDEO_TYPE.DESKTOP && !track.muted)
-        .map(t => t.participantId);
+    return _getScreenshareParticipantIds(toState(stateful));
 }
 
 /**
