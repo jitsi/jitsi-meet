@@ -143,12 +143,14 @@ class VideoManager extends AbstractVideoManager {
      * @returns {void}
      */
     getPlayerOptions() {
-        const { _isOwner, follower, videoId } = this.props;
+        const { _isOwner, _status, follower, videoId } = this.props;
 
         let options: any = {
             // A follower starts itself from the meeting's shared state
-            // (see syncFollower), so it must not autoplay a paused video.
-            autoPlay: !follower,
+            // (see startFromSharedState), so it must not autoplay a paused
+            // video. Neither must the player of a participant who joins while
+            // the owner has the video paused.
+            autoPlay: !follower && (_isOwner || _status !== PLAYBACK_STATUSES.PAUSED),
             src: videoId,
             controls: _isOwner,
 

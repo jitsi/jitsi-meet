@@ -116,7 +116,12 @@ class YoutubeVideoManager extends AbstractVideoManager {
      * @returns {void}
      */
     override pause() {
-        return this.player?.pauseVideo();
+        // A player which is paused before it has rendered anything stays black.
+        // One which does not play yet is paused once it starts instead, see
+        // onPlayerStateChange.
+        if (this.getPlaybackStatus() === PLAYBACK_STATUSES.PLAYING) {
+            this.player.pauseVideo();
+        }
     }
 
     /**
@@ -157,7 +162,17 @@ class YoutubeVideoManager extends AbstractVideoManager {
      * @returns {void}
      */
     onPlayerStateChange = (event: any) => {
+        const { _isOwner, _status } = this.props;
+
         if (event.data === YouTube.PlayerState.PLAYING) {
+            if (!_isOwner && _status === PLAYBACK_STATUSES.PAUSED) {
+                // Seeking starts a player which has not started yet. By now it
+                // shows the frame at the shared position.
+                this.pause();
+
+                return;
+            }
+
             this.onPlay();
         } else if (event.data === YouTube.PlayerState.PAUSED) {
             this.onPause();
@@ -172,7 +187,7 @@ class YoutubeVideoManager extends AbstractVideoManager {
      * @returns {void}
      */
     onPlayerReady = (event: any) => {
-        const { _isOwner, follower } = this.props;
+        const { _isOwner } = this.props;
 
         this.player = event.target;
 
@@ -180,18 +195,16 @@ class YoutubeVideoManager extends AbstractVideoManager {
             this.onVolumeChange();
         });
 
-        if (_isOwner) {
-            this.player.addEventListener('onVideoProgress', this.throttledFireUpdateSharedVideoEvent);
-        }
-
-        if (follower) {
-            // The player only exists now, so this is where a follower first
-            // gets to reconcile with the meeting's shared state; it also stays
-            // muted, since a follower plays no audio.
-            this.syncFollower();
+        if (!_isOwner) {
+            // The player only exists now, so this is where it first gets to
+            // reconcile with the meeting's shared state, the muted state
+            // included.
+            this.startFromSharedState();
 
             return;
         }
+
+        this.player.addEventListener('onVideoProgress', this.throttledFireUpdateSharedVideoEvent);
 
         this.play();
 
