@@ -6,7 +6,7 @@ import Avatar from '../../../avatar/components/Avatar';
 import Video from '../../../media/components/web/Video';
 import { getLocalParticipant } from '../../../participants/functions';
 import { getDisplayName } from '../../../settings/functions.web';
-import { getLocalVideoTrack } from '../../../tracks/functions.web';
+import { getLocalVideoTrack, shouldMirrorLocalVideo } from '../../../tracks/functions.web';
 
 export interface IProps {
 
@@ -93,13 +93,14 @@ function Preview(props: IProps) {
 function _mapStateToProps(state: IReduxState, ownProps: any) {
     const name = getDisplayName(state);
     const { id: _participantId } = getLocalParticipant(state) ?? {};
+    const localVideoTrack = getLocalVideoTrack(state['features/base/tracks'])?.jitsiTrack;
 
     return {
         _participantId: _participantId ?? '',
-        flipVideo: Boolean(state['features/base/settings'].localFlipX),
+        flipVideo: shouldMirrorLocalVideo(state['features/base/settings'].localFlipX, localVideoTrack),
         name,
         videoMuted: ownProps.videoTrack ? ownProps.videoMuted : state['features/base/media'].video.muted,
-        videoTrack: ownProps.videoTrack || getLocalVideoTrack(state['features/base/tracks'])?.jitsiTrack
+        videoTrack: ownProps.videoTrack || localVideoTrack
     };
 }
 

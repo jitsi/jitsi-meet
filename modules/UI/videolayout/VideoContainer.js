@@ -7,6 +7,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { browser } from '../../../react/features/base/lib-jitsi-meet';
+import { shouldMirrorLocalVideo } from '../../../react/features/base/tracks/functions.web';
 import { FILMSTRIP_BREAKPOINT } from '../../../react/features/filmstrip/constants';
 import { setLargeVideoDimensions } from '../../../react/features/large-video/actions.any';
 import { LargeVideoBackground, ORIENTATION } from '../../../react/features/large-video/components/LargeVideoBackground';
@@ -551,7 +552,9 @@ export class VideoContainer extends LargeContainer {
             // Ensure large video gets play() called on it when a new stream is attached to it.
             this._play();
 
-            const flipX = stream.isLocal() && this.localFlipX && !this.isScreenSharing();
+            const flipX = stream.isLocal()
+                && shouldMirrorLocalVideo(this.localFlipX, stream)
+                && !this.isScreenSharing();
 
             this.video.style.transform = flipX ? 'scaleX(-1)' : 'none';
             this._updateBackground();
@@ -570,7 +573,7 @@ export class VideoContainer extends LargeContainer {
         if (!this.video || !this.stream || !this.stream.isLocal() || this.isScreenSharing()) {
             return;
         }
-        this.video.style.transform = this.localFlipX ? 'scaleX(-1)' : 'none';
+        this.video.style.transform = shouldMirrorLocalVideo(this.localFlipX, this.stream) ? 'scaleX(-1)' : 'none';
 
         this._updateBackground();
     }
@@ -693,7 +696,7 @@ export class VideoContainer extends LargeContainer {
                 mirror = {
                     this.stream
                     && this.stream.isLocal()
-                    && this.localFlipX
+                    && shouldMirrorLocalVideo(this.localFlipX, this.stream)
                 }
                 orientationFit = { this._backgroundOrientation }
                 videoElement = { this.video }

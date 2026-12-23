@@ -33,7 +33,8 @@ import Tooltip from '../../../base/tooltip/components/Tooltip';
 import {
     getLocalAudioTrack,
     getTrackByMediaTypeAndParticipant,
-    getVideoTrackByParticipant
+    getVideoTrackByParticipant,
+    shouldMirrorLocalVideo
 } from '../../../base/tracks/functions';
 import { useTrackStreamingStatus } from '../../../base/tracks/hooks.any';
 import { ITrack } from '../../../base/tracks/types';
@@ -1021,7 +1022,8 @@ class Thumbnail extends Component<IProps, IState> {
         const styles = this._getStyles();
         let containerClassName = this._getContainerClassName();
         const videoTrackClassName
-            = _videoTrack && !_isScreenSharing && _localFlipX ? 'flipVideoX' : '';
+            = _videoTrack && !_isScreenSharing && shouldMirrorLocalVideo(_localFlipX, _videoTrack.jitsiTrack)
+                ? 'flipVideoX' : '';
         const jitsiVideoTrack = _videoTrack?.jitsiTrack;
         const videoTrackId = jitsiVideoTrack?.getId();
         const videoEventListeners: any = {};

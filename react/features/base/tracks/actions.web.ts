@@ -27,7 +27,6 @@ import {
     VIDEO_TYPE,
 } from '../media/constants';
 import { IGUMPendingState } from '../media/types';
-import { updateSettings } from '../settings/actions';
 import { IAudioSettings } from '../settings/reducer';
 
 import { addLocalTrack, replaceLocalTrack } from './actions.any';
@@ -528,13 +527,9 @@ export function toggleCamera() {
         }
 
         const currentFacingMode = localVideoTrack.getCameraFacingMode();
-        const { localFlipX } = state['features/base/settings'];
         const targetFacingMode = currentFacingMode === CAMERA_FACING_MODE.USER
             ? CAMERA_FACING_MODE.ENVIRONMENT
             : CAMERA_FACING_MODE.USER;
-
-        // Update the flipX value so the environment facing camera is not flipped, before the new track is created.
-        dispatch(updateSettings({ localFlipX: targetFacingMode === CAMERA_FACING_MODE.USER ? localFlipX : false }));
 
         // On mobile only one camera can be open at a time, so first stop the current camera track.
         await dispatch(replaceLocalTrack(localVideoTrack, null));
