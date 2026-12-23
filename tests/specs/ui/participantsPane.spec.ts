@@ -71,8 +71,7 @@ describe('Participants pane', () => {
                 timeoutMsg: 'Expected p2 to be audio muted by p1'
             }
         );
-        await p1.driver.$(MUTE_EVERYONE_SELECTOR).moveTo();
-        await pane.assertAudioMuteIconIsDisplayed(p2);
+        await p1.getFilmstrip().assertAudioMuteIconIsDisplayed(p2);
 
         await p1.driver.$(MUTE_EVERYONE_SELECTOR).waitForDisplayed({ timeout: 3000 });
         await pane.clickContextMenuButton();
