@@ -14,7 +14,7 @@ import logger from './logger';
 function extractVpaasTenantFromPath(path: string) {
     const [ , tenant ] = path.split('/');
 
-    if (tenant.startsWith(VPAAS_TENANT_PREFIX)) {
+    if (tenant?.startsWith(VPAAS_TENANT_PREFIX)) {
         return tenant;
     }
 
