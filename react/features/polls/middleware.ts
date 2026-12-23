@@ -136,8 +136,11 @@ function _handleReceivedPollsData(data: any, dispatch: IStore['dispatch'], getSt
         pollId
     };
 
-    // A poll that arrives while the Polls pane is on screen has been seen, so it is not unread.
-    dispatch(receivePoll(poll, !history, !isPollsTabVisible(getState()['features/chat'])));
+    // A poll that arrives while the list of polls is on screen has been seen, so it is not unread.
+    const isListVisible = isPollsTabVisible(getState()['features/chat'])
+        && !getState()['features/polls']?.isPollFormOpen;
+
+    dispatch(receivePoll(poll, !history, !isListVisible));
 
     if (!history) {
         dispatch(showNotification({

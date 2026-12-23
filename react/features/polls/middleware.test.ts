@@ -113,6 +113,7 @@ interface IStateOverrides {
     disablePolls?: boolean;
     focusedTab?: ChatTabs;
     isChatOpen?: boolean;
+    isPollFormOpen?: boolean;
 }
 
 /**
@@ -141,7 +142,8 @@ function createState(overrides: IStateOverrides = {}) {
         conference = createMockConference(),
         disablePolls = false,
         focusedTab = ChatTabs.CHAT,
-        isChatOpen = false
+        isChatOpen = false,
+        isPollFormOpen = false
     } = overrides;
 
     return {
@@ -154,6 +156,9 @@ function createState(overrides: IStateOverrides = {}) {
         'features/chat': {
             focusedTab,
             isOpen: isChatOpen
+        },
+        'features/polls': {
+            isPollFormOpen
         }
     };
 }
@@ -559,6 +564,12 @@ describe('polls middleware', () => {
                 type: RECEIVE_POLL,
                 unread: false
             }));
+        });
+
+        it('counts a poll as unread when the form hides the list on the Polls tab', () => {
+            const dispatch = receiveNewPoll({ focusedTab: ChatTabs.POLLS, isChatOpen: true, isPollFormOpen: true });
+
+            expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: RECEIVE_POLL, unread: true }));
         });
 
         it('counts a poll as unread when it arrives on another tab or with the panel closed', () => {

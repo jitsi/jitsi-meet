@@ -8,6 +8,7 @@ import {
     CHANGE_VOTE,
     CLEAR_POLLS,
     EDIT_POLL,
+    POLL_FORM_OPEN_CHANGED,
     RECEIVE_ANSWER,
     RECEIVE_POLL,
     RECEIVE_POLL_CLOSED,
@@ -30,6 +31,22 @@ import { IAnswerData, IIncomingAnswerData, IPoll, IPollData, IPollEditDraft } fr
 export const clearPolls = () => {
     return {
         type: CLEAR_POLLS
+    };
+};
+
+/**
+ * Action to signal that the poll form replaced the list of polls, or that it closed.
+ *
+ * @param {boolean} open - Whether the form is shown in place of the list.
+ * @returns {{
+ *     type: POLL_FORM_OPEN_CHANGED,
+ *     open: boolean
+ * }}
+ */
+export const setPollFormOpen = (open: boolean) => {
+    return {
+        type: POLL_FORM_OPEN_CHANGED,
+        open
     };
 };
 

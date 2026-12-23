@@ -11,6 +11,7 @@ import { ChatTabs } from '../../../chat/constants';
 import { TabBarLabelCounter }
     from '../../../mobile/navigation/components/TabBarLabelCounter';
 import { resetUnreadPollsCount } from '../../actions';
+import { usePollFormOpen } from '../../hooks.form';
 import {
     default as AbstractPollsPane,
     type AbstractProps
@@ -27,6 +28,8 @@ const PollsPane = (props: AbstractProps) => {
     const { unreadPollsCount } = useSelector((state: IReduxState) => state['features/polls']);
     const dispatch = useDispatch();
     const isFocused = useIsFocused();
+
+    usePollFormOpen(createMode);
 
     // On mobile the chat screen is not marked open while this tab is on screen, so polls that arrive here are
     // counted as unread. They have been seen, so clear them when the tab loses focus or a poll arrives while focused.
