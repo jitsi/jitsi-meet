@@ -3,17 +3,20 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { IReduxState } from '../../../app/types';
 import Avatar from '../../../base/avatar/components/Avatar';
-import { IParticipant } from '../../../base/participants/types';
 import ContextMenu from '../../../base/ui/components/web/ContextMenu';
 import ContextMenuItemGroup from '../../../base/ui/components/web/ContextMenuItemGroup';
 import { getOwnValue } from '../../../base/util/helpers';
 import { setVolume, setVolumeMuted } from '../../../filmstrip/actions.web';
 import { showOverflowDrawer } from '../../../toolbox/functions.web';
-import { hasVoiceAgentMenuItems } from '../../functions.web';
 
 import VolumeSlider from './VolumeSlider';
 
 interface IProps {
+
+    /**
+     * The agent id.
+     */
+    agentId: string;
 
     /**
      * Class name for the context menu.
@@ -30,14 +33,14 @@ interface IProps {
      * It contains the displayName & participantID.
      */
     drawerParticipant?: {
-        displayName: string;
+        displayName?: string;
         participantID: string;
-    };
+    } | null;
 
     /**
      * Target elements against which positioning calculations are made.
      */
-    offsetTarget?: HTMLElement;
+    offsetTarget?: HTMLElement | null;
 
     /**
      * Callback for the mouse entering the component.
@@ -55,11 +58,6 @@ interface IProps {
     onSelect: (value?: boolean | React.MouseEvent) => void;
 
     /**
-     * The agent.
-     */
-    participant: IParticipant;
-
-    /**
      * Whether or not the menu is displayed in the thumbnail remote video menu.
      */
     thumbnailMenu?: boolean;
@@ -75,6 +73,7 @@ interface IProps {
  * @returns {JSX.Element}
  */
 const VoiceAgentContextMenu = ({
+    agentId,
     className,
     closeDrawer,
     drawerParticipant,
@@ -82,33 +81,29 @@ const VoiceAgentContextMenu = ({
     onEnter,
     onLeave,
     onSelect,
-    participant,
     thumbnailMenu
 }: IProps) => {
     const dispatch = useDispatch();
     const _overflowDrawer: boolean = useSelector(showOverflowDrawer);
     const { participantsVolume } = useSelector((state: IReduxState) => state['features/filmstrip']);
-    const _volume = getOwnValue(participantsVolume, participant.id) ?? 1;
+    const _volume = getOwnValue(participantsVolume, agentId) ?? 1;
 
     const clickHandler = useCallback(() => onSelect(true), [ onSelect ]);
 
     const _onVolumeChange = useCallback((value: number) => {
-        dispatch(setVolume(participant.id, value));
-    }, [ participant.id, dispatch ]);
+        dispatch(setVolume(agentId, value));
+    }, [ agentId, dispatch ]);
 
     const _onVolumeMutedChange = useCallback((muted: boolean) => {
-        dispatch(setVolumeMuted(participant.id, muted));
-    }, [ participant.id, dispatch ]);
-
-    const hasItems = useSelector((state: IReduxState) => hasVoiceAgentMenuItems(state, Boolean(thumbnailMenu)));
-    const showVolumeSlider = hasItems && typeof _volume === 'number' && !isNaN(_volume);
+        dispatch(setVolumeMuted(agentId, muted));
+    }, [ agentId, dispatch ]);
 
     return (
         <ContextMenu
             accessibilityLabel = { drawerParticipant?.displayName }
             activateFocusTrap = { !thumbnailMenu }
             className = { className }
-            entity = { participant }
+            entity = { agentId }
             hidden = { thumbnailMenu ? false : undefined }
             inDrawer = { thumbnailMenu && _overflowDrawer }
             isDrawerOpen = { Boolean(drawerParticipant) }
@@ -120,21 +115,19 @@ const VoiceAgentContextMenu = ({
             onMouseLeave = { onLeave }>
             {!thumbnailMenu && _overflowDrawer && drawerParticipant && <ContextMenuItemGroup
                 actions = { [ {
-                    accessibilityLabel: drawerParticipant.displayName,
+                    accessibilityLabel: drawerParticipant.displayName ?? '',
                     customIcon: <Avatar
                         participantId = { drawerParticipant.participantID }
                         size = { 20 } />,
                     text: drawerParticipant.displayName
                 } ] } />}
-            {showVolumeSlider && (
-                <ContextMenuItemGroup>
-                    <VolumeSlider
-                        key = 'volume-slider'
-                        onChange = { _onVolumeChange }
-                        onMutedChange = { _onVolumeMutedChange }
-                        value = { _volume } />
-                </ContextMenuItemGroup>
-            )}
+            <ContextMenuItemGroup>
+                <VolumeSlider
+                    key = 'volume-slider'
+                    onChange = { _onVolumeChange }
+                    onMutedChange = { _onVolumeMutedChange }
+                    value = { _volume } />
+            </ContextMenuItemGroup>
         </ContextMenu>
     );
 };

@@ -173,7 +173,13 @@ const RemoteVideoMenuTriggerButton = ({
         };
 
         if (isVoiceAgentParticipant(_participant)) {
-            return <VoiceAgentContextMenu { ...props } />;
+            return (
+                <VoiceAgentContextMenu
+                    agentId = { participantID }
+                    className = { classes.contextMenu }
+                    onSelect = { _onPopoverClose }
+                    thumbnailMenu = { true } />
+            );
         }
 
         if (_participant?.fakeParticipant) {
@@ -278,7 +284,7 @@ function _mapStateToProps(state: IReduxState, ownProps: Partial<IProps>) {
 
     return {
         _disabled: Boolean(remoteVideoMenu?.disabled),
-        _hasAgentMenu: hasVoiceAgentMenuItems(state, true),
+        _hasAgentMenu: hasVoiceAgentMenuItems(state, participantID),
         _localVideoOwner: Boolean(ownerId === localParticipantId),
         _menuPosition,
         _participant: participant ?? { id: '' },
