@@ -70,6 +70,16 @@ export default class InviteDialog extends BaseDialog {
     }
 
     /**
+     * Clicks the meeting URL copy section in the invite dialog.
+     */
+    async clickCopyMeetingUrl() {
+        const elem = this.participant.driver.$(`.${CONFERENCE_URL}`);
+
+        await elem.waitForDisplayed({ timeout: 3000 });
+        await elem.click();
+    }
+
+    /**
      * Waits for the dialog to be open or closed.
      * @param reverse
      */
