@@ -189,10 +189,6 @@ function GifsMenu({ columns = 2, parent }: IProps) {
     // This fixes that.
     useEffect(() => setSearchKey(''), []);
 
-    const onInputKeyPress = useCallback((e: React.KeyboardEvent) => {
-        e.stopPropagation();
-    }, []);
-
     // Prevent clicks inside the GIFs menu content (including the search input)
     // from bubbling to the global window click handler used by Popover for
     // outside-click dismissal.
@@ -212,7 +208,6 @@ function GifsMenu({ columns = 2, parent }: IProps) {
                 className = { cx(styles.searchField, 'gif-input') }
                 id = 'gif-search-input'
                 onChange = { handleSearchKeyChange }
-                onKeyPress = { onInputKeyPress }
                 placeholder = { t('giphy.search') }
                 // eslint-disable-next-line react/jsx-no-bind
                 ref = { inputElement => {
