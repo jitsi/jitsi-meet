@@ -9,7 +9,15 @@ setTestProperties(__filename, {
 
 describe('Noise suppression', () => {
     it('joining the meeting', async () => {
-        await ensureOneParticipant();
+        await ensureOneParticipant({
+            configOverwrite: {
+                // The tests disable audio processing by default, with it disabled Chrome's fake microphone is stereo,
+                // regardless of the requested channelCount, and noise suppression can't be enabled on stereo tracks.
+                disableAP: false,
+                startSilent: false,
+                startWithAudioMuted: false
+            }
+        });
     });
 
     it('toggles noise suppression on and off via toolbar', async () => {
