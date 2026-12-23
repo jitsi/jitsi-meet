@@ -167,4 +167,66 @@ describe('MultiSelectAutocomplete', () => {
         expect(latestProps.isOpen).toBe(false);
         expect(latestProps.error).toBe(true);
     });
+
+    it('keeps current results when an earlier query with the same text fails', async () => {
+        const firstA = createDeferred<Array<{ content: string; }>>();
+        const secondA = createDeferred<Array<{ content: string; }>>();
+        const makeQuery = vi.fn()
+            .mockReturnValueOnce(firstA.promise)
+            .mockReturnValueOnce(secondA.promise);
+
+        await act(async () => {
+            root?.render(
+                <MultiSelectAutocomplete
+                    id = 'test-autocomplete'
+                    isDisabled = { false }
+                    loadingMessage = 'Loading'
+                    noMatchesFound = 'No matches'
+                    onItemSelected = { vi.fn() }
+                    onSelectionChange = { vi.fn() }
+                    placeholder = 'Search'
+                    resourceClient = {{
+                        makeQuery,
+                        parseResults: (r: Array<{ content: string; }>) => r
+                    }}
+                    shouldFitContainer = { true }
+                    shouldFocus = { false }
+                    showSupportLink = { false } />
+            );
+        });
+
+        await act(async () => {
+            latestProps.onFilterChange('a');
+            vi.advanceTimersByTime(200);
+        });
+
+        await act(async () => {
+            latestProps.onFilterChange('ab');
+        });
+
+        await act(async () => {
+            latestProps.onFilterChange('a');
+            vi.advanceTimersByTime(200);
+        });
+
+        await act(async () => {
+            secondA.resolve([ { content: 'Alice' } ]);
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(latestProps.isOpen).toBe(true);
+        expect(latestProps.items).toEqual([ { content: 'Alice' } ]);
+        expect(latestProps.error).toBe(false);
+
+        await act(async () => {
+            firstA.reject(new Error('network error'));
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(latestProps.isOpen).toBe(true);
+        expect(latestProps.items).toEqual([ { content: 'Alice' } ]);
+        expect(latestProps.error).toBe(false);
+    });
 });

@@ -122,6 +122,8 @@ interface IState {
  * A MultiSelect that is also auto-completing.
  */
 class MultiSelectAutocomplete extends Component<IProps, IState> {
+    _queryId = 0;
+
     /**
      * Initializes a new {@code MultiSelectAutocomplete} instance.
      *
@@ -201,6 +203,7 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
      * @returns {void}
      */
     _onFilterChange(filterValue: string) {
+        this._queryId += 1;
         this.setState({
             // Clean the error if the filterValue is empty.
             error: this.state.error && Boolean(filterValue),
@@ -289,9 +292,11 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
             parseResults: (results: any) => results
         };
 
+        const queryId = this._queryId;
+
         resourceClient.makeQuery(filterValue)
             .then((results: any) => {
-                if (this.state.filterValue !== filterValue) {
+                if (queryId !== this._queryId) {
                     this.setState({
                         error: false
                     });
@@ -310,7 +315,7 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
                 logger.error('MultiSelectAutocomplete error in query', error);
 
                 // A newer query replaced this one, so its failure no longer applies.
-                if (this.state.filterValue !== filterValue) {
+                if (queryId !== this._queryId) {
                     return;
                 }
 
