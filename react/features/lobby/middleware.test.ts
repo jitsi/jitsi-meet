@@ -29,8 +29,7 @@ import { isPrejoinEnabledInConfig, isPrejoinPageVisible, shouldAutoKnock } from 
 
 import {
     KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED,
-    KNOCKING_PARTICIPANT_LEFT,
-    SET_LOBBY_PARTICIPANT_CHAT_STATE
+    KNOCKING_PARTICIPANT_LEFT
 } from './actionTypes';
 import { KNOCKING_PARTICIPANT_SOUND_ID } from './constants';
 import { showLobbyChatButton } from './functions';
@@ -447,22 +446,7 @@ describe('Lobby Middleware Unit Tests', () => {
             expect(store.getState()['features/lobby'].knockingParticipants).toEqual([]);
         });
 
-        it('does not apply an old conference avatar to the same lobby ID in another conference', async () => {
-            const { store, updateState } = createTestStore();
-
-            vi.mocked(getFirstLoadableAvatarUrl).mockResolvedValueOnce(avatar);
-            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
-            updateState({
-                'features/base/conference': { conference: {} as IReduxState['features/base/conference']['conference'] },
-                'features/lobby': { knockingParticipants: [ bob ] }
-            });
-
-            await Promise.resolve();
-
-            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ bob ]);
-        });
-
-        it('ignores a previous email lookup while applying the new avatar after a chat starts', async () => {
+        it('drops the result of a lookup with the old email', async () => {
             const { store } = createTestStore();
             const updatedBob = { ...bob, email: 'new@example.com' };
             const newAvatar = 'https://example.com/new.png';
@@ -472,18 +456,12 @@ describe('Lobby Middleware Unit Tests', () => {
                 .mockResolvedValueOnce({ ...avatar, src: newAvatar });
             store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
             store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: updatedBob });
-            store.dispatch({
-                type: SET_LOBBY_PARTICIPANT_CHAT_STATE,
-                participant: updatedBob,
-                moderator: { id: 'alice' }
-            });
 
             await Promise.resolve();
 
             expect(mocks.participantIsKnockingOrUpdated).toHaveBeenCalledTimes(1);
             expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ {
                 ...updatedBob,
-                chattingWithModerator: 'alice',
                 isUsingCORS: true,
                 loadableAvatarUrl: newAvatar
             } ]);

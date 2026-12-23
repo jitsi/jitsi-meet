@@ -384,23 +384,19 @@ function _conferenceJoined({ dispatch }: IStore, next: Function, action: AnyActi
 function _findLoadableAvatarForKnockingParticipant(store: IStore, { id }: { id: string; }) {
     const { dispatch, getState } = store;
     const state = getState();
-    const { conference } = state['features/base/conference'];
     const { disableThirdPartyRequests } = state['features/base/config'];
     const updatedParticipant = getKnockingParticipants(state).find(p => p.id === id);
 
     if (!disableThirdPartyRequests && updatedParticipant && !updatedParticipant.loadableAvatarUrl) {
         getFirstLoadableAvatarUrl(updatedParticipant, store).then((result: { isUsingCORS: boolean; src: string; }) => {
-            const currentState = getState();
-
-            if (!result || currentState['features/base/conference'].conference !== conference) {
+            if (!result) {
                 return;
             }
 
             // The update action also adds new participants. A late avatar must not recreate a lobby entry.
-            const current = getKnockingParticipants(currentState).find(p => p.id === id);
+            const current = getKnockingParticipants(getState()).find(p => p.id === id);
 
-            if (!current || current.loadableAvatarUrl || current.email !== updatedParticipant.email
-                    || current.avatarURL !== updatedParticipant.avatarURL) {
+            if (!current || current.loadableAvatarUrl || current.email !== updatedParticipant.email) {
                 return;
             }
 
