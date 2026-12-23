@@ -3,10 +3,11 @@ import React from 'react';
 import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
-import { applyMiddleware, createStore } from 'redux';
+import { AnyAction, applyMiddleware, createStore } from 'redux';
 import thunk from 'redux-thunk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import Dialog from '../../../../base/ui/components/web/Dialog';
 import { invite } from '../../../actions.any';
 
 import InviteContactsForm from './InviteContactsForm';
@@ -14,6 +15,11 @@ import InviteContactsForm from './InviteContactsForm';
 const t = (key: string, options?: { name: string; }) => options?.name ? `${key}(${options.name})` : key;
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }));
+vi.mock('react-focus-on', () => ({
+    FocusOn: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div>
+}));
+vi.mock('../../../../popover/functions.web', () => ({ getPopoverTrigger: () => undefined }));
+vi.mock('../../../../base/dialog/actions', () => ({ hideDialog: () => ({ type: 'HIDE_DIALOG_TEST' }) }));
 vi.mock('../../../../base/i18n/functions', () => ({
     translate: (Component: React.ComponentType<any>) => () => <Component t = { t } />
 }));
@@ -40,22 +46,34 @@ describe('InviteContactsForm', () => {
     let container: HTMLDivElement;
     let input: HTMLInputElement;
     let root: Root;
+    const onAction = vi.fn();
     const onParentKeyDown = vi.fn();
 
     beforeEach(() => {
-        const store = createStore(() => ({
+        const state = {
             'features/base/config': {},
             'features/base/jwt': {}
-        }), applyMiddleware(thunk));
+        };
+        const store = createStore((_: object | undefined, action: AnyAction) => {
+            onAction(action.type);
+
+            return state;
+        }, applyMiddleware(thunk));
 
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
         flushSync(() => root.render(
             <Provider store = { store }>
-                <div onKeyDown = { onParentKeyDown }>
-                    <InviteContactsForm />
-                </div>
+                <Dialog
+                    cancel = {{ hidden: true }}
+                    hideCloseButton = { true }
+                    ok = {{ hidden: true }}
+                    titleKey = 'addPeople.inviteMorePrompt'>
+                    <div onKeyDown = { onParentKeyDown }>
+                        <InviteContactsForm />
+                    </div>
+                </Dialog>
             </Provider>
         ));
         input = container.querySelector('input')!;
@@ -99,6 +117,21 @@ describe('InviteContactsForm', () => {
         expect(document.activeElement).toBe(input);
     }
 
+    /**
+     * Presses Enter on whatever has the focus, with the click a browser fires for a button.
+     *
+     * @param {KeyboardEventInit} init - Additional keyboard event properties.
+     * @returns {void}
+     */
+    function pressEnter(init?: KeyboardEventInit) {
+        const target = document.activeElement as HTMLElement;
+        const { defaultPrevented } = enter(target, init);
+
+        if (target instanceof HTMLButtonElement && !defaultPrevented) {
+            flushSync(() => target.click());
+        }
+    }
+
     it('leaves Enter on Remove, Cancel and Invite to the native buttons', async () => {
         await selectContact();
         const buttons = Array.from(container.querySelectorAll('button'));
@@ -125,10 +158,31 @@ describe('InviteContactsForm', () => {
         expect(onParentKeyDown).not.toHaveBeenCalled();
     });
 
+    it.each([
+        [ 'Cancel', 'dialog.Cancel' ],
+        [ 'Remove', 'dialog.removeItem(Alice)' ]
+    ])('returns the focus to the search field after %s and stays open when Enter is held or repeated', async (_, label) => {
+        await selectContact();
+        Array.from(container.querySelectorAll('button'))
+            .find(button => (button.getAttribute('aria-label') || button.textContent) === label)!
+            .focus();
+
+        pressEnter();
+        expect(container.querySelector('button')).toBeNull();
+        expect(document.activeElement).toBe(input);
+
+        pressEnter({ repeat: true });
+        pressEnter({ repeat: true });
+        pressEnter();
+        expect(onAction).not.toHaveBeenCalledWith('HIDE_DIALOG_TEST');
+        expect(invite).not.toHaveBeenCalled();
+    });
+
     it('does not submit or dismiss the dialog on Enter without a selection', () => {
         enter(input);
 
         expect(invite).not.toHaveBeenCalled();
         expect(onParentKeyDown).not.toHaveBeenCalled();
+        expect(onAction).not.toHaveBeenCalledWith('HIDE_DIALOG_TEST');
     });
 });

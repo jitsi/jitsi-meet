@@ -117,7 +117,12 @@ const MultiSelect = ({
     const inputRef = useRef();
     const listRef = useRef<HTMLDivElement>(null);
     const selectItem = useCallback(item => () => onSelected(item), [ onSelected ]);
-    const removeItem = useCallback(item => () => onRemoved(item), [ onRemoved ]);
+    const removeItem = useCallback(item => () => {
+        onRemoved(item);
+
+        // The remove button goes away with its item, which would drop the focus.
+        document.getElementById(id)?.focus();
+    }, [ id, onRemoved ]);
 
     const onInputKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.key === 'ArrowDown' && isOpen) {

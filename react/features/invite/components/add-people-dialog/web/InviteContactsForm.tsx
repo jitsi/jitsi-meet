@@ -21,6 +21,8 @@ import AbstractAddPeopleDialog, {
     _mapStateToProps as _abstractMapStateToProps
 } from '../AbstractAddPeopleDialog';
 
+const INPUT_ID = 'invite-contacts-input';
+
 const styles = (theme: Theme) => {
     return {
         formWrap: {
@@ -184,7 +186,7 @@ class InviteContactsForm extends AbstractAddPeopleDialog<IProps, IState> {
                 className = { classes.formWrap }
                 onKeyDown = { this._onKeyDown }>
                 <MultiSelectAutocomplete
-                    id = 'invite-contacts-input'
+                    id = { INPUT_ID }
                     isDisabled = { isMultiSelectDisabled }
                     loadingMessage = { t(loadingMessage) }
                     noMatchesFound = { t(noMatches) }
@@ -414,6 +416,9 @@ class InviteContactsForm extends AbstractAddPeopleDialog<IProps, IState> {
             this._multiselect.setSelectedItems([]);
         }
         this.setState({ inviteItems: [] });
+
+        // The buttons go away with the selection, which would drop the focus.
+        document.getElementById(INPUT_ID)?.focus();
     }
 
     /**
