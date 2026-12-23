@@ -131,15 +131,23 @@ MiddlewareRegistry.register(store => next => action => {
     return next(action);
 });
 
+const registeredConferences = new WeakSet<object>();
+
 /**
  * Registers a change handler for state['features/base/conference'].conference to
  * set the event listeners needed for the lobby feature to operate.
  */
 StateListenerRegistry.register(
     state => state['features/base/conference'].conference,
-    (conference, { dispatch, getState }, previousConference) => {
-        if (conference && !previousConference) {
+    (conference, { dispatch, getState }) => {
+        if (conference && !registeredConferences.has(conference)) {
+            registeredConferences.add(conference);
+
             conference.on(JitsiConferenceEvents.MEMBERS_ONLY_CHANGED, (enabled: boolean) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 dispatch(setLobbyModeEnabled(enabled));
                 if (enabled) {
                     dispatch(setLobbyMessageListener());
@@ -147,7 +155,13 @@ StateListenerRegistry.register(
             });
 
             conference.on(JitsiConferenceEvents.LOBBY_USER_JOINED, (id: string, name: string) => {
-                const { soundsParticipantKnocking } = getState()['features/base/settings'];
+                const state = getState();
+
+                if (state['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
+                const { soundsParticipantKnocking } = state['features/base/settings'];
 
                 batch(() => {
                     dispatch(
@@ -181,6 +195,10 @@ StateListenerRegistry.register(
             });
 
             conference.on(JitsiConferenceEvents.LOBBY_USER_UPDATED, (id: string, participant: IKnockingParticipant) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 dispatch(
                     participantIsKnockingOrUpdated({
                         ...participant,
@@ -190,6 +208,10 @@ StateListenerRegistry.register(
             });
 
             conference.on(JitsiConferenceEvents.LOBBY_USER_LEFT, (id: string) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 batch(() => {
                     dispatch(knockingParticipantLeft(id));
 

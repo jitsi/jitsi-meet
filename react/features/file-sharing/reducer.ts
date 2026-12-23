@@ -3,6 +3,7 @@ import ReducerRegistry from '../base/redux/ReducerRegistry';
 import {
     ADD_FILE,
     UPDATE_FILE_UPLOAD_PROGRESS,
+    _CLEAR_FILES,
     _FILE_LIST_RECEIVED,
     _FILE_REMOVED
 } from './actionTypes';
@@ -54,6 +55,9 @@ ReducerRegistry.register<IFileSharingState>('features/file-sharing',
             files: newFiles
         };
     }
+
+    case _CLEAR_FILES:
+        return DEFAULT_STATE;
 
     case _FILE_LIST_RECEIVED: {
         return {
