@@ -6,18 +6,25 @@ import MiddlewareRegistry from '../../base/redux/MiddlewareRegistry';
 
 import './middleware';
 
-const { appNavigate, getCurrentConference, registerSubscriptions } = vi.hoisted(() => {
+const { appNavigate, getCurrentConference, listeners } = vi.hoisted(() => {
     return {
         appNavigate: vi.fn((url?: string) => ({ type: 'NAVIGATE', url })),
         getCurrentConference: vi.fn(),
-        registerSubscriptions: vi.fn(() => [])
+        listeners: new Map<string, () => void>()
     };
 });
 
 vi.mock('react-native', () => {
     return {
         Alert: {},
-        NativeModules: {},
+        NativeEventEmitter: class {
+            addListener(event: string, listener: () => void, context: unknown) {
+                listeners.set(event, listener.bind(context));
+
+                return { remove: () => listeners.delete(event) };
+            }
+        },
+        NativeModules: { RNCallKit: { setProviderConfiguration: vi.fn() } },
         Platform: { OS: 'ios' }
     };
 });
@@ -26,12 +33,12 @@ vi.mock('uuid', () => ({ v4: () => 'uuid' }));
 vi.mock('../../analytics/AnalyticsEvents', () => ({}));
 vi.mock('../../analytics/functions', () => ({}));
 vi.mock('../../app/actions.native', () => ({ appNavigate }));
+vi.mock('../../app/functions.native', () => ({ getName: () => 'Jitsi Meet' }));
 vi.mock('../../base/conference/functions', () => ({ getCurrentConference }));
 vi.mock('../../base/connection/functions', () => ({}));
 vi.mock('../../base/media/actions', () => ({}));
 vi.mock('../../base/media/functions', () => ({}));
 vi.mock('../../base/tracks/functions.native', () => ({}));
-vi.mock('./CallKit', () => ({ default: { registerSubscriptions } }));
 vi.mock('./ConnectionService', () => ({ default: undefined }));
 vi.mock('./functions', () => ({ isCallIntegrationEnabled: () => true }));
 
@@ -44,15 +51,15 @@ const setup = () => {
 
     store.dispatch({ type: APP_WILL_MOUNT });
 
-    const [ , delegate ] = registerSubscriptions.mock.calls[0] as unknown as [ unknown, any ];
-    const context = {
-        dispatch: vi.fn(),
-        getState: store.getState
-    };
+    const resetProvider = listeners.get('providerDidReset');
+
+    if (!resetProvider) {
+        throw new Error('CallKit did not register a providerDidReset listener');
+    }
 
     return {
-        context,
-        delegate
+        resetProvider,
+        store
     };
 };
 
@@ -60,39 +67,40 @@ describe('call integration middleware', () => {
     beforeEach(() => {
         appNavigate.mockClear();
         getCurrentConference.mockReset();
-        registerSubscriptions.mockClear();
+        listeners.clear();
     });
 
     describe('providerDidReset', () => {
-        it('ends the current call although the event carries no data', () => {
-            const { context, delegate } = setup();
+        it('ends the current call when the registered listener receives no payload', () => {
+            const { resetProvider, store } = setup();
             const conference: { callUUID?: string; } = { callUUID: 'A-B-C' };
 
             getCurrentConference.mockReturnValue(conference);
 
-            expect(() => delegate._onProviderDidReset.call(context)).not.toThrow();
-            expect(conference.callUUID).toBeUndefined();
+            expect(resetProvider).not.toThrow();
+            expect(conference).not.toHaveProperty('callUUID');
             expect(appNavigate).toHaveBeenCalledWith(undefined);
-            expect(context.dispatch).toHaveBeenCalledTimes(1);
+            expect(appNavigate).toHaveBeenCalledTimes(1);
+            expect(store.getState().navigated).toBe(true);
         });
 
         it('does nothing when there is no conference', () => {
-            const { context, delegate } = setup();
+            const { resetProvider } = setup();
 
             getCurrentConference.mockReturnValue(undefined);
 
-            expect(() => delegate._onProviderDidReset.call(context)).not.toThrow();
-            expect(context.dispatch).not.toHaveBeenCalled();
+            expect(resetProvider).not.toThrow();
+            expect(appNavigate).not.toHaveBeenCalled();
         });
 
         it('does nothing when the conference has no call', () => {
-            const { context, delegate } = setup();
+            const { resetProvider } = setup();
 
             getCurrentConference.mockReturnValue({});
 
-            delegate._onProviderDidReset.call(context);
+            resetProvider();
 
-            expect(context.dispatch).not.toHaveBeenCalled();
+            expect(appNavigate).not.toHaveBeenCalled();
         });
     });
 });
