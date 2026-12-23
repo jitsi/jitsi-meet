@@ -6,6 +6,7 @@ import {
     REMOVE_TRANSCRIPT_MESSAGE,
     SET_REQUESTING_SUBTITLES,
     SET_SUBTITLES_ERROR,
+    SET_TRANSCRIPTION_START_PENDING,
     STORE_SUBTITLE,
     TOGGLE_REQUESTING_SUBTITLES,
     UPDATE_TRANSCRIPT_MESSAGE
@@ -23,13 +24,15 @@ const defaultState = {
     _language: null,
     messages: [],
     subtitlesHistory: [],
-    _hasError: false
+    _hasError: false,
+    _isStartPending: false
 };
 
 export interface ISubtitlesState {
     _cachedTranscriptMessages: Map<string, ITranscriptMessage>;
     _displaySubtitles: boolean;
     _hasError: boolean;
+    _isStartPending: boolean;
     _language: string | null;
     _requestingSubtitles: boolean;
     _transcriptMessages: Map<string, ITranscriptMessage>;
@@ -97,6 +100,11 @@ ReducerRegistry.register<ISubtitlesState>('features/subtitles', (
         return {
             ...state,
             _hasError: action.hasError
+        };
+    case SET_TRANSCRIPTION_START_PENDING:
+        return {
+            ...state,
+            _isStartPending: action.pending
         };
     }
 

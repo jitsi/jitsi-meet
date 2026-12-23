@@ -170,6 +170,7 @@ vi.mock('../recording/components/Recording/constants', () => ({
 vi.mock('./actions.any', () => ({
     setRequestingSubtitles: mockSetRequestingSubtitles,
     setSubtitlesError: mockSetSubtitlesError,
+    setTranscriptionStartPending: vi.fn(),
     updateTranscriptMessage: vi.fn()
 }));
 

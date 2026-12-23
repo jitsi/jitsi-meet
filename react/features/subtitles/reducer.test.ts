@@ -63,6 +63,7 @@ describe('Subtitles Reducer Unit Tests', () => {
             _cachedTranscriptMessages: new Map(),
             _displaySubtitles: false,
             _hasError: false,
+            _isStartPending: false,
             _language: null,
             _requestingSubtitles: false,
             _transcriptMessages: new Map(),

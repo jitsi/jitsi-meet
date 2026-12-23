@@ -27,11 +27,9 @@ const AbstractClosedCaptions = (Component: ComponentType<AbstractProps>) => () =
     const selectedLanguage = language?.replace('translation-languages:', '');
     const _isTranscribing = useSelector(isTranscribing);
     const _canStartSubtitles = useSelector(canStartSubtitles);
-    const requestingSubtitles = useSelector((state: IReduxState) => state['features/subtitles']._requestingSubtitles);
-    const subtitlesError = useSelector((state: IReduxState) => state['features/subtitles']._hasError);
+    const isButtonPressed = useSelector((state: IReduxState) => state['features/subtitles']._isStartPending);
     const isAsyncTranscriptionEnabled = useSelector((state: IReduxState) =>
         state['features/base/conference'].conference?.getMetadataHandler()?.getMetadata()?.asyncTranscription);
-    const isButtonPressed = !isAsyncTranscriptionEnabled && requestingSubtitles && !subtitlesError;
 
     const filteredSubtitles = useMemo(() => {
         // First, create a map of transcription messages by message ID
