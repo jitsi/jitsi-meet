@@ -115,6 +115,13 @@ describe('push to talk', () => {
         expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ] ]);
     });
 
+    it.each([ 'altKey', 'ctrlKey' ])('mutes on release when %s is held', async modifier => {
+        press();
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', [modifier]: true }));
+        await settle();
+        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ] ]);
+    });
+
     it('does not mute on a release whose press was not push to talk', async () => {
         const input = document.createElement('input');
 
@@ -135,13 +142,80 @@ describe('push to talk', () => {
         expect(mocks.muteAudio).not.toHaveBeenCalled();
     });
 
-    it('stops listening for the focus loss once disposed', async () => {
+    it('mutes once when disposed while the space bar is held', async () => {
         press();
         await settle();
         disposeKeyboardShortcuts()(dispatch);
-
-        window.dispatchEvent(new Event('blur'));
         await settle();
-        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ] ]);
+        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ] ]);
+
+        // The listeners are gone, so neither of these may mute again.
+        window.dispatchEvent(new Event('blur'));
+        release();
+        await settle();
+        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ] ]);
+    });
+
+    it('mutes when the shortcuts are disposed and initialized again while the space bar is held', async () => {
+        press();
+        await settle();
+
+        // What happens when moving to another room, e.g. a breakout room.
+        disposeKeyboardShortcuts()(dispatch);
+        initKeyboardShortcuts()(dispatch, () => ({}) as any);
+
+        // The space bar is still down, so the browser keeps sending repeated keydowns until it is released.
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', repeat: true }));
+        release();
+        await settle();
+        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ] ]);
+
+        // A new press works as usual in the new room.
+        press();
+        release();
+        await settle();
+        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ], [ false ], [ true ] ]);
+    });
+});
+
+describe('keyup events without a code', () => {
+    // Browser autofill may send such events.
+    const keyUpWithoutCode = () => {
+        const event = new KeyboardEvent('keyup');
+
+        Object.defineProperty(event, 'code', { value: undefined });
+
+        return event;
+    };
+    const dispatch = vi.fn();
+
+    // The registered listener, called directly so that an exception reaches the test.
+    let keyUp: (e: KeyboardEvent) => void;
+
+    beforeEach(() => {
+        mocks.enabled = true;
+        const addEventListener = vi.spyOn(window, 'addEventListener');
+
+        initKeyboardShortcuts()(dispatch, () => ({}) as any);
+        keyUp = addEventListener.mock.calls.find(([ type ]) => type === 'keyup')?.[1] as typeof keyUp;
+        addEventListener.mockRestore();
+    });
+
+    afterEach(() => {
+        disposeKeyboardShortcuts()(dispatch);
+        document.body.innerHTML = '';
+    });
+
+    it('are ignored when the shortcuts are disabled', () => {
+        mocks.enabled = false;
+        expect(() => keyUp(keyUpWithoutCode())).not.toThrow();
+    });
+
+    it('are ignored when an input is focused', () => {
+        const input = document.createElement('input');
+
+        document.body.appendChild(input);
+        input.focus();
+        expect(() => keyUp(keyUpWithoutCode())).not.toThrow();
     });
 });

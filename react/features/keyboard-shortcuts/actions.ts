@@ -206,9 +206,8 @@ export function initKeyboardShortcuts() {
         };
 
         keyUpHandler = (e: KeyboardEvent) => {
-            const key = getKeyboardKey(e).toUpperCase();
-
-            if (key === ' ' && pttActive) {
+            // Check the code because getKeyboardKey() adds a prefix when Ctrl or Alt is held.
+            if (pttActive && e.code === 'Space') {
                 clearTimeout(pttTimeout);
                 pttTimeout = window.setTimeout(releasePushToTalk, pttDelay);
             }
@@ -220,6 +219,8 @@ export function initKeyboardShortcuts() {
             if (!enabled || getPriorityFocusedElement()) {
                 return;
             }
+
+            const key = getKeyboardKey(e).toUpperCase();
 
             if (shortcuts.has(key)) {
                 shortcuts.get(key)?.handler(e);
@@ -273,6 +274,9 @@ export function disposeKeyboardShortcuts() {
     return (dispatch: IStore['dispatch']) => {
         // The components that are registering shortcut should take care of unregistering them.
         unregisterGlobalKeyboardShortcuts(dispatch);
+
+        // End a pending push to talk: its release cannot be handled once the listeners are removed.
+        blurHandler?.();
 
         keyUpHandler && window.removeEventListener('keyup', keyUpHandler);
         keyDownHandler && window.removeEventListener('keydown', keyDownHandler);
