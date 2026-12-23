@@ -17,6 +17,7 @@ import Chat from '../../../chat/components/web/Chat';
 import { ChatTabs } from '../../../chat/constants';
 import CustomPanel from '../../../custom-panel/components/web/CustomPanel';
 import { isFileDrag, isFileUploadingEnabled, processFiles } from '../../../file-sharing/functions.any';
+import { refuseLinkDrop } from '../../../file-sharing/functions.web';
 import MainFilmstrip from '../../../filmstrip/components/web/MainFilmstrip';
 import ScreenshareFilmstrip from '../../../filmstrip/components/web/ScreenshareFilmstrip';
 import StageFilmstrip from '../../../filmstrip/components/web/StageFilmstrip';
@@ -498,8 +499,8 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
     const isFileUploadEnabled = useSelector(isFileUploadingEnabled);
     const isOnPrejoin = useSelector(isPrejoinPageVisible);
 
-    // Text or a link dragged over the meeting is not an upload, so it keeps the browser's own behaviour, such as
-    // dropping into the chat input, and does not open the Files tab.
+    // Text or a link dragged over the meeting is not an upload, so it does not open the Files tab. It can still be
+    // dropped into the chat input, but a link dropped elsewhere is refused.
     const handleDragEnter = useCallback((e: React.DragEvent) => {
         if (!isFileDrag(e.dataTransfer)) {
             return;
@@ -522,6 +523,8 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
 
     const handleDragOver = useCallback((e: React.DragEvent) => {
         if (!isFileDrag(e.dataTransfer)) {
+            refuseLinkDrop(e);
+
             return;
         }
 
