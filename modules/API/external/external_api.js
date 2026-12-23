@@ -1733,7 +1733,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
     }
 
     /**
-     * Sets e2ee enabled/disabled.
+     * Sets e2ee enabled/disabled. Ignored when the security dialog would not allow it: the local participant has to be
+     * a moderator (known once `participantRoleChanged` is received), unless the keys are managed externally.
      *
      * @param {boolean} enabled - The new value for e2ee enabled.
      * @returns {void}

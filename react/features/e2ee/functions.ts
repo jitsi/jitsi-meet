@@ -3,8 +3,14 @@ import i18next from 'i18next';
 import { IReduxState, IStore } from '../app/types';
 import { isAudioTranslationActiveInMeeting } from '../audio-translation/functions';
 import { IStateful } from '../base/app/types';
+import { getCurrentConference } from '../base/conference/functions';
 import { getSoundFileSrc } from '../base/media/functions';
-import { getParticipantById, getParticipantCount, getParticipantCountWithFake } from '../base/participants/functions';
+import {
+    getParticipantById,
+    getParticipantCount,
+    getParticipantCountWithFake,
+    isLocalParticipantModerator
+} from '../base/participants/functions';
 import { toState } from '../base/redux/functions';
 import { registerSound, unregisterSound } from '../base/sounds/actions';
 import { isAsyncTranscriptionActive, isTranscribing } from '../transcribing/functions';
@@ -12,6 +18,7 @@ import { isAsyncTranscriptionActive, isTranscribing } from '../transcribing/func
 import {
     E2EE_OFF_SOUND_ID,
     E2EE_ON_SOUND_ID,
+    MAX_MODE,
     MAX_MODE_LIMIT,
     MAX_MODE_THRESHOLD
 } from './constants';
@@ -168,4 +175,24 @@ export function getE2EEBlockingService(state: IReduxState): E2EEBlockingService 
     }
 
     return undefined;
+}
+
+/**
+ * Returns whether the local participant may turn end-to-end encryption on or off, from the security dialog or the
+ * external API.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {boolean} enabled - Whether it would be turned on.
+ * @returns {boolean}
+ */
+export function canToggleE2EE(state: IReduxState, enabled: boolean): boolean {
+    // With externally managed keys no one follows a moderator's change, so everyone's application has to make it.
+    const isAllowed = Boolean(state['features/base/config'].e2ee?.externallyManagedKey)
+        || isLocalParticipantModerator(state);
+
+    if (!isAllowed || !getCurrentConference(state)?.isE2EESupported()) {
+        return false;
+    }
+
+    return !enabled || (state['features/e2ee'].maxMode === MAX_MODE.DISABLED && !getE2EEBlockingService(state));
 }

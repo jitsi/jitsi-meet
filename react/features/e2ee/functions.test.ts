@@ -5,10 +5,12 @@ import { IReduxState, IStore } from '../app/types';
 import {
     E2EE_OFF_SOUND_ID,
     E2EE_ON_SOUND_ID,
+    MAX_MODE,
     MAX_MODE_LIMIT,
     MAX_MODE_THRESHOLD
 } from './constants';
 import {
+    canToggleE2EE,
     displayVerification,
     doesEveryoneSupportE2EE,
     getE2EEBlockingService,
@@ -21,12 +23,14 @@ import {
 import { E2EE_OFF_SOUND_FILE, E2EE_ON_SOUND_FILE } from './sounds';
 
 const mocks = vi.hoisted(() => ({
+    getCurrentConference: vi.fn(),
     getParticipantById: vi.fn(),
     getParticipantCount: vi.fn(),
     getParticipantCountWithFake: vi.fn(),
     getSoundFileSrc: vi.fn((file: string, lang: string) => `${lang}/${file}`),
     isAsyncTranscriptionActive: vi.fn(),
     isAudioTranslationActiveInMeeting: vi.fn(),
+    isLocalParticipantModerator: vi.fn(),
     isTranscribing: vi.fn(),
     registerSound: vi.fn((id: string, src: string) => ({ type: 'REGISTER_SOUND', id, src })),
     unregisterSound: vi.fn((id: string) => ({ type: 'UNREGISTER_SOUND', id }))
@@ -36,13 +40,17 @@ vi.mock('i18next', () => ({ default: { language: 'en' } }));
 vi.mock('../audio-translation/functions', () => ({
     isAudioTranslationActiveInMeeting: mocks.isAudioTranslationActiveInMeeting
 }));
+vi.mock('../base/conference/functions', () => ({
+    getCurrentConference: mocks.getCurrentConference
+}));
 vi.mock('../base/media/functions', () => ({
     getSoundFileSrc: mocks.getSoundFileSrc
 }));
 vi.mock('../base/participants/functions', () => ({
     getParticipantById: mocks.getParticipantById,
     getParticipantCount: mocks.getParticipantCount,
-    getParticipantCountWithFake: mocks.getParticipantCountWithFake
+    getParticipantCountWithFake: mocks.getParticipantCountWithFake,
+    isLocalParticipantModerator: mocks.isLocalParticipantModerator
 }));
 vi.mock('../base/sounds/actions', () => ({
     registerSound: mocks.registerSound,
@@ -57,7 +65,9 @@ interface IStateOverrides {
     agents?: Record<string, { state?: string; }>;
     e2eeEnabled?: boolean;
     e2eeSupported?: boolean;
+    externallyManagedKey?: boolean;
     isConferenceE2EEEnabled?: boolean;
+    maxMode?: string;
     numberOfParticipantsDisabledE2EE?: number;
     numberOfParticipantsNotSupportingE2EE?: number;
     omitE2EEState?: boolean;
@@ -71,6 +81,9 @@ interface IStateOverrides {
  */
 function makeState(overrides: IStateOverrides = {}): IReduxState {
     return {
+        'features/base/config': {
+            e2ee: { externallyManagedKey: overrides.externallyManagedKey }
+        },
         'features/base/conference': {
             conference: {
                 isE2EEEnabled: () => overrides.isConferenceE2EEEnabled ?? false
@@ -86,7 +99,8 @@ function makeState(overrides: IStateOverrides = {}): IReduxState {
             ? {}
             : {
                 'features/e2ee': {
-                    enabled: overrides.e2eeEnabled ?? false
+                    enabled: overrides.e2eeEnabled ?? false,
+                    maxMode: overrides.maxMode ?? MAX_MODE.DISABLED
                 }
             })
     } as unknown as IReduxState;
@@ -236,6 +250,54 @@ describe('E2EE Functions Unit Tests', () => {
             mocks.isAudioTranslationActiveInMeeting.mockReturnValue(false);
             expect(getE2EEBlockingService(makeState())).toBeUndefined();
         });
+    });
+
+    describe('canToggleE2EE', () => {
+        beforeEach(() => {
+            mocks.isLocalParticipantModerator.mockReturnValue(true);
+            mocks.getCurrentConference.mockReturnValue({ isE2EESupported: () => true });
+        });
+
+        it.each([ true, false ])('allows a moderator (enabled: %s)', enabled => {
+            expect(canToggleE2EE(makeState(), enabled)).toBe(true);
+        });
+
+        it.each([ true, false ])('allows no one where it is not supported (enabled: %s)', enabled => {
+            mocks.getCurrentConference.mockReturnValue({ isE2EESupported: () => false });
+
+            expect(canToggleE2EE(makeState(), enabled)).toBe(false);
+        });
+
+        it.each([ true, false ])('allows no one outside of a conference (enabled: %s)', enabled => {
+            mocks.getCurrentConference.mockReturnValue(undefined);
+
+            expect(canToggleE2EE(makeState(), enabled)).toBe(false);
+        });
+
+        it.each([ true, false ])('allows a non-moderator only with externally managed keys (enabled: %s)', enabled => {
+            mocks.isLocalParticipantModerator.mockReturnValue(false);
+
+            expect(canToggleE2EE(makeState(), enabled)).toBe(false);
+            expect(canToggleE2EE(makeState({ externallyManagedKey: true }), enabled)).toBe(true);
+        });
+
+        it.each([ MAX_MODE.ENABLED, MAX_MODE.THRESHOLD_EXCEEDED ])('only allows turning it off in "%s"', maxMode => {
+            const state = makeState({ maxMode });
+
+            expect(canToggleE2EE(state, true)).toBe(false);
+            expect(canToggleE2EE(state, false)).toBe(true);
+        });
+
+        it.each([ true, false ])('only allows turning it off while an agent is in use (external keys: %s)',
+            externallyManagedKey => {
+                const state = makeState({
+                    agents: { a1: { state: 'active' } },
+                    externallyManagedKey
+                });
+
+                expect(canToggleE2EE(state, true)).toBe(false);
+                expect(canToggleE2EE(state, false)).toBe(true);
+            });
     });
 
     describe('audio file registration', () => {
