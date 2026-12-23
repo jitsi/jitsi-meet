@@ -8,7 +8,7 @@ import ColorSchemeRegistry from '../../../base/color-scheme/ColorSchemeRegistry'
 import { isGifEnabled } from '../../../gifs/functions.native';
 import { navigate } from '../../../mobile/navigation/components/conference/ConferenceNavigationContainerRef';
 import { screen } from '../../../mobile/navigation/routes';
-import { REACTIONS } from '../../constants';
+import { getReactionsMenu } from '../../functions.any';
 
 import RaiseHandButton from './RaiseHandButton';
 import ReactionButton from './ReactionButton';
@@ -41,6 +41,7 @@ function ReactionMenu({
     const { t } = useTranslation();
     const _styles: any = useSelector((state: IReduxState) => ColorSchemeRegistry.get(state, 'Toolbox'));
     const gifEnabled = useSelector(isGifEnabled);
+    const reactionsMenu = useSelector(getReactionsMenu);
     const gifLabel = t('toolbar.accessibilityLabel.giphy');
 
     const openGifMenu = useCallback(() => {
@@ -52,7 +53,7 @@ function ReactionMenu({
         <View style = { overflowMenu ? _styles.overflowReactionMenu : _styles.reactionMenu }>
             <View style = { _styles.reactionRow }>
                 {
-                    Object.keys(REACTIONS).map(key => (
+                    reactionsMenu.map(key => (
                         <ReactionButton
                             key = { key }
                             reaction = { key }

@@ -232,17 +232,18 @@ vi.mock('../reactions/actions.any', () => ({
 }));
 
 vi.mock('../reactions/constants', () => ({
-    ENDPOINT_REACTION_NAME: 'endpoint_reaction',
-    REACTIONS: {
-        clap: { message: ':clap:' },
-        heart: { message: ':heart:' },
-        joy: { message: ':joy:' },
-        like: { message: ':+1:' }
-    }
+    ENDPOINT_REACTION_NAME: 'endpoint_reaction'
 }));
 
 vi.mock('../reactions/functions.any', () => ({
     getReactionMessageFromBuffer: (reactions: string[]) => reactions.join(' '),
+    getReactions: () => ({
+        clap: { message: ':clap:' },
+        heart: { message: ':heart:' },
+        joy: { message: ':joy:' },
+        like: { message: ':+1:' }
+    }),
+    isKnownReaction: (reactions: object, key: string) => Object.prototype.hasOwnProperty.call(reactions, key),
     isReactionsEnabled: (stateful: Stateful) => !resolveState(stateful)['features/base/config']?.disableReactions
 }));
 
