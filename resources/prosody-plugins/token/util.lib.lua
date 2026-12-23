@@ -128,6 +128,10 @@ end
 local Util = {}
 Util.__index = Util
 
+-- The message of the refusal for a token that has no room claim (process_and_verify_token). The modules that count
+-- such tokens (token/room_claim) compare with it.
+Util.ROOM_CLAIM_MISSING_MESSAGE = "room claim is missing";
+
 --- Constructs util class for token verifications.
 -- Constructor that uses the passed module to extract all the
 -- needed configurations.
@@ -473,7 +477,7 @@ function Util:process_and_verify_token(session)
         if self.requireRoomClaim then
             local roomClaim = claims["room"];
             if roomClaim == nil then
-                return false, "not-authorized", "room claim is missing";
+                return false, "not-authorized", Util.ROOM_CLAIM_MISSING_MESSAGE;
             end
         end
 
