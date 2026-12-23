@@ -8,14 +8,17 @@ import { SET_SCREENSHARE_TRACKS, SET_SCREEN_AUDIO_SHARE_STATE } from '../../scre
 import { startAudioScreenShareFlow } from '../../screen-share/actions.web';
 import { AudioMixerEffect } from '../../stream-effects/audio-mixer/AudioMixerEffect';
 import { SET_SCREENSHARE_MUTED } from '../media/actionTypes';
-import { MEDIA_TYPE } from '../media/constants';
+import { CAMERA_FACING_MODE, MEDIA_TYPE } from '../media/constants';
+import { SETTINGS_UPDATED } from '../settings/actionTypes';
 
-import { toggleScreensharing } from './actions.web';
+import { toggleCamera, toggleScreensharing } from './actions.web';
 
 const mocks = vi.hoisted(() => ({
+    createLocalTrack: vi.fn(),
     createLocalTracksF: vi.fn(),
     getLocalDesktopTrack: vi.fn(),
     getLocalJitsiAudioTrack: vi.fn(),
+    getLocalVideoTrack: vi.fn(),
     notifyScreenSharingStatusChanged: vi.fn()
 }));
 
@@ -40,18 +43,22 @@ vi.mock('../conference/functions', () => ({
 vi.mock('../devices/actions.web', () => ({ notifyCameraError: vi.fn(), notifyMicError: vi.fn() }));
 vi.mock('../environment/environment', () => ({ isMacOS: () => false }));
 vi.mock('../lib-jitsi-meet', () => ({ browser: { isElectron: () => false }, JitsiTrackErrors: {}, JitsiTrackEvents: {} }));
-vi.mock('../lib-jitsi-meet/functions.any', () => ({ createLocalTrack: vi.fn() }));
+vi.mock('../lib-jitsi-meet/functions.any', () => ({ createLocalTrack: mocks.createLocalTrack }));
 vi.mock('../media/actions', () => ({
     setScreenshareMuted: (muted: boolean) => ({ type: SET_SCREENSHARE_MUTED, muted })
 }));
 vi.mock('../participants/functions', () => ({ isLocalParticipantModerator: () => false }));
 vi.mock('../settings/functions.web', () => ({ shouldHideShareAudioHelper: () => true }));
-vi.mock('./actions.any', () => ({ addLocalTrack: () => ({ type: 'ADD_LOCAL_TRACK' }) }));
+vi.mock('./actions.any', () => ({
+    addLocalTrack: () => ({ type: 'ADD_LOCAL_TRACK' }),
+    replaceLocalTrack: (_oldTrack: Object | null, newTrack: Object | null) => ({ type: 'REPLACE_LOCAL_TRACK', newTrack })
+}));
 vi.mock('./components/web/AllowToggleCameraDialog', () => ({ default: {} }));
 vi.mock('./functions.web', () => ({
     createLocalTracksF: mocks.createLocalTracksF,
     getLocalDesktopTrack: mocks.getLocalDesktopTrack,
-    getLocalJitsiAudioTrack: mocks.getLocalJitsiAudioTrack
+    getLocalJitsiAudioTrack: mocks.getLocalJitsiAudioTrack,
+    getLocalVideoTrack: mocks.getLocalVideoTrack
 }));
 vi.mock('./logger', () => ({ default: {} }));
 
@@ -177,5 +184,34 @@ describe('screen sharing moderation', () => {
 
         expect(mocks.createLocalTracksF).toHaveBeenCalledTimes(1);
         expect(mocks.notifyScreenSharingStatusChanged).toHaveBeenCalledWith(true, { sourceType: 'screen' });
+    });
+});
+
+describe('toggleCamera', () => {
+    it.each([ true, false ])('keeps localFlipX=%s for the front camera after using the rear one', async localFlipX => {
+        const settings = { localFlipX };
+        const state = { 'features/base/settings': settings, 'features/base/tracks': [] } as unknown as IReduxState;
+        const dispatch = ((action: AnyAction) => {
+            if (action.type === SETTINGS_UPDATED) {
+                Object.assign(settings, action.settings);
+            } else if (action.newTrack) {
+                mocks.getLocalVideoTrack.mockReturnValue({ jitsiTrack: action.newTrack });
+            }
+        }) as IStore['dispatch'];
+        const createCamera = (facingMode: string) => {
+            return { getCameraFacingMode: () => facingMode };
+        };
+
+        mocks.getLocalVideoTrack.mockReturnValue({ jitsiTrack: createCamera(CAMERA_FACING_MODE.USER) });
+        mocks.createLocalTrack.mockImplementation((_type, _deviceId, _timeout, options) =>
+            Promise.resolve(createCamera(options.facingMode)));
+
+        await toggleCamera()(dispatch, () => state);
+        expect(mocks.createLocalTrack.mock.lastCall?.[3]).toEqual({ facingMode: CAMERA_FACING_MODE.ENVIRONMENT });
+        expect(settings.localFlipX).toBe(false);
+
+        await toggleCamera()(dispatch, () => state);
+        expect(mocks.createLocalTrack.mock.lastCall?.[3]).toEqual({ facingMode: CAMERA_FACING_MODE.USER });
+        expect(settings.localFlipX).toBe(localFlipX);
     });
 });

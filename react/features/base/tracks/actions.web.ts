@@ -512,6 +512,9 @@ export function handleScreenSharingError(
     };
 }
 
+// Whether the front camera was mirrored when the rear one, which is not mirrored, replaced it.
+let mirrorFrontCamera = false;
+
 /**
  * Toggles the facingMode constraint on the video stream.
  *
@@ -534,7 +537,12 @@ export function toggleCamera() {
             : CAMERA_FACING_MODE.USER;
 
         // Update the flipX value so the environment facing camera is not flipped, before the new track is created.
-        dispatch(updateSettings({ localFlipX: targetFacingMode === CAMERA_FACING_MODE.USER ? localFlipX : false }));
+        if (targetFacingMode === CAMERA_FACING_MODE.USER) {
+            dispatch(updateSettings({ localFlipX: localFlipX || mirrorFrontCamera }));
+        } else {
+            mirrorFrontCamera = Boolean(localFlipX);
+            dispatch(updateSettings({ localFlipX: false }));
+        }
 
         // On mobile only one camera can be open at a time, so first stop the current camera track.
         await dispatch(replaceLocalTrack(localVideoTrack, null));
