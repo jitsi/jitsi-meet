@@ -6,7 +6,9 @@
 -- lets each module log or require the room claim. It is switched by options of the module, and it does
 -- nothing when they are not set.
 --
--- Options of a module (<prefix> is the option prefix that the module gives to new()):
+-- Options of a module (<prefix> is the option prefix that the module gives to new()). A global module
+-- (mod_muc_end_meeting) reads them from the global section of the config only. A module on a host reads them from
+-- the section of its host, and from the global section when the host does not set them.
 --   <prefix>_room_claim = "ignore" | "log" | "enforce"
 --     "ignore" (default, also an empty value): the library does not look at the room claim. It writes no log
 --       and registers no counter.
@@ -174,13 +176,14 @@ end
 function RoomClaim:record(result, outcome, session, room_jid, request)
     self.counters[result]();
 
+    -- Prosody replaces each "-" in the name of a request header with "_" before it calls the handler
     local headers = request.headers or {};
     self.host_module:log(outcome == "refused" and "warn" or "info",
         '%s room claim: result=%s tenant=%s outcome=%s mode=%s iss="%s" sub="%s" claim="%s" room="%s" '
         .. 'xff="%s" ip="%s" reqid="%s"',
         self.label, result, session and self:compare_tenant(session, room_jid) or "-", outcome, self.mode,
         loggable(session and session.jitsi_meet_auth_issuer), loggable(session and session.jitsi_meet_domain),
-        loggable(session and session.jitsi_meet_room), loggable(room_jid), loggable(headers["x-forwarded-for"]),
+        loggable(session and session.jitsi_meet_room), loggable(room_jid), loggable(headers["x_forwarded_for"]),
         loggable(request.ip), loggable(headers["request_id"]));
 end
 

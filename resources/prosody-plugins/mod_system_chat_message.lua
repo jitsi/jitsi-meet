@@ -52,7 +52,8 @@
 --   400  Missing or invalid parameters / wrong Content-Type.
 --   401  Missing, malformed, or unverifiable token.
 --   403  In "enforce" mode, a token whose room claim is not for the room.
---   404  Room not found.
+--   404  Room not found. The module looks for the room after it checks the token, so a request
+--        without a valid token gets 401 for a room that does not exist.
 --
 -- Copyright (C) 2024-present 8x8, Inc.
 
@@ -129,12 +130,6 @@ function handle_send_system_message (event)
     end
 
     local room_jid = room_jid_match_rewrite(payload_room);
-    local room = get_room_from_jid(room_jid);
-
-    if not room then
-        module:log("error", "Room %s not found", room_jid);
-        return { status_code = 404; }
-    end
 
     -- verify access
     local token = request.headers["authorization"]
@@ -157,6 +152,13 @@ function handle_send_system_message (event)
 
     if room_claim:check(session_or_msg, room_jid, request) then
         return { status_code = 403 };
+    end
+
+    local room = get_room_from_jid(room_jid);
+
+    if not room then
+        module:log("error", "Room %s not found", room_jid);
+        return { status_code = 404; }
     end
 
     local data = {

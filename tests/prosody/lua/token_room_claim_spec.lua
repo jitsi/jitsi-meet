@@ -92,7 +92,7 @@ end
 
 local function request(overrides)
     local r = {
-        headers = { ['x-forwarded-for'] = '203.0.113.7', request_id = 'req-1' },
+        headers = { x_forwarded_for = '203.0.113.7', request_id = 'req-1' },
         ip = '10.0.0.1',
     };
     for k, v in pairs(overrides or {}) do r[k] = v; end
@@ -298,6 +298,11 @@ describe('token/room_claim', function()
             assert.is_not_nil(logged('end%-meeting room claim'));
         end)
 
+        it('reads the header with underscores, as Prosody gives it, and not the one with dashes', function()
+            c:check({ jitsi_meet_room = 'x' }, ROOM, { headers = { ['x-forwarded-for'] = '1.1.1.1' } });
+            assert.truthy(logged('result=mismatch').text:find('xff="-"', 1, true));
+        end)
+
         it('writes a dash for a value that the token does not have', function()
             c:check({}, ROOM, { headers = {} });
             local l = logged('result=missing');
@@ -309,7 +314,7 @@ describe('token/room_claim', function()
         it('writes no control character or quote of a value, and cuts a long value', function()
             local long = string.rep('a', 1000);
             c:check({ jitsi_meet_room = 'ro\no\rm"x', jitsi_meet_auth_issuer = long }, ROOM,
-                request({ headers = { ['x-forwarded-for'] = '1.2.3.4\n5.6.7.8', request_id = 'r"q' } }));
+                request({ headers = { x_forwarded_for = '1.2.3.4\n5.6.7.8', request_id = 'r"q' } }));
             local l = logged('result=mismatch');
             assert.is_nil(l.text:find('[\n\r]'));
             assert.truthy(l.text:find('claim="ro?o?m?x"', 1, true));

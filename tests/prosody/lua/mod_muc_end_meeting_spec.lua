@@ -169,7 +169,7 @@ local function end_meeting(conference)
             headers = {
                 authorization = 'Bearer a.b.c',
                 request_id = 'req-1',
-                ['x-forwarded-for'] = '203.0.113.7',
+                x_forwarded_for = '203.0.113.7',
             },
             ip = '10.0.0.1',
             url = { query = 'conference=' .. conference },

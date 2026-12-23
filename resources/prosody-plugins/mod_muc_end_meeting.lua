@@ -17,6 +17,9 @@
 --   described in token/room_claim.lib.lua, with the results and the counters.
 --   Options: muc_end_meeting_room_claim ("ignore" by default, "log" or
 --   "enforce") and muc_end_meeting_allow_wildcard_room (true by default).
+--   This is a global module, so it reads these two options from the global
+--   section of the config only. A setting in a VirtualHost section is not read.
+--   The other modules that have these options read them from their own host.
 --   - "ignore": the module does not look at the room claim.
 --   - "log": the module compares the claim with the room name and logs and
 --     counts the result. It handles the request as before.

@@ -223,7 +223,7 @@ local function request_for(room_jid, extra)
     local body = {};
     local request = {
         headers = { authorization = 'Bearer a.b.c', request_id = 'req-1', content_type = 'application/json',
-            ['x-forwarded-for'] = '203.0.113.7' },
+            x_forwarded_for = '203.0.113.7' },
         ip = '10.0.0.1',
         body = 'body-' .. room_jid,
         url = { query = 'room=' .. (room_jid:match('^([^@]+)@') or room_jid) },
@@ -340,6 +340,12 @@ for _, m in ipairs(MODULES) do
             assert.is_not_nil(logged('room claim: result=mismatch'));
         end)
 
+        it('logs the X-Forwarded-For header that Prosody gives with underscores', function()
+            load({ [m.option] = 'log' });
+            call();
+            assert.truthy(logged('result=wildcard').text:find('xff="203.0.113.7"', 1, true));
+        end)
+
         it('in mode "log" counts a token that the token util refused for a missing room claim', function()
             load({ [m.option] = 'log' });
             token.fail_msg = MISSING_MESSAGE;
@@ -412,12 +418,34 @@ describe('mod_muc_password_check room claim, without the verification of the tok
 end)
 
 describe('mod_system_chat_message room claim', function()
-    it('checks the claim after it finds the room, so a room that does not exist is 404 before 403', function()
+    local function send(room_jid)
+        return routes['POST send-system-chat-message']({ request = request_for(room_jid,
+            { message = 'hello', connectionJIDs = {}, room = room_jid }) }).status_code;
+    end
+
+    it('checks the claim before it looks for the room, so a room that does not exist is 403 before 404', function()
         load_module('mod_system_chat_message.lua', { system_chat_message_room_claim = 'enforce' });
         token.room = 'other';
-        local result = routes['POST send-system-chat-message']({ request = request_for(ROOM,
-            { message = 'hello', connectionJIDs = {}, room = ROOM }) });
-        assert.equal(404, result.status_code);
+        assert.equal(403, send(ROOM));
+    end)
+
+    it('answers 404 for a room that does not exist when the claim is for it', function()
+        load_module('mod_system_chat_message.lua', { system_chat_message_room_claim = 'enforce' });
+        token.room = 'room1';
+        assert.equal(404, send(ROOM));
+    end)
+
+    it('counts a request for a room that does not exist, in mode "log"', function()
+        load_module('mod_system_chat_message.lua', { system_chat_message_room_claim = 'log' });
+        token.room = 'other';
+        assert.equal(404, send(ROOM));
+        assert.equal(1, counters['system_chat_message_room_claim_mismatch']);
+    end)
+
+    it('answers 401 for a token that the token util refused, also for a room that does not exist', function()
+        load_module('mod_system_chat_message.lua', {});
+        token.fail_msg = MISSING_MESSAGE;
+        assert.equal(401, send(ROOM));
     end)
 end)
 
