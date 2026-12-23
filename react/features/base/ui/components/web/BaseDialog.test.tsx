@@ -52,10 +52,11 @@ describe('BaseDialog', () => {
      * Presses a key in the window.
      *
      * @param {string} key - The key.
+     * @param {KeyboardEventInit} init - Additional keyboard event properties.
      * @returns {void}
      */
-    function press(key: string) {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    function press(key: string, init?: KeyboardEventInit) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { ...init, key }));
     }
 
     beforeEach(() => {
@@ -85,6 +86,16 @@ describe('BaseDialog', () => {
         press('Escape');
 
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('submits on a new press of Enter, but not while the key which opened the dialog is held down', () => {
+        render({});
+        press('Enter', { repeat: true });
+        press('Enter', { repeat: true });
+        expect(submit).not.toHaveBeenCalled();
+
+        press('Enter');
+        expect(submit).toHaveBeenCalledTimes(1);
     });
 
     it('stops submitting on Enter when disableEnter is turned on', () => {
