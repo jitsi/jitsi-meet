@@ -131,10 +131,6 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
                 } else {
                     dispatch(clearPromotionRequest(request));
                 }
-                _handlePromotionNotification({
-                    dispatch,
-                    getState
-                });
             } else {
                 logger.error('Unknown action:', msg.action);
             }
@@ -277,16 +273,29 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             APP.API.notifyVisitorPromotionRequested(from, nick);
         }
 
-        break;
+        const result = next(action);
+
+        _handlePromotionNotification({ dispatch, getState });
+
+        return result;
     }
     case CLEAR_VISITOR_PROMOTION_REQUEST: {
         // A visitor that lowers the hand after the request was answered sends a second clear, report it once.
-        if (typeof APP !== 'undefined'
-                && getPromotionRequests(getState()).some(r => r.from === action.request.from)) {
+        if (!getPromotionRequests(getState()).some(r => r.from === action.request.from)) {
+            break;
+        }
+        if (typeof APP !== 'undefined') {
             APP.API.notifyVisitorPromotionRequestCleared(action.request.from);
         }
 
-        break;
+        const result = next(action);
+
+        // Update a pending notification without reopening one the moderator already dismissed.
+        if (getState()['features/notifications'].notifications.some(n => n.uid === VISITORS_PROMOTION_NOTIFICATION_ID)) {
+            _handlePromotionNotification({ dispatch, getState });
+        }
+
+        return result;
     }
     }
 
