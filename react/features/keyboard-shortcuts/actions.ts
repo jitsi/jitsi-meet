@@ -206,8 +206,9 @@ export function initKeyboardShortcuts() {
         };
 
         keyUpHandler = (e: KeyboardEvent) => {
-            // Check the code because getKeyboardKey() adds a prefix when Ctrl or Alt is held.
-            if (pttActive && e.code === 'Space') {
+            // Don't use getKeyboardKey(), it adds a prefix when Ctrl or Alt is held. Some devices and tools send no usable
+            // code for the space bar, so accept the key as well.
+            if (pttActive && (e.code === 'Space' || e.key === ' ')) {
                 clearTimeout(pttTimeout);
                 pttTimeout = window.setTimeout(releasePushToTalk, pttDelay);
             }

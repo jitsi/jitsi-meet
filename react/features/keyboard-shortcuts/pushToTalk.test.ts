@@ -122,6 +122,16 @@ describe('push to talk', () => {
         expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ] ]);
     });
 
+    it.each([ '', 'Unidentified' ])('mutes on release when the space bar has the code "%s"', async code => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code, key: ' ' }));
+        await settle();
+        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ] ]);
+
+        window.dispatchEvent(new KeyboardEvent('keyup', { code, key: ' ' }));
+        await settle();
+        expect(mocks.muteAudio.mock.calls).toEqual([ [ false ], [ true ] ]);
+    });
+
     it('does not mute on a release whose press was not push to talk', async () => {
         const input = document.createElement('input');
 
