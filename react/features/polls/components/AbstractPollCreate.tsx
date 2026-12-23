@@ -1,15 +1,15 @@
 /* eslint-disable arrow-body-style */
 
-import React, { ComponentType, FormEvent, useCallback, useMemo, useState } from 'react';
+import React, { ComponentType, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 
 import { createPollEvent } from '../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../analytics/functions';
 import { IReduxState } from '../../app/types';
 import { isServerFeatureSupported } from '../../base/connection/functions';
 import { getLocalParticipant } from '../../base/participants/functions';
-import { savePoll } from '../actions';
+import { savePoll, setPollEditDraft } from '../actions';
 import { ANSWERS_LIMIT, POLLS_SINGLE_ANSWER_FEATURE } from '../constants';
 import { getPollAnswersToSend, hasIdenticalAnswers } from '../functions';
 import { IAnswerData, IPollData } from '../types';
@@ -71,7 +71,14 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
         return null;
     }, [ pollState ]);
 
+    // The changes typed before the form was closed, if the edit was left open.
+    const editDraft = editingPoll?.[1].editDraft;
+
     const answerResults = useMemo(() => {
+        if (editDraft) {
+            return editDraft.answers;
+        }
+
         return editingPoll
             ? editingPoll[1].answers
             : [
@@ -84,6 +91,10 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
     }, [ editingPoll ]);
 
     const questionResult = useMemo(() => {
+        if (editDraft) {
+            return editDraft.question;
+        }
+
         return editingPoll ? editingPoll[1].question : '';
     }, [ editingPoll ]);
 
@@ -91,7 +102,22 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
     const [ answers, setAnswers ] = useState(answerResults);
 
-    const [ singleAnswer, setSingleAnswer ] = useState(Boolean(editingPoll?.[1].singleAnswer));
+    const [ singleAnswer, setSingleAnswer ] = useState(
+        Boolean(editDraft ? editDraft.singleAnswer : editingPoll?.[1].singleAnswer));
+
+    const store = useStore<IReduxState>();
+    const editingPollId = editingPoll?.[0];
+    const formRef = useRef({ answers, question, singleAnswer });
+
+    formRef.current = { answers, question, singleAnswer };
+
+    // When the form closes while the poll is still being edited (not saved or cancelled), for example because the
+    // chat panel was closed, keep the typed changes so that the edit can be picked up where it was left.
+    useEffect(() => () => {
+        if (editingPollId && store.getState()['features/polls'].polls[editingPollId]?.editing) {
+            store.dispatch(setPollEditDraft(editingPollId, formRef.current));
+        }
+    }, [ editingPollId ]);
 
     const showSingleAnswer = useSelector(
         (state: IReduxState) => Boolean(state['features/base/config'].showPollSingleAnswerSetting)

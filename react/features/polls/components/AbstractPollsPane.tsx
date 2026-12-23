@@ -2,7 +2,8 @@ import React, { ComponentType, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 
-import { isCreatePollDisabled } from '../functions';
+import { IReduxState } from '../../app/types';
+import { getEditingPoll, isCreatePollDisabled } from '../functions';
 
 /*
  * Props that will be passed by the AbstractPollsPane to its
@@ -26,7 +27,10 @@ export type AbstractProps = {
 const AbstractPollsPane = (Component: ComponentType<AbstractProps>) => () => {
 
     const isCreatePollsDisabled = useSelector(isCreatePollDisabled);
-    const [ createMode, setCreateMode ] = useState(false);
+    const isEditingPoll = useSelector((state: IReduxState) => Boolean(getEditingPoll(state)));
+
+    // An edit is only ended by Save or Cancel, so when the pane opens again it goes back to the edit form.
+    const [ createMode, setCreateMode ] = useState(isEditingPoll);
 
     const onCreate = () => {
         setCreateMode(true);
