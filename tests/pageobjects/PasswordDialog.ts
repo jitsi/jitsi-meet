@@ -57,4 +57,28 @@ export default class PasswordDialog extends BaseDialog {
 
         await this.clickOkButton();
     }
+
+    /**
+     * Submits a password that the server is expected to refuse, and waits for the dialog to ask for it again.
+     *
+     * The submitted dialog stays in the page while it closes, so a visible dialog does not mean that the server has
+     * answered. When the answer comes before the dialog has closed, the same dialog stays open, so waiting for it to
+     * go away does not work either. The redux state tells the two apart: it holds the submitted password until the
+     * server refuses it.
+     * @param password
+     */
+    async submitWrongPassword(password: string) {
+        await this.submitPassword(password);
+
+        await this.participant.driver.waitUntil(() => this.participant.execute(() => {
+            const { password: submitted, passwordRequired } = APP.store.getState()['features/base/conference'];
+
+            return Boolean(passwordRequired) && typeof submitted === 'undefined';
+        }), {
+            timeout: 10_000,
+            timeoutMsg: `The wrong password was not refused for ${this.participant.name}`
+        });
+
+        await this.waitForDialog();
+    }
 }

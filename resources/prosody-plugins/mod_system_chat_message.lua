@@ -9,9 +9,17 @@
 --   public keys are served from prosody_password_public_key_repo_url. That
 --   option must be set; the private key must only be available to the calling
 --   services. A valid system token authorizes the caller for every room on
---   the deployment. It is intentionally not bound to a room: there is no
---   room claim / room ownership check, the calling service is responsible
---   for deciding which room it acts on.
+--   the deployment. In the default mode it is not bound to a room: the room
+--   claim must exist, but the module does not compare it with the room of the
+--   request. The calling service decides which room it acts on.
+--
+--   The options system_chat_message_room_claim ("ignore" by default, "log" or "enforce") and
+--   system_chat_message_allow_wildcard_room (true by default) let the module log or
+--   require the room claim of the token. They are described in
+--   token/room_claim.lib.lua, with the results and the counters. In "enforce"
+--   mode a request whose token has no room claim for the requested room is
+--   refused with 403. The claim is compared with the room name only: the
+--   tenant of the room and the "sub" claim are not compared.
 --
 -- HTTP module that exposes a POST /send-system-chat-message endpoint for
 -- delivering private system chat messages to specific participants in a MUC
@@ -43,7 +51,9 @@
 --   200  Messages dispatched.
 --   400  Missing or invalid parameters / wrong Content-Type.
 --   401  Missing, malformed, or unverifiable token.
---   404  Room not found.
+--   403  In "enforce" mode, a token whose room claim is not for the room.
+--   404  Room not found. The module looks for the room after it checks the token, so a request
+--        without a valid token gets 401 for a room that does not exist.
 --
 -- Copyright (C) 2024-present 8x8, Inc.
 
@@ -68,6 +78,12 @@ end
 -- init token util with our asap keyserver
 token_util:set_asap_key_server(asapKeyServer)
 
+local room_claim = module:require "token/room_claim".new(module, {
+    option_prefix = "system_chat_message";
+    label = "send-system-chat-message";
+    muc_domain_base = module:get_option_string("muc_mapper_domain_base");
+});
+
 function verify_token(token)
     if token == nil then
         module:log("warn", "no token provided");
@@ -79,9 +95,9 @@ function verify_token(token)
     local verified, reason, msg = token_util:process_and_verify_token(session);
     if not verified then
         module:log("warn", "not a valid token %s %s", tostring(reason), tostring(msg));
-        return false;
+        return false, msg;
     end
-    return true;
+    return true, session;
 end
 
 function handle_send_system_message (event)
@@ -114,12 +130,6 @@ function handle_send_system_message (event)
     end
 
     local room_jid = room_jid_match_rewrite(payload_room);
-    local room = get_room_from_jid(room_jid);
-
-    if not room then
-        module:log("error", "Room %s not found", room_jid);
-        return { status_code = 404; }
-    end
 
     -- verify access
     local token = request.headers["authorization"]
@@ -134,8 +144,21 @@ function handle_send_system_message (event)
         return { status_code = 401 };
     end
 
-    if not verify_token(token, room_jid) then
+    local verified, session_or_msg = verify_token(token);
+    if not verified then
+        room_claim:token_refused(session_or_msg, room_jid, request);
         return { status_code = 401 };
+    end
+
+    if room_claim:check(session_or_msg, room_jid, request) then
+        return { status_code = 403 };
+    end
+
+    local room = get_room_from_jid(room_jid);
+
+    if not room then
+        module:log("error", "Room %s not found", room_jid);
+        return { status_code = 404; }
     end
 
     local data = {

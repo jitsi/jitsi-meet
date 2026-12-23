@@ -1,6 +1,7 @@
 import { setTestProperties } from '../../helpers/TestProperties';
 import { config as testsConfig } from '../../helpers/TestsConfig';
 import { joinMuc } from '../../helpers/joinMuc';
+import { isLocalRecordingSupportedByBrowser } from '../../helpers/localRecording';
 
 /**
  * Joins (or rejoins) p1 as a moderator with the given config.js overrides, using the shared
@@ -28,43 +29,6 @@ async function joinWithConfig(configOverwrite: Record<string, unknown>): Promise
     await ctx.p1.driver.waitUntil(() => ctx.p1.isModerator(), {
         timeout: 5_000,
         timeoutMsg: 'p1 did not become a moderator in time'
-    });
-}
-
-/**
- * Mirrors LocalRecordingManager.isSupported() plus the embedding guard that
- * supportsLocalRecording() adds — the same probe recordingButtonVisibility.spec.ts uses, because
- * these browser capability gates are frequently unmet in the automated test browser regardless of
- * the localRecording.disable config value.
- */
-async function isLocalRecordingSupportedByBrowser(): Promise<boolean> {
-    return ctx.p1.execute(() => {
-        const browser = JitsiMeetJS.util.browser;
-        const PREFERRED_MEDIA_TYPE = 'video/webm;codecs=vp8,opus';
-
-        const isSupported = browser.isChromiumBased()
-            && !browser.isElectron()
-            && !browser.isReactNative()
-            && !browser.isMobileDevice()
-
-            // @ts-ignore
-            && Boolean(navigator.mediaDevices.setCaptureHandleConfig)
-
-            // @ts-ignore
-            && typeof window.showSaveFilePicker !== 'undefined'
-            && MediaRecorder.isTypeSupported(PREFERRED_MEDIA_TYPE);
-
-        let embeddedOk = true;
-
-        try {
-            if (window.self !== window.top) {
-                embeddedOk = window.self.location.host === window.parent.location.host;
-            }
-        } catch (e) {
-            embeddedOk = false;
-        }
-
-        return isSupported && embeddedOk;
     });
 }
 
@@ -206,7 +170,7 @@ describe('Recording dialog config matrix — recording × transcription × local
 
     it('setup', async () => {
         await joinWithConfig({});
-        environment.localRecordingByBrowser = await isLocalRecordingSupportedByBrowser();
+        environment.localRecordingByBrowser = await isLocalRecordingSupportedByBrowser(ctx.p1);
         environment.dropboxAvailable = await isDropboxEnabledInDeployment();
     });
 
@@ -338,7 +302,7 @@ describe('Recording dialog config — live stream running', () => {
 
     it('setup', async () => {
         await joinWithConfig(LIVE_STREAM_CONFIG);
-        localRecordingSupported = await isLocalRecordingSupportedByBrowser();
+        localRecordingSupported = await isLocalRecordingSupportedByBrowser(ctx.p1);
     });
 
     it('local recording is preselected while a live stream runs', async () => {
@@ -470,7 +434,7 @@ describe('Recording dialog config — localRecording.notifyAllParticipants', () 
             },
             recordingService: { enabled: false }
         });
-        localRecordingSupported = await isLocalRecordingSupportedByBrowser();
+        localRecordingSupported = await isLocalRecordingSupportedByBrowser(ctx.p1);
     });
 
     it('notifyAllParticipants: true — no "will not be announced" warning is shown', async () => {

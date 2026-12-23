@@ -12,7 +12,7 @@ import { isMobileBrowser } from '../../../base/environment/utils.web';
 import { translate } from '../../../base/i18n/functions';
 import AudioTracksContainer from '../../../base/media/components/web/AudioTracksContainer';
 import { setColorAlpha } from '../../../base/util/helpers';
-import { openChat, setFocusedTab } from '../../../chat/actions.web';
+import { openChatTab } from '../../../chat/actions.web';
 import Chat from '../../../chat/components/web/Chat';
 import { ChatTabs } from '../../../chat/constants';
 import CustomPanel from '../../../custom-panel/components/web/CustomPanel';
@@ -495,7 +495,6 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
 
     const [ isDragging, setIsDragging ] = useState(false);
 
-    const { isOpen: isChatOpen } = useSelector((state: IReduxState) => state['features/chat']);
     const isFileUploadEnabled = useSelector(isFileUploadingEnabled);
     const isOnPrejoin = useSelector(isPrejoinPageVisible);
 
@@ -519,13 +518,11 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
             return;
         }
 
+        // Open Files directly. Focusing Chat first would mark every unread chat message as read.
         if (isDragging) {
-            if (!isChatOpen) {
-                dispatch(openChat());
-            }
-            dispatch(setFocusedTab(ChatTabs.FILE_SHARING));
+            dispatch(openChatTab(ChatTabs.FILE_SHARING));
         }
-    }, [ isChatOpen, isDragging, isFileUploadEnabled, isOnPrejoin ]);
+    }, [ dispatch, isDragging, isFileUploadEnabled, isOnPrejoin ]);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
         e.preventDefault();

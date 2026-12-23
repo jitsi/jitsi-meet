@@ -12,13 +12,14 @@ import { connect } from '../connection/actions';
 import { disconnect } from '../connection/actions.any';
 import { JitsiTrackErrors } from '../lib-jitsi-meet';
 import { setAudioMuted, setVideoMuted } from '../media/actions';
-import { VIDEO_MUTISM_AUTHORITY } from '../media/constants';
+import { MEDIA_TYPE, VIDEO_MUTISM_AUTHORITY } from '../media/constants';
 import {
     participantJoined,
     participantLeft
 } from '../participants/actions';
 import { getLocalParticipant } from '../participants/functions';
 import { toState } from '../redux/functions';
+import { getLocalTracks, isLocalTrackMuted } from '../tracks/functions.any';
 import { getOwnValue } from '../util/helpers';
 import {
     appendURLParam,
@@ -26,7 +27,7 @@ import {
     safeDecodeURIComponent
 } from '../util/uri';
 
-import { conferenceWillInit, setObfuscatedRoom } from './actions';
+import { conferenceWillInit, createLocalTracksForReconnect, setObfuscatedRoom } from './actions';
 import {
     AVATAR_URL_COMMAND,
     EMAIL_COMMAND,
@@ -654,20 +655,28 @@ export function updateTrackMuteState(stateful: IStateful, dispatch: IStore['disp
  *
  * @param {Object|Function} stateful - Either the whole Redux state object or the Redux store's {@code getState} method.
  * @param {Function} dispatch - Redux dispatch function.
- * @param {Array} params - The parameters for the destroy event.
+ * @param {Array} params - The parameters for the destroy event: the reason and the jid of the alternate venue.
  *
  * @returns {boolean} - True if the destroyed conference was the current one, and we are reconnecting, false otherwise.
  */
 export function processDestroyConferenceEvent(stateful: IStateful, dispatch: IStore['dispatch'], params: Array<any>) {
-    const [ jid ] = params;
+    // The params of CONFERENCE_DESTROYED are the reason and then the alternate venue (the jid to move to).
+    const [ , jid ] = params;
     const conference = getCurrentConference(stateful);
 
     // if the jid of the room is the same as the current conference, we are being
     // notified that the current conference has been destroyed, and we need to reconnect
-    if (conference?.room?.roomjid === jid) {
+    if (jid && conference?.room?.roomjid === jid) {
+        // The local tracks are destroyed when the conference is cleared, so remember which media was on to create the
+        // tracks again for the new conference.
+        const localTracks = getLocalTracks(toState(stateful)['features/base/tracks']);
+        const audioMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.AUDIO);
+        const videoMuted = isLocalTrackMuted(localTracks, MEDIA_TYPE.VIDEO);
+
         dispatch(disconnect(true, false))
             .then(() => {
                 dispatch(conferenceWillInit());
+                dispatch(createLocalTracksForReconnect(audioMuted, videoMuted));
                 logger.info('Dispatching silent re-connect.');
 
                 return dispatch(connect());

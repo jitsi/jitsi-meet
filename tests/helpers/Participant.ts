@@ -1151,15 +1151,46 @@ export class Participant {
             return;
         }
 
+        // At the end of hangup() the page can go to another site: with the close page enabled, a deployment can
+        // redirect it to its own "thank you" page. That page has no conference, so the participant has hung up.
+        // The new page can keep its main thread busy for many seconds, for example with a bot check. Then
+        // execute() gets no answer, and getUrl() neither, because the driver holds it until the page has loaded.
+        // browsingContext.getTree answers from the browser's own state. It reads the URL of the top-level page,
+        // which with the iFrame API stays on the test page, so there only the check of _room below applies.
+        const context = await this.driver.getWindowHandle();
+        const getTopLevelUrl = async () => {
+            if (!this.driver.isBidi) {
+                return this.driver.getUrl();
+            }
+
+            const { contexts } = await this.driver.browsingContextGetTree({ root: context, maxDepth: 0 });
+
+            return contexts[0]?.url ?? '';
+        };
+        const meetingOrigin = new URL(await getTopLevelUrl()).origin;
+
         // @ts-ignore
         await this.execute(() => window.APP?.conference?.hangup());
 
-        // Wait until _room is unset, which is one of the last things hangup() does.
         await this.driver.waitUntil(
             async () => {
                 try {
-                    // @ts-ignore
-                    return await this.driver.execute(() => window.APP?.conference?._room === undefined);
+                    if (new URL(await getTopLevelUrl()).origin !== meetingOrigin) {
+                        return true;
+                    }
+
+                    // Wait until _room is unset, which is one of the last things hangup() does. A page that is
+                    // navigating away can leave execute() without an answer, so stop waiting for it after a
+                    // second and check the URL again.
+                    let timer: ReturnType<typeof setTimeout> | undefined;
+
+                    return await Promise.race([
+                        // @ts-ignore
+                        this.driver.execute(() => window.APP?.conference?._room === undefined),
+                        new Promise<boolean>(resolve => {
+                            timer = setTimeout(() => resolve(false), 1000);
+                        })
+                    ]).finally(() => clearTimeout(timer));
                 } catch (e) {
                     // There seems to be a race condition with hangup() causing the page to change, and execute()
                     // might fail with a Bidi error. Retry.

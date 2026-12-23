@@ -99,7 +99,7 @@ const Prejoin: React.FC<IPrejoinProps> = ({ navigation }: IPrejoinProps) => {
     const onJoinLowBandwidth = useCallback(() => {
         dispatch(setLowBandwidthMode(true));
         maybeJoin();
-    }, [ dispatch ]);
+    }, [ dispatch, maybeJoin ]);
 
     const goBack = useCallback(() => {
         dispatch(appNavigate(undefined));

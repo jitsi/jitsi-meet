@@ -417,6 +417,54 @@ describe('follow-me maxStageParticipants persistence and stage capacity', () => 
         expect(onStage()).toEqual([]);
     });
 
+    it('ignores malformed pinnedStageParticipants without breaking subsequent stage sync', () => {
+        const initial = JSON.stringify([
+            { participantId: 'p1', pinned: true }
+        ]);
+
+        onFollowMeCommand({
+            attributes: {
+                maxStageParticipants: '3',
+                pinnedStageParticipants: initial
+            }
+        }, 'moderator');
+        expect(onStage()).toEqual([ 'p1' ]);
+
+        // Malformed JSON should not throw or poison stored state.
+        expect(() => {
+            onFollowMeCommand({
+                attributes: {
+                    maxStageParticipants: '3',
+                    pinnedStageParticipants: '{not-valid-json'
+                }
+            }, 'moderator');
+        }).not.toThrow();
+        expect(store.getState()['features/follow-me'].state?.pinnedStageParticipants).toBe(initial);
+        expect(onStage()).toEqual([ 'p1' ]);
+
+        // Valid JSON with an unexpected shape should also be ignored safely.
+        expect(() => {
+            onFollowMeCommand({
+                attributes: {
+                    maxStageParticipants: '3',
+                    pinnedStageParticipants: '{}'
+                }
+            }, 'moderator');
+        }).not.toThrow();
+        expect(store.getState()['features/follow-me'].state?.pinnedStageParticipants).toBe(initial);
+
+        // Subsequent valid command continues to sync stage participants cleanly.
+        onFollowMeCommand({
+            attributes: {
+                maxStageParticipants: '3',
+                pinnedStageParticipants: JSON.stringify([
+                    { participantId: 'p2', pinned: true }
+                ])
+            }
+        }, 'moderator');
+        expect(onStage()).toEqual([ 'p2' ]);
+    });
+
     it('applies the first Follow Me command while the conference is still joining', () => {
         store.dispatch({ conference: currentConference, type: CONFERENCE_WILL_LEAVE });
         joinConference(false);

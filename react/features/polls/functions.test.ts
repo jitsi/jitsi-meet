@@ -7,9 +7,12 @@ import { POLLS_CLOSE_FEATURE } from './constants';
 import {
     canClosePoll,
     getPoll,
+    getPollAnswersToSend,
+    getPollVoterNames,
     getUnreadPollCount,
     hasIdenticalAnswers,
     isCreatePollDisabled,
+    isIdenticalToPreviousAnswer,
     isSubmitAnswerDisabled,
     shouldShowResults
 } from './functions';
@@ -18,6 +21,8 @@ import { IAnswerData, IPollData } from './types';
 const mocks = vi.hoisted(() => {
     return {
         getLocalParticipant: vi.fn(),
+        getParticipantById: vi.fn(),
+        getParticipantDisplayName: vi.fn(),
         iAmVisitor: vi.fn(),
         isJwtFeatureEnabled: vi.fn(),
         isLocalParticipantModerator: vi.fn(),
@@ -33,6 +38,8 @@ vi.mock('../base/jwt/functions', () => ({
 }));
 vi.mock('../base/participants/functions', () => ({
     getLocalParticipant: mocks.getLocalParticipant,
+    getParticipantById: mocks.getParticipantById,
+    getParticipantDisplayName: mocks.getParticipantDisplayName,
     isLocalParticipantModerator: mocks.isLocalParticipantModerator
 }));
 vi.mock('../visitors/functions', () => ({
@@ -156,9 +163,40 @@ describe('Polls Functions Unit Tests', () => {
             [ 'distinct non-empty answers', [ { name: 'Yes' }, { name: 'No' } ], false ],
             [ 'duplicate non-empty answers', [ { name: 'Yes' }, { name: 'Yes' } ], true ],
             [ 'multiple empty answers', [ { name: '' }, { name: '' }, { name: 'Yes' } ], false ],
-            [ 'empty answers with duplicate non-empty answers', [ { name: '' }, { name: 'A' }, { name: 'A' } ], true ]
+            [ 'empty answers with duplicate non-empty answers', [ { name: '' }, { name: 'A' }, { name: 'A' } ], true ],
+            [ 'answers differing only in surrounding whitespace', [ { name: 'Yes' }, { name: 'Yes ' } ], true ],
+            [ 'multiple whitespace-only answers', [ { name: 'Yes' }, { name: 'No' }, { name: ' ' }, { name: ' ' } ],
+                false ]
         ])('handles %s', (_, answers, expected) => {
             expect(hasIdenticalAnswers(answers)).toBe(expected);
+        });
+    });
+
+    describe('getPollAnswersToSend', () => {
+        it('trims the answer names and drops the blank answers', () => {
+            const answers = [ { name: 'Yes ' }, { name: ' ' }, { name: ' No' }, { name: '' }, { name: 'Maybe' } ];
+
+            expect(getPollAnswersToSend(answers)).toEqual([ { name: 'Yes' }, { name: 'No' }, { name: 'Maybe' } ]);
+        });
+
+        it('keeps the other answer fields', () => {
+            const voters = [ { id: 'p1', name: 'Alice' } ];
+
+            expect(getPollAnswersToSend([ { name: 'Yes ', voters } ])).toEqual([ { name: 'Yes', voters } ]);
+        });
+    });
+
+    describe('isIdenticalToPreviousAnswer', () => {
+        const answers = [ { name: 'Yes' }, { name: ' ' }, { name: 'No' }, { name: ' Yes' }, { name: ' ' } ];
+
+        it.each([
+            [ 0, false ],
+            [ 1, false ],
+            [ 2, false ],
+            [ 3, true ],
+            [ 4, false ]
+        ])('for the answer at index %i returns %s', (index, expected) => {
+            expect(isIdenticalToPreviousAnswer(answers, index)).toBe(expected);
         });
     });
 
@@ -247,6 +285,90 @@ describe('Polls Functions Unit Tests', () => {
             });
 
             expect(canClosePoll(state, 'poll-1')).toBe(false);
+        });
+    });
+
+    describe('getPollVoterNames', () => {
+        it('returns an empty object when the poll is missing or has no voters', () => {
+            expect(getPollVoterNames(makeState(), 'missing')).toEqual({});
+
+            const state = makeState({
+                polls: {
+                    'poll-1': {
+                        answers: [
+                            { name: 'Yes' },
+                            { name: 'No', voters: undefined }
+                        ]
+                    }
+                }
+            });
+
+            expect(getPollVoterNames(state, 'poll-1')).toEqual({});
+        });
+
+        it('resolves active participants via getParticipantDisplayName and falls back to stored name', () => {
+            mocks.getParticipantById.mockImplementation((_state, id: string) =>
+                id === 'p1' ? { id: 'p1', name: 'Alice Renamed' } : undefined);
+            mocks.getParticipantDisplayName.mockImplementation((_state, id: string) =>
+                id === 'p1' ? 'Alice Renamed' : '');
+
+            const state = makeState({
+                polls: {
+                    'poll-1': {
+                        answers: [
+                            {
+                                name: 'Yes',
+                                voters: [
+                                    { id: 'p1', name: 'Alice' },
+                                    { id: 'p2', name: 'Bob (Left)' }
+                                ]
+                            },
+                            {
+                                name: 'No',
+                                voters: [
+                                    { id: 'p1', name: 'Alice' }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            });
+
+            expect(getPollVoterNames(state, 'poll-1')).toEqual({
+                p1: 'Alice Renamed',
+                p2: 'Bob (Left)'
+            });
+            expect(mocks.getParticipantDisplayName).toHaveBeenCalledTimes(1);
+        });
+
+        it('handles voter ids that match Object.prototype keys such as toString and constructor', () => {
+            mocks.getParticipantById.mockImplementation((_state, id: string) =>
+                id === 'toString' ? { id: 'toString', name: 'ToString User' } : undefined);
+            mocks.getParticipantDisplayName.mockImplementation((_state, id: string) =>
+                id === 'toString' ? 'ToString User' : '');
+
+            const state = makeState({
+                polls: {
+                    'poll-1': {
+                        answers: [
+                            {
+                                name: 'Yes',
+                                voters: [
+                                    { id: 'toString', name: 'Fallback' },
+                                    { id: 'constructor', name: 'Constructor User' }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            });
+
+            const voterNames = getPollVoterNames(state, 'poll-1');
+
+            expect(Object.prototype.hasOwnProperty.call(voterNames, 'toString')).toBe(true);
+            expect(Object.prototype.hasOwnProperty.call(voterNames, 'constructor')).toBe(true);
+            expect(voterNames.toString).toBe('ToString User');
+            expect(voterNames.constructor).toBe('Constructor User');
         });
     });
 });

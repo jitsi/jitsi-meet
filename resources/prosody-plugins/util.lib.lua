@@ -1024,11 +1024,24 @@ local function is_admin(_jid)
     return false;
 end
 
+-- Removes every direct child named 'nick' of the stanza, whatever its namespace.
+-- remove_children matches one namespace, and without one it uses the namespace of the
+-- stanza (jabber:client).
+local function remove_nick_elements(stanza)
+    stanza:maptags(function(tag)
+        if tag.name == 'nick' then
+            return nil;
+        end
+
+        return tag;
+    end);
+end
+
 -- Filter out identity information (nick name, email, etc) from a presence stanza.
 local function filter_identity_from_presence(orig_stanza)
     local stanza = st.clone(orig_stanza);
 
-    stanza:remove_children('nick', 'http://jabber.org/protocol/nick');
+    remove_nick_elements(stanza);
     stanza:remove_children('email');
     stanza:remove_children('stats-id');
     local identity = stanza:get_child('identity');
@@ -1108,6 +1121,7 @@ return {
     process_host_module = process_host_module;
     has_invalid_xml_chars = has_invalid_xml_chars;
     remove_invalid_xml_chars = remove_invalid_xml_chars;
+    remove_nick_elements = remove_nick_elements;
     respond_iq_result = respond_iq_result;
     room_jid_match_rewrite = room_jid_match_rewrite;
     room_jid_split_subdomain = room_jid_split_subdomain;

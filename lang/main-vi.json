@@ -493,9 +493,6 @@
         "title": "Nhúng cuộc họp"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Lựa chọn của bạn: {{rating}}"
-        },
         "average": "Trung bình",
         "bad": "Kém",
         "detailsLabel": "Nói với chúng tôi về nó.",

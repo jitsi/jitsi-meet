@@ -554,9 +554,6 @@
         "title": "Upota tämä kokous"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Valintasi: {{rating}}"
-        },
         "average": "Keskiverto",
         "bad": "Huono",
         "detailsLabel": "Kerro lisää.",

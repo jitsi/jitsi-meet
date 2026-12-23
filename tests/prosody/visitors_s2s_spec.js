@@ -455,6 +455,25 @@ describe('visitor node s2s to the main prosody', () => {
         assert.notEqual(presence.attrs.type, 'error', 'a valid resource must be allowed');
     });
 
+    it('the visitor node refuses a message to the JID of another client', async () => {
+        const sender = await connectVisitor();
+        const target = await connectVisitor();
+
+        for (const to of [ target.jid, target.jid.split('/')[0] ]) {
+            const id = await sender.sendDirectChat(to, 'direct');
+            const reply = await sender.waitForMessage(s => s.attrs.id === id, 3000);
+
+            assert.equal(reply.attrs.type, 'error', `the message to ${to} must be refused`);
+            assert.ok(reply.getChild('error')?.getChild('not-allowed', STANZAS_NS),
+                `expected not-allowed for ${to}: ${reply}`);
+
+            const delivered = await target.waitForMessage(s => s.attrs.id === id, 500)
+                .then(() => true, () => false);
+
+            assert.strictEqual(delivered, false, `the message to ${to} must not be delivered`);
+        }
+    });
+
     describe('the chat of a visitor', () => {
         /**
          * Creates a main room, connects the visitor node to it and joins a visitor to the room on the

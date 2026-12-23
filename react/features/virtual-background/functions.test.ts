@@ -1,8 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 
-import { checkVirtualBackgroundEnabled, toDataURL } from './functions';
+import { checkVirtualBackgroundEnabled, timeout, toDataURL } from './functions';
+
+const mocks = vi.hoisted(() => {
+    return { isMobileBrowser: vi.fn(() => false) };
+});
+
+vi.mock('../base/environment/utils', () => ({ isMobileBrowser: mocks.isMobileBrowser }));
 
 describe('Virtual Background Functions Unit Tests', () => {
     afterEach(() => {
@@ -102,6 +108,100 @@ describe('Virtual Background Functions Unit Tests', () => {
             await expect(toDataURL('https://example.com/bg.png')).resolves.toBe('data:image/png;base64,aW1n');
             expect(fetchMock).toHaveBeenCalledWith('https://example.com/bg.png');
             expect(readAsDataURLSpy).toHaveBeenCalledWith(fakeBlob);
+        });
+    });
+
+    describe('isBackgroundTypeSupported', () => {
+        beforeEach(() => {
+            mocks.isMobileBrowser.mockReturnValue(false);
+        });
+
+        const state = (virtualBackground?: Object) =>
+            ({ 'features/base/config': { virtualBackground } }) as unknown as IReduxState;
+
+        async function load(hasFilter: boolean) {
+            vi.resetModules();
+            vi.stubGlobal('document', {
+                createElement: vi.fn(() => ({
+                    getContext: () => (hasFilter ? { filter: 'none' } : {}),
+                    remove: vi.fn()
+                }))
+            });
+
+            return import('./functions');
+        }
+
+        it('allows images but not blur on V2 without the canvas filter', async () => {
+            const { isBackgroundTypeSupported, isVirtualBackgroundSupported } = await load(false);
+
+            expect(isVirtualBackgroundSupported(state())).toBe(true);
+            expect(isBackgroundTypeSupported(state(), 'image')).toBe(true);
+            expect(isBackgroundTypeSupported(state(), 'blur')).toBe(false);
+        });
+
+        it('allows nothing on V1 without the canvas filter', async () => {
+            const { isBackgroundTypeSupported, isVirtualBackgroundSupported } = await load(false);
+            const v1 = state({ enableV2: false });
+
+            expect(isVirtualBackgroundSupported(v1)).toBe(false);
+            expect(isBackgroundTypeSupported(v1, 'image')).toBe(false);
+            expect(isBackgroundTypeSupported(v1, 'blur')).toBe(false);
+        });
+
+        it('allows nothing on a mobile browser', async () => {
+            const { isBackgroundTypeSupported, isVirtualBackgroundSupported } = await load(true);
+
+            mocks.isMobileBrowser.mockReturnValue(true);
+
+            expect(isVirtualBackgroundSupported(state())).toBe(false);
+            expect(isBackgroundTypeSupported(state(), 'image')).toBe(false);
+            expect(isBackgroundTypeSupported(state(), 'blur')).toBe(false);
+        });
+
+        it('allows everything with the canvas filter', async () => {
+            const { isBackgroundTypeSupported } = await load(true);
+
+            for (const config of [ undefined, { enableV2: false } ]) {
+                expect(isBackgroundTypeSupported(state(config), 'image')).toBe(true);
+                expect(isBackgroundTypeSupported(state(config), 'blur')).toBe(true);
+            }
+        });
+    });
+
+    describe('timeout', () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('clears the timer when the promise settles early', async () => {
+            const resolvedValue = { id: 'tflite-module' };
+            const resolved = timeout(1000, Promise.resolve(resolvedValue));
+
+            expect(vi.getTimerCount()).toBe(1);
+            await expect(resolved).resolves.toBe(resolvedValue);
+            expect(vi.getTimerCount()).toBe(0);
+
+            const rejectionReason = new Error('wasm load failed');
+            const rejected = timeout(1000, Promise.reject(rejectionReason));
+
+            expect(vi.getTimerCount()).toBe(1);
+            await expect(rejected).rejects.toBe(rejectionReason);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('rejects with Error("408") when the promise does not settle in time', async () => {
+            const pending = timeout(1000, new Promise<string>(() => undefined));
+            const assertion = expect(pending).rejects.toEqual(new Error('408'));
+
+            expect(vi.getTimerCount()).toBe(1);
+
+            await vi.advanceTimersByTimeAsync(1000);
+            await assertion;
+            expect(vi.getTimerCount()).toBe(0);
         });
     });
 });

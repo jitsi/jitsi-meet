@@ -74,6 +74,11 @@ export const RECEIVE_ANSWER = 'RECEIVE_ANSWER';
 export const REGISTER_VOTE = 'REGISTER_VOTE';
 
 /**
+ * Restores the previous vote after a rejected submission.
+ */
+export const RESTORE_VOTE = 'RESTORE_VOTE';
+
+/**
  * The type of the action which signals that we need to remove poll.
  *
  * {

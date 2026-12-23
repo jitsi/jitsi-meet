@@ -161,9 +161,12 @@
         "addMeetingURL": "Add a meeting link",
         "confirmAddLink": "Do you want to add a Jitsi link to this event?",
         "error": {
+            "addMeetingURLFailed": "Could not add a meeting link to this event. Check your calendar permissions and try again.",
             "appConfiguration": "Calendar integration is not properly configured.",
+            "eventNotFound": "This calendar event no longer exists.",
             "generic": "An error has occurred. Please check your calendar settings or try refreshing the calendar.",
-            "notSignedIn": "An error occurred while authenticating to see calendar events. Please check your calendar settings and try logging in again."
+            "notSignedIn": "An error occurred while authenticating to see calendar events. Please check your calendar settings and try logging in again.",
+            "popupBlocked": "The Microsoft sign-in popup was blocked. Allow popups for this site and try again."
         },
         "join": "Join",
         "joinTooltip": "Join the meeting",
@@ -710,9 +713,6 @@
         "title": "Embed this meeting"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Your choice: {{rating}}"
-        },
         "average": "Average",
         "bad": "Bad",
         "detailsLabel": "Tell us more about it.",

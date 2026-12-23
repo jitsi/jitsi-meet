@@ -28,23 +28,26 @@ export default function loadEffects(store: IStore, devices?: string[]): Promise<
     const backgroundPromise = virtualBackground.backgroundEffectEnabled && needsBackground
         ? createVirtualBackgroundEffect(virtualBackground)
             .then(effect => {
-                if (effect) {
-                    effect.onInferenceFailure = () => {
-                        const track = getLocalJitsiVideoTrack(store.getState());
-
-                        // A stale effect no longer on the local video track has already gone passthrough.
-                        if (track?._streamEffect === effect) {
-                            store.dispatch(backgroundEffectFailed(track));
-                        }
-                    };
+                if (!effect) {
+                    throw new Error('The background effect could not be created');
                 }
+
+                effect.onInferenceFailure = () => {
+                    const track = getLocalJitsiVideoTrack(store.getState());
+
+                    // A stale effect no longer on the local video track has already gone passthrough.
+                    if (track?._streamEffect === effect) {
+                        store.dispatch(backgroundEffectFailed(track));
+                    }
+                };
 
                 return effect;
             })
             .catch((error: Error) => {
+                // The virtual-background middleware handles a camera track that is added without it.
                 logger.error('Failed to obtain the background effect instance with error: ', error);
 
-                return Promise.resolve();
+                return undefined;
             })
         : Promise.resolve();
 

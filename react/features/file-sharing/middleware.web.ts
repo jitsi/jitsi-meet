@@ -7,7 +7,8 @@ import { getLocalParticipant, getParticipantDisplayName } from '../base/particip
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { addMessage } from '../chat/actions.any';
-import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
+import { MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
+import { isChatTabVisible, isFileSharingTabVisible } from '../chat/functions';
 import { showErrorNotification, showNotification, showSuccessNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../notifications/constants';
 import { I_AM_VISITOR_MODE } from '../visitors/actionTypes';
@@ -40,12 +41,11 @@ StateListenerRegistry.register(
                 const state = getState();
                 const localParticipant = getLocalParticipant(state);
                 const isRemoteFile = file.authorParticipantId !== localParticipant?.id;
-                const { isOpen, focusedTab } = state['features/chat'];
-                const isFileSharingTabVisible = isOpen && focusedTab === ChatTabs.FILE_SHARING;
+                const shouldIncrementUnread = isRemoteFile && !isFileSharingTabVisible(state['features/chat']);
 
-                dispatch(addFile(file, isRemoteFile && !isFileSharingTabVisible));
+                dispatch(addFile(file, shouldIncrementUnread));
 
-                if (isRemoteFile && !isFileSharingTabVisible) {
+                if (shouldIncrementUnread) {
                     dispatch(showNotification({
                         titleKey: 'fileSharing.newFileNotification',
                         titleArguments: { participantName: file.authorParticipantName, fileName: file.fileName }
@@ -56,11 +56,10 @@ StateListenerRegistry.register(
                 const state = getState();
                 const localParticipant = getLocalParticipant(state);
                 const { files } = state['features/file-sharing'];
-                const { isOpen, focusedTab } = state['features/chat'];
                 const removedFile = files.get(fileId);
-                const isFileSharingTabVisible = isOpen && focusedTab === ChatTabs.FILE_SHARING;
 
-                if (removedFile && removedFile.authorParticipantId === localParticipant?.id && !isFileSharingTabVisible) {
+                if (removedFile && removedFile.authorParticipantId === localParticipant?.id
+                        && !isFileSharingTabVisible(state['features/chat'])) {
                     dispatch(showNotification({
                         titleKey: 'fileSharing.fileRemovedByOther',
                         titleArguments: { fileName: removedFile.fileName },
@@ -77,18 +76,23 @@ StateListenerRegistry.register(
                 APP.API.notifyFileDeleted(fileId);
             });
 
-            conference.on(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, (files: object) => {
+            conference.on(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, (files: Record<string, IFileMetadata>) => {
                 const state = getState();
                 const localParticipant = getLocalParticipant(state);
+                const { files: existingFiles } = state['features/file-sharing'];
+                const receivedFiles = Object.values(files);
+                const newRemoteFilesCount = receivedFiles.filter(
+                    file => file.authorParticipantId !== localParticipant?.id && !existingFiles.has(file.fileId)
+                ).length;
 
                 dispatch({
                     type: _FILE_LIST_RECEIVED,
                     files,
-                    localParticipantId: localParticipant?.id
+                    newRemoteFilesCount
                 });
 
                 // Notify external API about existing files (for participants joining late)
-                Object.values(files).forEach((file: IFileMetadata) => {
+                receivedFiles.forEach(file => {
                     APP.API.notifyFileUploaded(file);
                 });
             });
@@ -157,7 +161,7 @@ MiddlewareRegistry.register(store => next => action => {
             store.dispatch(addMessage({
                 displayName: file.authorParticipantName,
                 fileMetadata: file,
-                hasRead: isLocalFile,
+                hasRead: isLocalFile || isChatTabVisible(state['features/chat']),
                 isReaction: false,
                 lobbyChat: false,
                 message: '', // Empty message as the file metadata contains all info
@@ -314,7 +318,10 @@ function uploadFile(file: File, store: IStore, token: string): void {
     const xhr = new XMLHttpRequest();
 
     const handleError = () => {
-        logger.warn('Could not upload file:', xhr.statusText);
+        // A network error leaves status at 0 and statusText empty.
+        const reason = xhr.status ? `HTTP ${xhr.status} ${xhr.statusText}`.trim() : 'network error';
+
+        logger.warn(`Could not upload file ${fileId}: ${reason}`);
 
         store.dispatch({
             type: _FILE_REMOVED,

@@ -238,6 +238,14 @@ const ParticipantContextMenu = ({
         };
     }, [ _getCurrentParticipantId, buttonsWithNotifyClick, notifyClick ]);
 
+    const onRemoteControlToggle = useCallback(() => {
+        if (remoteControlState === REMOTE_CONTROL_MENU_STATES.STARTED) {
+            dispatch(stopController(true));
+        } else if (remoteControlState === REMOTE_CONTROL_MENU_STATES.NOT_STARTED) {
+            dispatch(requestRemoteControl(_getCurrentParticipantId()));
+        }
+    }, [ dispatch, remoteControlState, _getCurrentParticipantId ]);
+
     if (_isModerator) {
         if (isModerationSupported) {
             if (_isAudioMuted && !participant.isSilent
@@ -318,14 +326,6 @@ const ParticipantContextMenu = ({
     }
 
     if (thumbnailMenu && remoteControlState) {
-        const onRemoteControlToggle = useCallback(() => {
-            if (remoteControlState === REMOTE_CONTROL_MENU_STATES.STARTED) {
-                dispatch(stopController(true));
-            } else if (remoteControlState === REMOTE_CONTROL_MENU_STATES.NOT_STARTED) {
-                dispatch(requestRemoteControl(_getCurrentParticipantId()));
-            }
-        }, [ dispatch, remoteControlState, stopController, requestRemoteControl ]);
-
         buttons2.push(<RemoteControlButton
             { ...getButtonProps(BUTTONS.REMOTE_CONTROL) }
             onClick = { onRemoteControlToggle }

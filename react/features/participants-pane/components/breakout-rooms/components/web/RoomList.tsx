@@ -92,7 +92,7 @@ export const RoomList = ({ searchString }: IProps) => {
                 {rooms.map(room => (
                     <React.Fragment key = { room.id }>
                         <CollapsibleRoom
-                            isHighlighted = { true }
+                            isHighlighted = { raiseContext.entity?.id === room.id }
                             lowerParticipantMenu = { lowerParticipantMenu }
                             onRaiseMenu = { onRaiseMenu(room) }
                             participantContextEntity = { raiseParticipantContext.entity }

@@ -500,9 +500,6 @@
         "title": "Integrar aquesta reünion"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Vòstra causida : {{rating}}"
-        },
         "average": "Mejana",
         "bad": "Marrida",
         "detailsLabel": "Digatz-nos-ne mai a prepaus d’aquò.",

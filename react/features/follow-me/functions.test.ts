@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { IReduxState } from '../app/types';
 import { MAX_ACTIVE_PARTICIPANTS } from '../filmstrip/constants';
 
-import { isFollowMeActive, isFollowMeRecorderActive, parseMaxStageParticipants } from './functions';
+import {
+    isFollowMeActive,
+    isFollowMeRecorderActive,
+    parseMaxStageParticipants,
+    parsePinnedStageParticipants
+} from './functions';
 
 /**
  * Builds a minimal Redux state for testing follow-me functions.
@@ -62,6 +67,34 @@ describe('Follow Me Functions Unit Tests', () => {
             expect(parseMaxStageParticipants(NaN)).toBeUndefined();
             expect(parseMaxStageParticipants(0)).toBeUndefined();
             expect(parseMaxStageParticipants(MAX_ACTIVE_PARTICIPANTS + 1)).toBeUndefined();
+        });
+    });
+
+    describe('parsePinnedStageParticipants', () => {
+        it('returns undefined for non-string or malformed JSON values', () => {
+            expect(parsePinnedStageParticipants(undefined)).toBeUndefined();
+            expect(parsePinnedStageParticipants(null)).toBeUndefined();
+            expect(parsePinnedStageParticipants([])).toBeUndefined();
+            expect(parsePinnedStageParticipants('{bad-json')).toBeUndefined();
+        });
+
+        it('returns undefined for valid JSON that is not a valid participant array', () => {
+            expect(parsePinnedStageParticipants('null')).toBeUndefined();
+            expect(parsePinnedStageParticipants('{}')).toBeUndefined();
+            expect(parsePinnedStageParticipants('123')).toBeUndefined();
+            expect(parsePinnedStageParticipants(JSON.stringify([ null ]))).toBeUndefined();
+            expect(parsePinnedStageParticipants(JSON.stringify([ {} ]))).toBeUndefined();
+            expect(parsePinnedStageParticipants(JSON.stringify([ { participantId: '' } ]))).toBeUndefined();
+        });
+
+        it('parses valid pinnedStageParticipants arrays', () => {
+            const payload = [
+                { participantId: 'p1', pinned: true },
+                { participantId: 'p2', pinned: true }
+            ];
+
+            expect(parsePinnedStageParticipants(JSON.stringify(payload))).toEqual(payload);
+            expect(parsePinnedStageParticipants('[]')).toEqual([]);
         });
     });
 });

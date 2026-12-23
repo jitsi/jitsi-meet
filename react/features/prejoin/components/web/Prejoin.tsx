@@ -86,6 +86,11 @@ interface IProps {
     dialogOpen: boolean;
 
     /**
+     * Whether a display name is required to join.
+     */
+    displayNameRequired: boolean;
+
+    /**
      * If join by phone button should be visible.
      */
     hasJoinByPhoneButton: boolean;
@@ -159,11 +164,6 @@ interface IProps {
      * If 'JoinByPhoneDialog' is visible or not.
      */
     showDialog: boolean;
-
-    /**
-     * If should show an error when joining without a name.
-     */
-    showErrorOnJoin: boolean;
 
     /**
      * If the recording warning is visible or not.
@@ -297,6 +297,7 @@ const Prejoin = ({
     connectionStatusInContent,
     deviceStatusVisible,
     dialogOpen,
+    displayNameRequired,
     hasJoinByPhoneButton,
     isDisplayNameVisible,
     joinConference,
@@ -312,13 +313,13 @@ const Prejoin = ({
     showAudioTest,
     showCameraPreview,
     showDialog,
-    showErrorOnJoin,
     showRecordingWarning,
     showUnsafeRoomWarning,
     unsafeRoomConsent,
     updateSettings: dispatchUpdateSettings,
     videoTrack
 }: IProps) => {
+    const showErrorOnJoin = displayNameRequired && !hasDisplayName(name);
     const showDisplayNameField = useMemo(
         () => isDisplayNameVisible && !readOnlyName,
         [ isDisplayNameVisible, readOnlyName ]);
@@ -520,10 +521,10 @@ const Prejoin = ({
                     error = { showErrorOnField }
                     id = 'premeeting-name-input'
                     onChange = { setName }
-                    onKeyPress = { showUnsafeRoomWarning && !unsafeRoomConsent ? undefined : onInputKeyPress }
+                    onKeyPress = { joinDisabled ? undefined : onInputKeyPress }
                     placeholder = { t('dialog.enterDisplayName') }
                     readOnly = { readOnlyName }
-                    required = { true }
+                    required = { displayNameRequired }
                     value = { name } />
                 ) : (
                     <div className = { classes.avatarContainer }>
@@ -625,8 +626,6 @@ const Prejoin = ({
  * @returns {Object}
  */
 function mapStateToProps(state: IReduxState) {
-    const name = getDisplayName(state);
-    const showErrorOnJoin = isDisplayNameRequired(state) && !name;
     const { id: participantId } = getLocalParticipant(state) ?? {};
     const { joiningInProgress } = state['features/prejoin'];
     const { room } = state['features/base/conference'];
@@ -648,10 +647,11 @@ function mapStateToProps(state: IReduxState) {
         // "Your devices are working" gives way to the warning, which points to phone audio.
         deviceStatusVisible: isDeviceStatusVisible(state) && !(phoneRecommended && getDeviceStatusType(state) === 'ok'),
         dialogOpen: isAnyDialogOpen(state),
+        displayNameRequired: isDisplayNameRequired(state),
         hasJoinByPhoneButton: isJoinByPhoneButtonVisible(state),
         isDisplayNameVisible: isPrejoinDisplayNameVisible(state),
         joiningInProgress,
-        name,
+        name: getDisplayName(state),
         participantId,
         phoneAudio,
         phoneRecommended,
@@ -660,7 +660,6 @@ function mapStateToProps(state: IReduxState) {
         showAudioTest: shouldShowAudioTestOnPrejoin(state) && !isPrejoinComputerAudioOff(state),
         showCameraPreview: !isVideoMutedByUser(state),
         showDialog: isJoinByPhoneDialogVisible(state),
-        showErrorOnJoin,
         showRecordingWarning: Boolean(showRecordingWarning),
         showUnsafeRoomWarning: isInsecureRoomName(room) && isUnsafeRoomWarningEnabled(state),
         unsafeRoomConsent,

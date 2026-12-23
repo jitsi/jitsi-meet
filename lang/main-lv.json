@@ -612,9 +612,6 @@
         "title": "Iegult šo sapulci"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Jūsu izvēle: {{rating}}"
-        },
         "average": "Vidēja",
         "bad": "Slikta",
         "detailsLabel": "Aprakstiet sīkāk.",

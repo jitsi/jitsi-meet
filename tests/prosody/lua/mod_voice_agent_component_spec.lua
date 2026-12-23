@@ -110,6 +110,8 @@ local host_hooks_by_host = {};
 local host_hook_priorities = {};
 -- module:log calls, as { level, text }.
 local logs = {};
+-- How often each module:measure was called, by its name.
+local counts = {};
 -- Module events the module fires (module:fire_event); `fire_event_error` makes the next hook fail.
 local module_events = {};
 local fire_event_error = false;
@@ -269,7 +271,9 @@ _G.module = {
     get_option_number = function(_, key, default) return option(key, default); end,
     get_option_boolean = function(_, key, default) return option(key, default); end,
     get_option_array = function(_, key, default) return option(key, default or {}); end,
-    measure = function() return function() end; end,
+    measure = function(_, name)
+        return function() counts[name] = (counts[name] or 0) + 1; end;
+    end,
     depends = function() end,
     add_timer = function(_, delay, fn) table.insert(timers, { delay = delay, fn = fn }); end,
     require = function(_, name)
@@ -505,6 +509,7 @@ describe('mod_voice_agent_component', function()
         timers = {};
         name_lookups = {};
         logs = {};
+        counts = {};
         module_events = {};
         fire_event_error = false;
         key_cached = true;
@@ -1802,6 +1807,160 @@ describe('mod_voice_agent_component', function()
             verify_room_ok = true;
             local _, allowed = events(nil, { lastEventId = snapshot_id; token = 'Bearer third' });
             assert.are.equal('agent.connected', stream_events(allowed)[1].event);
+        end)
+    end)
+
+    describe('what the module counts and logs', function()
+        local ROOM = 'room room1@conference.localhost,meeting_id:meeting-1';
+
+        -- The texts logged at a level that contain the given text.
+        local function logged(level, text)
+            local found = {};
+            for _, entry in ipairs(logs) do
+                if entry.level == level and entry.text:find(text, 1, true) then
+                    table.insert(found, entry.text);
+                end
+            end
+            return found;
+        end
+
+        before_each(function()
+            mock_room._data.meetingId = 'meeting-1';
+        end)
+
+        it('counts an accepted invite as a success and not as a refusal', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            assert.are.equal(1, counts.voice_agent_invite_rate);
+            assert.are.equal(1, counts.voice_agent_invite_success);
+            assert.is_nil(counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+        end)
+
+        it('does not count the repeat of an invite as a refusal', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            assert.are.equal(200, invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' }).status_code);
+            assert.are.equal(2, counts.voice_agent_invite_rate);
+            assert.is_nil(counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+        end)
+
+        it('counts a refused invite and logs the room, the meeting and the cause', function()
+            local response = invite({ conference = 'r'; displayName = 'Bot'; fanIn = 'everything' });
+            assert.are.equal(400, response.status_code);
+            assert.are.equal(1, counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+            assert.is_nil(counts.voice_agent_invite_success);
+            assert.are.same({ 'Voice agent invite refused for ' .. ROOM .. ': 400 fanIn must be per-source, dominant or mix' },
+                logged('info', 'invite refused'));
+        end)
+
+        it('counts and logs each refusal that depends on the state of the room', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            invite({ conference = 'r'; displayName = 'Another'; agentId = 'support' });
+            for n = 2, 5 do
+                invite({ conference = 'r'; displayName = 'Bot'; agentId = 'bot' .. n });
+            end
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'bot6' });
+            mock_room.occupants = { occupant({ ['jitsi_participant_e2ee.enabled'] = 'true' }) };
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'bot7' });
+            assert.are.equal(3, counts.voice_agent_invite_refused);
+            assert.is_nil(counts.voice_agent_invite_no_room);
+            assert.are.same({
+                'Voice agent invite refused for ' .. ROOM .. ': 409 agentId already exists with different parameters';
+                'Voice agent invite refused for ' .. ROOM .. ': 409 Too many agents in the room';
+                'Voice agent invite refused for ' .. ROOM .. ': 409 End-to-end encryption is on in this meeting';
+            }, logged('info', 'invite refused'));
+        end)
+
+        it('counts apart an invite that is turned away before a room takes it, and logs no refusal for it', function()
+            assert.are.equal(401, invite({ conference = 'r'; displayName = 'Bot' }, { omitAuth = true }).status_code);
+            -- A body that does not decode.
+            assert.are.equal(400, post('POST voice-agent/invite', nil).status_code);
+            assert.are.equal(404, invite({ conference = 'missing'; displayName = 'Bot' }).status_code);
+            verify_room_ok = false;
+            assert.are.equal(403, invite({ conference = 'r'; displayName = 'Bot' }).status_code);
+            assert.are.equal(4, counts.voice_agent_invite_rate);
+            assert.are.equal(4, counts.voice_agent_invite_no_room);
+            assert.is_nil(counts.voice_agent_invite_refused);
+            assert.are.same({}, logged('info', 'invite refused'));
+        end)
+
+        it('counts and logs an agent that connects', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active' });
+            assert.are.equal(1, counts.voice_agent_connected);
+            assert.are.same({ 'Voice agent agent-support is active in ' .. ROOM }, logged('info', ' is active '));
+        end)
+
+        it('logs a state that it does not count', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'connecting' });
+            assert.are.same({ 'Voice agent agent-support is connecting in ' .. ROOM }, logged('info', ' is connecting '));
+            assert.is_nil(counts.voice_agent_connected);
+        end)
+
+        it('neither counts nor logs a status that changes nothing', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'active' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'connecting' });
+            assert.are.equal(1, counts.voice_agent_connected);
+            assert.are.equal(1, #logged('info', ' is active '));
+            assert.are.equal(0, #logged('info', ' is connecting '));
+        end)
+
+        it('counts a failure under its code and logs the code and the reason', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'endpoint refused: HTTP 401'; code = 'endpoint_unavailable' });
+            assert.are.equal(1, counts.voice_agent_failed_endpoint_unavailable);
+            assert.is_nil(counts.voice_agent_failed_other);
+            assert.are.same(
+                { 'Voice agent agent-support failed in ' .. ROOM .. ': code endpoint_unavailable, endpoint refused: HTTP 401' },
+                logged('warn', ' failed in '));
+        end)
+
+        it('has a count for each failure code that the reporters send', function()
+            for _, code in ipairs({ 'endpoint_unavailable', 'invalid_config', 'protocol_violation' }) do
+                local id = code:gsub('_', '-');
+                invite({ conference = 'r'; displayName = 'Bot'; agentId = id });
+                status({ conference = 'r'; agentId = 'agent-' .. id; state = 'failed'; reason = 'x'; code = code });
+                assert.are.equal(1, counts['voice_agent_failed_' .. code]);
+            end
+            assert.is_nil(counts.voice_agent_failed_other);
+        end)
+
+        it('counts a failure with no code, or with one it does not know, as other', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'one' });
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'two' });
+            status({ conference = 'r'; agentId = 'agent-one'; state = 'failed'; reason = 'no bridge' });
+            status({ conference = 'r'; agentId = 'agent-two'; state = 'failed'; reason = 'new'; code = 'a_new_code' });
+            assert.are.equal(2, counts.voice_agent_failed_other);
+            assert.are.equal(1, #logged('warn', 'agent-one failed in ' .. ROOM .. ': code nil, no bridge'));
+        end)
+
+        it('logs the reason of a failure as customers get it, so that it cannot forge a line', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'failed';
+                reason = 'boom\nJan 01 00:00:00 forged line from focus@auth.localhost/x' });
+            local lines = logged('warn', ' failed in ');
+            assert.are.equal(1, #lines);
+            assert.is_nil(lines[1]:find('\n', 1, true));
+            assert.is_nil(lines[1]:find('focus@auth.localhost', 1, true));
+            assert.is_truthy(lines[1]:find('boom Jan 01 00:00:00 forged line from <internal>', 1, true));
+        end)
+
+        it('logs an agent that its reporter ends, with the reason', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            status({ conference = 'r'; agentId = 'agent-support'; state = 'ended'; reason = 'agent ended' });
+            assert.are.same({ 'Voice agent agent-support ended (agent ended) in ' .. ROOM }, logged('info', ' ended ('));
+        end)
+
+        it('logs each agent that a destroyed room takes with it, once', function()
+            invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
+            host_hooks['muc-room-destroyed']({ room = mock_room });
+            host_hooks['muc-room-destroyed']({ room = mock_room });
+            assert.are.same({ 'Voice agent agent-support ended (room-destroyed) in ' .. ROOM }, logged('info', ' ended ('));
         end)
     end)
 

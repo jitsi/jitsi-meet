@@ -636,9 +636,6 @@
         "title": "Bu görüşü daxil edin"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Seçiminiz: {{rating}}"
-        },
         "average": "Orta",
         "bad": "Pis",
         "detailsLabel": "Bu haqda daha ətraflı danışın.",

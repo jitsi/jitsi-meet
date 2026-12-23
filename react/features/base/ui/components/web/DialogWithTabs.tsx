@@ -181,14 +181,28 @@ const DialogWithTabs = ({
     const { classes, cx } = useStyles();
     const dispatch = useDispatch();
     const { t } = useTranslation();
-    const [ selectedTab, setSelectedTab ] = useState<string | undefined>(defaultTab ?? tabs[0].name);
+    const [ chosenTab, setSelectedTab ] = useState<string | undefined>(defaultTab ?? tabs[0].name);
     const [ userSelected, setUserSelected ] = useState(false);
-    const [ tabStates, setTabStates ] = useState(tabs.map(tab => tab.props));
+    // Keyed by tab name: the tab list can change while the dialog is open (for example the moderator tab appears
+    // when the local participant is granted moderator), so a tab's position is not a stable key for its state.
+    const [ tabStates, setTabStates ] = useState<Record<string, IObject | undefined>>(
+        () => Object.fromEntries(tabs.map(tab => [ tab.name, tab.props ])));
     // The dialog is a modal over the whole viewport and its styles switch on a viewport media query, so the
     // layout decision must follow the viewport too. The video space shrinks when a side panel is open, which
     // would put the dialog in mobile mode under the desktop styles.
     const clientWidth = useSelector((state: IReduxState) => state['features/base/responsive-ui'].clientWidth);
     const [ isMobile, setIsMobile ] = useState(false);
+
+    // The chosen tab can be removed while the dialog is open (for example the moderator tab when the moderator
+    // rights are revoked): show the default selection then instead of an empty panel.
+    const isChosenTabShown = !chosenTab || tabs.some(tab => tab.name === chosenTab);
+    const selectedTab = isChosenTabShown ? chosenTab : isMobile ? undefined : tabs[0]?.name;
+
+    useEffect(() => {
+        if (!isChosenTabShown) {
+            setSelectedTab(selectedTab);
+        }
+    }, [ isChosenTabShown, selectedTab ]);
 
     useEffect(() => {
         if (clientWidth <= MOBILE_BREAKPOINT) {
@@ -228,6 +242,8 @@ const DialogWithTabs = ({
         }
     }, [ isMobile, userSelected, selectedTab ]);
 
+    // Keep the cancel handlers of the tabs from when the dialog opened: some tabs apply their changes to redux
+    // right away (the virtual background preview), and only the cancel created before that knows what to restore.
     const onClose = useCallback((isCancel = true) => {
         if (isCancel) {
             tabs.forEach(({ cancel }) => {
@@ -274,41 +290,60 @@ const DialogWithTabs = ({
         }
     }, [ classes.contentContainer ]);
 
+    /**
+     * Returns the state of a tab. A tab added after the dialog opened starts from its props, like the tabs that were
+     * there from the start.
+     *
+     * @param {IDialogTab} tab - The tab.
+     * @returns {IObject|undefined}
+     */
+    const getTabState = (tab: IDialogTab<any>) => (tab.name in tabStates ? tabStates[tab.name] : tab.props);
+
     const getTabProps = (tabId: number) => {
         const tabConfiguration = tabs[tabId];
-        const currentTabState = tabStates[tabId];
+        const currentTabState = getTabState(tabConfiguration);
 
         if (tabConfiguration.propsUpdateFunction) {
             return tabConfiguration.propsUpdateFunction(
                 currentTabState ?? {},
                 tabConfiguration.props ?? {},
-                tabStates);
+                tabs.map(getTabState));
         }
 
         return { ...currentTabState };
     };
 
     const onTabStateChange = useCallback((tabId: number, state: IObject) => {
-        const newTabStates = [ ...tabStates ];
+        const tabName = tabs[tabId]?.name;
 
-        newTabStates[tabId] = state;
-        setTabStates(newTabStates);
-    }, [ tabStates ]);
+        if (tabName === undefined) {
+            return;
+        }
+
+        setTabStates(prevTabStates => {
+            return {
+                ...prevTabStates,
+                [tabName]: state
+            };
+        });
+    }, [ tabs ]);
 
     const onSubmit = useCallback(() => {
-        tabs.forEach(({ submit }, idx) => {
-            submit?.(tabStates[idx]);
+        tabs.forEach(tab => {
+            tab.submit?.(getTabState(tab));
         });
         onClose(false);
-    }, [ tabs, tabStates ]);
+    }, [ onClose, tabs, tabStates ]);
 
     const selectedTabIndex = useMemo(() => {
         if (selectedTab) {
-            return tabs.findIndex(tab => tab.name === selectedTab);
+            const index = tabs.findIndex(tab => tab.name === selectedTab);
+
+            return index === -1 ? null : index;
         }
 
         return null;
-    }, [ selectedTab ]);
+    }, [ selectedTab, tabs ]);
 
     const selectedTabComponent = useMemo(() => {
         if (selectedTabIndex !== null) {

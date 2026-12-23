@@ -488,9 +488,6 @@
         "title": "Enigi ĉi-tiun renkontiĝon"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Via elekto: {{rating}}"
-        },
         "average": "Mezbona",
         "bad": "Malbona",
         "detailsLabel": "Diru al ni pli pri ĝi.",

@@ -489,9 +489,6 @@
         "title": "Reunião em formato compacto"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Sua escolha: {{rating}}"
-        },
         "average": "Média",
         "bad": "Ruim",
         "detailsLabel": "Nos conte mais sobre isso.",

@@ -18,8 +18,12 @@ import { getParticipantDisplayName, isLocalParticipantModerator } from '../base/
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { playSound, stopSound } from '../base/sounds/actions';
+import { TRACK_ADDED, TRACK_REMOVED, TRACK_UPDATED } from '../base/tracks/actionTypes';
+import { SET_NOISE_SUPPRESSION_ENABLED } from '../noise-suppression/actionTypes';
 import { hideNotification, showErrorNotification, showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
+import { SET_SCREENSHARE_TRACKS } from '../screen-share/actionTypes';
+import { SET_AUDIO_SETTINGS } from '../settings/actionTypes';
 import { canAddTranscriber, isRecorderTranscriptionsRunning, isTranscribing } from '../transcribing/functions';
 
 import { RECORDING_SESSION_UPDATED, START_LOCAL_RECORDING, STOP_LOCAL_RECORDING } from './actionTypes';
@@ -147,7 +151,9 @@ vi.mock('./components/Recording/LocalRecordingManager', () => ({
         isRecordingLocally: vi.fn(() => true),
         selfRecording: { on: false, withVideo: false },
         startLocalRecording: vi.fn(),
-        stopLocalRecording: vi.fn()
+        stopLocalRecording: vi.fn(),
+        updateDesktopAudio: vi.fn(),
+        updateMicrophone: vi.fn()
     }
 }));
 vi.mock('./functions', () => ({
@@ -672,6 +678,31 @@ describe('Recording Middleware Unit Tests', () => {
             );
         });
 
+        it('ignores LocalRecordingAlreadyInProgress without notifying recording stopped or failed', async () => {
+            const notifyRecordingStatusChanged = vi.fn();
+
+            vi.stubGlobal('APP', {
+                API: {
+                    notifyRecordingStatusChanged
+                }
+            });
+
+            try {
+                vi.mocked(LocalRecordingManager.startLocalRecording).mockRejectedValue(
+                    new Error('LocalRecordingAlreadyInProgress')
+                );
+                const { store } = createTestStore();
+
+                store.dispatch({ onlySelf: false, type: START_LOCAL_RECORDING });
+                await flushPromises();
+
+                expect(notifyRecordingStatusChanged).not.toHaveBeenCalled();
+                expect(showErrorNotification).not.toHaveBeenCalled();
+            } finally {
+                vi.unstubAllGlobals();
+            }
+        });
+
         it('stops local recording, updates state, and plays off sound only when not selfRecording', () => {
             const { store } = createTestStore({
                 'features/base/config': {
@@ -690,6 +721,38 @@ describe('Recording Middleware Unit Tests', () => {
             LocalRecordingManager.selfRecording = { on: true, withVideo: false };
             store.dispatch({ type: STOP_LOCAL_RECORDING });
             expect(playSound).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('audio of the local recording', () => {
+        it.each([
+            TRACK_ADDED,
+            TRACK_REMOVED,
+            TRACK_UPDATED,
+            SET_AUDIO_SETTINGS,
+            SET_NOISE_SUPPRESSION_ENABLED
+        ])('updates the microphone on %s', type => {
+            const { store } = createTestStore();
+
+            store.dispatch({ type });
+            expect(LocalRecordingManager.updateMicrophone).toHaveBeenCalledExactlyOnceWith(store.getState());
+        });
+
+        it('updates the shared audio when it is started or stopped', () => {
+            const { store } = createTestStore();
+
+            store.dispatch({ type: SET_SCREENSHARE_TRACKS });
+            expect(LocalRecordingManager.updateDesktopAudio).toHaveBeenCalledExactlyOnceWith(store.getState());
+        });
+
+        it('is left alone when not recording', () => {
+            vi.mocked(LocalRecordingManager.isRecordingLocally).mockReturnValue(false);
+            const { store } = createTestStore();
+
+            store.dispatch({ type: TRACK_ADDED });
+            store.dispatch({ type: SET_SCREENSHARE_TRACKS });
+            expect(LocalRecordingManager.updateMicrophone).not.toHaveBeenCalled();
+            expect(LocalRecordingManager.updateDesktopAudio).not.toHaveBeenCalled();
         });
     });
 

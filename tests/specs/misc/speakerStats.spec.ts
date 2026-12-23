@@ -39,8 +39,15 @@ describe('Speaker stats', () => {
         expect(itemTexts.some(text => text.includes(p2Name))).toBe(true);
     });
 
-    it('filters participants by search criteria and resets when cleared', async () => {
+    it('filters participants by search criteria and resets when cleared', async function() {
         const { p1, p2 } = ctx;
+
+        // The search input is not rendered when the deployment turns it off.
+        if (await p1.execute(() => APP.store.getState()['features/base/config'].speakerStats?.disableSearch)) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
         const p2Name = await p2.getLocalDisplayName();
         const searchInput = p1.driver.$(SEARCH_INPUT_SELECTOR);
 

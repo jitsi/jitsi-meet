@@ -128,6 +128,10 @@ end
 local Util = {}
 Util.__index = Util
 
+-- The message of the refusal for a token that has no room claim (process_and_verify_token). The modules that count
+-- such tokens (token/room_claim) compare with it.
+Util.ROOM_CLAIM_MISSING_MESSAGE = "room claim is missing";
+
 --- Constructs util class for token verifications.
 -- Constructor that uses the passed module to extract all the
 -- needed configurations.
@@ -144,7 +148,9 @@ function Util.new(module)
     -- If the response Cache-Control header we will respect it and refresh it
     self.cacheKeysUrl = module:get_option_string("cache_keys_url");
     self.signatureAlgorithm = module:get_option_string("signature_algorithm");
-    self.allowEmptyToken = module:get_option_boolean("allow_empty_token");
+    -- A session without a token is refused by default. The allow_empty_token option of the host is
+    -- not read here: only a module that must let such a session through calls set_allow_empty_token.
+    self.allowEmptyToken = false;
 
     self.cache = require"util.cache".new(cacheSize);
 
@@ -193,10 +199,6 @@ function Util.new(module)
      --]]
     self.regexEnabled = module:get_option_boolean('token_regex_enabled', true);
     self.regexRoomMaxLength = module:get_option_number('token_regex_room_max_length', 128);
-
-    if self.allowEmptyToken == true then
-        module:log("warn", "WARNING - empty tokens allowed");
-    end
 
     if self.appId == nil then
         module:log("error", "'app_id' must not be empty");
@@ -335,6 +337,25 @@ function Util:set_asap_require_room_claim(checkRoom)
     self.requireRoomClaim = checkRoom;
 end
 
+--- Sets whether a session without a token is let through.
+-- By default, process_and_verify_token refuses a session without a token, and
+-- verify_room handles it as a token with no room claim, and refuses it for a room that sets
+-- allowUnauthenticatedAccess to false.
+-- When allowed, process_and_verify_token accepts a session without a token, and
+-- verify_room lets it join a room that exists, unless the room sets
+-- allowUnauthenticatedAccess to false.
+-- Call it only for the checks of a client session that can join as a guest:
+-- the authentication of the client (mod_auth_token) and the room join
+-- (mod_token_verification). A check of a token that a request must carry, for
+-- example in an HTTP API, must not call it.
+-- @param allow true to let a session without a token through
+function Util:set_allow_empty_token(allow)
+    self.allowEmptyToken = allow == true;
+    if self.allowEmptyToken then
+        module:log("warn", "WARNING - empty tokens allowed");
+    end
+end
+
 function Util:clear_asap_cache()
     self.cache = require"util.cache".new(cacheSize);
 end
@@ -456,7 +477,7 @@ function Util:process_and_verify_token(session)
         if self.requireRoomClaim then
             local roomClaim = claims["room"];
             if roomClaim == nil then
-                return false, "not-authorized", "room claim is missing";
+                return false, "not-authorized", Util.ROOM_CLAIM_MISSING_MESSAGE;
             end
         end
 
@@ -541,11 +562,15 @@ function Util:verify_room(session, room_address)
         return false, 'room-does-not-exist', 'Room does not exist';
     end
 
-    if self.allowEmptyToken and session.auth_token == nil then
+    if session.auth_token == nil then
+        -- A room that needs authentication refuses a session without a token, also when the room claim
+        -- is optional or the domain check is off.
         if room_instance._data.allowUnauthenticatedAccess == false then
             return false, 'authentication-required', 'Authentication required';
         end
-        return true;
+        if self.allowEmptyToken then
+            return true;
+        end
     end
 
     local auth_room_is_pattern = is_regex_room_claim(session.jitsi_meet_context_room);

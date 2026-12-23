@@ -528,9 +528,6 @@
         "title": "Встроить эту встречу"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Ваш выбор: {{rating}}"
-        },
         "average": "Средне",
         "bad": "Плохо",
         "detailsLabel": "Расскажите подробнее.",
