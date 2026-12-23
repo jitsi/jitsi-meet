@@ -860,6 +860,19 @@ describe('occupant_joined', function()
 
     describe('when an occupant joins again', function()
 
+        it('sends the returning occupant its speaking time under the new nick', function()
+            local sender = join('sender01')
+
+            send_dominant_speaker(sender)
+            set_clock(5000)
+            leave(sender)
+
+            local _, payload = join('sender01', nil, 'newnick01')
+
+            assert.is_nil(payload.users['sender01'])
+            assert.equal(5000, payload.users['newnick01'].totalDominantSpeakerTime)
+        end)
+
         it('keeps the speaking time and the face landmarks', function()
             local sender = join('sender01')
 
