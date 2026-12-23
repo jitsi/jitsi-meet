@@ -19,19 +19,31 @@ describe('Noise suppression', () => {
 
         await p1.getToolbar().clickNoiseSuppressionButton();
         await p1.driver.waitUntil(
-            async () => await p1.execute(() => APP.store.getState()['features/noise-suppression'].enabled),
+            async () => await p1.execute(() => {
+                const state = APP.store.getState();
+                const localAudio = state['features/base/tracks'].find((t: any) => t.local && t.mediaType === 'audio');
+
+                return state['features/noise-suppression'].enabled
+                    && Boolean((localAudio?.jitsiTrack as any)?._streamEffect);
+            }),
             {
-                timeout: 5000,
-                timeoutMsg: 'Expected noise suppression to be enabled'
+                timeout: 10_000,
+                timeoutMsg: 'Expected noise suppression and audio stream effect to be enabled'
             }
         );
 
         await p1.getToolbar().clickNoiseSuppressionButton();
         await p1.driver.waitUntil(
-            async () => !(await p1.execute(() => APP.store.getState()['features/noise-suppression'].enabled)),
+            async () => await p1.execute(() => {
+                const state = APP.store.getState();
+                const localAudio = state['features/base/tracks'].find((t: any) => t.local && t.mediaType === 'audio');
+
+                return !state['features/noise-suppression'].enabled
+                    && !Boolean((localAudio?.jitsiTrack as any)?._streamEffect);
+            }),
             {
-                timeout: 5000,
-                timeoutMsg: 'Expected noise suppression to be disabled'
+                timeout: 10_000,
+                timeoutMsg: 'Expected noise suppression and audio stream effect to be disabled'
             }
         );
     });

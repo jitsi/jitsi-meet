@@ -14,6 +14,7 @@ const CLOSE_PARTICIPANTS_PANE = 'Close participants pane';
 const DESKTOP = 'Start sharing your screen';
 const HANGUP = 'Leave the meeting';
 const NOISE_SUPPRESSION = 'Extra noise suppression';
+const NOISE_SUPPRESSION_DISABLE = 'Disable extra noise suppression';
 const OVERFLOW_MENU = 'More actions menu';
 const OVERFLOW = 'More actions';
 const CLOSE_OVERFLOW = 'Close more actions menu';
@@ -502,7 +503,7 @@ export default class Toolbar extends BasePageObject {
      * Clicks on the noise suppression toolbar button to toggle extra noise suppression.
      */
     clickNoiseSuppressionButton() {
-        return this.clickButtonInOverflowMenu(NOISE_SUPPRESSION);
+        return this.clickButtonInOverflowMenu([ NOISE_SUPPRESSION, NOISE_SUPPRESSION_DISABLE ]);
     }
 
     /**
