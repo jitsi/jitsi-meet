@@ -64,6 +64,7 @@ describe('Participants pane', () => {
 
         await pane.waitForMuteAudioAction(p2);
         await pane.muteAudio(p2);
+        await p1.driver.$(MUTE_EVERYONE_SELECTOR).moveTo();
         await pane.assertAudioMuteIconIsDisplayed(p2);
 
         await p1.driver.$(MUTE_EVERYONE_SELECTOR).waitForDisplayed({ timeout: 3000 });
