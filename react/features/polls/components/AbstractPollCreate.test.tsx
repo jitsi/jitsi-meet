@@ -27,6 +27,7 @@ function getState() {
 }
 
 vi.mock('react-redux', () => ({
+    shallowEqual: (a: unknown, b: unknown) => a === b,
     useDispatch: () => dispatch,
     useSelector: (selector: Function) => selector(getState()),
     useStore: () => ({ dispatch, getState })

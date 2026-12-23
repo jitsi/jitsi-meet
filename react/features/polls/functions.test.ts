@@ -157,7 +157,10 @@ describe('Polls Functions Unit Tests', () => {
                 }
             });
 
-            expect(getEditingPoll(state)?.question).toBe('Second?');
+            const editingPoll = getEditingPoll(state);
+
+            expect(editingPoll?.[0]).toBe('poll-2');
+            expect(editingPoll?.[1].question).toBe('Second?');
         });
 
         it('returns undefined when no poll is being edited', () => {

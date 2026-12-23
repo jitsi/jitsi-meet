@@ -2,7 +2,7 @@
 
 import React, { ComponentType, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDispatch, useSelector, useStore } from 'react-redux';
+import { shallowEqual, useDispatch, useSelector, useStore } from 'react-redux';
 
 import { createPollEvent } from '../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../analytics/functions';
@@ -11,7 +11,7 @@ import { isServerFeatureSupported } from '../../base/connection/functions';
 import { getLocalParticipant } from '../../base/participants/functions';
 import { savePoll, setPollEditDraft } from '../actions';
 import { ANSWERS_LIMIT, POLLS_SINGLE_ANSWER_FEATURE } from '../constants';
-import { getPollAnswersToSend, hasIdenticalAnswers } from '../functions';
+import { getEditingPoll, getPollAnswersToSend, hasIdenticalAnswers } from '../functions';
 import { IAnswerData, IPollData } from '../types';
 
 /**
@@ -55,21 +55,7 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
 
     const { setCreateMode } = props;
 
-    const pollState = useSelector((state: IReduxState) => state['features/polls'].polls);
-
-    const editingPoll: [ string, IPollData ] | null = useMemo(() => {
-        if (!pollState) {
-            return null;
-        }
-
-        for (const key in pollState) {
-            if (pollState.hasOwnProperty(key) && pollState[key].editing) {
-                return [ key, pollState[key] ];
-            }
-        }
-
-        return null;
-    }, [ pollState ]);
+    const editingPoll = useSelector(getEditingPoll, shallowEqual);
 
     // The changes typed before the form was closed, if the edit was left open.
     const editDraft = editingPoll?.[1].editDraft;

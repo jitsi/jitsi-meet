@@ -103,13 +103,13 @@ export function isIdenticalToPreviousAnswer(answers: Array<IAnswerData>, index: 
 }
 
 /**
- * Returns the poll that is being edited, if any.
+ * Returns the poll that is being edited, with its id, if there is one.
  *
  * @param {IReduxState} state - The redux state.
- * @returns {IPollData | undefined}
+ * @returns {[string, IPollData] | undefined}
  */
-export function getEditingPoll(state: IReduxState): IPollData | undefined {
-    return Object.values(state['features/polls'].polls ?? {}).find(poll => poll.editing);
+export function getEditingPoll(state: IReduxState): [ string, IPollData ] | undefined {
+    return Object.entries(state['features/polls'].polls ?? {}).find(([ , poll ]) => poll.editing);
 }
 
 /**
