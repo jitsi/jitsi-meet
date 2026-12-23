@@ -12,10 +12,12 @@ import { INVITE_ENABLED, PARTICIPANTS_ENABLED } from '../base/flags/constants';
 import { getFeatureFlag } from '../base/flags/functions';
 import {
     getDominantSpeakerParticipant,
+    getFakeParticipants,
     getLocalParticipant,
     getRaiseHandsQueue,
     getRemoteParticipantsSorted,
-    isLocalParticipantModerator
+    isLocalParticipantModerator,
+    isVoiceAgentParticipant
 } from '../base/participants/functions';
 import { IParticipant } from '../base/participants/types';
 import { toState } from '../base/redux/functions';
@@ -189,6 +191,8 @@ export const shouldRenderInviteButton = (state: IReduxState) => {
  * 6. Recent speakers sorted alphabetically by their display name.
  * 7. Rest of the participants sorted alphabetically by their display name.
  *
+ * Voice agents are left out: the pane lists them in a section of their own.
+ *
  * @param {IStateful} stateful - The (whole) redux state, or redux's
  * {@code getState} function to be used to retrieve the state features/base/participants.
  * @returns {Array<string>}
@@ -200,6 +204,7 @@ export function getSortedParticipantIds(stateful: IStateful) {
     const raisedHandParticipants = getRaiseHandsQueue(stateful).map(({ id: particId }) => particId);
     const remoteRaisedHandParticipants = new Set(raisedHandParticipants || []);
     const dominantSpeaker = getDominantSpeakerParticipant(stateful);
+    const fakeParticipants = getFakeParticipants(stateful);
 
     for (const participant of remoteRaisedHandParticipants.keys()) {
         // Avoid duplicates.
@@ -225,7 +230,7 @@ export function getSortedParticipantIds(stateful: IStateful) {
         ...local,
         ...Array.from(remoteRaisedHandParticipants.keys()),
         ...Array.from(reorderedParticipants.keys())
-    ];
+    ].filter(participantId => !isVoiceAgentParticipant(fakeParticipants.get(participantId ?? '')));
 }
 
 /**

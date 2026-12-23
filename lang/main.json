@@ -1247,6 +1247,7 @@
             "visitorRequests": " (requests {{count}})",
             "visitors": "Viewers {{count}}",
             "visitorsList": "Viewers ({{count}})",
+            "voiceAgents": "AI agents ({{count}})",
             "waitingLobby": "Waiting in lobby ({{count}})"
         },
         "indicators": {
@@ -2046,6 +2047,11 @@
         "labelTooltipE2EE": "AI agent in the meeting: {{names}}. Unavailable while the meeting is end-to-end encrypted.",
         "nativeTitle": "AI agent in the meeting",
         "notNow": "Not now",
+        "status": {
+            "notAllowed": "Not hearing you",
+            "speaking": "Speaking",
+            "unavailable": "Unavailable while encrypted"
+        },
         "thumbnailTooltip": "AI agent"
     },
     "volumeSlider": "Volume slider",

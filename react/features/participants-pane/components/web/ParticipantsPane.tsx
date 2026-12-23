@@ -30,6 +30,7 @@ import { FooterContextMenu } from './FooterContextMenu';
 import LobbyParticipants from './LobbyParticipants';
 import MeetingParticipants from './MeetingParticipants';
 import VisitorsList from './VisitorsList';
+import VoiceAgents from './VoiceAgents';
 
 /**
  * Interface representing the properties used for styles.
@@ -222,6 +223,7 @@ const ParticipantsPane = () => {
                     onClick = { onClosePane } />
             </div>
             <div className = { classes.container }>
+                <VoiceAgents />
                 <VisitorsList />
                 <br className = { classes.antiCollapse } />
                 <LobbyParticipants />
