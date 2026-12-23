@@ -7,6 +7,7 @@ vi.mock('../base/conference/functions', () => ({
 vi.mock('../base/dialog/functions', () => ({
     isAnyDialogOpen: vi.fn()
 }));
+vi.mock('../base/participants/functions', () => ({}));
 vi.mock('../e2ee/functions', () => ({
     isE2EEOnInMeeting: vi.fn()
 }));

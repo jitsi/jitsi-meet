@@ -129,6 +129,19 @@ describe('Chat Reducer Unit Tests', () => {
     });
 
     describe('ADD_MESSAGE', () => {
+        it('keeps that a message is from a voice agent', () => {
+            const state = reducer(createState(), {
+                isFromAgent: true,
+                message: 'Hello world',
+                messageId: 'msg-1',
+                messageType: MESSAGE_TYPE_REMOTE,
+                participantId: 'agent-1',
+                type: ADD_MESSAGE
+            });
+
+            expect(state.messages[0].isFromAgent).toBe(true);
+        });
+
         it('appends message on web, sets hasLocalId when messageId missing, and increments unread when chat is closed', () => {
             const state = reducer(createState(), {
                 displayName: 'Alice',
