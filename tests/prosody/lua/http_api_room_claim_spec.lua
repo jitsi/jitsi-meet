@@ -10,6 +10,19 @@
 
 local MUC_DOMAIN = 'conference.example.com';
 local MISSING_MESSAGE = 'room claim is missing';
+
+-- Formats a log line like the log of Prosody does: a value that is not a string or a number is converted with
+-- tostring. The string.format of Lua 5.1 and LuaJIT refuses a table or a nil for %s.
+local function format_log(fmt, ...)
+    local count = select('#', ...);
+    local args = { ... };
+    for i = 1, count do
+        if type(args[i]) ~= 'string' and type(args[i]) ~= 'number' then
+            args[i] = tostring(args[i]);
+        end
+    end
+    return string.format(fmt, (table.unpack or unpack)(args, 1, count));
+end
 local ROOM = 'room1@' .. MUC_DOMAIN;
 
 -- The real library of the room claim check
@@ -136,7 +149,7 @@ local function load_module(file, options)
     _G.module = {
         host = 'example.com',
         log = function(_, level, fmt, ...)
-            table.insert(logs, { level = level, text = string.format(fmt, ...) });
+            table.insert(logs, { level = level, text = format_log(fmt, ...) });
         end,
         measure = function(_, name)
             return function() counters[name] = (counters[name] or 0) + 1; end
