@@ -1,6 +1,6 @@
 /* eslint-disable arrow-body-style */
 
-import React, { ComponentType, FormEvent, useCallback, useMemo, useState } from 'react';
+import React, { ComponentType, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -9,7 +9,7 @@ import { sendAnalytics } from '../../analytics/functions';
 import { IReduxState } from '../../app/types';
 import { isServerFeatureSupported } from '../../base/connection/functions';
 import { getLocalParticipant } from '../../base/participants/functions';
-import { savePoll } from '../actions';
+import { editPoll, savePoll } from '../actions';
 import { ANSWERS_LIMIT, POLLS_SINGLE_ANSWER_FEATURE } from '../constants';
 import { hasIdenticalAnswers } from '../functions';
 import { IAnswerData, IPollData } from '../types';
@@ -135,6 +135,18 @@ const AbstractPollCreate = (Component: ComponentType<AbstractProps>) => (props: 
     const { conference } = useSelector((state: IReduxState) => state['features/base/conference']);
 
     const dispatch = useDispatch();
+    const editingPollIdRef = useRef(editingPoll?.[0]);
+
+    editingPollIdRef.current = editingPoll?.[0];
+
+    // Clear editing on unmount so closing chat cannot leave a draft marked as editing.
+    useEffect(() => {
+        return () => {
+            if (editingPollIdRef.current) {
+                dispatch(editPoll(editingPollIdRef.current, false));
+            }
+        };
+    }, [ dispatch ]);
 
     const pollId = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER).toString(36);
 
