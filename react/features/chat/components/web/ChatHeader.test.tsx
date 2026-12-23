@@ -9,6 +9,7 @@ import { CHAT_HEADER_ID, ChatTabs } from '../../constants';
 const { chatState, dispatch } = vi.hoisted(() => {
     const state = {
         focusedTab: 'chat-tab',
+        matches: [] as string[],
         query: ''
     };
 
@@ -60,7 +61,8 @@ vi.mock('../../../base/icons/svg', () => ({
 }));
 
 vi.mock('../../../base/ui/components/web/Input', () => ({
-    default: function MockInput({ onChange, value }: {
+    default: function MockInput({ id, onChange, value }: {
+        id: string;
         onChange: (value: string) => void;
         value: string;
     }) {
@@ -71,6 +73,7 @@ vi.mock('../../../base/ui/components/web/Input', () => ({
         return (
             <input
                 aria-label = 'chat-search'
+                id = { id }
                 // eslint-disable-next-line react/jsx-no-bind
                 onChange = { handleChange }
                 value = { value } />
@@ -91,7 +94,7 @@ vi.mock('../../actions.web', () => ({
 
 vi.mock('../../functions', () => ({
     getChatSearchMatchIndex: () => 0,
-    getChatSearchMatches: () => [],
+    getChatSearchMatches: () => chatState.matches,
     getChatSearchQuery: () => chatState.query,
     getFocusedTab: () => chatState.focusedTab,
     isChatDisabled: () => false
@@ -120,6 +123,7 @@ function renderHeader() {
 beforeEach(() => {
     vi.useFakeTimers();
     chatState.focusedTab = ChatTabs.CHAT;
+    chatState.matches = [];
     chatState.query = '';
     dispatch.mockClear();
     container = document.createElement('div');
@@ -163,6 +167,64 @@ describe('ChatHeader search debounce', () => {
 
         expect(chatState.query).toBe('');
         expect(dispatch).not.toHaveBeenCalledWith({ query: 'meeting', type: 'set-query' });
+    });
+});
+
+describe('ChatHeader search keyboard handling', () => {
+    let input: HTMLInputElement;
+
+    /**
+     * Presses a key in the search input.
+     *
+     * @param {string} key - The key.
+     * @param {KeyboardEventInit} init - Additional keyboard event properties.
+     * @returns {KeyboardEvent}
+     */
+    function press(key: string, init?: KeyboardEventInit) {
+        const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init, key });
+
+        flushSync(() => {
+            input.dispatchEvent(event);
+        });
+
+        return event;
+    }
+
+    beforeEach(() => {
+        chatState.matches = [ 'first', 'second', 'third' ];
+        flushSync(() => {
+            (container.querySelector('[aria-label="chat.search.open"]') as HTMLButtonElement).click();
+        });
+        input = container.querySelector('[aria-label="chat-search"]') as HTMLInputElement;
+    });
+
+    it.each([ { isComposing: true }, { keyCode: 229 } ])('leaves Enter and Escape to the IME with %o', init => {
+        expect(press('Enter', init).defaultPrevented).toBe(false);
+        expect(press('Enter', { ...init, shiftKey: true }).defaultPrevented).toBe(false);
+        expect(press('Escape', init).defaultPrevented).toBe(false);
+
+        expect(dispatch).not.toHaveBeenCalled();
+        expect(container.contains(input)).toBe(true);
+    });
+
+    it('moves between the matches with Enter and Shift+Enter', () => {
+        press('Enter');
+        expect(dispatch).toHaveBeenLastCalledWith({ index: 1, type: 'set-match-index' });
+
+        press('Enter', { shiftKey: true });
+        expect(dispatch).toHaveBeenLastCalledWith({ index: 2, type: 'set-match-index' });
+    });
+
+    it('closes the search with Escape', () => {
+        press('Escape');
+
+        expect(dispatch).toHaveBeenCalledWith({ type: 'clear' });
+        expect(container.contains(input)).toBe(false);
+    });
+
+    it('ignores other keys', () => {
+        expect(press('a').defaultPrevented).toBe(false);
+        expect(dispatch).not.toHaveBeenCalled();
     });
 });
 

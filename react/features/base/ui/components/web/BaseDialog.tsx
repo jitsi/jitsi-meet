@@ -5,7 +5,7 @@ import { keyframes } from 'tss-react';
 import { makeStyles } from 'tss-react/mui';
 
 import { getPopoverTrigger } from '../../../popover/functions.web';
-import { isElementInTheViewport } from '../../functions.web';
+import { isComposingKeyEvent, isElementInTheViewport } from '../../functions.web';
 
 import { DialogTransitionContext } from './DialogTransition';
 
@@ -193,8 +193,7 @@ const BaseDialog = ({
     }, [ disableBackdropClose, onClose ]);
 
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
-        // Let the IME handle Enter and Escape. Its final keydown can have keyCode 229 after compositionend.
-        if (e.isComposing || e.keyCode === 229) {
+        if (isComposingKeyEvent(e)) {
             return;
         }
 

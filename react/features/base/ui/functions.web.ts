@@ -107,6 +107,20 @@ export function operatesWithEnterKey(element: Element): boolean {
 }
 
 /**
+ * Checks whether a key event belongs to an ongoing IME composition, in which case keys such as Enter and Escape act on
+ * the composed text and should be left to the IME.
+ *
+ * @param {KeyboardEvent} e - The native or React keyboard event.
+ * @returns {boolean}
+ */
+export function isComposingKeyEvent(e: KeyboardEvent | globalThis.KeyboardEvent): boolean {
+    const { isComposing, keyCode } = 'nativeEvent' in e ? e.nativeEvent : e;
+
+    // The final keydown of a composition can come after compositionend, with isComposing false but keyCode 229.
+    return isComposing || keyCode === 229;
+}
+
+/**
  * Creates a keydown handler that calls the given callback when Enter or Space is pressed. Meant to be used together
  * with role="button" and tabIndex={0} on clickable elements that are not native buttons.
  *

@@ -16,11 +16,6 @@ vi.mock('../../../../popover/functions.web', () => {
         getPopoverTrigger: () => undefined
     };
 });
-vi.mock('../../functions.web', () => {
-    return {
-        isElementInTheViewport: () => true
-    };
-});
 
 describe('BaseDialog', () => {
     let container: HTMLDivElement;
