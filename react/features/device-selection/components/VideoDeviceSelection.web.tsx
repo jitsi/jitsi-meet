@@ -141,7 +141,13 @@ const styles = (theme: Theme) => {
 class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
 
     /**
-     * The current request owns its camera as soon as it opens, even before React commits the preview.
+     * Resolves once all preview tracks disposed so far are closed. It never rejects.
+     */
+    private _disposal: Promise<void> = Promise.resolve();
+
+    /**
+     * The latest preview request. Earlier requests compare themselves with it to find out that they were replaced and
+     * must dispose their track.
      */
     private _preview?: IPreviewRequest;
 
@@ -202,7 +208,7 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
      * @inheritdoc
      */
     override componentWillUnmount() {
-        this._preview?.track?.dispose();
+        this._disposeTrack(this._preview?.track);
         this._preview = undefined;
     }
 
@@ -273,7 +279,7 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
         this._preview = request;
         this.setState({ previewVideoTrack: null, previewVideoTrackError: null });
 
-        return Promise.resolve(previous?.track?.dispose())
+        return this._disposeTrack(previous?.track)
             .then(() => {
                 if (this._preview === request) {
                     return createLocalTrack('video', deviceId, 5000);
@@ -282,7 +288,7 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
             .then(jitsiLocalTrack => {
                 // The camera may have changed or Settings closed while getUserMedia was pending.
                 if (this._preview !== request) {
-                    return jitsiLocalTrack?.dispose();
+                    return this._disposeTrack(jitsiLocalTrack);
                 }
 
                 if (!jitsiLocalTrack) {
@@ -306,6 +312,25 @@ class VideoDeviceSelection extends AbstractDialogTab<IProps, IState> {
                         this.props.t('deviceSelection.previewUnavailable')
                 });
             });
+    }
+
+    /**
+     * Disposes the given preview track, if any.
+     *
+     * @param {Object} track - The preview track to dispose.
+     * @private
+     * @returns {Promise<void>} Resolves once this and all earlier disposals have finished, even if they failed.
+     */
+    _disposeTrack(track?: IPreviewRequest['track']) {
+        if (track) {
+            const pending = this._disposal;
+
+            this._disposal = track.dispose()
+                .catch(err => logger.warn('Failed to dispose preview track', err))
+                .then(() => pending);
+        }
+
+        return this._disposal;
     }
 
     /**

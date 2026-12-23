@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createLocalTrack } from '../../base/lib-jitsi-meet/functions.web';
+import logger from '../logger';
 
 import VideoDeviceSelection, { IProps } from './VideoDeviceSelection.web';
 
@@ -19,6 +20,7 @@ vi.mock('../../base/i18n/functions', () => ({ translate: (component: React.Compo
 vi.mock('../../base/lib-jitsi-meet/functions.web', () => ({ createLocalTrack: vi.fn() }));
 vi.mock('../../base/ui/components/web/Checkbox', () => ({ default: () => null }));
 vi.mock('../../base/ui/components/web/Select', () => ({ default: () => null }));
+vi.mock('../logger', () => ({ default: { warn: vi.fn() } }));
 vi.mock('./DeviceSelector.web', () => ({ default: () => null }));
 vi.mock('./VideoInputPreview', () => ({
     default: ({ error, track }: { error: string | null; track: ReturnType<typeof camera> | null; }) =>
@@ -42,6 +44,7 @@ describe('VideoDeviceSelection', () => {
     beforeEach(() => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         vi.mocked(createLocalTrack).mockReset();
+        vi.mocked(logger.warn).mockClear();
         container = document.createElement('div');
         root = createRoot(container);
     });
@@ -112,6 +115,57 @@ describe('VideoDeviceSelection', () => {
 
         expect(createLocalTrack).toHaveBeenCalledTimes(1);
         expect(first.dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the first camera to close when the selection changes twice', async () => {
+        const closing = Promise.withResolvers<void>();
+        const first = camera('first');
+        const third = camera('third');
+
+        first.dispose.mockReturnValue(closing.promise);
+        vi.mocked(createLocalTrack).mockResolvedValueOnce(first).mockResolvedValueOnce(third);
+        await selectCamera('first');
+        await selectCamera('second');
+        await selectCamera('third');
+        expect(createLocalTrack).toHaveBeenCalledTimes(1);
+
+        await act(async () => closing.resolve());
+
+        expect(createLocalTrack).toHaveBeenCalledTimes(2);
+        expect(createLocalTrack).toHaveBeenLastCalledWith('video', 'third', 5000);
+        expect(container.textContent).toBe('third');
+        expect(first.dispose).toHaveBeenCalledTimes(1);
+        expect(third.dispose).not.toHaveBeenCalled();
+    });
+
+    it('opens the next cameras after the earlier one fails to close', async () => {
+        const error = new Error('Dispose failed');
+        const first = camera('first');
+
+        first.dispose.mockRejectedValue(error);
+        vi.mocked(createLocalTrack).mockResolvedValueOnce(first)
+            .mockResolvedValueOnce(camera('second'))
+            .mockResolvedValueOnce(camera('third'));
+        await selectCamera('first');
+        await selectCamera('second');
+        expect(container.textContent).toBe('second');
+        expect(logger.warn).toHaveBeenCalledWith(expect.any(String), error);
+
+        await selectCamera('third');
+        expect(container.textContent).toBe('third');
+    });
+
+    it('logs a warning when the camera fails to close on unmount', async () => {
+        const error = new Error('Dispose failed');
+        const first = camera('first');
+
+        first.dispose.mockRejectedValue(error);
+        vi.mocked(createLocalTrack).mockResolvedValueOnce(first);
+        await selectCamera('first');
+        await act(async () => root.unmount());
+
+        expect(first.dispose).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(expect.any(String), error);
     });
 
     it('requests the new camera once when permission and selection change together', async () => {
