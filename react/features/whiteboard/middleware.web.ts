@@ -185,10 +185,20 @@ function raiseWhiteboardNotification(status: WhiteboardStatus) {
  */
 async function setNewWhiteboardOpen(store: IStore) {
     const { dispatch, getState } = store;
+    const conference = getCurrentConference(getState());
     const { generateCollaborationLinkData } = await import(/* webpackChunkName: "excalidraw" */ '@jitsi/excalidraw');
     const collabLinkData = await generateCollaborationLinkData();
     const state = getState();
-    const conference = getCurrentConference(state);
+
+    // Loading the whiteboard takes a while. Meanwhile, the local participant may have moved to another room, or a
+    // whiteboard may have been started here (by another participant or by a repeated click). Do not start one in a
+    // room it was not requested in, and do not replace one that may be in use already.
+    if (getCurrentConference(state) !== conference || getCollabDetails(state)) {
+        logger.info('Whiteboard start dropped, the room changed or already has a whiteboard');
+
+        return;
+    }
+
     const collabServerUrl = generateCollabServerUrl(state);
     const roomId = getCurrentRoomId(state);
     const collabData = {
