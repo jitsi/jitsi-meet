@@ -167,4 +167,53 @@ describe('Reactions and emojis', () => {
             }
         );
     });
+
+    it('toggles raise hand with r shortcut', async () => {
+        const { p1, p2 } = ctx;
+        const p1EndpointId = await p1.getEndpointId();
+
+        await p1.pressShortcut('r');
+        await p1.driver.waitUntil(
+            async () => Boolean(await p1.execute(
+                () => APP?.store?.getState()['features/base/participants']?.local?.raisedHandTimestamp
+            )),
+            {
+                timeout: 5000,
+                timeoutMsg: 'Local participant p1 did not raise hand via r shortcut'
+            }
+        );
+        await p2.driver.waitUntil(
+            async () => Boolean(await p2.execute(
+                endpointId => APP?.store?.getState()['features/base/participants']
+                    ?.remote?.get(endpointId)?.raisedHandTimestamp,
+                p1EndpointId
+            )),
+            {
+                timeout: 5000,
+                timeoutMsg: 'Remote participant p2 did not reflect p1 raised hand via r shortcut'
+            }
+        );
+
+        await p1.pressShortcut('r');
+        await p1.driver.waitUntil(
+            async () => !(await p1.execute(
+                () => Boolean(APP?.store?.getState()['features/base/participants']?.local?.raisedHandTimestamp)
+            )),
+            {
+                timeout: 5000,
+                timeoutMsg: 'Local participant p1 did not lower hand via r shortcut'
+            }
+        );
+        await p2.driver.waitUntil(
+            async () => !(await p2.execute(
+                endpointId => Boolean(APP?.store?.getState()['features/base/participants']
+                    ?.remote?.get(endpointId)?.raisedHandTimestamp),
+                p1EndpointId
+            )),
+            {
+                timeout: 5000,
+                timeoutMsg: 'Remote participant p2 did not reflect p1 lowered hand via r shortcut'
+            }
+        );
+    });
 });

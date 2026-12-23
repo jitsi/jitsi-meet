@@ -27,6 +27,16 @@ describe('Mute', () => {
 
     it('unmute p2 and check', () => toggleMuteAndCheck(ctx.p2, ctx.p1, false));
 
+    it('mute and unmute p1 with m shortcut', async () => {
+        const { p1, p2 } = ctx;
+
+        await p1.pressShortcut('m');
+        await p2.getFilmstrip().assertAudioMuteIconIsDisplayed(p1);
+
+        await p1.pressShortcut('m');
+        await p2.getFilmstrip().assertAudioMuteIconIsDisplayed(p1, true);
+    });
+
     it('p1 mutes p2 and check', async function() {
         const { p1, p2 } = ctx;
 
