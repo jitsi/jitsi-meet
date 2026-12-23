@@ -27,5 +27,5 @@ export function getFeatureFlag(stateful: IStateful, flag: string, defaultValue?:
     // Maybe the value hasn't made it to the redux store yet, check the app props.
     const flags = getAppProp(stateful, 'flags') || {};
 
-    return flags[flag] || defaultValue;
+    return flags[flag] ?? defaultValue;
 }
