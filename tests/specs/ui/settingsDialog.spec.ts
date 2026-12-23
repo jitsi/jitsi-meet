@@ -41,11 +41,13 @@ describe('Settings dialog focus order', () => {
     it('opens and closes the shortcuts tab with ? shortcut', async () => {
         const { p1 } = ctx;
 
+        await p1.driver.$('.settings-pane').waitForExist({ reverse: true });
         await p1.pressShortcut('?');
 
         const settings = p1.getSettingsDialog();
 
         await settings.waitForDisplay();
+        expect(await settings.getShortcutKeyLabels()).toContain('M');
         await settings.clickCloseButton();
         await p1.driver.$('[role="dialog"]').waitForDisplayed({
             reverse: true,
