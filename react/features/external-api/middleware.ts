@@ -71,12 +71,13 @@ MiddlewareRegistry.register(store => next => action => {
     }
     case CONFERENCE_WILL_LEAVE: {
         const { conference } = store.getState()['features/base/conference'];
+        const result = next(action);
 
         if (action.isRedirect && conference && conference === action.conference) {
-            APP.API.notifyConferenceLeft(APP.conference.roomName);
+            APP.API.notifyConferenceLeft(APP.conference.roomName, true);
         }
 
-        break;
+        return result;
     }
     case PARTICIPANT_LEFT: {
         const { id } = action.participant;

@@ -58,8 +58,11 @@ function participants(state = new Map<string, IParticipant>(), action: any) {
 }
 
 const createTestStore = (joinedConference?: object, ...joined: IParticipant[]) => {
+    const initialConferenceState = { conference: joinedConference };
     const store = createStore(combineReducers({
-        'features/base/conference': (state = { conference: joinedConference }) => state,
+        'features/base/conference': (state: typeof initialConferenceState = initialConferenceState, action: any) =>
+            action.type === CONFERENCE_WILL_LEAVE && state.conference === action.conference
+                ? { conference: undefined } : state,
         'features/base/config': (state = {}) => state,
         'features/base/participants': participants
     }), MiddlewareRegistry.applyMiddleware());
@@ -137,12 +140,26 @@ describe('external-api middleware', () => {
             type: CONFERENCE_WILL_LEAVE
         });
 
-        it('notifies once when a joined conference is left for a redirect', () => {
-            const store = createTestStore(conference);
+        it('notifies after the remote participants are removed on redirect', () => {
+            const alice = { conference, id: 'alice' };
+            const bob = { conference, id: 'bob' };
+            const store = createTestStore(conference, alice, bob);
+
+            // Simulate the participant state listener removing remotes when the current conference changes.
+            const unsubscribe = store.subscribe(() => {
+                if (!store.getState()['features/base/conference'].conference) {
+                    unsubscribe();
+                    store.dispatch(left(alice));
+                    store.dispatch(left(bob));
+                }
+            });
 
             store.dispatch(willLeave(true));
 
-            expect(notifyConferenceLeft.mock.calls).toEqual([ [ 'room' ] ]);
+            expect(notifyUserLeft.mock.calls).toEqual([ [ 'alice' ], [ 'bob' ] ]);
+            expect(notifyConferenceLeft.mock.calls).toEqual([ [ 'room', true ] ]);
+            expect(notifyConferenceLeft.mock.invocationCallOrder[0])
+                .toBeGreaterThan(notifyUserLeft.mock.invocationCallOrder[1]);
         });
 
         it('does not notify for a redirect before the conference was joined', () => {

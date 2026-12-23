@@ -134,6 +134,12 @@ describe('Visitors iframe API commands and events', () => {
     });
 
     it('approveVisitor moves the visitor to the main room', async () => {
+        await v1.switchToMainFrame();
+        const visitorApi = v1.getIframeAPI();
+
+        await visitorApi.addEventListener('videoConferenceLeft');
+        await visitorApi.clearEventResults('videoConferenceJoined');
+
         await moderator.switchToMainFrame();
         await moderator.getIframeAPI().clearEventResults('visitorPromotionRequestCleared');
         await moderator.getIframeAPI().executeCommand('approveVisitor', r1.id);
@@ -143,6 +149,14 @@ describe('Visitors iframe API commands and events', () => {
         expect(await moderator.getIframeAPI().getVisitorPromotionRequests()).toEqual([]);
 
         await waitForVisitor(v1, false, 'p2 did not join the main room after approveVisitor');
+
+        await v1.switchToMainFrame();
+        expect(await visitorApi.waitForEventResult('videoConferenceLeft')).toMatchObject({
+            breakoutRoom: false,
+            visitor: true,
+            willRejoin: true
+        });
+        expect(await visitorApi.waitForEventResult('videoConferenceJoined')).toMatchObject({ visitor: false });
     });
 
     it('demoteToVisitor moves a participant back to the visitors', async () => {
@@ -166,5 +180,19 @@ describe('Visitors iframe API commands and events', () => {
         await v1.getIframeAPI().executeCommand('demoteToVisitor');
 
         await waitForVisitor(v1, true, 'p2 did not become a visitor after demoting itself');
+    });
+
+    it('reports visitor status on hangup', async () => {
+        await v1.switchToMainFrame();
+        const visitorApi = v1.getIframeAPI();
+
+        await visitorApi.clearEventResults('videoConferenceLeft');
+        await visitorApi.executeCommand('hangup', false);
+
+        expect(await visitorApi.waitForEventResult('videoConferenceLeft')).toMatchObject({
+            breakoutRoom: false,
+            visitor: true,
+            willRejoin: false
+        });
     });
 });

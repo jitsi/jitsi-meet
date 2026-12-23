@@ -126,6 +126,37 @@ describe('Breakout rooms iframe API commands and events', () => {
         expect(roomNames).toContain(ROOM_NAME);
     });
 
+    it('reports the room being left when switching rooms', async () => {
+        if (!await checkIframeApi(p1)) {
+            return;
+        }
+
+        const api = p1.getIframeAPI();
+        const breakoutRoom = Object.values(await api.listBreakoutRooms()).find(room => room.name === ROOM_NAME);
+
+        expect(breakoutRoom).toBeDefined();
+        await api.clearEventResults('videoConferenceJoined');
+        await api.executeCommand('joinBreakoutRoom', breakoutRoom?.jid);
+        expect(await api.waitForEventResult('videoConferenceJoined')).toMatchObject({ breakoutRoom: true });
+
+        await p1.driver.waitUntil(
+            async () => Object.values(await api.listBreakoutRooms()).some(room => room.isMainRoom),
+            { timeoutMsg: 'The main room was not listed after joining the breakout room' });
+        await api.addEventListener('videoConferenceLeft');
+        await api.clearEventResults('videoConferenceJoined');
+        await api.executeCommand('joinBreakoutRoom');
+
+        expect(await api.waitForEventResult('videoConferenceLeft')).toMatchObject({
+            breakoutRoom: true,
+            visitor: false,
+            willRejoin: true
+        });
+        expect(await api.waitForEventResult('videoConferenceJoined')).toMatchObject({ breakoutRoom: false });
+        await p1.driver.waitUntil(
+            async () => Object.values(await api.listBreakoutRooms()).some(room => room.name === ROOM_NAME),
+            { timeoutMsg: 'The breakout room was not listed after returning to the main room' });
+    });
+
     it('removes a breakout room via removeBreakoutRoom command', async () => {
         if (!await checkIframeApi(p1)) {
             return;
