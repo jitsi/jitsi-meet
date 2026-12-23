@@ -22,6 +22,7 @@ export interface IMessage {
     hasLocalId?: boolean;
     isDeleted?: boolean;
     isEdited?: Boolean;
+    isFromAgent?: boolean;
     isFromGuest?: boolean;
     isFromVisitor?: boolean;
     isModerated?: boolean;

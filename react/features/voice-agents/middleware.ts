@@ -1,3 +1,5 @@
+import { omit } from 'lodash-es';
+
 import { IStore } from '../app/types';
 import { CONFERENCE_JOINED, SET_ROOM, UPDATE_CONFERENCE_METADATA } from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
@@ -29,6 +31,7 @@ import {
     getAllowedAgentIds,
     getConsentedAgentSourceNames,
     getNextVoiceAgentConsentRequest,
+    getVoiceAgentsToAskAgain,
     isVoiceAgentBlockedByE2EE,
     pickPresentAgents,
     sanitizeAgents,
@@ -69,7 +72,12 @@ MiddlewareRegistry.register(store => next => action => {
         // Metadata is server-written but treated as untrusted here: drop prototype-pollution-prone ids
         // before they are used as object keys / participant ids. Only active agents count as present.
         const agents: IVoiceAgents = pickPresentAgents(sanitizeAgents(action.metadata?.agents ?? {}));
+        const askAgain = getVoiceAgentsToAskAgain(store.getState(), agents);
 
+        // These were invited again while this client was away: for this participant they leave and join.
+        if (askAgain.length > 0) {
+            _agentsChanged(store, omit(agents, askAgain));
+        }
         _agentsChanged(store, agents);
         break;
     }
@@ -124,7 +132,8 @@ function _agentsChanged(store: IStore, agents: IVoiceAgents) {
     const added = Object.keys(agents).filter(id => !(id in previous));
     const removed = Object.keys(previous).filter(id => !(id in agents));
     const changed = Object.keys(agents).filter(id => id in previous
-        && (previous[id].displayName !== agents[id].displayName || previous[id].sourceName !== agents[id].sourceName));
+        && (previous[id].displayName !== agents[id].displayName || previous[id].sourceName !== agents[id].sourceName
+            || previous[id].chat !== agents[id].chat));
 
     if (added.length === 0 && removed.length === 0 && changed.length === 0) {
         return;

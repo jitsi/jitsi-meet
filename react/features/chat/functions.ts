@@ -574,6 +574,8 @@ export function getDisplayNameSuffix(message: IMessage): string {
 
     if (message.isFromVisitor) {
         suffix = ` ${i18next.t('visitors.chatIndicator')}`;
+    } else if (message.isFromAgent) {
+        suffix = ` ${i18next.t('voiceAgents.chatIndicator')}`;
     } else if (message.isFromGuest) {
         suffix = ` ${i18next.t('chat.guestsChatIndicator')}`;
     }
