@@ -318,9 +318,9 @@ function on_message(event)
                         notify_whitelist_change(occupant_to_remove.jid, true, room, mediaType, true);
                     end
                 end
-
-                return true;
             end
+
+            return true;
         end
     end
 
