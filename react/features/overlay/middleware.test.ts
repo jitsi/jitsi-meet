@@ -181,6 +181,32 @@ describe('overlay middleware', () => {
             expect(dispatch).not.toHaveBeenCalled();
         });
 
+        it('reports the type of the error it was called with when other errors are set too', () => {
+            const notifyError = vi.fn();
+            const connectionError = { name: 'connection.fatal' };
+
+            vi.stubGlobal('APP', { API: { notifyError } });
+            state['features/base/conference'].error = { name: 'conference.fatal' };
+            state['features/base/config'].error = { name: 'config.fatal' };
+            state['features/base/connection'].error = connectionError;
+
+            capturedListener.current.listener(connectionError, { dispatch, getState: () => state });
+
+            expect(notifyError).toHaveBeenCalledWith(expect.objectContaining({ type: 'CONNECTION' }));
+        });
+
+        it('passes string error directly to isFatalJitsiConferenceError', () => {
+            const notifyError = vi.fn();
+            const stringError = 'conference.stringError' as unknown as { name: string; };
+
+            vi.stubGlobal('APP', { API: { notifyError } });
+            state['features/base/conference'].error = stringError;
+
+            capturedListener.current.listener(stringError, { dispatch, getState: () => state });
+
+            expect(mockIsFatalJitsiConferenceError).toHaveBeenCalledWith('conference.stringError');
+        });
+
         it('dispatches openPageReloadDialog after 500ms when APP is undefined and error is not recoverable', () => {
             vi.stubGlobal('APP', undefined);
             const conferenceError = { name: 'conference.fatal' };
@@ -195,6 +221,10 @@ describe('overlay middleware', () => {
 
             vi.advanceTimersByTime(499);
             expect(dispatch).not.toHaveBeenCalled();
+
+            state['features/base/conference'] = { leaving: { sendApplicationLog: vi.fn() } };
+            state['features/base/config'] = {};
+            state['features/base/connection'] = {};
 
             vi.advanceTimersByTime(1);
             expect(dispatch).toHaveBeenCalledWith(
@@ -270,6 +300,8 @@ describe('overlay middleware', () => {
             });
 
             expect(result).toBe('log-result');
+            expect(mockGetCurrentConference).toHaveBeenCalledWith(state);
+            expect(next.mock.invocationCallOrder[0]).toBeLessThan(sendApplicationLog.mock.invocationCallOrder[0]);
             expect(sendApplicationLog).toHaveBeenCalledWith(JSON.stringify({
                 name: 'page.reload',
                 label: 'fatal.error'
