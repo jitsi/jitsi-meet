@@ -19,6 +19,7 @@ import {
     getLocalParticipant,
     getParticipantByIdOrUndefined,
     getScreenshareParticipantDisplayName,
+    getScreenshareParticipantIds,
     hasRaisedHand,
     isLocalScreenshareParticipant,
     isScreenShareParticipant,
@@ -60,7 +61,6 @@ import {
     getThumbnailTypeFromLayout,
     isStageFilmstripAvailable,
     isVideoPlayable,
-    shouldDisplayThumbnailTint,
     showGridInVerticalView
 } from '../../functions';
 
@@ -1353,6 +1353,14 @@ function _mapStateToProps(state: IReduxState, ownProps: any): Object {
     const participantId = isLocal ? getLocalParticipant(state)?.id : participantID;
     const isActiveParticipant = activeParticipants.find((pId: string) => pId === participantId);
     const participantCurrentlyOnLargeVideo = state['features/large-video']?.participantId === id;
+    const shouldDisplayTintBackground
+        = !state['features/base/config'].disableCameraTintForeground
+        && _currentLayout !== LAYOUTS.TILE_VIEW && filmstripType === FILMSTRIP_TYPE.MAIN
+        && (isActiveParticipant || participantCurrentlyOnLargeVideo)
+
+        // skip showing tint for owner participants that are screensharing.
+        // Keep this check last, because it scans all the tracks.
+        && !getScreenshareParticipantIds(state).includes(id);
 
     return {
         _audioTrack,
@@ -1376,8 +1384,7 @@ function _mapStateToProps(state: IReduxState, ownProps: any): Object {
         _raisedHand: hasRaisedHand(participant),
         _stageFilmstripLayout: isStageFilmstripAvailable(state),
         _stageParticipantsVisible: _currentLayout === LAYOUTS.STAGE_FILMSTRIP_VIEW,
-        _shouldDisplayTintBackground: shouldDisplayThumbnailTint(
-            state, id, _currentLayout, filmstripType, Boolean(isActiveParticipant || participantCurrentlyOnLargeVideo)),
+        _shouldDisplayTintBackground: shouldDisplayTintBackground,
         _thumbnailType: tileType,
         _videoObjectPosition: getVideoObjectPosition(state, participant?.id),
         _videoTrack,
