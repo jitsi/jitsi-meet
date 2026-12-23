@@ -315,7 +315,8 @@ MiddlewareRegistry.register(store => next => action => {
         const conference = getCurrentConference(state);
         const local = getLocalParticipant(state);
 
-        if (conference && action.participant?.id && local?.id) {
+        // A fake participant, a voice agent for example, is no occupant that a message could be sent to.
+        if (conference && action.participant?.id && !action.participant.fakeParticipant && local?.id) {
             const moderatedMessages = state['features/chat'].messages.filter(
                 (m: IMessage) =>
                     m.isModerated
