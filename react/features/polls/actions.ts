@@ -15,9 +15,10 @@ import {
     REMOVE_POLL,
     RESET_UNREAD_POLLS_COUNT,
     RESTORE_VOTE,
-    SAVE_POLL
+    SAVE_POLL,
+    SET_POLL_EDIT_DRAFT
 } from './actionTypes';
-import { IAnswerData, IIncomingAnswerData, IPoll, IPollData } from './types';
+import { IAnswerData, IIncomingAnswerData, IPoll, IPollData, IPollEditDraft } from './types';
 
 /**
  * Action to signal that existing polls needs to be cleared from state.
@@ -204,6 +205,26 @@ export function editPoll(pollId: string, editing: boolean) {
         type: EDIT_POLL,
         pollId,
         editing
+    };
+}
+
+/**
+ * Action to keep the unsaved changes of a poll that is being edited, so that the edit form shows them again when it
+ * is opened after the polls pane was closed.
+ *
+ * @param {string} pollId - The id of the poll that is being edited.
+ * @param {IPollEditDraft} draft - The fields of the edit form.
+ * @returns {{
+ *     type: SET_POLL_EDIT_DRAFT,
+ *     pollId: string,
+ *     draft: IPollEditDraft
+ * }}
+ */
+export function setPollEditDraft(pollId: string, draft: IPollEditDraft) {
+    return {
+        type: SET_POLL_EDIT_DRAFT,
+        pollId,
+        draft
     };
 }
 

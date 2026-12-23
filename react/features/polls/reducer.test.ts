@@ -14,7 +14,8 @@ import {
     REMOVE_POLL,
     RESET_UNREAD_POLLS_COUNT,
     RESTORE_VOTE,
-    SAVE_POLL
+    SAVE_POLL,
+    SET_POLL_EDIT_DRAFT
 } from './actionTypes';
 import type { IPollsState } from './reducer';
 // eslint-disable-next-line no-duplicate-imports
@@ -222,6 +223,56 @@ describe('Polls Reducer Unit Tests', () => {
             });
 
             expect(nextState.polls['poll-1'].editing).toBe(true);
+        });
+
+        it.each([ true, false ])('drops the kept edit changes on EDIT_POLL with editing %s', editing => {
+            const poll = createPoll({
+                editDraft: { answers: [ { name: 'A' }, { name: 'B' } ], question: 'Typed?', singleAnswer: false },
+                editing: true
+            });
+            const nextState = reducer(createState({ polls: { 'poll-1': poll } }), {
+                type: EDIT_POLL,
+                pollId: 'poll-1',
+                editing
+            });
+
+            expect(nextState.polls['poll-1'].editDraft).toBeUndefined();
+            expect(nextState.polls['poll-1'].editing).toBe(editing);
+        });
+    });
+
+    describe('SET_POLL_EDIT_DRAFT', () => {
+        const draft = { answers: [ { name: 'A' }, { name: 'B' } ], question: 'Typed?', singleAnswer: true };
+
+        it('keeps the typed changes of a poll that is being edited', () => {
+            const poll = createPoll({ editing: true });
+            const nextState = reducer(createState({ polls: { 'poll-1': poll } }), {
+                type: SET_POLL_EDIT_DRAFT,
+                pollId: 'poll-1',
+                draft
+            });
+
+            expect(nextState.polls['poll-1']).toEqual({ ...poll, editDraft: draft });
+        });
+
+        it.each([
+            [ 'is not being edited', 'poll-1' ],
+            [ 'does not exist', 'missing' ]
+        ])('returns state unchanged when the poll %s', (_, pollId) => {
+            const state = createState({ polls: { 'poll-1': createPoll({ editing: false }) } });
+
+            expect(reducer(state, { type: SET_POLL_EDIT_DRAFT, pollId, draft })).toBe(state);
+        });
+
+        it('drops the kept changes when the edited poll is saved', () => {
+            const poll = createPoll({ editDraft: draft, editing: true });
+            const saved = createPoll({ editing: false, question: 'Typed?', saved: true });
+            const nextState = reducer(createState({ polls: { 'poll-1': poll } }), {
+                type: SAVE_POLL,
+                poll: saved
+            });
+
+            expect(nextState.polls['poll-1']).toEqual(saved);
         });
     });
 
