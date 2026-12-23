@@ -114,6 +114,7 @@ local util_stub = {
 local options
 local pre_join_fn
 local set_affiliation_fn
+local endpoint_message_fn
 local stanza_fn
 local authentication_fn
 local breakout_leaving_fn
@@ -123,6 +124,7 @@ local function new_host_module(host)
     function host_module:hook(event, fn) -- luacheck: ignore 212
         if host == MUC_HOST and event == 'muc-occupant-pre-join' then pre_join_fn = fn end
         if host == MUC_HOST and event == 'muc-set-affiliation' then set_affiliation_fn = fn end
+        if event == 'jitsi-endpoint-message-received' then endpoint_message_fn = fn end
     end
     function host_module:context() return host_module end -- luacheck: ignore 212
     return host_module
@@ -134,6 +136,7 @@ local function load_module(opts)
     options = opts
     pre_join_fn = nil
     set_affiliation_fn = nil
+    endpoint_message_fn = nil
     stanza_fn = nil
     authentication_fn = nil
     breakout_leaving_fn = nil
@@ -193,6 +196,7 @@ local function load_module(opts)
     assert(ok, err)
     assert(pre_join_fn, "mod_visitors_component did not hook 'muc-occupant-pre-join'")
     assert(set_affiliation_fn, "mod_visitors_component did not hook 'muc-set-affiliation'")
+    assert(endpoint_message_fn, "mod_visitors_component did not hook 'jitsi-endpoint-message-received'")
     assert(stanza_fn, "mod_visitors_component did not hook 'iq/host'")
     assert(authentication_fn, "mod_visitors_component did not add a 'pre-jitsi-authentication' handler")
     assert(breakout_leaving_fn, "mod_visitors_component did not hook 'jitsi-breakout-occupant-leaving'")
@@ -620,5 +624,52 @@ describe('mod_visitors_component muc-set-affiliation', function()
         raise_hand(room)
 
         assert.equal(1, set_affiliation(room, 'owner'))
+    end)
+end)
+
+describe('mod_visitors_component promotion response', function()
+    before_each(function()
+        load_module({})
+    end)
+
+    -- A moderator answers a promotion request, returns the attributes of the responses sent to the vnode.
+    local function answer(room, response)
+        raise_hand(room)
+        sent_stanzas = {}
+
+        response.type = 'visitors'
+        response.action = 'promotion-response'
+        endpoint_message_fn({ room = room, occupant = MODERATOR, message = response, stanza = { attr = {} } })
+
+        return promotion_responses()
+    end
+
+    local VISITOR = 'visitor@' .. VNODE .. '/res'
+
+    it('answers an accepted request', function()
+        local responses = answer(make_room({ live = true }), { id = VISITOR, approved = true })
+
+        assert.equal(1, #responses)
+        assert.equal('true', responses[1].allow)
+        assert.equal(VISITOR, responses[1].jid)
+        assert.is_string(responses[1].username)
+    end)
+
+    it('answers a rejected request', function()
+        assert.same({ { xmlns = 'jitsi:visitors', jid = VISITOR, allow = 'false' } },
+            answer(make_room({ live = true }), { id = VISITOR, approved = false }))
+    end)
+
+    it('answers an accepted list of requests', function()
+        local responses = answer(make_room({ live = true }), { ids = { VISITOR }, approved = true })
+
+        assert.equal(1, #responses)
+        assert.equal('true', responses[1].allow)
+        assert.is_string(responses[1].username)
+    end)
+
+    it('answers a rejected list of requests', function()
+        assert.same({ { xmlns = 'jitsi:visitors', jid = VISITOR, allow = 'false' } },
+            answer(make_room({ live = true }), { ids = { VISITOR }, approved = false }))
     end)
 end)
