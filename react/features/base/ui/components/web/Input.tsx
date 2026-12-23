@@ -238,7 +238,12 @@ const Input = React.forwardRef<any, IProps>(({
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
         onChange?.(e.target.value), []);
 
-    const clearInput = useCallback(() => onChange?.(''), []);
+    const clearInput = useCallback(() => {
+        onChange?.('');
+
+        // The clear button is removed once the input is empty, which would drop the focus.
+        document.getElementById(id)?.focus();
+    }, [ id, onChange ]);
     const hiddenDescriptionId = `${id}-hidden-description`;
     let ariaDescribedById: string | undefined;
 
@@ -261,13 +266,6 @@ const Input = React.forwardRef<any, IProps>(({
     } else {
         ariaInvalid = undefined;
     }
-
-    const onKeyDownClearInput = useCallback((e: React.KeyboardEvent<HTMLButtonElement>) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            clearInput();
-        }
-    }, [ clearInput ]);
 
     return (
         <div className = { cx(styles.inputContainer, className) }>
@@ -344,8 +342,7 @@ const Input = React.forwardRef<any, IProps>(({
                 {showClearIcon && <button
                     aria-label = { t('inputAction.deleteInput') }
                     className = { styles.clearButton }
-                    onClick = { clearInput }
-                    onKeyDown = { onKeyDownClearInput }>
+                    onClick = { clearInput }>
                     <Icon
                         size = { 20 }
                         src = { IconCloseCircle } />

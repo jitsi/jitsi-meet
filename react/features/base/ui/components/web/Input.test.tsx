@@ -54,27 +54,27 @@ function IconGlyph(props: React.SVGProps<SVGSVGElement>) {
 
 const onIconClick = vi.fn();
 
-describe('Input icon accessibility', () => {
-    let container: HTMLDivElement;
-    let root: Root;
+let container: HTMLDivElement;
+let root: Root;
 
-    afterEach(() => {
-        act(() => {
-            root.unmount();
-        });
-        container.remove();
+function renderInput(element: ReactElement) {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    act(() => {
+        root.render(element);
     });
+}
 
-    function renderInput(element: ReactElement) {
-        container = document.createElement('div');
-        document.body.appendChild(container);
-        root = createRoot(container);
+afterEach(() => {
+    act(() => {
+        root.unmount();
+    });
+    container.remove();
+});
 
-        act(() => {
-            root.render(element);
-        });
-    }
-
+describe('Input icon accessibility', () => {
     it('gives a clickable icon a button role, tab index and label', () => {
         renderInput(
             <Input
@@ -106,5 +106,61 @@ describe('Input icon accessibility', () => {
         expect(container.querySelector('[role="button"]')).toBeNull();
         expect(icon?.getAttribute('tabindex')).toBeNull();
         expect(icon?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    });
+});
+
+describe('Input clear button', () => {
+    // Feeds the new value back like the parent of a controlled input does.
+    const onChange = vi.fn((value: string) => root.render(getSearchField(value)));
+
+    function getSearchField(value: string) {
+        return (
+            <Input
+                clearable = { true }
+                id = 'field'
+                onChange = { onChange }
+                value = { value } />
+        );
+    }
+
+    afterEach(() => {
+        onChange.mockClear();
+    });
+
+    it('clears the input once and gives it the focus', () => {
+        renderInput(getSearchField('Alice'));
+
+        const input = container.querySelector('input');
+        const button = container.querySelector<HTMLElement>('[aria-label="inputAction.deleteInput"]');
+
+        button?.focus();
+        expect(document.activeElement).toBe(button);
+        act(() => button?.click());
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(input?.value).toBe('');
+        expect(container.querySelector('button')).toBeNull();
+        expect(document.activeElement).toBe(input);
+    });
+
+    it('leaves Enter and Space to the native button', () => {
+        renderInput(getSearchField('Alice'));
+
+        const button = container.querySelector('button');
+
+        [ 'Enter', ' ' ].forEach(key => {
+            const event = new KeyboardEvent('keydown', {
+                bubbles: true,
+                cancelable: true,
+                key
+            });
+
+            act(() => {
+                button?.dispatchEvent(event);
+            });
+            expect(event.defaultPrevented).toBe(false);
+        });
+
+        expect(onChange).not.toHaveBeenCalled();
     });
 });

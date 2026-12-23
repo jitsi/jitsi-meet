@@ -44,6 +44,7 @@ const ITEMS = [
 describe('MultiSelect', () => {
     let container: HTMLDivElement;
     let onParentKeyDown: Mock<(e: React.KeyboardEvent) => void>;
+    let onRemoved: Mock<(item: object) => void>;
     let onSelected: Mock<(item: object) => void>;
     let root: Root;
 
@@ -62,7 +63,7 @@ describe('MultiSelect', () => {
                         isOpen = { true }
                         items = { items }
                         noMatchesText = 'No matches'
-                        onRemoved = { vi.fn() }
+                        onRemoved = { onRemoved }
                         onSelected = { onSelected }
                         selectedItems = { [ ITEMS[0], ITEMS[2] ] } />
                 </div>
@@ -99,6 +100,7 @@ describe('MultiSelect', () => {
 
     beforeEach(() => {
         onParentKeyDown = vi.fn();
+        onRemoved = vi.fn();
         onSelected = vi.fn();
         container = document.createElement('div');
         document.body.appendChild(container);
@@ -172,6 +174,18 @@ describe('MultiSelect', () => {
 
         expect(container.textContent).toContain('No matches');
         expect(container.querySelector('[role="listbox"]')).toBeNull();
+    });
+
+    it('gives the focus back to the field after removing an item', () => {
+        const button = container.querySelector<HTMLElement>('[aria-label="dialog.removeItem(Alice)"]');
+
+        button?.focus();
+        expect(document.activeElement).toBe(button);
+        flushSync(() => button?.click());
+
+        expect(onRemoved).toHaveBeenCalledTimes(1);
+        expect(onRemoved).toHaveBeenCalledWith(ITEMS[0]);
+        expect(document.activeElement).toBe(document.getElementById('invite-input'));
     });
 
     it('names each remove button after its item', () => {
