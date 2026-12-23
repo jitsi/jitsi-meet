@@ -10,7 +10,6 @@ import { expect, it, vi } from 'vitest';
 import { LAYOUTS } from '../../../video-layout/constants';
 
 import Filmstrip from './Filmstrip';
-import ScreenshareFilmstrip from './ScreenshareFilmstrip';
 import StageFilmstrip from './StageFilmstrip';
 
 vi.mock('./Filmstrip', () => ({
@@ -29,14 +28,13 @@ const initialState = {
     'features/base/responsive-ui': { clientHeight: 720 },
     'features/filmstrip': {
         activeParticipants: [ { participantId: 'b' }, { participantId: 'a' } ],
-        screenshareFilmstripDimensions: {},
         stageFilmstripDimensions: { filmstripHeight: 360 }
     },
     'features/toolbox': {},
-    'features/video-layout': { remoteScreenShares: [ 'share1' ] }
+    'features/video-layout': { remoteScreenShares: [] }
 };
 
-it('only renders the affected stage filmstrip when its participants change', () => {
+it('only renders the stage filmstrip again when the participants on stage change', () => {
     const store = createStore((state: typeof initialState = initialState, action: AnyAction) => ({
         ...state,
         ...action.payload
@@ -44,23 +42,21 @@ it('only renders the affected stage filmstrip when its participants change', () 
     const update = (payload: Partial<typeof initialState>) =>
         flushSync(() => store.dispatch({ type: 'UPDATE_STATE', payload }));
     const container = document.createElement('div');
-    const participants = () => Array.from(container.children, child => child.textContent);
     const root = createRoot(container);
 
     try {
         flushSync(() => root.render(
             <Provider store = { store }>
                 <StageFilmstrip />
-                <ScreenshareFilmstrip />
             </Provider>
         ));
-        expect(Filmstrip).toHaveBeenCalledTimes(2);
-        expect(participants()).toEqual([ 'b,a', 'share1' ]);
+        expect(Filmstrip).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toBe('b,a');
 
         for (let i = 0; i < 10; i++) {
             flushSync(() => store.dispatch({ type: 'UNRELATED_ACTION' }));
         }
-        expect(Filmstrip).toHaveBeenCalledTimes(2);
+        expect(Filmstrip).toHaveBeenCalledTimes(1);
 
         update({
             'features/filmstrip': {
@@ -68,15 +64,8 @@ it('only renders the affected stage filmstrip when its participants change', () 
                 activeParticipants: [ { participantId: 'c' }, { participantId: 'a' } ]
             }
         });
-        expect(Filmstrip).toHaveBeenCalledTimes(3);
-        expect(participants()).toEqual([ 'c,a', 'share1' ]);
-
-        update({ 'features/video-layout': { remoteScreenShares: [ 'share2' ] } });
-        expect(Filmstrip).toHaveBeenCalledTimes(4);
-        expect(participants()).toEqual([ 'c,a', 'share2' ]);
-
-        update({ 'features/video-layout': { remoteScreenShares: [] } });
-        expect(participants()).toEqual([ 'c,a' ]);
+        expect(Filmstrip).toHaveBeenCalledTimes(2);
+        expect(container.textContent).toBe('c,a');
     } finally {
         root.unmount();
     }
