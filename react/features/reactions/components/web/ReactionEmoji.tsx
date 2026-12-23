@@ -1,8 +1,5 @@
 import React, { Component } from 'react';
-import { connect } from 'react-redux';
 
-import { IStore } from '../../../app/types';
-import { removeReaction } from '../../actions.any';
 import { REACTIONS } from '../../constants';
 
 interface IProps {
@@ -16,11 +13,6 @@ interface IProps {
      * Reaction to be displayed.
      */
     reaction: string;
-
-    /**
-     * Removes reaction from redux state.
-     */
-    reactionRemove: Function;
 
     /**
      * Id of the reaction.
@@ -58,15 +50,6 @@ class ReactionEmoji extends Component<IProps, IState> {
     }
 
     /**
-     * Implements React Component's componentDidMount.
-     *
-     * @inheritdoc
-     */
-    override componentDidMount() {
-        setTimeout(() => this.props.reactionRemove(this.props.uid), 5000);
-    }
-
-    /**
      * Implements React's {@link Component#render}.
      *
      * @inheritdoc
@@ -89,10 +72,4 @@ class ReactionEmoji extends Component<IProps, IState> {
     }
 }
 
-const mapDispatchToProps = (dispatch: IStore['dispatch']) => {
-    return {
-        reactionRemove: (uid: string) => dispatch(removeReaction(uid))
-    };
-};
-
-export default connect(undefined, mapDispatchToProps)(ReactionEmoji);
+export default ReactionEmoji;
