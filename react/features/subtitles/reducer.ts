@@ -13,11 +13,17 @@ import {
 import { ISubtitle, ITranscriptMessage } from './types';
 
 /**
+ * Maximum number of closed-caption entries kept in {@code subtitlesHistory}.
+ */
+export const MAX_SUBTITLES_HISTORY = 500;
+
+/**
  * Default State for 'features/transcription' feature.
  */
 const defaultState = {
     _cachedTranscriptMessages: new Map(),
     _displaySubtitles: false,
+    _interimSubtitleIndexById: new Map(),
     _transcriptMessages: new Map(),
     _requestingSubtitles: false,
     _language: null,
@@ -30,6 +36,7 @@ export interface ISubtitlesState {
     _cachedTranscriptMessages: Map<string, ITranscriptMessage>;
     _displaySubtitles: boolean;
     _hasError: boolean;
+    _interimSubtitleIndexById: Map<string, number>;
     _language: string | null;
     _requestingSubtitles: boolean;
     _transcriptMessages: Map<string, ITranscriptMessage>;
@@ -69,30 +76,8 @@ ReducerRegistry.register<ISubtitlesState>('features/subtitles', (
             ...state,
             ...defaultState
         };
-    case STORE_SUBTITLE: {
-        const existingIndex = state.subtitlesHistory.findIndex(
-            subtitle => subtitle.id === action.subtitle.id
-        );
-
-        if (existingIndex >= 0 && state.subtitlesHistory[existingIndex].interim) {
-            const newHistory = [ ...state.subtitlesHistory ];
-
-            newHistory[existingIndex] = action.subtitle;
-
-            return {
-                ...state,
-                subtitlesHistory: newHistory
-            };
-        }
-
-        return {
-            ...state,
-            subtitlesHistory: [
-                ...state.subtitlesHistory,
-                action.subtitle
-            ]
-        };
-    }
+    case STORE_SUBTITLE:
+        return _storeSubtitle(state, action.subtitle);
     case SET_SUBTITLES_ERROR:
         return {
             ...state,
@@ -176,5 +161,62 @@ function _updateTranscriptMessage(state: ISubtitlesState, { transcriptMessageID,
         ...state,
         _cachedTranscriptMessages,
         _transcriptMessages: newTranscriptMessages
+    };
+}
+
+/**
+ * Reduces a specific Redux action STORE_SUBTITLE, updating an existing interim
+ * subtitle in place via the ID index or appending and capping history.
+ *
+ * @param {ISubtitlesState} state - The Redux state of the subtitles feature.
+ * @param {ISubtitle} subtitle - The subtitle to store.
+ * @returns {ISubtitlesState} The new state.
+ */
+function _storeSubtitle(state: ISubtitlesState, subtitle: ISubtitle): ISubtitlesState {
+    const existingIndex = state._interimSubtitleIndexById.get(subtitle.id);
+    const newInterimIndexById = new Map(state._interimSubtitleIndexById);
+
+    if (existingIndex !== undefined && state.subtitlesHistory[existingIndex]?.interim) {
+        const newHistory = [ ...state.subtitlesHistory ];
+
+        newHistory[existingIndex] = subtitle;
+
+        if (!subtitle.interim) {
+            newInterimIndexById.delete(subtitle.id);
+        }
+
+        return {
+            ...state,
+            _interimSubtitleIndexById: newInterimIndexById,
+            subtitlesHistory: newHistory
+        };
+    }
+
+    let newHistory = [ ...state.subtitlesHistory, subtitle ];
+
+    if (newHistory.length > MAX_SUBTITLES_HISTORY) {
+        const excess = newHistory.length - MAX_SUBTITLES_HISTORY;
+
+        newHistory = newHistory.slice(excess);
+
+        for (const [ id, idx ] of newInterimIndexById) {
+            const shifted = idx - excess;
+
+            if (shifted < 0) {
+                newInterimIndexById.delete(id);
+            } else {
+                newInterimIndexById.set(id, shifted);
+            }
+        }
+    }
+
+    if (subtitle.interim) {
+        newInterimIndexById.set(subtitle.id, newHistory.length - 1);
+    }
+
+    return {
+        ...state,
+        _interimSubtitleIndexById: newInterimIndexById,
+        subtitlesHistory: newHistory
     };
 }

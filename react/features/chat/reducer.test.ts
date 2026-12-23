@@ -32,7 +32,14 @@ import {
     SET_PRIVATE_MESSAGE_RECIPIENT,
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
-import { CHAT_SIZE, ChatTabs, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from './constants';
+import {
+    CHAT_SIZE,
+    ChatTabs,
+    MAX_CHAT_MESSAGES,
+    MESSAGE_TYPE_ERROR,
+    MESSAGE_TYPE_LOCAL,
+    MESSAGE_TYPE_REMOTE
+} from './constants';
 import { getUnreadCount } from './functions';
 import './reducer';
 import { IMessage } from './types';
@@ -1235,6 +1242,50 @@ describe('Chat Reducer Unit Tests', () => {
             const frozenNextState = createState(nextState);
 
             expect(reducer(frozenNextState, { fileId: 'f1', type: _FILE_REMOVED })).toBe(frozenNextState);
+        });
+    });
+
+    describe('ADD_MESSAGE history cap', () => {
+        it('caps messages at MAX_CHAT_MESSAGES on web by dropping oldest messages', () => {
+            const existing = Array.from({ length: MAX_CHAT_MESSAGES }, (_, i) =>
+                createMessage({ messageId: `m-${i}`, timestamp: i }));
+            let state = createState({ messages: existing });
+
+            state = reducer(state, {
+                displayName: 'Bob',
+                message: 'latest',
+                messageId: 'm-latest',
+                messageType: MESSAGE_TYPE_REMOTE,
+                participantId: 'p2',
+                timestamp: MAX_CHAT_MESSAGES,
+                type: ADD_MESSAGE
+            });
+
+            expect(state.messages).toHaveLength(MAX_CHAT_MESSAGES);
+            expect(state.messages[0].messageId).toBe('m-1');
+            expect(state.messages[MAX_CHAT_MESSAGES - 1].messageId).toBe('m-latest');
+        });
+
+        it('caps messages at MAX_CHAT_MESSAGES on ReactNative by keeping newest messages at the front', () => {
+            vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+            const existing = Array.from({ length: MAX_CHAT_MESSAGES }, (_, i) =>
+                createMessage({ messageId: `m-${i}`, timestamp: MAX_CHAT_MESSAGES - i }));
+            let state = createState({ messages: existing });
+
+            state = reducer(state, {
+                displayName: 'Bob',
+                message: 'newest',
+                messageId: 'm-newest',
+                messageType: MESSAGE_TYPE_REMOTE,
+                participantId: 'p2',
+                timestamp: MAX_CHAT_MESSAGES + 1,
+                type: ADD_MESSAGE
+            });
+
+            expect(state.messages).toHaveLength(MAX_CHAT_MESSAGES);
+            expect(state.messages[0].messageId).toBe('m-newest');
+            expect(state.messages[MAX_CHAT_MESSAGES - 1].messageId).toBe(`m-${MAX_CHAT_MESSAGES - 2}`);
         });
     });
 });

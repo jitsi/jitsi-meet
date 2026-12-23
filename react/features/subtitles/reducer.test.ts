@@ -14,7 +14,7 @@ import {
     TOGGLE_REQUESTING_SUBTITLES,
     UPDATE_TRANSCRIPT_MESSAGE
 } from './actionTypes';
-import './reducer';
+import { MAX_SUBTITLES_HISTORY } from './reducer';
 import { ISubtitle, ITranscriptMessage } from './types';
 
 type ISubtitlesState = IReduxState['features/subtitles'];
@@ -63,6 +63,7 @@ describe('Subtitles Reducer Unit Tests', () => {
             _cachedTranscriptMessages: new Map(),
             _displaySubtitles: false,
             _hasError: false,
+            _interimSubtitleIndexById: new Map(),
             _language: null,
             _requestingSubtitles: false,
             _transcriptMessages: new Map(),
@@ -205,6 +206,40 @@ describe('Subtitles Reducer Unit Tests', () => {
 
             state = reducer(state, { type: STORE_SUBTITLE, subtitle: duplicateIdAfterFinal });
             expect(state.subtitlesHistory).toEqual([ final1, sub2, duplicateIdAfterFinal ]);
+        });
+
+        it('caps subtitlesHistory at MAX_SUBTITLES_HISTORY and keeps interim index in sync', () => {
+            let state = reducer(undefined, { type: 'UNKNOWN_ACTION' });
+
+            for (let i = 0; i < MAX_SUBTITLES_HISTORY; i++) {
+                state = reducer(state, {
+                    type: STORE_SUBTITLE,
+                    subtitle: createSubtitle({ id: `sub-${i}`, interim: false, text: `msg-${i}` })
+                });
+            }
+
+            const trailingInterim = createSubtitle({
+                id: 'sub-trailing',
+                interim: true,
+                text: 'partial'
+            });
+
+            state = reducer(state, { type: STORE_SUBTITLE, subtitle: trailingInterim });
+
+            expect(state.subtitlesHistory).toHaveLength(MAX_SUBTITLES_HISTORY);
+            expect(state.subtitlesHistory[0].id).toBe('sub-1');
+            expect(state.subtitlesHistory[MAX_SUBTITLES_HISTORY - 1]).toEqual(trailingInterim);
+
+            const trailingFinal = createSubtitle({
+                id: 'sub-trailing',
+                interim: false,
+                text: 'complete'
+            });
+
+            state = reducer(state, { type: STORE_SUBTITLE, subtitle: trailingFinal });
+
+            expect(state.subtitlesHistory).toHaveLength(MAX_SUBTITLES_HISTORY);
+            expect(state.subtitlesHistory[MAX_SUBTITLES_HISTORY - 1]).toEqual(trailingFinal);
         });
     });
 });

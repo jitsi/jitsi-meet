@@ -1,25 +1,39 @@
 import { DebouncedFunc, throttle } from 'lodash-es';
 import React, { Component, RefObject } from 'react';
+import AutoSizer from 'react-virtualized-auto-sizer';
+import { ListOnScrollProps, VariableSizeList } from 'react-window';
 import { scrollIntoView } from 'seamless-scroll-polyfill';
 
-import { groupMessagesBySender } from '../../../base/util/messageGrouping';
-import { CHAT_HEADER_ID, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../../constants';
+import { IMessageGroup, groupMessagesBySender } from '../../../base/util/messageGrouping';
+import { MESSAGE_TYPE_LOCAL } from '../../constants';
 import { IMessage } from '../../types';
 
-
-import ChatMessageGroup from './ChatMessageGroup';
+import ChatConversationOuterList from './ChatConversationOuterList';
 import NewMessagesButton from './NewMessagesButton';
+import VirtualizedGroupRow, { IRowData, getGroupCacheKey } from './VirtualizedGroupRow';
+
+const DEFAULT_GROUP_HEIGHT = 64;
+const BOTTOM_SCROLL_THRESHOLD = 35;
 
 interface IProps {
 
+    /**
+     * ID of the currently active chat search match, used to scroll the virtualized list to it.
+     */
+    activeSearchMatchId?: string;
+
     editingMessage?: IMessage;
+
     /**
      * Whether the message container is currently visible to the user.
      * Defaults to true when not provided.
      */
     isVisible?: boolean;
+
     messages: IMessage[];
+
     onCancelEdit?: () => void;
+
     /**
      * Callback invoked when the user wants to edit a message.
      */
@@ -45,7 +59,7 @@ interface IState {
 }
 
 /**
- * Displays all received chat messages, grouped by sender.
+ * Displays all received chat messages, grouped by sender, using a virtualized list.
  *
  * @augments Component
  */
@@ -61,21 +75,14 @@ export default class MessageContainer extends Component<IProps, IState> {
     };
 
     /**
-     * Reference to the HTML element at the end of the list of displayed chat
-     * messages. Used for scrolling to the end of the chat messages.
+     * Reference to the {@code VariableSizeList} instance.
      */
-    _messagesListEndRef: RefObject<HTMLDivElement>;
+    _listRef: RefObject<VariableSizeList<IRowData>>;
 
     /**
-     * A React ref to the HTML element containing all {@code ChatMessageGroup}
-     * instances.
+     * Reference to the scrollable {@code #chatconversation} outer element.
      */
     _messageListRef: RefObject<HTMLDivElement>;
-
-    /**
-     * Intersection observer used to detect intersections of messages with the bottom of the message container.
-     */
-    _bottomListObserver: IntersectionObserver;
 
     /**
      * Whether the component has performed its initial scroll to the bottom.
@@ -87,6 +94,17 @@ export default class MessageContainer extends Component<IProps, IState> {
      * Throttled scroll handler; typed as {@code DebouncedFunc} so unmount can cancel a pending trailing call.
      */
     _onChatScroll: DebouncedFunc<() => void>;
+
+    /**
+     * Cached grouped messages for the last seen {@code props.messages} array reference.
+     */
+    _cachedMessagesProp?: IMessage[];
+    _cachedGroupedMessages: IMessageGroup<IMessage>[] = [];
+
+    /**
+     * Measured heights per group key, used by {@code VariableSizeList#itemSize}.
+     */
+    _groupHeights: Map<string, number> = new Map();
 
     static defaultProps = {
         isVisible: true,
@@ -102,72 +120,28 @@ export default class MessageContainer extends Component<IProps, IState> {
     constructor(props: IProps) {
         super(props);
 
+        this._listRef = React.createRef<VariableSizeList<IRowData>>();
         this._messageListRef = React.createRef<HTMLDivElement>();
-        this._messagesListEndRef = React.createRef<HTMLDivElement>();
         this._hasInitiallyScrolled = false;
 
         // Bind event handlers so they are only bound once for every instance.
-        this._handleIntersectBottomList = this._handleIntersectBottomList.bind(this);
-        this._findFirstUnreadMessage = this._findFirstUnreadMessage.bind(this);
+        this._getItemKey = this._getItemKey.bind(this);
+        this._getItemSize = this._getItemSize.bind(this);
+        this._onListScroll = this._onListScroll.bind(this);
+        this._handleRowResize = this._handleRowResize.bind(this);
         this._onChatScroll = throttle(this._handleChatScroll.bind(this), 300, { leading: true });
         this._onGoToFirstUnreadMessage = this._onGoToFirstUnreadMessage.bind(this);
     }
 
     /**
-     * Implements {@code Component#render}.
-     *
-     * @inheritdoc
-     */
-    override render() {
-        const groupedMessages = this._getMessagesGroupedBySender();
-        const content = groupedMessages.map((group, index) => {
-            const { messages } = group;
-            const messageType = messages[0]?.messageType;
-
-            return (
-                <ChatMessageGroup
-                    className = { messageType || MESSAGE_TYPE_REMOTE }
-                    editingMessage = { this.props.editingMessage }
-                    key = { index }
-                    messages = { messages }
-                    onCancelEdit = { this.props.onCancelEdit }
-                    onEditMessage = { this.props.onEditMessage } />
-            );
-        });
-
-        return (
-            <div id = 'chat-conversation-container'>
-                <div
-                    aria-labelledby = { CHAT_HEADER_ID }
-                    id = 'chatconversation'
-                    onScroll = { this._onChatScroll }
-                    ref = { this._messageListRef }
-                    role = 'log'
-                    tabIndex = { 0 }>
-                    { content }
-
-                    { !this.state.isScrolledToBottom && this.state.hasNewMessages
-                        && <NewMessagesButton
-                            onGoToFirstUnreadMessage = { this._onGoToFirstUnreadMessage } /> }
-                    <div
-                        id = 'messagesListEnd'
-                        ref = { this._messagesListEndRef } />
-                </div>
-            </div>
-        );
-    }
-
-
-    /**
      * Implements {@code Component#componentDidMount}.
      * When Component mount scroll message container to bottom.
-     * Create observer to react when scroll position is at bottom or leave the bottom.
      *
      * @inheritdoc
      */
     override componentDidMount() {
-        // Only scroll on mount if the component is visible, since scrollIntoView
-        // silently does nothing on hidden (display: none) elements. If hidden,
+        // Only scroll on mount if the component is visible, since scrolling
+        // does nothing on hidden (display: none) elements. If hidden,
         // componentDidUpdate will handle scrolling when the component first becomes visible.
         if (this.props.isVisible) {
             this._hasInitiallyScrolled = true;
@@ -175,8 +149,6 @@ export default class MessageContainer extends Component<IProps, IState> {
                 this.scrollToElement(false, null);
             });
         }
-
-        this._createBottomListObserver();
     }
 
     /**
@@ -189,9 +161,7 @@ export default class MessageContainer extends Component<IProps, IState> {
      * @returns {void}
      */
     override componentDidUpdate(prevProps: IProps) {
-        // Diff by id: edits, reactions and moderation replace the message object without adding a message.
-        const prevIds = new Set(prevProps.messages.map(message => message.messageId));
-        const newMessages = this.props.messages.filter(message => !prevIds.has(message.messageId));
+        const newMessages = this._getAppendedMessages(prevProps.messages, this.props.messages);
         const hasLocalMessage = newMessages.some(message => message.messageType === MESSAGE_TYPE_LOCAL);
 
         if (newMessages.length > 0) {
@@ -206,7 +176,16 @@ export default class MessageContainer extends Component<IProps, IState> {
             }
         }
 
-        // If the component was mounted while hidden, scrollIntoView was skipped.
+        // Scroll virtualized list to bring the active search match into view so ChatMessage can center it.
+        if (this.props.activeSearchMatchId && this.props.activeSearchMatchId !== prevProps.activeSearchMatchId) {
+            const matchGroupIndex = this._findGroupIndexByMessageId(this.props.activeSearchMatchId);
+
+            if (matchGroupIndex >= 0) {
+                this._listRef.current?.scrollToItem(matchGroupIndex, 'center');
+            }
+        }
+
+        // If the component was mounted while hidden, initial scroll was skipped.
         // Scroll to the bottom the first time it becomes visible to show the latest messages.
         if (this.props.isVisible && !prevProps.isVisible && !this._hasInitiallyScrolled) {
             this._hasInitiallyScrolled = true;
@@ -223,32 +202,200 @@ export default class MessageContainer extends Component<IProps, IState> {
      * @inheritdoc
      */
     override componentWillUnmount() {
-        const target = document.querySelector('#messagesListEnd');
-
-        this._bottomListObserver.unobserve(target as Element);
-
         // Drop any trailing throttled call so it does not setState or query the DOM post-unmount.
         this._onChatScroll.cancel();
     }
 
     /**
+     * Implements {@code Component#render}.
+     *
+     * @inheritdoc
+     */
+    override render() {
+        const groupedMessages = this._getMessagesGroupedBySender();
+        const itemData: IRowData = {
+            editingMessage: this.props.editingMessage,
+            groupedMessages,
+            onCancelEdit: this.props.onCancelEdit,
+            onEditMessage: this.props.onEditMessage,
+            onRowResize: this._handleRowResize
+        };
+
+        return (
+            <div id = 'chat-conversation-container'>
+                <AutoSizer
+                    defaultHeight = { 400 }
+                    defaultWidth = { 315 }>
+                    {({ height, width }) => (
+                        <VariableSizeList
+                            estimatedItemSize = { DEFAULT_GROUP_HEIGHT }
+                            height = { Math.max(0, height - 10) }
+                            itemCount = { groupedMessages.length }
+                            itemData = { itemData }
+                            itemKey = { this._getItemKey }
+                            itemSize = { this._getItemSize }
+                            onScroll = { this._onListScroll }
+                            outerElementType = { ChatConversationOuterList }
+                            outerRef = { this._messageListRef }
+                            overscanCount = { 5 }
+                            ref = { this._listRef }
+                            width = { width }>
+                            { VirtualizedGroupRow }
+                        </VariableSizeList>
+                    )}
+                </AutoSizer>
+
+                { !this.state.isScrolledToBottom && this.state.hasNewMessages
+                    && <NewMessagesButton
+                        onGoToFirstUnreadMessage = { this._onGoToFirstUnreadMessage } /> }
+            </div>
+        );
+    }
+
+    /**
      * Automatically scrolls the displayed chat messages to bottom or to a specific element if it is provided.
      *
-     * @param {boolean} withAnimation - Whether or not to show a scrolling.
-     * @param {TMLElement} element - Where to scroll.
-     * Animation.
+     * @param {boolean} withAnimation - Whether or not to show a scrolling animation.
+     * @param {Element|null} element - Where to scroll.
      * @returns {void}
      */
     scrollToElement(withAnimation: boolean, element: Element | null) {
-        const scrollTo = element ? element : this._messagesListEndRef.current;
-        const block = element ? 'center' : 'nearest';
+        if (element) {
+            scrollIntoView(element, {
+                behavior: withAnimation ? 'smooth' : 'auto',
+                block: 'center'
+            });
 
-        scrollIntoView(scrollTo as Element, {
-            behavior: withAnimation ? 'smooth' : 'auto',
-            block
-        });
+            return;
+        }
+
+        const groupedMessages = this._getMessagesGroupedBySender();
+
+        if (groupedMessages.length > 0) {
+            this._listRef.current?.scrollToItem(groupedMessages.length - 1, 'end');
+        }
     }
 
+    /**
+     * Returns newly appended messages at the tail of {@code currMessages} compared to {@code prevMessages}.
+     *
+     * @param {IMessage[]} prevMessages - The previous messages array.
+     * @param {IMessage[]} currMessages - The current messages array.
+     * @private
+     * @returns {IMessage[]}
+     */
+    _getAppendedMessages(prevMessages: IMessage[], currMessages: IMessage[]): IMessage[] {
+        if (prevMessages === currMessages || currMessages.length === 0) {
+            return [];
+        }
+
+        if (prevMessages.length === 0) {
+            return currMessages;
+        }
+
+        const prevLastId = prevMessages[prevMessages.length - 1].messageId;
+
+        if (currMessages[currMessages.length - 1].messageId === prevLastId) {
+            return [];
+        }
+
+        for (let i = currMessages.length - 2; i >= 0; i--) {
+            if (currMessages[i].messageId === prevLastId) {
+                return currMessages.slice(i + 1);
+            }
+        }
+
+        return currMessages;
+    }
+
+    /**
+     * Returns the group index containing the given message ID, or -1 if not found.
+     *
+     * @param {string} messageId - The message ID to locate.
+     * @private
+     * @returns {number}
+     */
+    _findGroupIndexByMessageId(messageId: string): number {
+        const groupedMessages = this._getMessagesGroupedBySender();
+
+        return groupedMessages.findIndex(group =>
+            group.messages.some(message => message.messageId === messageId));
+    }
+
+    /**
+     * Returns the stable key for the virtualized group at {@code index}.
+     *
+     * @param {number} index - The group index.
+     * @param {IRowData} data - The list item data.
+     * @private
+     * @returns {string}
+     */
+    _getItemKey(index: number, data: IRowData): string {
+        return getGroupCacheKey(data.groupedMessages[index]) || String(index);
+    }
+
+    /**
+     * Returns the cached height for the group at {@code index}.
+     *
+     * @param {number} index - The group index.
+     * @private
+     * @returns {number}
+     */
+    _getItemSize(index: number): number {
+        const group = this._getMessagesGroupedBySender()[index];
+
+        if (!group) {
+            return DEFAULT_GROUP_HEIGHT;
+        }
+
+        return this._groupHeights.get(getGroupCacheKey(group)) ?? DEFAULT_GROUP_HEIGHT;
+    }
+
+    /**
+     * Updates the cached height of a group when its rendered size changes.
+     *
+     * @param {number} index - The group index.
+     * @param {string} key - The group cache key.
+     * @param {number} height - The measured height in pixels.
+     * @private
+     * @returns {void}
+     */
+    _handleRowResize(index: number, key: string, height: number) {
+        const prevHeight = this._groupHeights.get(key);
+
+        if (prevHeight === undefined || Math.abs(prevHeight - height) > 0.5) {
+            this._groupHeights.set(key, height);
+            this._listRef.current?.resetAfterIndex(index, false);
+        }
+    }
+
+    /**
+     * Handles scroll events from {@code VariableSizeList} to track bottom state and unread pill dismissal.
+     *
+     * @param {ListOnScrollProps} _props - Scroll props from {@code react-window}.
+     * @private
+     * @returns {void}
+     */
+    _onListScroll(_props: ListOnScrollProps) {
+        const container = this._messageListRef.current;
+
+        if (container) {
+            const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight
+                <= BOTTOM_SCROLL_THRESHOLD;
+
+            if (atBottom && !this.state.isScrolledToBottom) {
+                this.setState({
+                    firstUnreadMessageId: null,
+                    hasNewMessages: false,
+                    isScrolledToBottom: true
+                });
+            } else if (!atBottom && this.state.isScrolledToBottom) {
+                this.setState({ isScrolledToBottom: false });
+            }
+        }
+
+        this._onChatScroll();
+    }
 
     /**
      * Dismisses the new-messages pill once the first unread message has scrolled into view.
@@ -284,49 +431,23 @@ export default class MessageContainer extends Component<IProps, IState> {
      * @returns {void}
      */
     _onGoToFirstUnreadMessage() {
-        this.scrollToElement(true, this._findFirstUnreadMessage());
-    }
+        const element = this._findFirstUnreadMessage();
 
-    /**
-    * Create observer to react when scroll position is at bottom or leave the bottom.
-    *
-    * @private
-    * @returns {void}
-    */
-    _createBottomListObserver() {
-        const options = {
-            root: document.querySelector('#chatconversation'),
-            rootMargin: '35px',
-            threshold: 0.5
-        };
+        if (element) {
+            this.scrollToElement(true, element);
 
-        const target = document.querySelector('#messagesListEnd');
-
-        if (target) {
-            this._bottomListObserver = new IntersectionObserver(this._handleIntersectBottomList, options);
-            this._bottomListObserver.observe(target);
+            return;
         }
-    }
 
-    /**
-     * Tracks whether the bottom of the list is in view; reaching it dismisses the new-messages pill.
-     *
-     * @param {Array} entries - List of entries.
-     * @private
-     * @returns {void}
-     */
-    _handleIntersectBottomList(entries: IntersectionObserverEntry[]) {
-        entries.forEach((entry: IntersectionObserverEntry) => {
-            if (entry.isIntersecting) {
-                this.setState({
-                    firstUnreadMessageId: null,
-                    hasNewMessages: false,
-                    isScrolledToBottom: true
-                });
-            } else {
-                this.setState({ isScrolledToBottom: false });
+        const { firstUnreadMessageId } = this.state;
+
+        if (firstUnreadMessageId) {
+            const groupIndex = this._findGroupIndexByMessageId(firstUnreadMessageId);
+
+            if (groupIndex >= 0) {
+                this._listRef.current?.scrollToItem(groupIndex, 'center');
             }
-        });
+        }
     }
 
     /**
@@ -344,12 +465,17 @@ export default class MessageContainer extends Component<IProps, IState> {
     }
 
     /**
-     * Returns an array of message groups, where each group is an array of messages
+     * Returns a memoized array of message groups, where each group is an array of messages
      * grouped by the sender.
      *
-     * @returns {Array<Array<Object>>}
+     * @returns {Array<IMessageGroup<IMessage>>}
      */
-    _getMessagesGroupedBySender() {
-        return groupMessagesBySender(this.props.messages);
+    _getMessagesGroupedBySender(): IMessageGroup<IMessage>[] {
+        if (this._cachedMessagesProp !== this.props.messages) {
+            this._cachedMessagesProp = this.props.messages;
+            this._cachedGroupedMessages = groupMessagesBySender(this.props.messages);
+        }
+
+        return this._cachedGroupedMessages;
     }
 }

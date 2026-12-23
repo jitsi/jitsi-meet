@@ -33,31 +33,34 @@ const AbstractClosedCaptions = (Component: ComponentType<AbstractProps>) => () =
         state['features/base/conference'].conference?.getMetadataHandler()?.getMetadata()?.asyncTranscription);
 
     const filteredSubtitles = useMemo(() => {
-        // First, create a map of transcription messages by message ID
-        const transcriptionMessages = new Map(
-            subtitles
-                .filter(s => s.isTranscription)
-                .map(s => [ s.id, s ])
-        );
+        const transcriptionMessages = new Map<string, ISubtitle>();
+        const translationMessages = selectedLanguage ? new Map<string, ISubtitle>() : null;
 
-        if (!selectedLanguage) {
-            // When no language is selected, show all original transcriptions
+        for (const subtitle of subtitles) {
+            if (subtitle.isTranscription) {
+                transcriptionMessages.set(subtitle.id, subtitle);
+            } else if (translationMessages && subtitle.language === selectedLanguage) {
+                translationMessages.set(subtitle.id, subtitle);
+            }
+        }
+
+        if (!translationMessages) {
+            // When no language is selected, show all original transcriptions.
             return Array.from(transcriptionMessages.values());
         }
 
-        // Then, create a map of translation messages by message ID
-        const translationMessages = new Map(
-            subtitles
-                .filter(s => !s.isTranscription && s.language === selectedLanguage)
-                .map(s => [ s.id, s ])
-        );
-
-        // When a language is selected, for each transcription message:
+        // When a language is selected, for each finalized transcription message:
         // 1. Use its translation if available
         // 2. Fall back to the original transcription if no translation exists
-        return Array.from(transcriptionMessages.values())
-            .filter((m: ISubtitle) => !m.interim)
-            .map(m => translationMessages.get(m.id) ?? m);
+        const result: ISubtitle[] = [];
+
+        for (const message of transcriptionMessages.values()) {
+            if (!message.interim) {
+                result.push(translationMessages.get(message.id) ?? message);
+            }
+        }
+
+        return result;
     }, [ subtitles, selectedLanguage ]);
 
     const groupedSubtitles = useMemo(() =>

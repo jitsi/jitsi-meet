@@ -35,7 +35,7 @@ import {
     OPTION_GROUPCHAT,
     SMALL_WIDTH_THRESHOLD
 } from '../../constants';
-import { getChatMaxSize, getFocusedTab, isChatDisabled } from '../../functions';
+import { getActiveChatSearchMatch, getChatMaxSize, getFocusedTab, isChatDisabled } from '../../functions';
 import { IChatProps as AbstractProps, IMessage } from '../../types';
 
 import ChatHeader from './ChatHeader';
@@ -282,6 +282,7 @@ const Chat = ({
     const resizeEnabled = shouldEnableResize();
     const { classes, cx } = useStyles({ _isResizing, width: _width, isTouch, resizeEnabled });
     const [ editingMessage, setEditingMessage ] = useState<IMessage | undefined>();
+    const activeSearchMatch = useSelector(getActiveChatSearchMatch);
     const maxChatWidth = useSelector(getChatMaxSize);
     const notifyTimestamp = useSelector((state: IReduxState) =>
         state['features/chat'].notifyPrivateRecipientsChangedTimestamp
@@ -434,6 +435,7 @@ const Chat = ({
                     role = 'tabpanel'
                     tabIndex = { 0 }>
                     <MessageContainer
+                        activeSearchMatchId = { activeSearchMatch?.messageId }
                         editingMessage = { editingMessage }
                         isVisible = { _focusedTab === ChatTabs.CHAT }
                         messages = { _messages }
