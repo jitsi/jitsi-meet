@@ -77,6 +77,10 @@ export const useSalesforceLinkDialog = () => {
         }
     }, [ salesforceUrl, jwt, sessionId, t ]);
 
+    // Track if component is mounted
+    const isMounted = useRef(true);
+    const latestSearchId = useRef(0);
+
     /**
      * Performs a search in Salesforce.
      */
@@ -87,19 +91,31 @@ export const useSalesforceLinkDialog = () => {
             return;
         }
 
+        const searchId = ++latestSearchId.current;
+
         setIsSearching(true);
 
         try {
             const results = await searchSalesforce(salesforceUrl, jwt, query);
 
+            if (searchId !== latestSearchId.current || !isMounted.current) {
+                return;
+            }
+
             setSearchResults(results);
             setError(null);
         } catch (err: any) {
+            if (searchId !== latestSearchId.current || !isMounted.current) {
+                return;
+            }
+
             console.error('Salesforce search failed:', err);
             setError(err?.error || t('dialog.searchResultsError'));
             setSearchResults(null);
         } finally {
-            setIsSearching(false);
+            if (searchId === latestSearchId.current && isMounted.current) {
+                setIsSearching(false);
+            }
         }
     }, [ salesforceUrl, jwt, t ]);
 
@@ -108,9 +124,6 @@ export const useSalesforceLinkDialog = () => {
         () => debounce(performSearch, 500),
         [ performSearch ]
     );
-
-    // Track if component is mounted
-    const isMounted = useRef(true);
 
     useEffect(() => {
         isMounted.current = true;
@@ -139,8 +152,15 @@ export const useSalesforceLinkDialog = () => {
         if (searchTerm.length >= 2) {
             debouncedSearch(searchTerm);
         } else {
+            debouncedSearch.cancel();
+            latestSearchId.current += 1;
             setSearchResults(null);
+            setIsSearching(false);
         }
+
+        return () => {
+            debouncedSearch.cancel();
+        };
     }, [ searchTerm, debouncedSearch ]);
 
     /**
