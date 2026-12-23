@@ -1,6 +1,12 @@
 import { isEqual } from 'lodash-es';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { IReduxState } from '../app/types';
+import { getParticipantCount, isLocalParticipantModerator } from '../base/participants/functions';
+
+import { FOLLOW_ME_COMMAND } from './constants';
+import './subscriber';
+
 const { registeredListeners } = vi.hoisted(() => ({
     registeredListeners: [] as Array<{ listener: Function; options?: { deepEquals?: boolean; }; selector: Function; }>
 }));
@@ -16,27 +22,21 @@ vi.mock('../base/redux/StateListenerRegistry', () => ({
         }
     }
 }));
-vi.mock('../base/conference/functions', () => ({
-    getCurrentConference: vi.fn()
-}));
+vi.mock('../base/flags/functions', () => ({ getFeatureFlag: () => true }));
+vi.mock('../base/participants/actions', () => ({ pinParticipant: vi.fn() }));
 vi.mock('../base/participants/functions', () => ({
+    getParticipantCount: vi.fn(),
     getPinnedParticipant: vi.fn(),
     isLocalParticipantModerator: vi.fn()
 }));
 vi.mock('../filmstrip/functions', () => ({
     getPinnedActiveParticipants: vi.fn(() => []),
-    isStageFilmstripEnabled: vi.fn(() => false)
+    isStageFilmstripEnabled: vi.fn(() => false),
+    isTileViewModeDisabled: vi.fn(() => false)
 }));
-vi.mock('../video-layout/functions', () => ({
-    shouldDisplayTileView: vi.fn()
-}));
-
-import { getCurrentConference } from '../base/conference/functions';
-import { isLocalParticipantModerator } from '../base/participants/functions';
-import { shouldDisplayTileView } from '../video-layout/functions';
-
-import { FOLLOW_ME_COMMAND } from './constants';
-import './subscriber';
+vi.mock('../shared-video/functions', () => ({ isVideoPlaying: () => false }));
+vi.mock('../video-quality/functions', () => ({}));
+vi.mock('../video-quality/selector', () => ({}));
 
 const createConference = () => {
     return {
@@ -45,14 +45,19 @@ const createConference = () => {
     };
 };
 
-const createState = (followMeEnabled?: boolean) => {
+const createState = (followMeEnabled: boolean, conferenceState: {
+    conference?: ReturnType<typeof createConference>;
+    joining?: ReturnType<typeof createConference>;
+}) => {
     return {
+        'features/base/conference': conferenceState,
+        'features/base/config': {},
         'features/etherpad': { editing: false },
         'features/filmstrip': { visible: true },
         'features/follow-me': { followMeEnabled },
         'features/base/settings': {},
         'features/video-layout': {}
-    } as any;
+    } as unknown as IReduxState;
 };
 
 describe('follow-me subscriber', () => {
@@ -60,14 +65,11 @@ describe('follow-me subscriber', () => {
 
     beforeEach(() => {
         prevSelections = new Map();
-        vi.mocked(getCurrentConference).mockReset();
+        vi.mocked(getParticipantCount).mockReset().mockReturnValue(2);
         vi.mocked(isLocalParticipantModerator).mockReset().mockReturnValue(true);
-        vi.mocked(shouldDisplayTileView).mockReset().mockReturnValue(false);
     });
 
-    const run = (conference: any, state: any) => {
-        vi.mocked(getCurrentConference).mockReturnValue(conference);
-
+    const run = (state: IReduxState) => {
         for (const registration of registeredListeners) {
             const selection = registration.selector(state);
 
@@ -88,11 +90,52 @@ describe('follow-me subscriber', () => {
 
     it('sends the new layout when the displayed tile view changes', () => {
         const conference = createConference();
-        const state = createState(true);
+        const state = createState(true, { conference });
 
-        run(conference, state);
-        vi.mocked(shouldDisplayTileView).mockReturnValue(true);
-        run(conference, state);
+        run(state);
+        vi.mocked(getParticipantCount).mockReturnValue(3);
+        run(state);
+
+        expect(conference.sendCommand).toHaveBeenCalledTimes(1);
+        expect(conference.sendCommand).toHaveBeenCalledWith(FOLLOW_ME_COMMAND, {
+            attributes: expect.objectContaining({ tileViewEnabled: true })
+        });
+
+        vi.mocked(getParticipantCount).mockReturnValue(2);
+        run(state);
+
+        expect(conference.sendCommand).toHaveBeenCalledTimes(2);
+        expect(conference.sendCommand).toHaveBeenLastCalledWith(FOLLOW_ME_COMMAND, {
+            attributes: expect.objectContaining({ tileViewEnabled: false })
+        });
+    });
+
+    it('sends again when the conference changes while enabled', () => {
+        const first = createConference();
+        const second = createConference();
+
+        run(createState(true, { conference: first }));
+        run(createState(true, { conference: second }));
+
+        expect(second.sendCommand).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits until the conference is joined before sending the layout', () => {
+        const conference = createConference();
+        const joiningState = createState(true, { joining: conference });
+
+        vi.mocked(getParticipantCount).mockReturnValue(1);
+        run(createState(true, {}));
+        run(joiningState);
+
+        expect(conference.sendCommand).not.toHaveBeenCalled();
+
+        vi.mocked(getParticipantCount).mockReturnValue(3);
+        run(joiningState);
+
+        expect(conference.sendCommand).not.toHaveBeenCalled();
+
+        run(createState(true, { conference }));
 
         expect(conference.sendCommand).toHaveBeenCalledTimes(1);
         expect(conference.sendCommand).toHaveBeenCalledWith(FOLLOW_ME_COMMAND, {
@@ -100,25 +143,14 @@ describe('follow-me subscriber', () => {
         });
     });
 
-    it('sends again when the conference changes while enabled', () => {
-        const state = createState(true);
-        const first = createConference();
-        const second = createConference();
-
-        run(first, state);
-        run(second, state);
-
-        expect(second.sendCommand).toHaveBeenCalledTimes(1);
-    });
-
     it('sends when the local participant becomes a moderator', () => {
         const conference = createConference();
-        const state = createState(true);
+        const state = createState(true, { conference });
 
         vi.mocked(isLocalParticipantModerator).mockReturnValue(false);
-        run(conference, state);
+        run(state);
         vi.mocked(isLocalParticipantModerator).mockReturnValue(true);
-        run(conference, state);
+        run(state);
 
         expect(conference.sendCommand).toHaveBeenCalledTimes(1);
     });
@@ -126,8 +158,8 @@ describe('follow-me subscriber', () => {
     it('sends off once when follow me is turned off', () => {
         const conference = createConference();
 
-        run(conference, createState(true));
-        run(conference, createState(false));
+        run(createState(true, { conference }));
+        run(createState(false, { conference }));
 
         expect(conference.sendCommandOnce).toHaveBeenCalledTimes(1);
         expect(conference.sendCommandOnce).toHaveBeenCalledWith(FOLLOW_ME_COMMAND, { attributes: { off: true } });
@@ -136,11 +168,11 @@ describe('follow-me subscriber', () => {
 
     it('sends nothing while follow me is disabled', () => {
         const conference = createConference();
-        const state = createState(false);
+        const state = createState(false, { conference });
 
-        run(conference, state);
-        vi.mocked(shouldDisplayTileView).mockReturnValue(true);
-        run(conference, state);
+        run(state);
+        vi.mocked(getParticipantCount).mockReturnValue(3);
+        run(state);
 
         expect(conference.sendCommand).not.toHaveBeenCalled();
         expect(conference.sendCommandOnce).not.toHaveBeenCalled();
@@ -148,12 +180,12 @@ describe('follow-me subscriber', () => {
 
     it('sends nothing when the layout changes for a non moderator', () => {
         const conference = createConference();
-        const state = createState(true);
+        const state = createState(true, { conference });
 
-        run(conference, state);
+        run(state);
         vi.mocked(isLocalParticipantModerator).mockReturnValue(false);
-        vi.mocked(shouldDisplayTileView).mockReturnValue(true);
-        run(conference, state);
+        vi.mocked(getParticipantCount).mockReturnValue(3);
+        run(state);
 
         expect(conference.sendCommand).not.toHaveBeenCalled();
     });

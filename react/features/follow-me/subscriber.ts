@@ -1,5 +1,4 @@
 import { IReduxState, IStore } from '../app/types';
-import { getCurrentConference } from '../base/conference/functions';
 import {
     getPinnedParticipant,
     isLocalParticipantModerator
@@ -74,7 +73,7 @@ StateListenerRegistry.register(
  * returns to the conference, for example from a breakout room.
  */
 StateListenerRegistry.register(
-    /* selector */ getCurrentConference,
+    /* selector */ state => state['features/base/conference'].conference,
     /* listener */ _sendFollowMeCommand);
 
 /**
@@ -124,9 +123,9 @@ function _getFollowMeState(state: IReduxState) {
 function _sendFollowMeCommand(
         newSelectedValue: any, store: IStore) {
     const state = store.getState();
-    const conference = getCurrentConference(state);
+    const { conference, leaving } = state['features/base/conference'];
 
-    if (!conference) {
+    if (!conference || conference === leaving) {
         return;
     }
 
