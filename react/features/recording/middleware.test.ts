@@ -82,6 +82,8 @@ vi.mock('../base/lib-jitsi-meet', () => ({
             recording: {
                 error: {
                     BAD_REQUEST: 'bad-request',
+                    FORBIDDEN: 'forbidden',
+                    NOT_ALLOWED: 'not-allowed',
                     POLICY_VIOLATION: 'policy-violation',
                     RESOURCE_CONSTRAINT: 'resource-constraint',
                     SERVICE_UNAVAILABLE: 'service-unavailable',
@@ -472,6 +474,27 @@ describe('Recording Middleware Unit Tests', () => {
             expect(showRecordingWarning).toHaveBeenCalledWith({
                 descriptionKey: 'recording.policyError',
                 titleKey: 'recording.failedToStart'
+            });
+        });
+
+        it.each([
+            [ 'forbidden', 'file', 'recording' ],
+            [ 'forbidden', 'stream', 'liveStreaming' ],
+            [ 'not-allowed', 'file', 'recording' ],
+            [ 'not-allowed', 'stream', 'liveStreaming' ]
+        ])('shows permission error for %s error in %s mode', (error, mode, prefix) => {
+            const listener = setupConferenceListener();
+            const deniedSession = {
+                getError: () => error,
+                getID: () => 's1',
+                getMode: () => mode
+            };
+
+            listener?.(deniedSession);
+
+            expect(showRecordingError).toHaveBeenCalledWith({
+                descriptionKey: `${prefix}.forbidden`,
+                titleKey: `${prefix}.failedToStart`
             });
         });
 
