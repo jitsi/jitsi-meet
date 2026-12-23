@@ -16,6 +16,7 @@ vi.mock('../../../i18n/functions', () => ({
 
 interface IMultiSelectProps {
     error?: boolean;
+    errorDialog?: React.ReactElement<{ onRetry: () => void; }> | null;
     isOpen?: boolean;
     items: Array<{ content: string; }>;
     onFilterChange: (value: string) => void;
@@ -221,6 +222,145 @@ describe('MultiSelectAutocomplete', () => {
 
         await act(async () => {
             firstA.reject(new Error('network error'));
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(latestProps.isOpen).toBe(true);
+        expect(latestProps.items).toEqual([ { content: 'Alice' } ]);
+        expect(latestProps.error).toBe(false);
+    });
+
+    it('keeps list closed when field is cleared before 200ms debounce and query succeeds', async () => {
+        const query = createDeferred<Array<{ content: string; }>>();
+        const makeQuery = vi.fn().mockReturnValueOnce(query.promise);
+
+        await act(async () => {
+            root?.render(
+                <MultiSelectAutocomplete
+                    id = 'test-autocomplete'
+                    isDisabled = { false }
+                    loadingMessage = 'Loading'
+                    noMatchesFound = 'No matches'
+                    onItemSelected = { vi.fn() }
+                    onSelectionChange = { vi.fn() }
+                    placeholder = 'Search'
+                    resourceClient = {{
+                        makeQuery,
+                        parseResults: (r: Array<{ content: string; }>) => r
+                    }}
+                    shouldFitContainer = { true }
+                    shouldFocus = { false }
+                    showSupportLink = { false } />
+            );
+        });
+
+        await act(async () => {
+            latestProps.onFilterChange('ab');
+            vi.advanceTimersByTime(100);
+            latestProps.onFilterChange('');
+            vi.advanceTimersByTime(100);
+        });
+
+        await act(async () => {
+            query.resolve([ { content: 'Alice' } ]);
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(latestProps.isOpen).toBe(false);
+        expect(latestProps.error).toBe(false);
+    });
+
+    it('does not show error when field is cleared before 200ms debounce and query fails', async () => {
+        const query = createDeferred<Array<{ content: string; }>>();
+        const makeQuery = vi.fn().mockReturnValueOnce(query.promise);
+
+        await act(async () => {
+            root?.render(
+                <MultiSelectAutocomplete
+                    id = 'test-autocomplete'
+                    isDisabled = { false }
+                    loadingMessage = 'Loading'
+                    noMatchesFound = 'No matches'
+                    onItemSelected = { vi.fn() }
+                    onSelectionChange = { vi.fn() }
+                    placeholder = 'Search'
+                    resourceClient = {{
+                        makeQuery,
+                        parseResults: (r: Array<{ content: string; }>) => r
+                    }}
+                    shouldFitContainer = { true }
+                    shouldFocus = { false }
+                    showSupportLink = { false } />
+            );
+        });
+
+        await act(async () => {
+            latestProps.onFilterChange('ab');
+            vi.advanceTimersByTime(100);
+            latestProps.onFilterChange('');
+            vi.advanceTimersByTime(100);
+        });
+
+        await act(async () => {
+            query.reject(new Error('network error'));
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(latestProps.isOpen).toBe(false);
+        expect(latestProps.error).toBe(false);
+    });
+
+    it('shows the results of a retry after the current query fails', async () => {
+        const firstQuery = createDeferred<Array<{ content: string; }>>();
+        const retryQuery = createDeferred<Array<{ content: string; }>>();
+        const makeQuery = vi.fn()
+            .mockReturnValueOnce(firstQuery.promise)
+            .mockReturnValueOnce(retryQuery.promise);
+
+        await act(async () => {
+            root?.render(
+                <MultiSelectAutocomplete
+                    id = 'test-autocomplete'
+                    isDisabled = { false }
+                    loadingMessage = 'Loading'
+                    noMatchesFound = 'No matches'
+                    onItemSelected = { vi.fn() }
+                    onSelectionChange = { vi.fn() }
+                    placeholder = 'Search'
+                    resourceClient = {{
+                        makeQuery,
+                        parseResults: (r: Array<{ content: string; }>) => r
+                    }}
+                    shouldFitContainer = { true }
+                    shouldFocus = { false }
+                    showSupportLink = { false } />
+            );
+        });
+
+        await act(async () => {
+            latestProps.onFilterChange('ab');
+            vi.advanceTimersByTime(200);
+        });
+
+        await act(async () => {
+            firstQuery.reject(new Error('network error'));
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(latestProps.error).toBe(true);
+        expect(latestProps.errorDialog).toBeTruthy();
+
+        await act(async () => {
+            latestProps.errorDialog?.props.onRetry();
+            vi.advanceTimersByTime(200);
+        });
+
+        await act(async () => {
+            retryQuery.resolve([ { content: 'Alice' } ]);
             await Promise.resolve();
             await Promise.resolve();
         });

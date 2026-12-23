@@ -213,7 +213,7 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
             loading: Boolean(filterValue)
         });
         if (filterValue) {
-            this._sendQuery(filterValue);
+            this._sendQuery(filterValue, this._queryId);
         }
     }
 
@@ -224,7 +224,7 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
      * @returns {void}
      */
     _onRetry() {
-        this._sendQuery(this.state.filterValue);
+        this._sendQuery(this.state.filterValue, this._queryId);
     }
 
     /**
@@ -276,9 +276,10 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
      * Sends a query to the resourceClient.
      *
      * @param {string} filterValue - The string to use for the search.
+     * @param {number} queryId - The id of the query.
      * @returns {void}
      */
-    _sendQuery(filterValue: string) {
+    _sendQuery(filterValue: string, queryId: number) {
         if (!filterValue) {
             return;
         }
@@ -291,8 +292,6 @@ class MultiSelectAutocomplete extends Component<IProps, IState> {
             makeQuery: () => Promise.resolve([]),
             parseResults: (results: any) => results
         };
-
-        const queryId = this._queryId;
 
         resourceClient.makeQuery(filterValue)
             .then((results: any) => {
