@@ -88,8 +88,12 @@ export async function _fetchCalendarEntries(
         }
 
         if (!signedIn) {
+            const error = { error: ERRORS.AUTH_FAILED };
+
+            logger.error('Error fetching calendar.', error);
+
             // Keep the selected integration so the user only has to sign in again.
-            dispatch(setCalendarError({ error: ERRORS.AUTH_FAILED }));
+            dispatch(setCalendarError(error));
 
             return;
         }

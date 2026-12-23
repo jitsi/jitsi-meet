@@ -3,12 +3,22 @@ import { createStore } from 'redux';
 import thunk from 'redux-thunk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { IStore } from '../app/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 import { GOOGLE_API_STATES } from '../google-api/constants';
 
-import { clearCalendarIntegration, refreshCalendar, setCalendarAPIAuthState, setIntegrationReady } from './actions.web';
+import { SET_CALENDAR_INTEGRATION } from './actionTypes';
+import {
+    bootstrapCalendarIntegration,
+    clearCalendarIntegration,
+    refreshCalendar,
+    setCalendarAPIAuthState,
+    setIntegrationReady
+} from './actions.web';
 import { CALENDAR_TYPE, ERRORS } from './constants';
+import logger from './logger';
+import { googleCalendarApi } from './web/googleCalendar';
 import { microsoftCalendarApi } from './web/microsoftCalendar';
 import './middleware';
 import './reducer';
@@ -63,7 +73,7 @@ function setUp() {
 
     dispatch(setIntegrationReady(CALENDAR_TYPE.GOOGLE));
 
-    return { calendar: () => getState()['features/calendar-sync'], dispatch, refresh };
+    return { calendar: () => getState()['features/calendar-sync'], dispatch: dispatch as IStore['dispatch'], refresh };
 }
 
 describe('calendar refresh', () => {
@@ -145,6 +155,19 @@ describe('calendar refresh', () => {
         expect(fetchEvents).toHaveBeenCalledTimes(expected === 'renewed' ? 1 : 0);
     });
 
+    it('logs an expired sign-in', async () => {
+        const { calendar, dispatch } = setUp();
+
+        vi.spyOn(googleCalendarApi, '_isSignedIn').mockReturnValue(() => Promise.resolve(false));
+        dispatch(refreshCalendar());
+        await flushPromises();
+
+        const error = { error: ERRORS.AUTH_FAILED };
+
+        expect(calendar().error).toEqual(error);
+        expect(logger.error).toHaveBeenCalledWith('Error fetching calendar.', error);
+    });
+
     it('keeps a new refresh pending when the previous connection fails', async () => {
         const { calendar, dispatch, refresh } = setUp();
         const previous = await refresh();
@@ -187,5 +210,113 @@ describe('calendar refresh', () => {
 
         expect(calendar().error).toBeUndefined();
         expect(calendar().events).toHaveLength(1);
+    });
+});
+
+describe('calendar bootstrap', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /**
+     * Creates a calendar as it is after a page load: selected, but not ready yet.
+     *
+     * @param {string} integrationType - The selected calendar.
+     * @returns {Object}
+     */
+    function setUpSelected(integrationType: string) {
+        const { calendar, dispatch } = setUp();
+
+        dispatch({ type: SET_CALENDAR_INTEGRATION, integrationReady: false, integrationType });
+
+        return { calendar, dispatch };
+    }
+
+    /**
+     * Bootstraps a Microsoft calendar with an expired token and lets the renewal finish on demand.
+     *
+     * @returns {Object}
+     */
+    async function renewToken() {
+        const { calendar, dispatch } = setUpSelected(CALENDAR_TYPE.MICROSOFT);
+        const append = vi.spyOn(document.body, 'appendChild').mockImplementation(child => child);
+
+        dispatch(setCalendarAPIAuthState({ accessToken: 'old', tokenExpires: '1' }));
+
+        const bootstrap = dispatch(bootstrapCalendarIntegration());
+
+        await flushPromises();
+
+        const iframe = append.mock.calls[0][0] as HTMLIFrameElement;
+        const finish = (hash: string) => {
+            Object.defineProperty(iframe, 'contentWindow', { value: { location: { hash } } });
+            iframe.dispatchEvent(new Event('load'));
+
+            return bootstrap;
+        };
+
+        return { calendar, dispatch, finish };
+    }
+
+    const success = '#access_token=renewed&expires_in=3600';
+    const failure = '#error=invalid_grant';
+
+    it.each([
+        { hash: success, ready: true, token: 'renewed' },
+        { hash: failure, ready: false, token: undefined }
+    ])('applies the Microsoft renewal $hash', async ({ hash, ready, token }) => {
+        const { calendar, finish } = await renewToken();
+
+        await finish(hash);
+
+        expect(calendar().integrationReady).toBe(ready);
+        expect(calendar().integrationType).toBe(CALENDAR_TYPE.MICROSOFT);
+        expect(calendar().msAuthState?.accessToken).toBe(token);
+    });
+
+    it.each([
+        { hash: success, reconnect: false },
+        { hash: failure, reconnect: false },
+        { hash: success, reconnect: true },
+        { hash: failure, reconnect: true }
+    ])('ignores the late Microsoft renewal $hash (reconnected: $reconnect)', async ({ hash, reconnect }) => {
+        const { calendar, dispatch, finish } = await renewToken();
+
+        dispatch(clearCalendarIntegration());
+        if (reconnect) {
+            dispatch(setCalendarAPIAuthState({ accessToken: 'current' }));
+            dispatch(setIntegrationReady(CALENDAR_TYPE.MICROSOFT));
+        }
+
+        const state = calendar();
+
+        await finish(hash);
+
+        expect(calendar()).toEqual(state);
+    });
+
+    it('does not restore the integration if disconnected while loading the Google API', async () => {
+        const { calendar, dispatch } = setUpSelected(CALENDAR_TYPE.GOOGLE);
+        const bootstrap = dispatch(bootstrapCalendarIntegration());
+
+        dispatch(clearCalendarIntegration());
+        await bootstrap;
+
+        expect(calendar().integrationReady).toBe(false);
+        expect(calendar().integrationType).toBeUndefined();
+    });
+
+    it('does not restore the integration if disconnected during the sign-in check', async () => {
+        const { calendar, dispatch } = setUpSelected(CALENDAR_TYPE.GOOGLE);
+        const signedIn = Promise.withResolvers<boolean>();
+        const check = vi.spyOn(googleCalendarApi, '_isSignedIn').mockReturnValue(() => signedIn.promise);
+        const bootstrap = dispatch(bootstrapCalendarIntegration());
+
+        await flushPromises();
+        expect(check).toHaveBeenCalledOnce();
+        dispatch(clearCalendarIntegration());
+        signedIn.resolve(true);
+        await bootstrap;
+
+        expect(calendar().integrationReady).toBe(false);
+        expect(calendar().integrationType).toBeUndefined();
     });
 });
