@@ -73,6 +73,7 @@ import {
 import {
     authStatusChanged,
     conferenceFailed,
+    conferenceLeft,
     conferenceWillLeave,
     createConference,
     setLocalSubject,
@@ -261,6 +262,10 @@ function _conferenceFailed({ dispatch, getState }: IStore, next: Function, actio
             dispatch(conferenceWillLeave(conference));
 
             conference.leave()
+                .catch((err: unknown) => {
+                    logger.warn('JitsiConference.leave() rejected with:', err);
+                    dispatch(conferenceLeft(conference));
+                })
                 .then(() => dispatch(disconnect()));
         }
 
@@ -269,11 +274,13 @@ function _conferenceFailed({ dispatch, getState }: IStore, next: Function, actio
 
             logger.info('On max user reached will retry joining as a visitor');
 
-            dispatch(disconnect(true)).then(() => {
-                dispatch(setPreferVisitor(true));
+            dispatch(disconnect(true))
+                .then(() => {
+                    dispatch(setPreferVisitor(true));
 
-                return dispatch(connect());
-            });
+                    return dispatch(connect());
+                })
+                .catch((err: unknown) => logger.error('Failed to reconnect as visitor on max users', err));
         }
 
         break;
