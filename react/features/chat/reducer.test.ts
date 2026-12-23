@@ -1073,6 +1073,7 @@ describe('Chat Reducer Unit Tests', () => {
 
         it('resets unreadFilesCount when switching focus to ChatTabs.FILE_SHARING', () => {
             const state = createState({
+                unreadFileIds: [ 'f1', 'f2', 'f3' ],
                 unreadFilesCount: 3,
                 unreadMessagesCount: 5
             });
@@ -1083,6 +1084,7 @@ describe('Chat Reducer Unit Tests', () => {
             });
 
             expect(fileTabState.focusedTab).toBe(ChatTabs.FILE_SHARING);
+            expect(fileTabState.unreadFileIds).toEqual([]);
             expect(fileTabState.unreadFilesCount).toBe(0);
             expect(fileTabState.unreadMessagesCount).toBe(5);
         });
@@ -1235,6 +1237,48 @@ describe('Chat Reducer Unit Tests', () => {
             const frozenNextState = createState(nextState);
 
             expect(reducer(frozenNextState, { fileId: 'f1', type: _FILE_REMOVED })).toBe(frozenNextState);
+        });
+
+        it('stops counting an unread file that is removed before it is seen', () => {
+            const file = { fileId: 'f1', fileName: 'notes.pdf', fileSize: 100 } as IFileMetadata;
+            const added = reducer(createState(), { file, shouldIncrementUnread: true, type: ADD_FILE });
+
+            expect(added).toMatchObject({ unreadFileIds: [ 'f1' ], unreadFilesCount: 1 });
+
+            const removed = reducer(createState(added), { fileId: 'f1', type: _FILE_REMOVED });
+
+            expect(removed).toMatchObject({ unreadFileIds: [], unreadFilesCount: 0 });
+        });
+
+        it('stops counting an unread file from the received list when it is removed', () => {
+            const received = reducer(createState(), {
+                newRemoteFileIds: [ 'f1', 'f2' ],
+                newRemoteFilesCount: 2,
+                type: _FILE_LIST_RECEIVED
+            });
+
+            expect(received).toMatchObject({ unreadFileIds: [ 'f1', 'f2' ], unreadFilesCount: 2 });
+
+            const removed = reducer(createState(received), { fileId: 'f2', type: _FILE_REMOVED });
+
+            expect(removed).toMatchObject({ unreadFileIds: [ 'f1' ], unreadFilesCount: 1 });
+        });
+
+        it('keeps the unread count when a file that is not unread is removed', () => {
+            const fileMsg = createMessage({
+                fileMetadata: { fileId: 'f2', fileName: 'notes.pdf', fileSize: 100 } as IFileMetadata,
+                messageId: 'f2'
+            });
+            const state = createState({
+                messages: [ fileMsg ],
+                unreadFileIds: [ 'f1' ],
+                unreadFilesCount: 1
+            });
+
+            const removed = reducer(state, { fileId: 'f2', type: _FILE_REMOVED });
+
+            expect(removed.messages[0].fileMetadata?.isDeleted).toBe(true);
+            expect(removed).toMatchObject({ unreadFileIds: [ 'f1' ], unreadFilesCount: 1 });
         });
     });
 });

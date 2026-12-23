@@ -35,6 +35,7 @@ export const ADD_FILE = 'ADD_FILE';
  * {
  *    type: _FILE_LIST_RECEIVED,
  *    files: Record<string, IFileMetadata>,
+ *    newRemoteFileIds: Array<string>,
  *    newRemoteFilesCount: number
  * }
  */

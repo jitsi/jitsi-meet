@@ -255,6 +255,7 @@ describe('file-sharing middleware chat messages', () => {
         const lists = seen.filter(action => action.type === _FILE_LIST_RECEIVED);
 
         expect(lists.map(action => action.newRemoteFilesCount)).toEqual([ 2, 0, 1 ]);
+        expect(lists.map(action => action.newRemoteFileIds)).toEqual([ [ 'file-1', 'file-2' ], [], [ 'file-3' ] ]);
         expect(store.getState()['features/chat']).toMatchObject({ unreadFilesCount: 1, unreadMessagesCount: 3 });
     });
 
@@ -282,6 +283,26 @@ describe('file-sharing middleware chat messages', () => {
 
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
         expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+    });
+
+    it.each([
+        { focusedTab: ChatTabs.CHAT, isOpen: true, label: 'Chat is visible' },
+        { focusedTab: ChatTabs.FILE_SHARING, isOpen: false, label: 'the panel is closed' }
+    ])('clears the Files badge when an unread remote file is removed while $label', ({ focusedTab, isOpen }) => {
+        const { conference, store } = createStoreForFiles({ focusedTab, isOpen });
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, {
+            'file-1': createFile(),
+            'file-2': createFile({ fileId: 'file-2' })
+        });
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, 'file-1');
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(1);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, 'file-2');
+        expect(store.getState()['features/chat']).toMatchObject({ unreadFileIds: [], unreadFilesCount: 0 });
     });
 
     it.each([ true, false ])('only notifies about local file removal when Files is hidden (isOpen=%s)', isOpen => {

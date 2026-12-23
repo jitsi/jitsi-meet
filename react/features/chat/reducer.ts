@@ -45,6 +45,7 @@ const DEFAULT_STATE = {
     pendingModerations: {},
     reactions: {},
     unreadMessagesCount: 0,
+    unreadFileIds: [],
     unreadFilesCount: 0,
     privateMessageRecipient: undefined,
     searchQuery: '',
@@ -79,6 +80,12 @@ export interface IChatState {
     privateMessageRecipient?: IParticipant | IVisitorChatParticipant;
     searchMatchIndex: number;
     searchQuery: string;
+
+    /**
+     * The ids of the remote files counted in unreadFilesCount, so that a file removed before it was seen stops
+     * counting.
+     */
+    unreadFileIds: string[];
     unreadFilesCount: number;
     unreadMessagesCount: number;
     width: {
@@ -510,6 +517,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             focusedTab: action.tabId,
             lastReadMessage: action.tabId === ChatTabs.CHAT ? _getLatestMessage(state.messages) : state.lastReadMessage,
             unreadMessagesCount: action.tabId === ChatTabs.CHAT ? 0 : state.unreadMessagesCount,
+            unreadFileIds: action.tabId === ChatTabs.FILE_SHARING ? [] : state.unreadFileIds,
             unreadFilesCount: action.tabId === ChatTabs.FILE_SHARING ? 0 : state.unreadFilesCount
         };
 
@@ -548,9 +556,14 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         };
 
     case ADD_FILE:
+        if (!action.shouldIncrementUnread) {
+            return state;
+        }
+
         return {
             ...state,
-            unreadFilesCount: action.shouldIncrementUnread ? state.unreadFilesCount + 1 : state.unreadFilesCount
+            unreadFileIds: action.file ? [ ...state.unreadFileIds, action.file.fileId ] : state.unreadFileIds,
+            unreadFilesCount: state.unreadFilesCount + 1
         };
 
     case _FILE_LIST_RECEIVED: {
@@ -563,13 +576,15 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
 
         return {
             ...state,
+            unreadFileIds: [ ...state.unreadFileIds, ...action.newRemoteFileIds ?? [] ],
             unreadFilesCount: state.unreadFilesCount + action.newRemoteFilesCount
         };
     }
 
     case _FILE_REMOVED: {
         const { fileId } = action;
-        let hasChanged = false;
+        const isUnreadFile = state.unreadFileIds.includes(fileId);
+        let hasChanged = isUnreadFile;
 
         const messages = state.messages.map(m => {
             if (m.messageId === fileId && m.fileMetadata && !m.fileMetadata.isDeleted) {
@@ -593,7 +608,11 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         return {
             ...state,
             lastReadMessage: _getLastReadMessage(state, messages),
-            messages
+            messages,
+
+            // A file that was removed before it was seen has nothing left to see.
+            unreadFileIds: isUnreadFile ? state.unreadFileIds.filter(id => id !== fileId) : state.unreadFileIds,
+            unreadFilesCount: isUnreadFile ? Math.max(state.unreadFilesCount - 1, 0) : state.unreadFilesCount
         };
     }
     }

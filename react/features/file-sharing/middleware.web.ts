@@ -81,14 +81,15 @@ StateListenerRegistry.register(
                 const localParticipant = getLocalParticipant(state);
                 const { files: existingFiles } = state['features/file-sharing'];
                 const receivedFiles = Object.values(files);
-                const newRemoteFilesCount = receivedFiles.filter(
+                const newRemoteFileIds = receivedFiles.filter(
                     file => file.authorParticipantId !== localParticipant?.id && !existingFiles.has(file.fileId)
-                ).length;
+                ).map(file => file.fileId);
 
                 dispatch({
                     type: _FILE_LIST_RECEIVED,
                     files,
-                    newRemoteFilesCount
+                    newRemoteFileIds,
+                    newRemoteFilesCount: newRemoteFileIds.length
                 });
 
                 // Notify external API about existing files (for participants joining late)
