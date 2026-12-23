@@ -335,7 +335,8 @@ end
 
 --- Sets whether a session without a token is let through.
 -- By default, process_and_verify_token refuses a session without a token, and
--- verify_room handles it as a token with no room claim.
+-- verify_room handles it as a token with no room claim, and refuses it for a room that sets
+-- allowUnauthenticatedAccess to false.
 -- When allowed, process_and_verify_token accepts a session without a token, and
 -- verify_room lets it join a room that exists, unless the room sets
 -- allowUnauthenticatedAccess to false.
@@ -557,11 +558,15 @@ function Util:verify_room(session, room_address)
         return false, 'room-does-not-exist', 'Room does not exist';
     end
 
-    if self.allowEmptyToken and session.auth_token == nil then
+    if session.auth_token == nil then
+        -- A room that needs authentication refuses a session without a token, also when the room claim
+        -- is optional or the domain check is off.
         if room_instance._data.allowUnauthenticatedAccess == false then
             return false, 'authentication-required', 'Authentication required';
         end
-        return true;
+        if self.allowEmptyToken then
+            return true;
+        end
     end
 
     local auth_room_is_pattern = is_regex_room_claim(session.jitsi_meet_context_room);

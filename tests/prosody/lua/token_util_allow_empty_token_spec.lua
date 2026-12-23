@@ -215,6 +215,49 @@ describe('token/util empty token', function()
         end)
     end)
 
+    -- A session without a token has no room claim. When the host makes the room claim optional, or turns
+    -- the domain check off, verify_room lets such a session join. A room that needs authentication
+    -- (allowUnauthenticatedAccess = false) must still refuse it.
+    for _, case in ipairs({
+        { name = 'the room claim is optional', option = 'asap_require_room_claim' },
+        { name = 'the domain check is off', option = 'enable_domain_verification' },
+    }) do
+        describe('by default, when ' .. case.name, function()
+            before_each(function()
+                options[case.option] = false
+            end)
+
+            after_each(function()
+                options[case.option] = nil
+            end)
+
+            it('refuses a session without a token for a room that needs authentication', function()
+                rooms[ROOM_JID]._data.allowUnauthenticatedAccess = false
+
+                local ok, err = new_util():verify_room({}, ROOM_JID)
+
+                assert.is_false(ok)
+                assert.are.equal('authentication-required', err)
+            end)
+
+            it('lets a session without a token join a room that does not set the access', function()
+                assert.is_true(new_util():verify_room({}, ROOM_JID))
+            end)
+
+            it('lets a session without a token join a room that allows unauthenticated access', function()
+                rooms[ROOM_JID]._data.allowUnauthenticatedAccess = true
+
+                assert.is_true(new_util():verify_room({}, ROOM_JID))
+            end)
+
+            it('lets a session with a token and no room claim join a room that needs authentication', function()
+                rooms[ROOM_JID]._data.allowUnauthenticatedAccess = false
+
+                assert.is_true(new_util():verify_room({ auth_token = 'token' }, ROOM_JID))
+            end)
+        end)
+    end
+
     describe('after set_allow_empty_token(false)', function()
         it('refuses a session without a token and logs nothing', function()
             local token_util = new_util()
