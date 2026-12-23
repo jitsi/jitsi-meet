@@ -207,7 +207,7 @@ MiddlewareRegistry.register((store: IStore) => (next: Function) => (action: AnyA
         if (isModerator && !disableReactionsModeration) {
             customActions.push('notify.reactionSoundsForAll');
             customFunctions.push(() => batch(() => {
-                dispatch(setStartReactionsMuted(true));
+                dispatch(setStartReactionsMuted(true, true));
                 dispatch(updateSettings({ soundsReactions: false }));
             }));
         }
