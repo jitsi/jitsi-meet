@@ -155,7 +155,10 @@ export function invite(
                             ({ type }) => ![ INVITE_TYPES.USER, INVITE_TYPES.EMAIL, INVITE_TYPES.ROOM ].includes(type));
                 })
                 .catch(error => {
-                    dispatch(setCalleeInfoVisible(false));
+                    if (getState()['features/invite'].calleeInfoVisible) {
+                        dispatch(setCalleeInfoVisible(false));
+                    }
+
                     logger.error('Error inviting people:', error);
                 });
 
@@ -193,10 +196,8 @@ export function invite(
                 invitesLeftToSend
                     = invitesLeftToSend.filter(({ type }) => type !== INVITE_TYPES.SIP);
             })
-            .catch((error: Error) => {
-                dispatch(setCalleeInfoVisible(false));
-                logger.error('Error inviting SIP endpoints:', error);
-            });
+            .catch((error: Error) =>
+                logger.error('Error inviting SIP endpoints:', error));
 
             allInvitePromises.push(sipInvitePromise);
         } else {

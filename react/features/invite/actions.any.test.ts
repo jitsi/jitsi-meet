@@ -57,7 +57,7 @@ const conference = {
     options: { name: 'room' }
 };
 
-const run = (invitees: any[]) => {
+const run = (invitees: any[], calleeInfoVisible = false) => {
     const dispatch = vi.fn();
     const getState = () => ({
         'features/base/conference': {
@@ -70,7 +70,7 @@ const run = (invitees: any[]) => {
         },
         'features/base/connection': { locationURL: new URL('https://meet.example.com/room') },
         'features/base/jwt': { jwt: 'jwt' },
-        'features/invite': { calleeInfoVisible: false }
+        'features/invite': { calleeInfoVisible }
     });
 
     return {
@@ -102,19 +102,28 @@ describe('invite action', () => {
 
         await expect(result).resolves.toEqual([ sip ]);
         expect(mocks.loggerError).toHaveBeenCalled();
-        expect(dispatch).toHaveBeenCalledWith({
-            type: SET_CALLEE_INFO_VISIBLE,
-            calleeInfoVisible: false,
-            initialCalleeInfo: undefined
-        });
+        expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: SET_CALLEE_INFO_VISIBLE }));
     });
 
     it('keeps the users when the invite service rejects', async () => {
         mocks.invitePeopleAndChatRooms.mockRejectedValue(new Error('status 500'));
         mocks.inviteSipEndpoints.mockResolvedValue({ ok: true });
 
-        const { result } = run([ user, sip ]);
+        const { dispatch, result } = run([ user, sip ]);
 
         await expect(result).resolves.toEqual([ user ]);
+        expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: SET_CALLEE_INFO_VISIBLE }));
+    });
+
+    it('hides visible callee info when the invite service rejects', async () => {
+        mocks.invitePeopleAndChatRooms.mockRejectedValue(new Error('status 500'));
+
+        const { dispatch, result } = run([ user ], true);
+
+        await expect(result).resolves.toEqual([ user ]);
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+            type: SET_CALLEE_INFO_VISIBLE,
+            calleeInfoVisible: false
+        }));
     });
 });
