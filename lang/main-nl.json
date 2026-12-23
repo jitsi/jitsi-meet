@@ -161,9 +161,12 @@
         "addMeetingURL": "Een link naar een vergadering toevoegen",
         "confirmAddLink": "Wilt u een Jitsi-link aan deze afspraak toevoegen?",
         "error": {
+            "addMeetingURLFailed": "Kan geen vergaderlink toevoegen aan deze gebeurtenis. Controleer uw agendamachtigingen en probeer het opnieuw.",
             "appConfiguration": "De agenda-integratie is niet juist ingesteld.",
+            "eventNotFound": "Dit agenda-item bestaat niet meer.",
             "generic": "Er is een fout opgetreden. Controleer uw agenda-instellingen of vernieuw de agenda.",
-            "notSignedIn": "Er is een fout opgetreden tijdens de authenticering voor het zien van agenda-afspraken. Controleer uw agenda-instellingen en probeer u opnieuw aan te melden."
+            "notSignedIn": "Er is een fout opgetreden tijdens de authenticering voor het zien van agenda-afspraken. Controleer uw agenda-instellingen en probeer u opnieuw aan te melden.",
+            "popupBlocked": "De aanmeldingspop-up van Microsoft werd geblokkeerd. Sta pop-ups voor deze site toe en probeer het opnieuw."
         },
         "join": "Deelnemen",
         "joinTooltip": "Deelnemen aan de vergadering",
@@ -212,8 +215,8 @@
         "messageCopied": "Bericht gekopieerd",
         "messageTo": "Privébericht aan {{recipient}}",
         "messagebox": "Typ een bericht",
-        "moderateMessageReason": "Reason (optional)",
-        "moderateMessageTitle": "Delete this message?",
+        "moderateMessageReason": "Reden (optioneel)",
+        "moderateMessageTitle": "Dit bericht verwijderen?",
         "moderatedMessage": "Verwijderd door een moderator.",
         "moderationReason": "Reden: {{reason}}",
         "newMessages": "Nieuwe berichten",
@@ -737,7 +740,8 @@
         "uploadDisabled": "Bestanden uploaden is niet toegestaan. Vraag een moderator om toestemming voor die handeling.",
         "uploadFailedDescription": "Probeer het nog eens.",
         "uploadFailedTitle": "Upload is mislukt",
-        "uploadFile": "Bestand delen"
+        "uploadFile": "Bestand delen",
+        "uploadFileFailedTitle": "Upload van '{{ fileName }}' is mislukt"
     },
     "filmstrip": {
         "accessibilityLabel": {
@@ -1340,7 +1344,9 @@
             }
         },
         "copyAndShare": "Link naar vergadering kopiëren & delen",
-        "devicesError": "Failed to access your microphone and camera",
+        "countryCode": "Landcode +{{dialCode}}",
+        "countryList": "Landenlijst",
+        "devicesError": "Geen toegang tot uw microfoon en camera",
         "dialInMeeting": "Inbellen naar de vergadering",
         "dialInPin": "Inbellen naar de vergadering en pincode invoeren:",
         "dialing": "Inbellen",
@@ -1511,7 +1517,7 @@
     "security": {
         "about": "U kunt een $t(lockRoomPassword) toevoegen aan uw vergadering. Deelnemers moeten het $t(lockRoomPassword) opgeven voordat zij aan de vergadering mogen deelnemen.",
         "aboutReadOnly": "Moderators kunnen een $t(lockRoomPassword) toevoegen aan de vergadering. Deelnemers moeten het $t(lockRoomPassword) opgeven voordat zij aan de vergadering mogen deelnemen.",
-        "insecureRoomNameLabel": "Unsafe room name",
+        "insecureRoomNameLabel": "Onveilige kamernaam",
         "insecureRoomNameWarningNative": "De kamernaam is onveilig. Ongewenste deelnemers kunnen deelnemen aan uw vergadering. {{recommendAction}} Lees meer over het beveiligen van uw vergadering",
         "insecureRoomNameWarningWeb": "De kamernaam is onveilig. Ongewenste deelnemers kunnen deelnemen aan uw vergadering. {{recommendAction}} Lees <0>hier</0> meer over het beveiligen van uw vergadering.",
         "title": "Beveiligingsopties",
@@ -2014,6 +2020,7 @@
             "title": "Deelnemen aan vergadering",
             "wishToSpeak": "Als u wilt spreken, steek dan hieronder uw hand op en wacht op goedkeuring van de moderator."
         },
+        "labelAccessibilityText": "Aantal toeschouwers",
         "labelTooltip": "Aantal toeschouwers: {{count}}",
         "notification": {
             "demoteDescription": "Hierheen gestuurd door {{actor}}, steek uw hand op om deel te nemen",
