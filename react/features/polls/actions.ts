@@ -58,18 +58,21 @@ export const setVoteChanging = (pollId: string, value: boolean) => {
  *
  * @param {IPoll} poll - The incoming Poll object.
  * @param {boolean} notify - Whether to send or not a notification.
+ * @param {boolean} unread - Whether the poll counts as unread, i.e. the Polls pane was not visible when it arrived.
  * @returns {{
  *     type: RECEIVE_POLL,
  *     pollId: string,
  *     poll: IPoll,
- *     notify: boolean
+ *     notify: boolean,
+ *     unread: boolean
  * }}
  */
-export const receivePoll = (poll: IPoll, notify: boolean) => {
+export const receivePoll = (poll: IPoll, notify: boolean, unread: boolean) => {
     return {
         type: RECEIVE_POLL,
         poll,
-        notify
+        notify,
+        unread
     };
 };
 

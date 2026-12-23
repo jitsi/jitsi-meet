@@ -1,4 +1,4 @@
-import { IStore } from '../app/types';
+import { IReduxState, IStore } from '../app/types';
 import { getCurrentConference } from '../base/conference/functions';
 import { JitsiConferenceEvents } from '../base/lib-jitsi-meet';
 import { getParticipantById, getParticipantDisplayName } from '../base/participants/functions';
@@ -37,6 +37,18 @@ function _sanitizeAnswers(answers: any): Array<IAnswerData> {
         name: String(answer?.name ?? ''),
         voters: Array.isArray(answer?.voters) ? answer.voters : undefined
     }));
+}
+
+/**
+ * Whether the Polls pane is on screen, i.e. the chat panel is open on the Polls tab.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {boolean}
+ */
+function _isPollsPaneVisible(state: IReduxState): boolean {
+    const { focusedTab, isOpen } = state['features/chat'];
+
+    return isOpen && focusedTab === ChatTabs.POLLS;
 }
 
 const registeredConferences = new WeakSet<object>();
@@ -95,11 +107,8 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             break;
         }
 
-        const isChatOpen: boolean = state['features/chat'].isOpen;
-        const isPollsTabFocused: boolean = state['features/chat'].focusedTab === ChatTabs.POLLS;
-
         // Finally, we notify user they received a new poll if their pane is not opened
-        if (action.notify && (!isChatOpen || !isPollsTabFocused)) {
+        if (action.notify && !_isPollsPaneVisible(state)) {
             dispatch(playSound(INCOMING_MSG_SOUND_ID));
         }
         break;
@@ -138,7 +147,8 @@ function _handleReceivedPollsData(data: any, dispatch: IStore['dispatch'], getSt
         pollId
     };
 
-    dispatch(receivePoll(poll, !history));
+    // A poll that arrives while the Polls pane is on screen has been seen, so it is not unread.
+    dispatch(receivePoll(poll, !history, !_isPollsPaneVisible(getState())));
 
     if (!history) {
         dispatch(showNotification({
