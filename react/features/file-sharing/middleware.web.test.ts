@@ -415,4 +415,41 @@ describe('file-sharing middleware chat messages', () => {
         expect(getUnreadCount(store.getState())).toBe(2);
         expect(notifyChatUpdated).toHaveBeenLastCalledWith(2, true);
     });
+
+    it('counts a file which is delivered twice once, and drops it when it is removed', () => {
+        const { conference, store } = createStoreForFiles({});
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(1);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, 'file-1');
+
+        expect(store.getState()['features/chat']).toMatchObject({ unreadFileIds: [], unreadFilesCount: 0 });
+    });
+
+    it('does not count a live delivery of a file which the list already had', () => {
+        const { conference, store } = createStoreForFiles({});
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-1': createFile() });
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(1);
+    });
+
+    it('stops counting a file which a new list no longer has', () => {
+        const { conference, store } = createStoreForFiles({});
+        const kept = createFile({ fileId: 'file-2' });
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, {
+            'file-1': createFile(),
+            'file-2': kept
+        });
+        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-2': kept });
+
+        expect(store.getState()['features/chat']).toMatchObject({ unreadFileIds: [ 'file-2' ], unreadFilesCount: 1 });
+    });
 });

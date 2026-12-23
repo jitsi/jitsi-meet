@@ -570,14 +570,22 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         // The file sharing component sends the list on every room join
         // (for example, a breakout room move), when the panel can already
         // be open on Files.
-        if (isFileSharingTabVisible(state) || !action.newRemoteFilesCount) {
+        const added = isFileSharingTabVisible(state) ? 0 : action.newRemoteFilesCount ?? 0;
+
+        // The list replaces the old one, so a file missing from it has nothing left to see.
+        const gone = action.files ? state.unreadFileIds.filter(id => !(id in action.files)) : [];
+
+        if (!added && !gone.length) {
             return state;
         }
 
         return {
             ...state,
-            unreadFileIds: [ ...state.unreadFileIds, ...action.newRemoteFileIds ?? [] ],
-            unreadFilesCount: state.unreadFilesCount + action.newRemoteFilesCount
+            unreadFileIds: [
+                ...state.unreadFileIds.filter(id => !gone.includes(id)),
+                ...added ? action.newRemoteFileIds ?? [] : []
+            ],
+            unreadFilesCount: Math.max(state.unreadFilesCount - gone.length, 0) + added
         };
     }
 

@@ -41,7 +41,11 @@ StateListenerRegistry.register(
                 const state = getState();
                 const localParticipant = getLocalParticipant(state);
                 const isRemoteFile = file.authorParticipantId !== localParticipant?.id;
-                const shouldIncrementUnread = isRemoteFile && !isFileSharingTabVisible(state['features/chat']);
+
+                // A file which is already listed can be delivered again, and counts only once.
+                const shouldIncrementUnread = isRemoteFile
+                    && !state['features/file-sharing'].files.has(file.fileId)
+                    && !isFileSharingTabVisible(state['features/chat']);
 
                 dispatch(addFile(file, shouldIncrementUnread));
 
