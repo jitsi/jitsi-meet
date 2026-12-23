@@ -181,11 +181,7 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
      * @inheritdoc
      */
     override componentDidUpdate(_prevProps: IProps, prevState: State) {
-        const { isCalling, showDialIn, showDialOut } = this.state;
-
-        if (isCalling !== prevState.isCalling
-                || showDialIn !== prevState.showDialIn
-                || showDialOut !== prevState.showDialOut) {
+        if (prevState !== this.state) {
             this._contentRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
         }
     }

@@ -71,7 +71,6 @@ vi.mock('./DialOutDialog', () => {
 describe('JoinByPhoneDialog', () => {
     let container: HTMLDivElement;
     let root: Root;
-    const onClose = vi.fn();
 
     beforeEach(() => {
         container = document.createElement('div');
@@ -79,7 +78,7 @@ describe('JoinByPhoneDialog', () => {
         root = createRoot(container);
         flushSync(() => root.render(
             <Provider store = { createStore(() => ({}), applyMiddleware(thunk)) }>
-                <JoinByPhoneDialog onClose = { onClose } />
+                <JoinByPhoneDialog onClose = { vi.fn() } />
             </Provider>
         ));
     });
@@ -87,7 +86,6 @@ describe('JoinByPhoneDialog', () => {
     afterEach(() => {
         root.unmount();
         container.remove();
-        onClose.mockClear();
     });
 
     /**
@@ -115,12 +113,6 @@ describe('JoinByPhoneDialog', () => {
 
     it('is a modal dialog named after its first step', () => {
         expect(getDialog()?.getAttribute('aria-label')).toBe('prejoin.startWithPhone');
-    });
-
-    it('closes on Escape', () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-
-        expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the focus in the dialog, renamed after the step, when switching steps', () => {

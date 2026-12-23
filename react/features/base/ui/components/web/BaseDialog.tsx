@@ -1,4 +1,4 @@
-import React, { ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { FocusOn } from 'react-focus-on';
 import { useTranslation } from 'react-i18next';
 import { keyframes } from 'tss-react';
@@ -168,16 +168,10 @@ const BaseDialog = ({
     // Otherwise remember the focused element itself: content which focuses itself when it mounts does so before the
     // focus lock is activated, and the lock would take it for the opener.
     const [ returnTarget ] = useState(() => getPopoverTrigger(document.activeElement) ?? document.activeElement);
-    const dialogRef = useRef<HTMLDivElement | null>(null);
-
-    // Keep the element when the dialog unmounts, as the focus is returned after the refs are cleared.
-    const setDialogRef = useCallback((element: HTMLDivElement | null) => {
-        dialogRef.current = element ?? dialogRef.current;
-    }, []);
 
     const returnFocus = useCallback((opener: Element) => {
         // The focus lock may get activated only after the popover has closed, in which case it saw the body as focused.
-        if (opener.isConnected && opener !== document.body && !dialogRef.current?.contains(opener)) {
+        if (opener.isConnected && opener !== document.body && !opener.closest('[role="dialog"]')) {
             // If we return the focus to an element outside the viewport the page will scroll to
             // this element which in our case is undesirable and the element is outside of the
             // viewport on purpose (to be hidden). For example if we return the focus to the toolbox
@@ -232,7 +226,6 @@ const BaseDialog = ({
                     aria-modal = { true }
                     className = { cx(classes.modal, isUnmounting && 'unmount', size, className) }
                     data-autofocus = { true }
-                    ref = { setDialogRef }
                     role = 'dialog'
                     tabIndex = { -1 }>
                     {children}

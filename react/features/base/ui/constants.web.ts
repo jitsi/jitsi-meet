@@ -130,13 +130,6 @@ export const commonStyles = (theme: Theme) => {
         },
 
         '.prejoin-dialog': {
-            backgroundColor: theme.palette.prejoinDialogBackground,
-            boxShadow: '0px 2px 20px rgba(0, 0, 0, 0.5)',
-            borderRadius: theme.shape.borderRadius,
-            color: '#fff',
-            height: '400px',
-            width: '375px',
-
             '.prejoin-dialog-label': {
                 fontSize: '1rem',
                 lineHeight: '1.5rem'
@@ -199,7 +192,7 @@ export const commonStyles = (theme: Theme) => {
             },
 
             '.prejoin-dialog-delimiter-txt': {
-                background: theme.palette.prejoinDialogBackground,
+                background: theme.palette.dialogBackground,
                 color: theme.palette.prejoinDialogDelimiterText,
                 fontSize: '0.75rem',
                 textTransform: 'uppercase' as const,
