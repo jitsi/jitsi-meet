@@ -478,13 +478,17 @@ const Prejoin = ({
     };
 
     /**
-     * Handle keypress on input.
+     * Handle keydown on input.
      *
      * @param {KeyboardEvent} e - Keyboard event.
      * @returns {void}
      */
-    const onInputKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') {
+    const onInputKeyDown = (e: React.KeyboardEvent) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) {
+            return;
+        }
+
+        if (e.key === 'Enter' && !e.repeat) {
             logger.info('Dispatching join conference on Enter key press from the prejoin screen.');
             join();
         }
@@ -521,7 +525,7 @@ const Prejoin = ({
                     error = { showErrorOnField }
                     id = 'premeeting-name-input'
                     onChange = { setName }
-                    onKeyPress = { joinDisabled ? undefined : onInputKeyPress }
+                    onKeyDown = { joinDisabled ? undefined : onInputKeyDown }
                     placeholder = { t('dialog.enterDisplayName') }
                     readOnly = { readOnlyName }
                     required = { displayNameRequired }
