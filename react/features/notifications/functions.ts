@@ -9,7 +9,7 @@ const EMPTY_NOTIFICATIONS = Object.freeze([]);
  * Returns the visible queue, keeping the same reference while there is nothing to display.
  *
  * @param {IReduxState} state - Redux state.
- * @returns {Array}
+ * @returns {ReadonlyArray} The visible queue. Do not change it: the empty list is shared and frozen.
  */
 export function getVisibleNotifications(state: IReduxState) {
     return areThereNotifications(state) ? state['features/notifications'].notifications : EMPTY_NOTIFICATIONS;
