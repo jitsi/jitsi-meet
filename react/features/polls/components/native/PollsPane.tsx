@@ -1,6 +1,6 @@
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import React, { useCallback, useEffect } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 import { IReduxState } from '../../../app/types';
 import JitsiScreen from '../../../base/modal/components/JitsiScreen';
@@ -10,6 +10,7 @@ import { BUTTON_TYPES } from '../../../base/ui/constants.native';
 import { ChatTabs } from '../../../chat/constants';
 import { TabBarLabelCounter }
     from '../../../mobile/navigation/components/TabBarLabelCounter';
+import { resetUnreadPollsCount } from '../../actions';
 import {
     default as AbstractPollsPane,
     type AbstractProps
@@ -24,6 +25,16 @@ const PollsPane = (props: AbstractProps) => {
     const navigation = useNavigation();
     const isPollsTabFocused = useSelector((state: IReduxState) => state['features/chat'].focusedTab === ChatTabs.POLLS);
     const { unreadPollsCount } = useSelector((state: IReduxState) => state['features/polls']);
+    const dispatch = useDispatch();
+    const isFocused = useIsFocused();
+
+    // On mobile the chat screen is not marked open while this tab is on screen, so polls that arrive here are
+    // counted as unread. They have been seen, so clear them when the tab loses focus or a poll arrives while focused.
+    useEffect(() => () => {
+        if (isFocused) {
+            dispatch(resetUnreadPollsCount());
+        }
+    }, [ isFocused, unreadPollsCount ]);
 
     useEffect(() => {
         const activeUnreadPollsNr = !isPollsTabFocused && unreadPollsCount > 0;

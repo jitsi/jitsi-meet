@@ -55,6 +55,7 @@ import {
     isFileMessage,
     isFileSharingTabVisible,
     isGroupChatRestricted,
+    isPollsTabVisible,
     isSendGroupChatDisabled,
     isSendPrivateChatDisabled,
     isVisitorChatParticipant,
@@ -387,6 +388,14 @@ describe('Chat Functions Unit Tests', () => {
             expect(isFileSharingTabVisible({ focusedTab: ChatTabs.FILE_SHARING, isOpen: false })).toBe(false);
             expect(isFileSharingTabVisible({ focusedTab: ChatTabs.CHAT, isOpen: true })).toBe(false);
             expect(isFileSharingTabVisible({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true })).toBe(true);
+        });
+    });
+
+    describe('isPollsTabVisible', () => {
+        it('is true only when the panel is open on the Polls tab', () => {
+            expect(isPollsTabVisible({ focusedTab: ChatTabs.POLLS, isOpen: false })).toBe(false);
+            expect(isPollsTabVisible({ focusedTab: ChatTabs.CHAT, isOpen: true })).toBe(false);
+            expect(isPollsTabVisible({ focusedTab: ChatTabs.POLLS, isOpen: true })).toBe(true);
         });
     });
 
