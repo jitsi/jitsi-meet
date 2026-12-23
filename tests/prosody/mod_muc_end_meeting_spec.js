@@ -94,6 +94,49 @@ describe('mod_muc_end_meeting', () => {
 
     });
 
+    // ── Room claim ───────────────────────────────────────────────────────────
+    //
+    // The option muc_end_meeting_room_claim is not set in the test config, so the
+    // default ("ignore") applies: the value of the room claim is not compared to
+    // the requested room.  The modes "log" and "enforce" are covered by the busted
+    // spec lua/mod_muc_end_meeting_spec.lua.
+
+    describe('room claim (default mode)', () => {
+
+        it('returns 200 for a token with a room claim for another room', async () => {
+            const { roomJid, clients } = await createRoom();
+
+            try {
+                const token = mintSystemToken({ room: 'some-other-room' });
+                const { status } = await endMeeting(roomJid, token);
+
+                assert.strictEqual(status, 200);
+            } finally {
+                await disconnectAll(clients);
+            }
+        });
+
+        it('returns 401 for a token with no room claim', async () => {
+            // The main virtual host requires the room claim (asap_require_room_claim
+            // is true by default), so the token util refuses the token.
+            const { roomJid, clients } = await createRoom();
+
+            try {
+                const token = mintSystemToken({ room: undefined });
+                const { status } = await endMeeting(roomJid, token);
+
+                assert.strictEqual(status, 401);
+
+                const after = await getRoomState(roomJid);
+
+                assert.ok(after, 'room must still exist');
+            } finally {
+                await disconnectAll(clients);
+            }
+        });
+
+    });
+
     // ── Parameter validation ─────────────────────────────────────────────────
 
     describe('parameter validation', () => {

@@ -121,6 +121,7 @@
     "bandwidthSettings": {
         "assumedBandwidthBps": "z.B. 10000000 für 10 Mbps",
         "assumedBandwidthBpsWarning": "Höhere Werte können zu Netzwerk-Problemen führen.",
+        "assumedBandwidthInfo": "Geschätzte Bandbreiteninformation anzeigen",
         "customValue": "spezifischer Wert",
         "customValueEffect": "setzt den Wert in bps",
         "leaveEmpty": "leer lassen",
@@ -233,6 +234,7 @@
             "titleWithPollsAndCCAndFileSharing": "Geben Sie einen Alias zum Chatten, für Umfragen, Untertitel und Dateien ein"
         },
         "noMessagesMessage": "Es gibt noch keine Nachricht in dieser Konferenz. Starten Sie hier eine Unterhaltung!",
+        "openEmojiPicker": "Emoji-Auswahl öffnen",
         "privateMessage": "Private Nachricht",
         "privateNotice": "Private Nachricht an {{recipient}}",
         "reactions": {
@@ -456,7 +458,7 @@
         "copied": "Kopiert",
         "copy": "Kopieren",
         "currentLinks": "Aktuelle Verknüpfungen",
-        "demoteParticipantDialog": "Sind Sie sicher, dass Sie diese Person zu den Gästen verschieben möchten?",
+        "demoteParticipantDialog": "Sind Sie sicher, dass Sie diese Person zu den Gästen verschieben möchten? Weitere Personen können auch als Gast teilnehmen und ihre Hand heben, um an der Konferenz teilzunehmen.",
         "demoteParticipantTitle": "Zu Gästen verschieben",
         "dismiss": "OK",
         "dismissAll": "Alle verwerfen",
@@ -582,6 +584,7 @@
         "remoteControlStopMessage": "Die Fernsteuerung wurde beendet!",
         "remoteControlTitle": "Fernsteuerung",
         "remoteUserControls": "Remote Benutzersteuerung von {{username}}",
+        "removeItem": "Entferne {{name}}",
         "removePassword": "$t(lockRoomPassword) entfernen",
         "removeSharedVideoMsg": "Sind Sie sicher, dass Sie das geteilte Video entfernen möchten?",
         "removeSharedVideoTitle": "Freigegebenes Video entfernen",
@@ -652,6 +655,7 @@
         "streamKey": "Streamschlüssel",
         "suggestedAccounts": "Vorgeschlagene Accounts",
         "suggestedDeals": "Vorgeschlagene Deals",
+        "suggestions": "Vorschläge",
         "thankYou": "Danke für die Verwendung von {{appName}}!",
         "token": "Token",
         "tokenAuthFailed": "Sie sind nicht berechtigt, dieser Konferenz beizutreten.",
@@ -706,9 +710,6 @@
         "title": "Diese Konferenz einbetten"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Ihre Auswahl: {{rating}}"
-        },
         "average": "Durchschnittlich",
         "bad": "Schlecht",
         "detailsLabel": "Sagen Sie uns mehr dazu.",
@@ -736,7 +737,8 @@
         "uploadDisabled": "Keine Berechtigung, Dateien hochzuladen. Bitte bei der Moderation anfragen.",
         "uploadFailedDescription": "Bitte versuchen Sie es erneut.",
         "uploadFailedTitle": "Dateiupload fehlgeschlagen",
-        "uploadFile": "Datei hochladen"
+        "uploadFile": "Datei hochladen",
+        "uploadFileFailedTitle": "Dateiupload von '{{ fileName }}' fehlgeschlagen"
     },
     "filmstrip": {
         "accessibilityLabel": {
@@ -960,6 +962,82 @@
         "lowBandwidthMode": "Geringe Bandbreite"
     },
     "me": "ich",
+    "mediaPermissions": {
+        "allowAudio": "Mikrofon erlauben",
+        "allowBoth": "Mikrofon und Kamera erlauben",
+        "allowVideo": "Kamera erlauben",
+        "blocked": {
+            "autoContinue": "Es geht automatisch weiter, sobald der Zugriff gewährt wurde.",
+            "browserChromium": {
+                "pill": "In Ihrem Browser blockiert",
+                "step1": "Das Webseiten-Einstellungs-Symbol in der Adressleiste anklicken und {{device}} für {{domain}} erlauben.",
+                "title": "Ihr Browser blockiert Ihr(e) {{device}}"
+            },
+            "browserFirefox": {
+                "pill": "In Firefox blockiert",
+                "step1": "Das durchgestrichene {{device}}-Symbol in der Adressleiste anklicken und die Blockierung entfernen.",
+                "step1Both": "Die durchgestrichenen Mikrofon- und Kamera-Symbole in der Adressleiste anklicken und die Blockierungen entfernen.",
+                "title": "Firefox blockiert Ihr(e) {{device}}"
+            },
+            "browserSafari": {
+                "allow": "Erlauben",
+                "askWarning": "\"Fragen\" zeigt die Abfrage nicht erneut.",
+                "menuSafari": "Safari",
+                "menuSiteSettings": "Einstellungen für {{domain}}…",
+                "pill": "In Safari blockiert",
+                "step1": "Wählen Sie in der Menüleiste:",
+                "step2": "Setzen sie die Einstellungen für Kamera und Mikrofon auf \"Erlauben\".",
+                "title": "Safari blockiert Ihr(e) {{device}}"
+            },
+            "captureElement": "Den Button unten auswählen, um es für {{domain}} zu erlauben.",
+            "embedded": "Diese Konferenz ist in einer anderen Seite eingebettet, daher für {{domain}} erlauben.",
+            "osMac": {
+                "pill": "Von macOS blockiert",
+                "privacy": "Datenschutz & Sicherheit",
+                "step1": "Systemeinstellungen öffnen, dann zu:",
+                "step2": "{{app}} erlauben.",
+                "step2Generic": "Ihren Browser erlauben.",
+                "step3": "macOS wird Sie auffordern, {{browser}} zu beenden und erneut zu öffnen. Nehmen Sie an der Konferenz teil, nachdem {{browser}} erneut öffnet.",
+                "step3Generic": "macOS wird Sie auffordern, Ihren Browser zu beenden und erneut zu öffnen. Nehmen Sie an der Konferenz teil, nachdem sich Ihr Browser erneut öffnet.",
+                "title": "Ihr Mac blockiert {{browser}} dabei, auf Ihr(e) {{device}} zuzugreifen",
+                "titleGeneric": "Ihr Mac blockiert Ihren Browser dabei, auf Ihr(e) {{device}} zuzugreifen"
+            },
+            "osOther": {
+                "pill": "Vom System blockiert",
+                "step1": "Erlauben Sie in den Systemeinstellungen Ihrem Browser auf Ihr(e) {{device}} zuzugreifen.",
+                "title": "Ihr Betriebssystem blockiert Ihr(e) {{device}}"
+            },
+            "osWindows": {
+                "desktopApps": "Erlauben Sie Desktopanwendungen, Ihr(e) {{device}} zu nutzen"
+            },
+            "policy": {
+                "description": "Die Webseiteneinstellungen erlauben den Zugriff nicht. Fragen Sie den Webseiten-Administrator, Mikrofon und Kamera zu erlauben.",
+                "descriptionEmbedded": "Nur diese Seite kann den Zugriff erlauben. Fragen Sie den Webseiten-Administrator, Mikrofon und Kamera zu erlauben.",
+                "pill": "Durch Seite blockiert",
+                "title": "Diese Seite blockiert Ihr(e) {{device}}",
+                "titleEmbedded": "Die Seite, in die diese Konferenz eingebettet ist, blockiert Ihr(e) {{device}}"
+            },
+            "tryAgainStep": "\"Nochmal versuchen\" auswählen."
+        },
+        "continueWithoutAudio": "Ohne Mikrofon fortfahren",
+        "continueWithoutBoth": "Ohne Mikrofon und Kamera fortfahren",
+        "continueWithoutVideo": "Ohne Kamera fortfahren",
+        "deviceAudio": "Mikrofon",
+        "deviceBoth": "Mikrofon und Kamera",
+        "deviceVideo": "Kamera",
+        "notNow": "Nicht jetzt",
+        "openSystemSettings": "Sytemeinstellungen öffnen",
+        "openWindowsSettings": "Windows-Einstellungen öffnen",
+        "paneAudio": "Mikrofon",
+        "paneVideo": "Kamera",
+        "promptDescriptionAudio": "Ihr Browser wird Sie nach Zugriff auf Ihr Mikrofon fragen. Sie können es jederzeit abschalten.",
+        "promptDescriptionBoth": "Ihr Browser wird Sie nach Zugriff auf Ihr Mikrofon und Ihre Kamera fragen. Sie können beide jederzeit abschalten.",
+        "promptDescriptionVideo": "Ihr Browser wird Sie nach Zugriff auf Ihre Kamera fragen. Sie können sie jederzeit abschalten.",
+        "promptTitleAudio": "Möchten Sie in der Konferenz sprechen?",
+        "promptTitleBoth": "Möchten Sie in der Konferenz sprechen und gesehen werden?",
+        "promptTitleVideo": "Möchten Sie in der Konferenz gesehen werden?",
+        "tryAgain": "Nochmal versuchen"
+    },
     "multiScreen": {
         "noParticipants": "Niemand anwesend",
         "openFailed": "Es ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
@@ -1242,7 +1320,24 @@
         "calling": "Rufaufbau",
         "configuringDevices": "Geräte werden eingerichtet …",
         "connectedWithAudioQ": "Sie sind mit Audio verbunden?",
+        "connection": {
+            "blocked": {
+                "description": "Der Konferenzserver konnte nicht erreicht werden. Eine Firewall, VPN oder Proxy blockiert sie eventuell. Versuchen Sie es in einem anderen Netzwerk oder fragen Sie um Hilfe.",
+                "descriptionComputer": "Der Ton Ihres Computers verbindet sich nicht. Ton via Telefon ist vermutlich zuverlässiger.",
+                "title": "Ihr Netzwerk blockiert eventuell Konferenzen"
+            },
+            "checkAgain": "Nochmals versuchen",
+            "checking": "Überprüfe…",
+            "helpLink": "Netzwerktest durchführen",
+            "udpBlocked": {
+                "description": "Schnelle Netzwerkverbindungen, die normalerweise für Video und Ton genutzt werden, werden blockiert. Falls Sie Probleme haben, an der Konferenz teilzunehmen, versuchen Sie ein anderes Netzwerk oder schalten Ihr VPN ab.",
+                "title": "Ihr Netzwerk beeinflusst die Qualität"
+            }
+        },
         "copyAndShare": "Konferenzlink kopieren & teilen",
+        "countryCode": "Ländervorwahl +{{dialCode}}",
+        "countryList": "Länderliste",
+        "devicesError": "Zugriff auf Mikrofon und Kamera fehlgeschlagen",
         "dialInMeeting": "Telefoneinwahl",
         "dialInPin": "In die Konferenz einwählen und PIN eingeben:",
         "dialing": "Wählen",
@@ -1252,6 +1347,8 @@
         "errorDialOutFailed": "Anruf fehlgeschlagen. Bitte erneut versuchen",
         "errorDialOutStatus": "Fehler beim Abrufen des Anrufstatus",
         "errorMissingName": "Bitte geben Sie Ihren Namen ein, um der Konferenz beizutreten",
+        "errorNoCameraPermission": "Sie müssen den Zugriff auf Ihre Kamera erlauben",
+        "errorNoMicPermission": "Sie müssen den Zugriff auf Ihr Mikrofon erlauben",
         "errorNoPermissions": "Sie müssen den Zugriff auf Mikrofon und Kamera erlauben",
         "errorStatusCode": "Anruf fehlgeschlagen. Statuscode: {{status}}",
         "errorValidation": "Nummerverifikation fehlgeschlagen",
@@ -1267,6 +1364,30 @@
         "linkCopied": "Link in die Zwischenablage kopiert",
         "lookGood": "Alles scheint zu funktionieren",
         "or": "oder",
+        "phoneAudio": {
+            "callFailed": "Die Konferenz kann Ihre Telefonnummer nicht anrufen",
+            "calling": "Ihre Telefonnummer wird angerufen",
+            "callingDescription": "Heben Sie ab, um an der Konferenz teilzunehmen.",
+            "description": "Der Ton der Konferenz wird über die Telefoneinwahl realisiert. Ihr Mikrofon und Lautsprecher am Computer werden nicht genutzt.",
+            "dialInDescription": "Rufen Sie diese Nummer an, geben dann die PIN ein, gefolgt von #.",
+            "dialInInstead": "Wählen Sie sich stattdessen über diese Telefonnummer und PIN ein.",
+            "dialInOption": "Einwählen",
+            "dialInTitle": "Über Telefon einwählen",
+            "joinDescription": "Der Ton der Konferenz wird über die Telefoneinwahl realisiert. Ihr Mikrofon und Lautsprecher am Computer werden nicht genutzt. Kamera und Chat werden über den Computer realisiert.",
+            "lateDescription": "Ton und Video konnten nicht erfolgreich verbunden werden. Sie können über Telefoneinwahl an der Konferenz teilnehmen.",
+            "mainRoom": "Ihre Telefoneinwahl ist noch im Hauptraum",
+            "mainRoomDescription": "Der Ton des Hauptraums wird übertragen, daher können Personen in diesem Raum Sie nicht hören.",
+            "notNow": "Nicht jetzt",
+            "number": "Telefonnummer",
+            "pin": "PIN",
+            "showNumber": "Telefonnummer anzeigen",
+            "switchDescription": "Der Ton der Konferenz wird über die Telefoneinwahl realisiert. Der Ton und Kamera wird nicht mehr über den Computer versucht, aber den Chat können Sie darüber noch verfolgen. Um Ton und Video über den Computer erneut zu versuchen, nehmen Sie nochmals an der Konferenz teil.",
+            "switchTitle": "Zur Telefoneinwahl wechseln",
+            "title": "Sie nutzen Telefoneinwahl",
+            "unavailable": "Telefoneinwahl ist in dieser Konferenz nicht verfügbar",
+            "unavailableDescription": "Mikrofon und Kamera des Computers werden nicht verwendet. Erneut an der Konferenz teilnehmen, um diese zu nutzen.",
+            "use": "Telefoneinwahl nutzen"
+        },
         "premeeting": "Vorschau",
         "proceedAnyway": "Trotzdem fortsetzen",
         "recordingWarning": "Diese Konferenz wird möglicherweise von anderen Personen aufgezeichnet",
@@ -1387,6 +1508,7 @@
     "security": {
         "about": "Sie können Ihre Konferenz mit einem $t(lockRoomPassword) sichern. Personen müssen das $t(lockRoomPassword) eingeben, bevor sie an der Konferenz teilnehmen dürfen.",
         "aboutReadOnly": "Mit Moderationsrechten kann die Konferenz mit einem $t(lockRoomPassword) gesichert werden. Personen müssen das $t(lockRoomPassword) eingeben, bevor sie an der Konferenz teilnehmen dürfen.",
+        "insecureRoomNameLabel": "Unsicherer Konferenzname",
         "insecureRoomNameWarningNative": "Der Raumname ist unsicher. Unerwünschte Personen könnten Ihrer Konferenz beitreten. {{recommendAction}} Erfahren Sie mehr über die Absicherung Ihrer Konferenz ",
         "insecureRoomNameWarningWeb": "Der Raumname ist unsicher. Unerwünschte Personen könnten Ihrer Konferenz beitreten {{recommendAction}} Erfahren Sie <0>hier</0> mehr über die Absicherung Ihrer Konferenz.",
         "title": "Sicherheitsoptionen",
@@ -1498,10 +1620,12 @@
         "fearful": "Ängstlich",
         "happy": "Fröhlich",
         "hours": "{{count}} Std.",
+        "labelAccessibilityText": "Anzahl der Personen",
         "labelTooltip": "Anzahl der Personen: {{count}}",
         "minutes": "{{count}} Min.",
         "name": "Name",
         "neutral": "Neutral",
+        "participantsList": "Anwesende",
         "sad": "Traurig",
         "search": "Suche",
         "searchDescription": "Tippen Sie um die Anwesendenliste zu filtern",
@@ -1708,6 +1832,7 @@
         "noAudioSignalDescSuggestion": "Wenn Sie das Gerät nicht absichtlich über die Systemeinstellungen oder die Hardware stummgeschaltet haben, sollten Sie einen Wechsel auf das vorgeschlagene Gerät in Erwägung ziehen.",
         "noAudioSignalDialInDesc": "Sie können sich auch über die Einwahlnummer einwählen:",
         "noAudioSignalDialInLinkDesc": "Einwahlnummern",
+        "noAudioSignalSwitchTo": "Zu {{deviceLabel}} wechseln",
         "noAudioSignalTitle": "Es kommt kein Signal von Ihrem Mikrofon!",
         "noiseSuppression": "Rauschunterdrückung",
         "noisyAudioInputDesc": "Es klingt, als ob Ihr Mikrofon Störgeräusche verursacht. Bitte überlegen Sie, ob Sie das Gerät stummschalten oder austauschen wollen.",
@@ -1835,12 +1960,14 @@
         "mirrorVideo": "Mein Video spiegeln",
         "moderator": "Moderation",
         "mute": "Person ist stummgeschaltet",
+        "muteForMe": "Für mich stummschalten",
         "muted": "Stummgeschaltet",
         "pinToStage": "Anheften",
         "remoteControl": "Fernsteuerung",
         "screenSharing": "Person teilt den Bildschirm",
         "show": "Im Vordergrund anzeigen",
         "showSelfView": "Eigene Ansicht anzeigen",
+        "unmuteForMe": "Stummschaltung für mich aufheben",
         "unpinFromStage": "Lösen",
         "verify": "Person verifizieren",
         "videoMuted": "Kamera ausgeschaltet",
@@ -1864,7 +1991,7 @@
         "image3": "Weißer leerer Raum",
         "image4": "Schwarze Stehlampe",
         "image5": "Berg",
-        "image6": "Wald ",
+        "image6": "Wald",
         "image7": "Sonnenaufgang",
         "none": "keiner",
         "oldestBackgroundRemoved": "Der älteste Hintergrund wurde gelöscht, um den Neuesten hinzuzufügen.",
@@ -1884,6 +2011,7 @@
             "title": "Der Konferenz beitreten",
             "wishToSpeak": "Wenn Sie sprechen möchten, heben Sie bitte unten Ihre Hand und warten Sie auf die Zustimmung der Moderation."
         },
+        "labelAccessibilityText": "Anzahl Gäste",
         "labelTooltip": "Anzahl Gäste: {{count}}",
         "notification": {
             "demoteDescription": "Hierhin verschoben von {{actor}}, bitte melden Sie sich um teilzunehmen",

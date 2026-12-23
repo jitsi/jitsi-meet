@@ -69,13 +69,13 @@ async function fetchWithAuth(url: string, jwt: string, options: RequestInit = {}
  * @param {string} url - The base URL for the meet-metrics API.
  * @param {string} jwt - The JWT needed for authentication.
  * @param {string} sessionId - The meeting session ID.
- * @returns {Promise<ISalesforceData>}
+ * @returns {Promise<ISalesforceData|null>}
  */
 export async function getSessionSalesforceData(
         url: string,
         jwt: string,
         sessionId: string
-): Promise<ISalesforceData> {
+): Promise<ISalesforceData | null> {
     const response = await fetchWithAuth(`${url}/api/sessions/crm`, jwt, {
         method: 'POST',
         body: JSON.stringify({ sessionIds: [ sessionId ] })

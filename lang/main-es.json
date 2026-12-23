@@ -623,9 +623,6 @@
         "title": "Insertar esta reunión"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Su elección: {{rating}}"
-        },
         "average": "Promedio",
         "bad": "Mala",
         "detailsLabel": "Cuéntenos más al respecto.",

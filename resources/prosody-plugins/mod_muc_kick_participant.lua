@@ -9,9 +9,17 @@
 --   public keys are served from prosody_password_public_key_repo_url. That
 --   option must be set; the private key must only be available to the calling
 --   services. A valid system token authorizes the caller for every room on
---   the deployment. It is intentionally not bound to a room: there is no
---   room claim / room ownership check, the calling service is responsible
---   for deciding which room it acts on.
+--   the deployment. In the default mode it is not bound to a room: the room
+--   claim must exist, but the module does not compare it with the room of the
+--   request. The calling service decides which room it acts on.
+--
+--   The options muc_kick_participant_room_claim ("ignore" by default, "log" or "enforce") and
+--   muc_kick_participant_allow_wildcard_room (true by default) let the module log or
+--   require the room claim of the token. They are described in
+--   token/room_claim.lib.lua, with the results and the counters. In "enforce"
+--   mode a request whose token has no room claim for the requested room is
+--   refused with 403. The claim is compared with the room name only: the
+--   tenant of the room and the "sub" claim are not compared.
 --
 -- HTTP module that exposes a PUT /kick-participant endpoint for removing a
 -- specific participant from a MUC room via an authenticated API call.
@@ -34,7 +42,8 @@
 -- Responses:
 --   200  Participant kicked.
 --   400  Missing or invalid parameters / wrong Content-Type.
---   403  Missing, malformed, or unverifiable token.
+--   403  Missing, malformed, or unverifiable token. Also, in "enforce" mode, a
+--        token whose room claim is not for the room.
 --   404  Room not found, or no matching participant found.
 --
 -- Copyright (C) 2023-present 8x8, Inc.
@@ -69,10 +78,17 @@ end
 
 token_util:set_asap_key_server(asapKeyServer);
 
+local room_claim = module:require "token/room_claim".new(module, {
+    option_prefix = "muc_kick_participant";
+    label = "kick-participant";
+    muc_domain_base = muc_domain_base;
+});
+
 --- Verifies the token
 -- @param token the token we received
 -- @param room_address the full room address jid
--- @return true if values are ok or false otherwise
+-- @return true and the session with the claims of the token if values are ok, or false and the message of the
+-- token util otherwise
 function verify_token(token, room_address)
 
     if token == nil then
@@ -85,10 +101,10 @@ function verify_token(token, room_address)
     local verified, reason, msg = token_util:process_and_verify_token(session);
     if not verified then
         module:log("warn", "not a valid token %s %s for %s", tostring(reason), tostring(msg), room_address);
-        return false;
+        return false, msg;
     end
 
-    return true;
+    return true, session;
 end
 
 
@@ -124,7 +140,13 @@ local function validate_and_get_room(request)
         token = token:sub(8,#token)
     end
 
-    if not verify_token(token, room_address) then
+    local verified, session_or_msg = verify_token(token, room_address);
+    if not verified then
+        room_claim:token_refused(session_or_msg, room_address, request);
+        return 403, nil;
+    end
+
+    if room_claim:check(session_or_msg, room_address, request) then
         return 403, nil;
     end
 
@@ -163,7 +185,9 @@ function handle_kick_participant (event)
     local error_code, room = validate_and_get_room(request);
 
     if error_code and error_code ~= 200 then
-        module:log("error", "Error validating %s", error_code);
+        -- validate_and_get_room already logs the cause at warn level, and
+        -- the caller gets the status code.
+        module:log("debug", "Error validating %s", error_code);
         return { status_code = error_code; }
     end
 

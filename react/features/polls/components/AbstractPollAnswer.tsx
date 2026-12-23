@@ -9,7 +9,7 @@ import { getParticipantDisplayName } from '../../base/participants/functions';
 import { useBoundSelector } from '../../base/util/hooks';
 import { showErrorNotification } from '../../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../../notifications/constants';
-import { registerVote, removePoll, setVoteChanging } from '../actions';
+import { registerVote, removePoll, restoreVote, setVoteChanging } from '../actions';
 import { getPoll } from '../functions';
 import { useClosePoll } from '../hooks.any';
 import { IPollData } from '../types';
@@ -56,7 +56,7 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
 
     const poll: IPollData = useSelector(getPoll(pollId));
 
-    const { answers, lastVote, question, senderId, singleAnswer } = poll;
+    const { answers, changingVote, lastVote, question, senderId, singleAnswer } = poll;
 
     const [ checkBoxStates, setCheckBoxState ] = useState(() => {
         if (lastVote !== null) {
@@ -85,15 +85,18 @@ const AbstractPollAnswer = (Component: ComponentType<AbstractProps>) => (props: 
         // Rejected with not-allowed when the poll was closed meanwhile. A lib-jitsi-meet without that error returns
         // nothing.
         conference?.getPolls()?.answerPoll(pollId, checkBoxStates)
-            ?.catch((error: Error) => dispatch(showErrorNotification({
-                titleKey: error.message === 'not-allowed' ? 'polls.errors.voteNotCounted' : 'polls.errors.voteFailed'
-            }, NOTIFICATION_TIMEOUT_TYPE.LONG)));
+            ?.catch((error: Error) => {
+                dispatch(showErrorNotification({
+                    titleKey: error.message === 'not-allowed' ? 'polls.errors.voteNotCounted' : 'polls.errors.voteFailed'
+                }, NOTIFICATION_TIMEOUT_TYPE.LONG));
+                dispatch(restoreVote(pollId, lastVote, changingVote));
+            });
 
         sendAnalytics(createPollEvent('vote.sent'));
         dispatch(registerVote(pollId, checkBoxStates));
 
         return false;
-    }, [ conference, dispatch, pollId, checkBoxStates ]);
+    }, [ conference, dispatch, pollId, checkBoxStates, lastVote, changingVote ]);
 
     const sendPoll = useCallback(() => {
         conference?.getPolls().createPoll(pollId, question, answers, { singleAnswer });

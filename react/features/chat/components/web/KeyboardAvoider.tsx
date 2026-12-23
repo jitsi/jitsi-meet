@@ -9,10 +9,6 @@ import { isIosMobileBrowser } from '../../../base/environment/utils';
  * @returns {ReactElement}
  */
 function KeyboardAvoider() {
-    if (!isIosMobileBrowser()) {
-        return null;
-    }
-
     const [ elementHeight, setElementHeight ] = useState(0);
     const [ storedHeight, setStoredHeight ] = useState(window.innerHeight);
 
@@ -38,6 +34,10 @@ function KeyboardAvoider() {
     }
 
     useEffect(() => {
+        if (!isIosMobileBrowser()) {
+            return;
+        }
+
         // Call the handler in case the keyboard is open when the {@code KeyboardAvoider} is mounted.
         handleViewportResize();
 
@@ -47,6 +47,10 @@ function KeyboardAvoider() {
             window.visualViewport?.removeEventListener('resize', handleViewportResize);
         };
     }, []);
+
+    if (!isIosMobileBrowser()) {
+        return null;
+    }
 
     return <div style = {{ height: `${elementHeight}px` }} />;
 }

@@ -710,9 +710,6 @@
         "title": "Deze vergadering embedden"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Uw keuze: {{rating}}"
-        },
         "average": "Gemiddeld",
         "bad": "Slecht",
         "detailsLabel": "We horen er graag meer over.",

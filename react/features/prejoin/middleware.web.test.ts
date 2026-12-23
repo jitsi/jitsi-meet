@@ -328,7 +328,7 @@ describe('prejoin phone audio middleware', () => {
             expect(store.getState()['features/prejoin'].phoneAudioPending).toBe(PrejoinAudio.CALL_ME);
         });
 
-        it('keeps the audio of a join under way, e.g. on Enter in the name while joining', () => {
+        it('keeps the original audio choice when a second join is dispatched', () => {
             const { store } = setUp();
 
             store.dispatch(joinWithAudioChoice(PrejoinAudio.DIAL_IN));

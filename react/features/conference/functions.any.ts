@@ -34,5 +34,5 @@ export function arePollsDisabled(stateful: IStateful) {
         return true;
     }
 
-    return state['features/base/config']?.disablePolls;
+    return Boolean(state['features/base/config']?.disablePolls);
 }

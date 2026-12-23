@@ -313,6 +313,8 @@ const LocalRecordingManager: ILocalRecordingManager = {
                 videoBitsPerSecond: VIDEO_BIT_RATE
             });
 
+            const { recorder } = this;
+
             // Serialize all chunk writes so the stop handler can await them before closing the
             // stream. Without this, the stop event fires concurrently with the last dataavailable
             // callback's async fixDuration call, and close() races the write — leaving an empty
@@ -344,7 +346,11 @@ const LocalRecordingManager: ILocalRecordingManager = {
                                 descriptionKey: 'recording.error',
                                 titleKey: 'dialog.recording'
                             }));
-                            dispatch(stopLocalVideoRecording());
+
+                            // A write can fail between stop() and the stop event, or after another recording starts.
+                            if (this.recorder === recorder && recorder.state !== 'inactive') {
+                                dispatch(stopLocalVideoRecording());
+                            }
                         }
                     });
                 }
@@ -422,7 +428,7 @@ const LocalRecordingManager: ILocalRecordingManager = {
             && !isMobileBrowser()
 
             // @ts-expect-error
-            && Boolean(navigator.mediaDevices.setCaptureHandleConfig)
+            && Boolean(navigator.mediaDevices?.setCaptureHandleConfig)
             // @ts-expect-error
             && typeof window.showSaveFilePicker !== 'undefined'
             && MediaRecorder.isTypeSupported(PREFERRED_MEDIA_TYPE);

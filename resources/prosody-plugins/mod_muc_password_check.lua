@@ -12,8 +12,19 @@
 --   asap_key_server / asap_accepted_issuers / asap_accepted_audiences, so
 --   login tokens of the main virtual host are not accepted. Only the dial-in
 --   service holds the private key for those tokens. A valid token authorizes
---   the caller for every room on the deployment. It is intentionally not
---   bound to a room: there is no room claim check.
+--   the caller for every room on the deployment. In the default mode it is not
+--   bound to a room: the room claim must exist, but the module does not
+--   compare it with the room of the request.
+--
+--   The options muc_password_check_room_claim ("ignore" by default, "log" or "enforce") and
+--   muc_password_check_allow_wildcard_room (true by default) let the module log or
+--   require the room claim of the token. They are described in
+--   token/room_claim.lib.lua, with the results and the counters. In "enforce"
+--   mode a request whose token has no room claim for the requested room is
+--   refused with 403. The claim is compared with the room name only: the
+--   tenant of the room and the "sub" claim are not compared. When
+--   enable_password_token_verification is false there is no token, and the
+--   module does not look at the room claim.
 --
 --   Enabling the module on the main virtual host, or disabling
 --   enable_password_token_verification, makes the endpoint accept any
@@ -75,19 +86,24 @@ local muc_domain_prefix = module:get_option_string("muc_mapper_domain_prefix", "
 
 local json_content_type = "application/json";
 
+local room_claim = module:require "token/room_claim".new(module, {
+    option_prefix = "muc_password_check";
+    label = "room-info";
+    muc_domain_base = muc_domain_base;
+});
+
 --- Verifies the token
 -- @param token the token we received
 -- @param room_address the full room address jid
--- @return true if values are ok or false otherwise
+-- @return true and the session with the claims of the token (nil when the verification is off), or false and the
+-- message of the token util when the token util refused the token
 function verify_token(token, room_address)
     if not enableTokenVerification then
         return true;
     end
 
-    -- if enableTokenVerification is enabled and we do not have token
-    -- stop here, cause the main virtual host can have guest access enabled
-    -- (allowEmptyToken = true) and we will allow access to rooms info without
-    -- a token
+    -- A request without a token is refused. The token util refuses it too, as
+    -- this module does not call set_allow_empty_token, but this gives a clear log line.
     if token == nil then
         module:log("warn", "no token provided for %s", room_address);
         return false;
@@ -98,10 +114,10 @@ function verify_token(token, room_address)
     local verified, reason, msg = token_util:process_and_verify_token(session);
     if not verified then
         module:log("warn", "not a valid token %s %s for %s", tostring(reason), tostring(msg), room_address);
-        return false;
+        return false, msg;
     end
 
-    return true;
+    return true, session;
 end
 
 -- Validates the request by checking for required url param room and
@@ -136,7 +152,14 @@ local function validate_and_get_room(request)
         token = token:sub(8,#token)
     end
 
-    if not verify_token(token, room_address) then
+    local verified, session_or_msg = verify_token(token, room_address);
+    if not verified then
+        room_claim:token_refused(session_or_msg, room_address, request);
+        return 403, nil;
+    end
+
+    -- there is no session when the verification of the token is off
+    if enableTokenVerification and room_claim:check(session_or_msg, room_address, request) then
         return 403, nil;
     end
 

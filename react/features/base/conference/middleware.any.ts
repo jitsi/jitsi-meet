@@ -433,7 +433,7 @@ function _conferenceJoined({ dispatch, getState }: IStore, next: Function, actio
     window.addEventListener(pageUnloadEventName, beforeUnloadHandler, _getUnloadHandlerOptions(pageUnloadEventName));
 
     if (requireDisplayName
-        && !getLocalParticipant(getState)?.name
+        && !hasDisplayName(getLocalParticipant(getState)?.name ?? '')
         && !conference.isHidden()) {
         dispatch(openDisplayNamePrompt({
             validateInput: hasDisplayName

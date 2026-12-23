@@ -551,9 +551,6 @@
         "title": "Осы жиналысты ендіру"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Сіздің таңдауыңыз: {{rating}}"
-        },
         "average": "Орташа",
         "bad": "Жаман",
         "detailsLabel": "Бұл туралы толығырақ айтып беріңіз.",

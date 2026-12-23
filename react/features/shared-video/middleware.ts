@@ -93,6 +93,12 @@ MiddlewareRegistry.register(store => next => action => {
                 const { pendingConfirm } = state['features/shared-video'];
 
                 if (isSharingStatus(sharedVideoStatus)) {
+                    // Only our start command makes us the owner. Any other command of ours that comes back while
+                    // we are not the owner was sent before we stopped the video, and must not start it again.
+                    if (!ownerId && localParticipantId === from && sharedVideoStatus !== PLAYBACK_START) {
+                        return;
+                    }
+
                     // confirmShowVideo is undefined the first time we receive
                     // when confirmShowVideo is false we ignore everything except stop that resets it
                     if (state['features/shared-video'].confirmShowVideo === false) {

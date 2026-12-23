@@ -67,7 +67,6 @@ class DisplayNamePrompt extends Component<IProps, IState> {
             <Dialog
                 cancel = {{ hidden: true }}
                 disableBackdropClose = { disableCloseDialog }
-                disableEnter = { !this.state.isValid }
                 disableEscape = { disableCloseDialog }
                 hideCloseButton = { disableCloseDialog }
                 ok = {{

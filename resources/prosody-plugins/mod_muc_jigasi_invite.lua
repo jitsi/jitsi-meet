@@ -9,9 +9,19 @@
 --   public keys are served from prosody_password_public_key_repo_url. That
 --   option must be set; the private key must only be available to the calling
 --   services. A valid system token authorizes the caller for every room on
---   the deployment. It is intentionally not bound to a room: there is no
---   room claim / room ownership check, the calling service is responsible
---   for deciding which room it acts on.
+--   the deployment. In the default mode it is not bound to a room: the room
+--   claim must exist, but the module does not compare it with the room of the
+--   request. The calling service decides which room it acts on.
+--
+--   The options muc_jigasi_invite_room_claim ("ignore" by default, "log" or "enforce") and
+--   muc_jigasi_invite_allow_wildcard_room (true by default) let the module log or
+--   require the room claim of the token. They are described in
+--   token/room_claim.lib.lua, with the results and the counters. In "enforce"
+--   mode a request whose token has no room claim for the room in the field
+--   "conference" is refused with 403. The claim is compared with the room name
+--   only: the tenant of the room and the "sub" claim are not compared. The
+--   module checks the claim after it reads the body, so a request with a wrong
+--   body gets 400 before it gets 403.
 --
 -- HTTP module that exposes a POST /invite-jigasi endpoint for inviting a Jigasi
 -- SIP gateway instance to dial out to a phone number and connect it to a
@@ -41,6 +51,7 @@
 --   200  Jigasi invited successfully.
 --   400  Missing or invalid parameters / wrong Content-Type.
 --   401  Missing, malformed, or unverifiable token.
+--   403  In "enforce" mode, a token whose room claim is not for the room.
 --   404  Brewery room not found, or no SIP-capable Jigasi available.
 --
 -- Copyright (C) 2023-present 8x8, Inc.
@@ -77,6 +88,12 @@ if ASAP_KEY_SERVER == "" then
 end
 -- init token util with our asap keyserver
 token_util:set_asap_key_server(ASAP_KEY_SERVER)
+
+local room_claim = module:require "token/room_claim".new(module, {
+    option_prefix = "muc_jigasi_invite";
+    label = "invite-jigasi";
+    muc_domain_base = muc_domain_base;
+});
 
 local function invite_jigasi(conference, phone_no)
     local jigasi_brewery_room = main_muc_service.get_room_from_jid(jigasi_brewery_room_jid);
@@ -149,9 +166,9 @@ local function is_token_valid(token)
     local verified, reason, msg = token_util:process_and_verify_token(session);
     if not verified then
         module:log("warn", "not a valid token %s %s", tostring(reason), tostring(msg));
-        return false;
+        return false, msg;
     end
-    return true;
+    return true, session;
 end
 
 local function handle_jigasi_invite(event)
@@ -170,7 +187,10 @@ local function handle_jigasi_invite(event)
         module:log("error", "Authorization header is invalid")
         return { status_code = 401 };
     end
-    if not is_token_valid(token) then
+    local verified, session_or_msg = is_token_valid(token);
+    if not verified then
+        -- the conference is in the body, which is not read yet
+        room_claim:token_refused(session_or_msg, nil, request);
         return { status_code = 401 };
     end
 
@@ -196,6 +216,12 @@ local function handle_jigasi_invite(event)
     if not phone_no then
         module:log("warn", "Missing phone no param")
         return { status_code = 400; }
+    end
+
+    -- the room of the request is the conference. It can be the virtual form of a tenant room.
+    local room_jid = type(conference) == "string" and util.room_jid_match_rewrite(conference) or nil;
+    if room_claim:check(session_or_msg, room_jid, request) then
+        return { status_code = 403 };
     end
 
     --invite jigasi

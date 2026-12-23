@@ -5,6 +5,7 @@
  */
 const _elementsBlacklist = [
     'input',
+    'select',
     'textarea',
     'button',
     '[role=button]',
@@ -13,7 +14,7 @@ const _elementsBlacklist = [
     '[role=tab]',
     '[role=option]',
     '[role=switch]',
-    '[role=range]',
+    '[role=slider]',
     '[role=log]'
 ];
 

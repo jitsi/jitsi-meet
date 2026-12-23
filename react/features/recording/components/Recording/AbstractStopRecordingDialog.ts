@@ -9,8 +9,7 @@ import { JitsiRecordingConstants } from '../../../base/lib-jitsi-meet';
 import { setVideoMuted } from '../../../base/media/actions';
 import { setRequestingSubtitles } from '../../../subtitles/actions.any';
 import { isRecorderTranscriptionsRunning } from '../../../transcribing/functions';
-import { setStopRecordingIntent, stopLocalVideoRecording } from '../../actions';
-import { RECORDING_METADATA_ID } from '../../constants';
+import { setStopRecordingIntent, stopLocalVideoRecording, updateRecordingMetadata } from '../../actions';
 import { getActiveSession } from '../../functions';
 import { ISessionData } from '../../reducer';
 
@@ -139,21 +138,20 @@ export default class AbstractStopRecordingDialog<P extends IProps>
             } else if (_fileRecordingSession) {
                 _conference?.stopRecording(_fileRecordingSession.id);
                 this._toggleScreenshotCapture();
+                dispatch(updateRecordingMetadata({ isRecordingRequested: false }));
             }
-
-            _conference?.getMetadataHandler().setMetadata(RECORDING_METADATA_ID, {
-                isRecordingRequested: false
-            });
         }
 
         if (stoppingTranscription) {
             // TODO: this should be an action in transcribing. -saghul
-            dispatch(
-                setRequestingSubtitles(Boolean(_displaySubtitles), _displaySubtitles, _subtitlesLanguage, true));
-
-            _conference?.getMetadataHandler().setMetadata(RECORDING_METADATA_ID, {
-                isTranscribingEnabled: false
-            });
+            dispatch(setRequestingSubtitles(
+                Boolean(_displaySubtitles),
+                _displaySubtitles,
+                _subtitlesLanguage,
+                true,
+                false,
+                true));
+            dispatch(updateRecordingMetadata({ isTranscribingEnabled: false }));
         }
 
         return true;

@@ -710,9 +710,6 @@
         "title": "Incorpora questa riunione"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "La tua scelta: {{rating}}"
-        },
         "average": "Media",
         "bad": "Scadente",
         "detailsLabel": "Dicci qualcosa di più in proposito.",

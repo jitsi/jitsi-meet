@@ -500,9 +500,6 @@
         "title": "Bygg inn dette møtet"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Ditt valg: {{rating}}"
-        },
         "average": "Gjennomsnittlig",
         "bad": "Dårlig",
         "detailsLabel": "Fortell oss mer om det.",

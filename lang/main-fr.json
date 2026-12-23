@@ -710,9 +710,6 @@
         "title": "Intégrer cette réunion"
     },
     "feedback": {
-        "accessibilityLabel": {
-            "yourChoice": "Votre choix: {{rating}}"
-        },
         "average": "Moyen",
         "bad": "Mauvais",
         "detailsLabel": "Dites nous en plus à ce sujet.",

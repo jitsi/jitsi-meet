@@ -5,7 +5,7 @@ import { updateConfig } from '../base/config/actions';
 import { getDialOutStatusUrl, getDialOutUrl } from '../base/config/functions';
 import { connect } from '../base/connection/actions';
 import { createLocalTrack } from '../base/lib-jitsi-meet/functions';
-import { isVideoMutedByUser } from '../base/media/functions';
+import { isAudioMuted, isVideoMutedByUser } from '../base/media/functions';
 import { updateSettings } from '../base/settings/actions';
 import { replaceLocalTrack } from '../base/tracks/actions';
 import {
@@ -308,7 +308,7 @@ export function joinWithAudioChoice(audio: PrejoinAudio) {
         const state = getState();
         const phone = audio === PrejoinAudio.CALL_ME || audio === PrejoinAudio.DIAL_IN;
 
-        // E.g. Enter in the name while joining, which mustn't change the audio of that join.
+        // A second request from the phone audio dialog must not change the audio of a join in progress.
         if (state['features/prejoin'].joiningInProgress) {
             logger.info(`Not joining with ${audio} audio: already joining.`);
 
@@ -363,6 +363,9 @@ export function replaceAudioTrackById(deviceId: string) {
             const oldTrack = getLocalAudioTrack(tracks)?.jitsiTrack;
             const micDeviceId = newTrack.getDeviceId();
 
+            // The app takes its mute state from the new track, so mute it first to keep the user's choice.
+            isAudioMuted(getState()) && await newTrack.mute();
+
             logger.info(`Switching audio input device to ${micDeviceId}`);
             dispatch(replaceLocalTrack(oldTrack, newTrack)).then(() => {
                 dispatch(updateSettings({
@@ -386,7 +389,6 @@ export function replaceVideoTrackById(deviceId: string) {
     return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         try {
             const tracks = getState()['features/base/tracks'];
-            const wasVideoMuted = isVideoMutedByUser(getState());
             const [ newTrack ] = await createLocalTracksF(
                 { cameraDeviceId: deviceId,
                     devices: [ 'video' ] },
@@ -396,13 +398,15 @@ export function replaceVideoTrackById(deviceId: string) {
             const oldTrack = getLocalVideoTrack(tracks)?.jitsiTrack;
             const cameraDeviceId = newTrack.getDeviceId();
 
+            // The app takes its mute state from the new track, so mute it first to keep the user's choice.
+            isVideoMutedByUser(getState()) && await newTrack.mute();
+
             logger.info(`Switching camera to ${cameraDeviceId}`);
             dispatch(replaceLocalTrack(oldTrack, newTrack)).then(() => {
                 dispatch(updateSettings({
                     cameraDeviceId
                 }));
             });
-            wasVideoMuted && newTrack.mute();
         } catch (err) {
             dispatch(setDeviceStatusWarning('prejoin.videoTrackError'));
             logger.log('Error replacing video track', err);

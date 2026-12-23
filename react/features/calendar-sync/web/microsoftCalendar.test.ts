@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../../app/types';
 import { getShareInfoText } from '../../invite/functions';
+import { setCalendarAPIAuthState } from '../actions.web';
 
-import { microsoftCalendarApi } from './microsoftCalendar';
+import { MicrosoftPopupBlockedError, microsoftCalendarApi } from './microsoftCalendar';
 
 vi.mock('../../invite/functions', () => ({ getShareInfoText: vi.fn() }));
 vi.mock('../actions.web', () => ({ setCalendarAPIAuthState: vi.fn() }));
@@ -101,6 +102,23 @@ describe('Microsoft calendar paging', () => {
         }, 400));
 
         await expect(getCalendarEntries()).rejects.toThrow('Calendar page expired');
+    });
+});
+
+describe('Microsoft calendar sign in', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('rejects without changing auth state when the popup is blocked', async () => {
+        vi.spyOn(window, 'open').mockReturnValue(null);
+        const dispatch = vi.fn();
+        const getState = () => ({
+            'features/base/config': { microsoftApiApplicationClientID: 'test-client-id' }
+        } as IReduxState);
+
+        await expect(microsoftCalendarApi.signIn()(dispatch, getState))
+            .rejects.toBeInstanceOf(MicrosoftPopupBlockedError);
+
+        expect(setCalendarAPIAuthState).not.toHaveBeenCalled();
     });
 });
 
