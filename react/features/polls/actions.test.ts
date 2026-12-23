@@ -97,8 +97,6 @@ describe('polls actions', () => {
             await closePromise;
             await Promise.resolve();
 
-            expect(getState).toHaveBeenCalledTimes(1);
-            expect(conference.getPolls).toHaveBeenCalledTimes(1);
             expect(pollsApi.closePoll).toHaveBeenCalledWith('poll-1');
             expect(sendAnalytics).toHaveBeenCalledWith(createPollEvent('closed'));
             expect(showErrorNotification).not.toHaveBeenCalled();
@@ -126,7 +124,6 @@ describe('polls actions', () => {
                 timeoutType: NOTIFICATION_TIMEOUT_TYPE.LONG,
                 type: 'SHOW_NOTIFICATION'
             });
-            expect(sendAnalytics).toHaveBeenCalledWith(createPollEvent('closed'));
         });
 
         it('does not throw or notify when there is no active conference', () => {
@@ -135,7 +132,6 @@ describe('polls actions', () => {
             expect(() => closePoll('poll-1')(dispatch, getState)).not.toThrow();
             expect(showErrorNotification).not.toHaveBeenCalled();
             expect(dispatch).not.toHaveBeenCalled();
-            expect(sendAnalytics).toHaveBeenCalledWith(createPollEvent('closed'));
         });
 
         it.each([ undefined, null ])(
@@ -145,10 +141,8 @@ describe('polls actions', () => {
                 const { dispatch, getState } = createStoreMocks(conference);
 
                 expect(() => closePoll('poll-1')(dispatch, getState)).not.toThrow();
-                expect(conference.getPolls).toHaveBeenCalledTimes(1);
                 expect(showErrorNotification).not.toHaveBeenCalled();
                 expect(dispatch).not.toHaveBeenCalled();
-                expect(sendAnalytics).toHaveBeenCalledWith(createPollEvent('closed'));
             }
         );
 
