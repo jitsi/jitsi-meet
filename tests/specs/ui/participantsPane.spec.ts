@@ -1,4 +1,5 @@
 import { expect } from '@wdio/globals';
+import { Key } from 'webdriverio';
 
 import { setTestProperties } from '../../helpers/TestProperties';
 import { ensureTwoParticipants } from '../../helpers/participants';
@@ -50,7 +51,9 @@ describe('Participants pane', () => {
         });
         expect(await p1.driver.$(`#participant-item-${p2Id}`).isDisplayed()).toBe(true);
 
-        await searchInput.clearValue();
+        await searchInput.click();
+        await p1.driver.keys([ Key.Ctrl, 'a' ]);
+        await p1.driver.keys(Key.Backspace);
         await p1.driver.$(`#participant-item-${p1Id}`).waitForDisplayed({ timeout: 3000 });
     });
 
