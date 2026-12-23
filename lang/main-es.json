@@ -884,7 +884,6 @@
         "whiteboardTitle": "Pizarra"
     },
     "notify": {
-        "OldElectronAPPTitle": "¡Vulnerabilidad de seguridad!",
         "allowAll": "Permitir todos",
         "allowAudio": "Permitir audio",
         "allowDesktop": "Permitir uso compartido de pantalla",
@@ -962,9 +961,6 @@
         "noiseSuppressionDesktopAudioDescription": "La supresión de ruido adicional no se puede activar mientras comparte el audio del escritorio; por favor, desactívelo y vuelva a intentarlo.",
         "noiseSuppressionFailedTitle": "Error al activar la supresión de ruido",
         "noiseSuppressionStereoDescription": "La supresión de ruido adicional no es compatible actualmente con el audio estéreo.",
-        "oldElectronClientDescription1": "Está usando una versión vieja de la aplicación de Jitsi Meet que tiene problemas de seguridad. ¡Por favor, actualice a la ",
-        "oldElectronClientDescription2": "versión más reciente",
-        "oldElectronClientDescription3": " YA!",
         "openChat": "Abrir chat",
         "participantWantsToJoin": "Quiere unirse a la reunión",
         "participantsWantToJoin": "Quieren unirse a la reunión",

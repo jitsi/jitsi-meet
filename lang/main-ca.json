@@ -1060,7 +1060,6 @@
         "whiteboardTitle": "Pissarra"
     },
     "notify": {
-        "OldElectronAPPTitle": "Vulnerabilitat de seguretat!",
         "allowAll": "Permet-ho tot",
         "allowAudio": "Permet l'àudio",
         "allowDesktop": "Permet compartir la pantalla",
@@ -1155,9 +1154,6 @@
         "noiseSuppressionDesktopAudioDescription": "La supressió de soroll no es pot activar mentre es comparteix l'àudio de l'escriptori. Desactiveu-lo i proveu una altra vegada.",
         "noiseSuppressionFailedTitle": "No s'ha pogut iniciar la supressió de soroll",
         "noiseSuppressionStereoDescription": "Ara per ara, no és possible la supressió de soroll d'àudio en estèreo",
-        "oldElectronClientDescription1": "Sembla que useu una versió antiga del client Jitsi Meet, que té vulnerabilitats de seguretat conegudes. Assegureu-vos d'actualitzar-lo",
-        "oldElectronClientDescription2": "última construcció",
-        "oldElectronClientDescription3": "ara!",
         "openChat": "Obre el xat",
         "participantWantsToJoin": "Vol entrar a la reunió",
         "participantsWantToJoin": "Volen entrar a la reunió",

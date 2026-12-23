@@ -795,7 +795,6 @@
     },
     "me": "minä",
     "notify": {
-        "OldElectronAPPTitle": "Tietoturvahaavoittuvuus!",
         "allowAll": "Salli kaikki",
         "allowAudio": "Salli ääni",
         "allowDesktop": "Salli näytönjako",
@@ -867,9 +866,6 @@
         "noiseSuppressionDesktopAudioDescription": "Lisäkohinanvaimennusta ei voi ottaa käyttöön, kun jaat työpöydän ääntä. Poista se käytöstä ja yritä uudelleen.",
         "noiseSuppressionFailedTitle": "Lisäkohinanvaimennuksen käynnistäminen epäonnistui",
         "noiseSuppressionStereoDescription": "Lisäkohinanvaimennusta ei tällä hetkellä tueta stereoäänen kanssa.",
-        "oldElectronClientDescription1": "Näyttää siltä, että käytät vanhaa versiota Jitsi Meet -asiakkaasta, jossa on tunnettuja tietoturvaongelmia. Varmista, että päivität ",
-        "oldElectronClientDescription2": "uusimpaan versioon",
-        "oldElectronClientDescription3": " nyt!",
         "openChat": "Avaa chatti",
         "participantWantsToJoin": "Haluaa liittyä kokoukseen",
         "participantsWantToJoin": "Haluavat liittyä kokoukseen",

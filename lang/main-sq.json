@@ -797,7 +797,6 @@
     },
     "me": "unë",
     "notify": {
-        "OldElectronAPPTitle": "Cenueshmëri sigurie!",
         "allowAll": "Lejo Gjithçka",
         "allowAudio": "Lejo Audio",
         "allowDesktop": "Lejo tregim ekrani",
@@ -869,9 +868,6 @@
         "noiseSuppressionDesktopAudioDescription": "Mbytja e zhurmave ekstra s’mund të aktivizohet teksa ndahet me të tjerët audioja e desktopit, ju lutemi, çaktivizojeni dhe riprovoni.",
         "noiseSuppressionFailedTitle": "S’u arrit të nisej mbytja e zhurmave ekstra",
         "noiseSuppressionStereoDescription": "Aktualisht nuk mbulohet mbytje zhurmash ekstra me audio stereo.",
-        "oldElectronClientDescription1": "Duket se përdorni një version të vjetër të klientit Jitsi Meet, i cili ka cenueshmëri të ditura sigurie. Ju lutemi, siguroni përditësimin me ",
-        "oldElectronClientDescription2": "montimin tonë më të ri",
-        "oldElectronClientDescription3": " që tani!",
         "openChat": "Hapni fjalosjen",
         "participantWantsToJoin": "Dëshiron të hyjë në takim",
         "participantsWantToJoin": "Dëshirojnë të hyjnë në takim",

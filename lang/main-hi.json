@@ -838,7 +838,6 @@
         "whiteboardTitle": "व्हाइटबोर्ड"
     },
     "notify": {
-        "OldElectronAPPTitle": "सुरक्षा कमजोरी!",
         "allowAll": "सभी को अनुमति दें",
         "allowAudio": "ऑडियो की अनुमति दें",
         "allowDesktop": "स्क्रीन शेयरिंग की अनुमति दें",
@@ -916,9 +915,6 @@
         "noiseSuppressionDesktopAudioDescription": "डेस्कटॉप ऑडियो साझा करते समय अतिरिक्त शोर दमन सक्षम नहीं किया जा सकता, कृपया इसे बंद करें और पुनः प्रयास करें।",
         "noiseSuppressionFailedTitle": "अतिरिक्त शोर दमन शुरू करने में विफल",
         "noiseSuppressionStereoDescription": "अतिरिक्त शोर दमन वर्तमान में स्टीरियो ऑडियो के साथ समर्थित नहीं है।",
-        "oldElectronClientDescription1": "आप जित्सी मीट क्लाइंट के एक पुराने संस्करण का उपयोग करते हुए दिखाई देते हैं, जिसमे सुरक्षा कमजोरियां ज्ञात हैं। कृपया हमारे ",
-        "oldElectronClientDescription2": "नवीनतम बिल्ड",
-        "oldElectronClientDescription3": " पर अभी अपडेट करें!",
         "openChat": "चैट खोलें",
         "participantWantsToJoin": "मीटिंग में शामिल होना चाहते हैं",
         "participantsWantToJoin": "मीटिंग में शामिल होना चाहते हैं",

@@ -1053,7 +1053,6 @@
         "whiteboardTitle": "Whiteboard"
     },
     "notify": {
-        "OldElectronAPPTitle": "Säkerhetsproblem!",
         "allowAll": "Tillåt allt",
         "allowAudio": "Tillåt ljud",
         "allowDesktop": "Tillåt skärmdelning",
@@ -1148,9 +1147,6 @@
         "noiseSuppressionDesktopAudioDescription": "Extra brusreducering kan inte användas medan du delar datorns ljud. Sluta dela ljudet och försök igen.",
         "noiseSuppressionFailedTitle": "Det gick inte att aktivera extra brusreducering",
         "noiseSuppressionStereoDescription": "Extra brusreducering stöds för närvarande inte med stereoljud.",
-        "oldElectronClientDescription1": "Du verkar använda en äldre version av Jitsi Meet som har kända säkerhetsbrister. Uppdatera till vår ",
-        "oldElectronClientDescription2": "senaste version",
-        "oldElectronClientDescription3": " nu!",
         "openChat": "Öppna chatt",
         "participantWantsToJoin": "Vill vara med på mötet",
         "participantsWantToJoin": "Vill vara med på mötet",

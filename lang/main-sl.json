@@ -554,7 +554,6 @@
     },
     "me": "jaz",
     "notify": {
-        "OldElectronAPPTitle": "Varnostna ranljivost!",
         "allowedUnmute": "Lahko vklopite mikrofon, kamero ali začnete deljenje zaslona.",
         "connectedOneMember": "Uporabnik {{name}} se je pridružil srečanju",
         "connectedThreePlusMembers": "{{name}} in mnogi drugi so se pridružili sestanku",
@@ -588,9 +587,6 @@
         "newDeviceAction": "Uporabi",
         "newDeviceAudioTitle": "Zaznana je bila nova zvočna naprava",
         "newDeviceCameraTitle": "Zaznana je bila nova kamera",
-        "oldElectronClientDescription1": "Uporabljate staro verzijo aplikacije Jitsi Meet, ki ima varnostne ranljivosti. Prosimo, naložite si ",
-        "oldElectronClientDescription2": "zadnjo verzijo.",
-        "oldElectronClientDescription3": " zdaj!",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) je odstranil drug udeleženec srečanja",
         "passwordSetRemotely": "$t(lockRoomPasswordUppercase) je bilo nastavljeno s strani drugega udeleženca srečanja",
         "raiseHandAction": "Dvigni roko",

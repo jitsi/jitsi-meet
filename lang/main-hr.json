@@ -625,7 +625,6 @@
     },
     "me": "ja",
     "notify": {
-        "OldElectronAPPTitle": "Sigurnosni problem!",
         "allowedUnmute": "Možeš uključiti mikrofon, pokrenuti kameru ili dijeliti ekran.",
         "audioUnmuteBlockedDescription": "Isključivanje mikrofona je tenutačno blokirano zbog ograničenja sustava.",
         "audioUnmuteBlockedTitle": "Isključivanje mikrofona blokirano!",
@@ -678,9 +677,6 @@
         "noiseSuppressionDesktopAudioDescription": "Suzbijanje šumova se ne može uključiti tijekom dijeljenja zvuka radne površine. Isključi suzbijanje i pokušaj ponovo.",
         "noiseSuppressionFailedTitle": "Nauspjelo pokretanje suzbijanja šumova",
         "noiseSuppressionStereoDescription": "Suzbijanja šumova stereo zvuka trenutačno nije podržano.",
-        "oldElectronClientDescription1": "Čini se da koristiš staru verziju klijenta Jitsi Meet koja ima poznate sigurnosne probleme. Obavezno aktualiziraj na našu ",
-        "oldElectronClientDescription2": "najnoviju verziju",
-        "oldElectronClientDescription3": " sada!",
         "participantWantsToJoin": "Želi se pridružiti sastanku",
         "participantsWantToJoin": "Žele se pridružiti sastanku",
         "passwordRemovedRemotely": "Jedan drugi sudionik je uklonio $t(lockRoomPasswordUppercase)",

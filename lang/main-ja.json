@@ -645,7 +645,6 @@
     },
     "me": "自分",
     "notify": {
-        "OldElectronAPPTitle": "セキュリティ上の脆弱性があります!",
         "allowedUnmute": "マイクのミュートを解除、カメラの有効化、画面の共有ができます。",
         "audioUnmuteBlockedDescription": "マイクのミュート解除操作はシステムの制限により一時的にブロックされています。",
         "audioUnmuteBlockedTitle": "マイクミュート解除はブロックされています!",
@@ -686,9 +685,6 @@
         "newDeviceAction": "使用する",
         "newDeviceAudioTitle": "新しいオーディオデバイスを検出しました",
         "newDeviceCameraTitle": "新しいカメラを検出しました",
-        "oldElectronClientDescription1": "あなたは既知のセキュリティ上の脆弱性がある、旧バージョンの Jitsi Meet クライアントを使用しているようです。今すぐ",
-        "oldElectronClientDescription2": "最新ビルド",
-        "oldElectronClientDescription3": "に更新してください!",
         "participantWantsToJoin": "ミーティングへの参加を希望しています",
         "participantsWantToJoin": "ミーティングへの参加を希望しています",
         "passwordRemovedRemotely": "他の参加者により、$t(lockRoomPasswordUppercase) が削除されました",

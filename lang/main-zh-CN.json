@@ -783,7 +783,6 @@
     },
     "me": "我",
     "notify": {
-        "OldElectronAPPTitle": "安全漏洞！",
         "allowAll": "允许全部",
         "allowAudio": "允许开启麦克风",
         "allowDesktop": "允许屏幕共享",
@@ -855,9 +854,6 @@
         "noiseSuppressionDesktopAudioDescription": "在共享桌面音频时无法开启降噪功能，请禁用并重试。",
         "noiseSuppressionFailedTitle": "无法启动降噪功能",
         "noiseSuppressionStereoDescription": "暂不支持立体声音频降噪。",
-        "oldElectronClientDescription1": "你似乎正在使用存在已知安全漏洞的旧版Jitsi Meet客户端，请确保您更新到我们的",
-        "oldElectronClientDescription2": "最新版本",
-        "oldElectronClientDescription3": "！",
         "openChat": "打开聊天",
         "participantWantsToJoin": "想要加入会议",
         "participantsWantToJoin": "想要加入会议",

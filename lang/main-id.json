@@ -715,7 +715,6 @@
     },
     "me": "saya",
     "notify": {
-        "OldElectronAPPTitle": "Kerentanan keamanan!",
         "allowedUnmute": "Anda dapat mengaktifkan mikrofon Anda, memulai kamera Anda, atau berbagi layar Anda.",
         "audioUnmuteBlockedDescription": "Operasi membuka mikrofon sementara diblokir karena batasan sistem.",
         "audioUnmuteBlockedTitle": "Pembukaan mikrofon diblokir!",
@@ -775,9 +774,6 @@
         "noiseSuppressionDesktopAudioDescription": "Pengurangan kebisingan tidak dapat diaktifkan saat berbagi audio desktop, harap nonaktifkan dan coba lagi.",
         "noiseSuppressionFailedTitle": "Gagal memulai pengurangan kebisingan",
         "noiseSuppressionStereoDescription": "Pengurangan kebisingan audio stereo saat ini tidak didukung.",
-        "oldElectronClientDescription1": "Anda sepertinya menggunakan versi lama dari klien Jitsi Meet yang memiliki kerentanan keamanan yang diketahui. Pastikan Anda memperbarui ke ",
-        "oldElectronClientDescription2": "build terbaru",
-        "oldElectronClientDescription3": " sekarang!",
         "participantWantsToJoin": "Ingin bergabung dengan pertemuan",
         "participantsWantToJoin": "Ingin bergabung dengan pertemuan",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) dihapus oleh peserta lain",
