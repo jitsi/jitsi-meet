@@ -32,21 +32,20 @@ const useStyles = makeStyles()(theme => {
         question: {
             ...theme.typography.heading6,
             color: theme.palette.pollsQuestion,
-            marginBottom: '8px'
+            marginBottom: '8px',
+            padding: 0
         },
         creator: {
             ...theme.typography.bodyShortRegular,
             color: theme.palette.pollsSubtitle
         },
         answerList: {
-            listStyleType: 'none',
-            margin: 0,
-            padding: 0,
             marginBottom: '24px'
         },
         answer: {
             display: 'flex',
-            marginBottom: '16px'
+            marginBottom: '16px',
+            width: 'fit-content'
         },
         footer: {
             display: 'flex',
@@ -101,38 +100,35 @@ const PollAnswer = ({
                     src = { IconCloseLarge }
                     tabIndex = { 0 } />
             }
-            <div className = { classes.header }>
-                <div className = { classes.question }>
+            <fieldset className = { classes.answerList }>
+                <legend className = { classes.question }>
                     { poll.question }
+                </legend>
+                <div className = { classes.header }>
+                    <p className = { classes.creator }>
+                        { t('polls.by', { name: creatorName }) }
+                    </p>
+                    {
+                        poll.singleAnswer && <p className = { classes.creator }>
+                            { t('polls.answer.singleAnswerHint') }
+                        </p>
+                    }
                 </div>
-                <div className = { classes.creator }>
-                    { t('polls.by', { name: creatorName }) }
-                </div>
-                {
-                    poll.singleAnswer && <div className = { classes.creator }>
-                        { t('polls.answer.singleAnswerHint') }
-                    </div>
-                }
-            </div>
-            <ul className = { classes.answerList }>
                 {
                     poll.answers.map((answer, index: number) => (
-                        <li
+                        <Checkbox
+                            checked = { checkBoxStates[index] }
                             className = { classes.answer }
-                            key = { index }>
-                            <Checkbox
-                                checked = { checkBoxStates[index] }
-                                disabled = { poll.saved }
-                                id = { `poll-answer-checkbox-${poll.pollId}-${index}` }
-                                key = { index }
-                                label = { answer.name }
-                                name = { `poll-answer-${poll.pollId}` }
-                                onChange = { ev => setCheckbox(index, ev.target.checked) }
-                                type = { poll.singleAnswer ? 'radio' : 'checkbox' } />
-                        </li>
+                            disabled = { poll.saved }
+                            id = { `poll-answer-checkbox-${poll.pollId}-${index}` }
+                            key = { index }
+                            label = { answer.name }
+                            name = { `poll-answer-${poll.pollId}` }
+                            onChange = { ev => setCheckbox(index, ev.target.checked) }
+                            type = { poll.singleAnswer ? 'radio' : 'checkbox' } />
                     ))
                 }
-            </ul>
+            </fieldset>
             <div className = { classes.footer } >
                 {
                     pollSaved ? <>
