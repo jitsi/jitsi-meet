@@ -15,8 +15,9 @@ import { getUnreadCount } from '../chat/functions';
 import { IMessage } from '../chat/types';
 import { showErrorNotification, showNotification, showSuccessNotification } from '../notifications/actions';
 
-import { ADD_FILE, _FILE_LIST_RECEIVED } from './actionTypes';
+import { ADD_FILE, UPDATE_FILE_UPLOAD_PROGRESS, _FILE_LIST_RECEIVED, _FILE_REMOVED } from './actionTypes';
 import { uploadFiles } from './actions';
+import logger from './logger';
 import { IFileMetadata } from './types';
 
 const currentConference = vi.hoisted(() => vi.fn());
@@ -402,8 +403,9 @@ describe('file-sharing middleware chat messages', () => {
 
 describe('file uploads', () => {
     const addFile = vi.fn();
+    const fileSharing = { addFile, getIdentityType: () => 'file-sharing' };
     const conference = {
-        getFileSharing: () => ({ addFile, getIdentityType: () => 'file-sharing' }),
+        getFileSharing: vi.fn(),
         getMeetingUniqueId: () => 'room-a',
         getShortTermCredentials: vi.fn()
     };
@@ -413,6 +415,7 @@ describe('file uploads', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         currentConference.mockReturnValue(conference);
+        conference.getFileSharing.mockReturnValue(fileSharing);
         credentials = Promise.withResolvers<string>();
         conference.getShortTermCredentials.mockReturnValue(credentials.promise);
         vi.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(function(this: XMLHttpRequest) {
@@ -442,6 +445,7 @@ describe('file uploads', () => {
         expect(store.getState()['features/file-sharing'].files.size).toBe(0);
         expect(showErrorNotification).not.toHaveBeenCalled();
         expect(showSuccessNotification).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
     it('uploads each selected file when the conference stays the same', async () => {
@@ -467,6 +471,54 @@ describe('file uploads', () => {
         await expect(credentials.promise).rejects.toThrow('No credentials');
 
         expect(showErrorNotification).toHaveBeenCalledTimes(left ? 0 : 1);
+        expect(logger.warn).toHaveBeenCalledTimes(left ? 1 : 0);
+        expect(logger.error).toHaveBeenCalledTimes(left ? 0 : 1);
         expect(XMLHttpRequest.prototype.send).not.toHaveBeenCalled();
+    });
+
+    describe.each([
+        [ 'leaving', undefined ],
+        [ 'switching rooms', { ...conference, getFileSharing: () => fileSharing } ]
+    ])('that finish after %s', (_, nextConference) => {
+        it.each([
+            [ 'a successful response', 'onload', 200 ],
+            [ 'an HTTP error', 'onload', 500 ],
+            [ 'a network error', 'onerror', 0 ]
+        ] as const)('removes the file without notifying on %s', async (__, handler, status) => {
+            const requests: XMLHttpRequest[] = [];
+
+            vi.mocked(XMLHttpRequest.prototype.send).mockImplementation(function(this: XMLHttpRequest) {
+                requests.push(this);
+            });
+            const { seen, store } = createStoreForFiles({});
+
+            store.dispatch(uploadFiles([ files[0] ]));
+            credentials.resolve('token');
+            await credentials.promise;
+
+            const [ fileId ] = store.getState()['features/file-sharing'].files.keys();
+
+            expect(fileId).toBeDefined();
+
+            // JitsiConference.leave() clears the room, so getFileSharing() returns undefined from then on.
+            conference.getFileSharing.mockReturnValue(undefined);
+            currentConference.mockReturnValue(nextConference);
+            seen.length = 0;
+
+            const [ xhr ] = requests;
+
+            Object.defineProperty(xhr, 'status', { value: status });
+
+            // Call the handler directly: dispatchEvent() would not rethrow its exceptions.
+            expect(() => xhr[handler]?.(new ProgressEvent('done'))).not.toThrow();
+
+            expect(seen).toContainEqual({ type: _FILE_REMOVED, fileId });
+            expect(seen.map(({ type }) => type)).not.toContain(UPDATE_FILE_UPLOAD_PROGRESS);
+            expect(store.getState()['features/file-sharing'].files.size).toBe(0);
+            expect(addFile).not.toHaveBeenCalled();
+            expect(APP.API.notifyFileUploaded).not.toHaveBeenCalled();
+            expect(showErrorNotification).not.toHaveBeenCalled();
+            expect(showSuccessNotification).not.toHaveBeenCalled();
+        });
     });
 });

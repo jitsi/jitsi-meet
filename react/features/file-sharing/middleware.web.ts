@@ -125,6 +125,8 @@ MiddlewareRegistry.register(store => next => action => {
         conference?.getShortTermCredentials(conference?.getFileSharing()?.getIdentityType()).then((token: string) => {
             // The user may have left or switched rooms while waiting for credentials.
             if (getCurrentConference(store.getState()) !== conference) {
+                logger.warn('Skipped file upload: the conference changed while waiting for credentials');
+
                 return;
             }
 
@@ -134,6 +136,8 @@ MiddlewareRegistry.register(store => next => action => {
         })
         .catch((err: unknown) => {
             if (getCurrentConference(store.getState()) !== conference) {
+                logger.warn('Skipped file upload: the conference changed before getting credentials failed', err);
+
                 return;
             }
 
@@ -326,7 +330,27 @@ function uploadFile(file: File, store: IStore, token: string): void {
     // Use XMLHttpRequest to track upload
     const xhr = new XMLHttpRequest();
 
+    // The user may have left or switched rooms during the upload. The file no longer belongs to the current conference
+    // then, and the previous one can't share it any more: its getFileSharing() returns undefined after leaving.
+    const removeIfConferenceChanged = () => {
+        if (getCurrentConference(store.getState()) === conference) {
+            return false;
+        }
+
+        logger.warn(`Removed file ${fileId}: the conference changed during the upload`);
+        store.dispatch({
+            type: _FILE_REMOVED,
+            fileId
+        });
+
+        return true;
+    };
+
     const handleError = () => {
+        if (removeIfConferenceChanged()) {
+            return;
+        }
+
         // A network error leaves status at 0 and statusText empty.
         const reason = xhr.status ? `HTTP ${xhr.status} ${xhr.statusText}`.trim() : 'network error';
 
@@ -364,6 +388,10 @@ function uploadFile(file: File, store: IStore, token: string): void {
     };
 
     xhr.onload = () => {
+        if (removeIfConferenceChanged()) {
+            return;
+        }
+
         if (xhr.status >= 200 && xhr.status < 300) {
             store.dispatch(updateFileProgress(fileId, 100));
 
