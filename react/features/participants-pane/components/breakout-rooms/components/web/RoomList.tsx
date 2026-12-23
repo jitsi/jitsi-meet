@@ -123,7 +123,7 @@ export const RoomList = ({ searchString }: IProps) => {
                 onLeave = { menuLeave }
                 onSelect = { lowerMenu }
                 { ...raiseContext }
-                entity = { menuRoom } />
+                room = { menuRoom } />
             <RoomParticipantContextMenu
                 onEnter = { participantMenuEnter }
                 onLeave = { participantMenuLeave }

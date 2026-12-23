@@ -42,6 +42,7 @@ interface ITestState {
  */
 const rendered = vi.hoisted(() => {
     return {
+        menuEntity: undefined as unknown,
         menuRoom: undefined as unknown,
         rooms: {} as { [id: string]: boolean | undefined; }
     };
@@ -104,8 +105,9 @@ vi.mock('./CollapsibleRoom', () => ({ CollapsibleRoom: (
 vi.mock('./JoinQuickActionButton', () => ({ default: ({ room }: { room: { id: string; }; }) => `join ${room.id}` }));
 vi.mock('./LeaveButton', () => ({ LeaveButton: () => null }));
 vi.mock('./RoomActionEllipsis', () => ({ default: () => null }));
-vi.mock('./RoomContextMenu', () => ({ RoomContextMenu: ({ entity }: { entity?: unknown; }) => {
-    rendered.menuRoom = entity;
+vi.mock('./RoomContextMenu', () => ({ RoomContextMenu: ({ entity, room }: { entity?: unknown; room?: unknown; }) => {
+    rendered.menuEntity = entity;
+    rendered.menuRoom = room;
 
     return null;
 } }));
@@ -260,6 +262,7 @@ afterEach(() => {
     contextMenu.lowerMenu.mockClear();
     contextMenu.raiseContext = {};
     contextMenu.toggleMenu.mockClear();
+    rendered.menuEntity = undefined;
     rendered.menuRoom = undefined;
     rendered.rooms = {};
 });
@@ -412,6 +415,18 @@ describe('RoomList', () => {
         });
 
         expect(rendered.menuRoom).toEqual(expect.objectContaining({ name: 'Design' }));
+    });
+
+    it('keeps the object the menu was opened with for showing it while the room changes', () => {
+        const openedWith = { ...INITIAL_STATE['features/breakout-rooms'].rooms.room1 };
+
+        contextMenu.raiseContext = { entity: openedWith };
+
+        const { store } = renderRoomList();
+
+        setRoom1Participants(store, { 'room1@breakout.example.com/p1': { displayName: 'P1' } });
+
+        expect(rendered.menuEntity).toBe(openedWith);
     });
 
     it('shows no room in the menu once its room is gone', () => {
