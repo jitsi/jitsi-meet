@@ -621,8 +621,9 @@ var config = {
     //     'dsb-DE': 'Lower Sorbian (Germany)'
     // },
 
-    //     // Enables automatic turning on transcribing when recording is started
-    //     autoTranscribeOnRecord: false,
+    //     // Enables automatic turning on transcribing when recording is started.
+    //     // Defaults to true.
+    //     autoTranscribeOnRecord: true,
 
     //     // Enables automatic request of subtitles when transcriber is present in the meeting, uses the default
     //     // language that is set
