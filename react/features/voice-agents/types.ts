@@ -8,6 +8,9 @@ export type VoiceAgentState = 'provisioning' | 'connecting' | 'active' | 'failed
  * A voice agent (bot participant) as advertised through room metadata by the voice-agent prosody module.
  */
 export interface IVoiceAgent {
+
+    /** Whether the agent reads the public chat messages of the participants who allowed it. */
+    chat?: boolean;
     displayName?: string;
 
     /**

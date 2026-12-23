@@ -53,6 +53,8 @@ VirtualHost "localhost"
         "muc_breakout_rooms";
         -- Rejects a message that a client addresses to the JID of an account.
         "filter_direct_messages";
+        -- HTTP API that provisions voice agents for the rooms of conference.localhost.
+        "voice_agent_component";
     }
 
     -- mod_muc_password_check: verify Bearer tokens with the login ASAP key server.
@@ -94,6 +96,16 @@ VirtualHost "localhost"
     -- mod_filter_iq_jibri: every test client connects from the same IP, and
     -- the jibri specs send more start/stop iqs than the default 9 per minute.
     max_number_ip_attempts_per_minute = 100
+
+    -- mod_voice_agent_component: the MUCs whose rooms can have agents, the shared
+    -- secrets that jicofo (status) and the media relay (dial, chat) present, and
+    -- chat for agents turned on. Provisioning tokens are verified with the system
+    -- key server (prosody_password_public_key_repo_url).
+    muc_component = "conference.localhost"
+    breakout_rooms_component = "breakout.conference.localhost"
+    voice_agent_status_secret = "test-jicofo-secret"
+    voice_agent_dial_secret = "test-relay-secret"
+    voice_agent_chat_enabled = true
 
 -- VirtualHost for the focus (jicofo) test helper.
 -- Clients authenticate with username "focus" and password "focussecret".

@@ -3,6 +3,7 @@ import React from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import Avatar from '../../../base/avatar/components/Avatar';
+import { VOICE_AGENT_PARTICIPANT_ICON } from '../../../base/participants/constants';
 import { IMessage } from '../../types';
 
 import ChatMessage from './ChatMessage';
@@ -82,7 +83,8 @@ const ChatMessageGroup = ({ className = '', editingMessage, messages, onCancelEd
             <Avatar
                 className = { clsx(classes.avatar, 'avatar') }
                 participantId = { avatarParticipantId }
-                size = { 32 } />
+                size = { 32 }
+                url = { messages[0].isFromAgent ? VOICE_AGENT_PARTICIPANT_ICON : undefined } />
             <ul
                 className = { `${classes.messageGroup} chat-message-group ${className}` }
                 role = 'list'>

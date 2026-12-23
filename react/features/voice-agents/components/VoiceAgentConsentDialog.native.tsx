@@ -7,6 +7,7 @@ import { IReduxState } from '../../app/types';
 import ConfirmDialog from '../../base/dialog/components/native/ConfirmDialog';
 import Link from '../../base/react/components/native/Link';
 import { allowVoiceAgent, declineVoiceAgent } from '../actions';
+import { getConsentDescriptionKey } from '../functions';
 
 interface IProps {
 
@@ -58,7 +59,7 @@ export default function VoiceAgentConsentDialog({ agentId, forcedMute }: IProps)
             verticalButtons = { true }>
             <Dialog.Description>
                 { `${t('voiceAgents.consentTitle', { name })}. ` }
-                { t(forcedMute ? 'voiceAgents.consentDescriptionMuted' : 'voiceAgents.consentDescription') }
+                { t(getConsentDescriptionKey(agent, forcedMute)) }
                 { consentLearnMoreLink && (
                     <Link url = { consentLearnMoreLink }>
                         { ` (${t('dialog.learnMore')})` }

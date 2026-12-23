@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { IReduxState } from '../../app/types';
 import Dialog from '../../base/ui/components/web/Dialog';
 import { allowVoiceAgent, declineVoiceAgent } from '../actions';
+import { getConsentDescriptionKey } from '../functions';
 
 interface IProps {
 
@@ -60,7 +61,7 @@ export default function VoiceAgentConsentDialog({ agentId, forcedMute }: IProps)
             onCancel = { decline }
             onSubmit = { allow }
             title = { t('voiceAgents.consentTitle', { name }) }>
-            { t(forcedMute ? 'voiceAgents.consentDescriptionMuted' : 'voiceAgents.consentDescription') }
+            { t(getConsentDescriptionKey(agent, forcedMute)) }
             { consentLearnMoreLink && (
                 <>
                     {' '}

@@ -14,11 +14,11 @@
 -- Client-facing (broadcast to all occupants via mod_room_metadata_component):
 --   room.jitsiMetadata.agents[agentId] = {
 --       kind = 'agent', displayName = <string>, sourceName = '<agentId>-a0',
---       state = provisioning|connecting|active|failed
+--       state = provisioning|connecting|active|failed, chat = true (only for an agent that reads the room's chat)
 --   }
 -- Prosody-only (never broadcast):
 --   room._data.voice_agents[agentId] = { endpoint = { url, authorization }, customParameters, callbackUrl,
---       mediaFormat = { encoding }, fanIn, mix }
+--       mediaFormat = { encoding }, fanIn, mix, chat }
 -- The dial config stays here: jicofo's connect carries only the conference and
 -- agent id, and the media relay fetches the endpoint by id (GET /voice-agent/dial)
 -- when the bridge connects, so no customer secret travels through room metadata,
@@ -36,13 +36,15 @@
 -- response, webhook and the dial config name it the public way, as the meeting URL spells it; never by JID.
 --
 --   POST /voice-agent/invite   { conference, displayName, agentId?, endpoint{url,authorization?},
---                                customParameters?, callbackUrl?, mediaFormat?{encoding}, fanIn?, mix? }
+--                                customParameters?, callbackUrl?, mediaFormat?{encoding}, fanIn?, mix?, chat? }
 --     mediaFormat.encoding: 'audio/l16' (PCM16 24 kHz, the default) or 'audio/opus' (relayed undecoded)
 --     fanIn: 'mix' (one stream, the sum of the participants; needs audio/l16, and the default with it),
 --       'per-source' (every participant's audio as its own stream; the default with audio/opus) or
 --       'dominant' (only the dominant speaker's, as the bridge ranks them)
 --     mix: options of the mix fan-in, a flat object of numbers, booleans and strings; the media relay owns
 --       their names and values and checks them when it dials
+--     chat: true lets the agent read the room's public chat and write to it, on its media socket; refused (400)
+--       unless voice_agent_chat_enabled is set
 --     → 200 { agentId, sourceName }  — idempotent on agentId: an identical re-invite
 --       returns the existing agent, a different one is 409; 409 too while anyone has E2EE on
 --   POST /voice-agent/dismiss  { conference, agentId } → 200 { agentId }
@@ -59,15 +61,42 @@
 --     auth: ASAP, or the voice_agent_status_secret (jicofo) / voice_agent_dial_secret (relay) shared secrets
 --   GET  /voice-agent/dial?conference=<jid>&agentId=<id>
 --     internal: the media relay fetches { agentId, conference, endpoint, customParameters, mediaFormat, fanIn,
---     mix } when dialing;
+--     mix, chat } when dialing;
 --     auth: ASAP or voice_agent_dial_secret (falls back to voice_agent_status_secret when no dial secret is
 --     set, which lets whoever holds jicofo's secret read customer credentials; set both in production)
+--   GET  /voice-agent/chat?conference=<jid>&agentId=<id>            (only with voice_agent_chat_enabled)
+--     internal: a text/event-stream the media relay holds open while the agent's socket is open, passing each
+--     `id: <id>` / `event: chat` / `data: { id?, text, from: { id, displayName? }, mentionsAgent, timestamp }`
+--     on to the agent. It carries the room's public chat from the moment it opens: the text messages of occupants
+--     who allowed this agent (the presence property jicofo reads for the audio). So never a private message, a
+--     message an agent wrote, a visitor's, an edit, a retraction or a reaction, and nothing while anyone has E2EE
+--     on. A message over voice_agent_chat_max_length bytes, or beyond voice_agent_chat_forward_rate a minute, is
+--     dropped. One stream per agent: a newer one replaces the older. A stream that starts from now opens with
+--     `id: <id>` on a block without data, so that it can resume before its first message. Last-Event-ID resumes
+--     a stream that dropped less than 30 s ago with what it missed, the last 32 messages at most (as allowed when
+--     they were written, and none once E2EE is on); delivery is at most once. A stream that this side closes for
+--     good (replaced, or the agent went) ends with `event: end` / `data: { reason: replaced|agent_gone }`: its
+--     holder must not open it again. A keepalive comment every 15 s; at most voice_agent_max_chat_streams open at
+--     once (503); 409 for an agent invited without chat, and for one that failed
+--   POST /voice-agent/chat     { conference, agentId, text, inReplyTo? } → 200 { agentId, id }
+--     internal: the media relay posts what the agent writes. The room sends it to every occupant as a chat
+--     message from the agent's id and keeps it in its history with the agent's display name. inReplyTo is the
+--     id of the message it answers. 409 for an agent invited without chat, for one that failed, while anyone
+--     has E2EE on, and while a participant has the agent's id; 429 beyond voice_agent_chat_post_rate messages a
+--     minute. The room sends the message itself, so what limits a participant's messages
+--     (mod_muc_limit_messages, a restricted group chat) does not apply, and visitors get it only with the
+--     history, when their node connects (mod_visitors relays what occupants send)
+--     both chat routes need mod_muc_resource_validate on the main and breakout MUCs: without it a participant can
+--     join under an agent's id, and what the agent wrote before is then that participant's to edit and retract
+--     auth, both chat routes: the media relay's secret only, the one it presents on dial (voice_agent_dial_secret,
+--     or the status secret while no dial secret is set). ASAP is not accepted, so a provisioning token cannot
+--     write to a room as an agent
 --   GET  /voice-agent/events[?conference=<room>]
 --     a text/event-stream of the lifecycle events below, for a backend that holds one outbound connection instead
 --     of exposing a webhook: `id: <id>` / `event: agent.connected|agent.failed|agent.ended` / `data: <payload>`.
 --     A new stream first gets `snapshot` ({ conference?, agents: [ { agentId, conference, displayName, sourceName,
---     state } ] }), unless its Last-Event-ID is still in the replay buffer, in which case it gets the events it
---     missed instead. A keepalive comment every 15 s; closed after voice_agent_event_stream_max_age seconds
+--     state, chat? } ] }), unless its Last-Event-ID is still in the replay buffer, in which case it gets the events
+--     it missed instead. A keepalive comment every 15 s; closed after voice_agent_event_stream_max_age seconds
 --     (the client reconnects with Last-Event-ID); at most voice_agent_max_event_streams open at once (503)
 --     auth: ASAP, like the provisioning routes; a named room that exists is checked like them, and a stream
 --     carries only the events of rooms the token may act on (verify_room per room). A replayed event of a room
@@ -99,7 +128,10 @@
 local async = require 'util.async';
 local cache_new = require 'util.cache'.new;
 local hashes = require 'util.hashes';
+local new_id = require 'util.id'.medium;
 local random = require 'util.random';
+local st = require 'util.stanza';
+local time_now = require 'util.time'.now;
 local json = require 'cjson.safe';
 local http_util = require 'util.http';
 local http = require 'net.http';
@@ -109,8 +141,10 @@ local async_handler_wrapper = util.async_handler_wrapper;
 local extract_subdomain = util.extract_subdomain;
 local get_room_by_name_and_subdomain = util.get_room_by_name_and_subdomain;
 local get_room_from_jid = util.get_room_from_jid;
+local has_invalid_xml_chars = util.has_invalid_xml_chars;
 local is_healthcheck_room = util.is_healthcheck_room;
 local process_host_module = util.process_host_module;
+local remove_invalid_xml_chars = util.remove_invalid_xml_chars;
 local room_jid_match_rewrite = util.room_jid_match_rewrite;
 local starts_with = util.starts_with;
 local table_shallow_copy = util.table_shallow_copy;
@@ -135,6 +169,17 @@ local MAX_AGENTS_PER_ROOM = module:get_option_number('voice_agent_max_agents', 5
 -- closed so its client reconnects with Last-Event-ID, which also bounds how long an expired token keeps one open.
 local MAX_EVENT_STREAMS = module:get_option_number('voice_agent_max_event_streams', 64);
 local EVENT_STREAM_MAX_AGE = module:get_option_number('voice_agent_event_stream_max_age', 3600);
+-- Chat for agents: off unless the deployment turns it on, and then only for an agent whose invite asks for it.
+local CHAT_ENABLED = module:get_option_boolean('voice_agent_chat_enabled', false);
+-- Chat streams (GET /voice-agent/chat), one per agent with chat: how many may be open at once (503 beyond).
+local MAX_CHAT_STREAMS = module:get_option_number('voice_agent_max_chat_streams', 256);
+-- The longest chat text, in bytes, passed on to an agent or taken from one.
+local MAX_CHAT_LENGTH = module:get_option_number('voice_agent_chat_max_length', 4096);
+-- How many of the room's messages one agent is sent in a minute; the rest are dropped.
+local CHAT_FORWARD_RATE = module:get_option_number('voice_agent_chat_forward_rate', 120);
+-- How many messages one agent may write to the room in a minute (429 beyond). The media relay has a lower limit
+-- of its own: this one holds whatever the relay is set to.
+local CHAT_POST_RATE = module:get_option_number('voice_agent_chat_post_rate', 60);
 local MAX_PARAM_ENTRIES = 16;
 local MAX_PARAM_KEY_LENGTH = 128;
 local MAX_PARAM_VALUE_LENGTH = 2048;
@@ -172,6 +217,10 @@ local failed_count = {};
 for _, code in ipairs({ 'endpoint_unavailable', 'invalid_config', 'protocol_violation', 'other' }) do
     failed_count[code] = module:measure('voice_agent_failed_' .. code, 'rate');
 end
+-- Room messages passed on to an agent, room messages kept from one by a limit, and messages agents wrote.
+local chat_forwarded_count = module:measure('voice_agent_chat_forwarded', 'rate');
+local chat_dropped_count = module:measure('voice_agent_chat_dropped', 'rate');
+local chat_posted_count = module:measure('voice_agent_chat_posted', 'rate');
 
 -- DEV ONLY: skip provisioning-token auth (no ASAP keyserver). Default false; never enable where
 -- untrusted callers can reach it.
@@ -197,7 +246,12 @@ local STATUS_SECRET = module:get_option_string('voice_agent_status_secret', '');
 local DIAL_SECRET = module:get_option_string('voice_agent_dial_secret', '');
 if DIAL_SECRET == '' and STATUS_SECRET ~= '' then
     module:log('warn', 'voice_agent_dial_secret is not set: the status secret also reads dial configs (customer '
-        .. 'endpoint credentials); set both to keep jicofo and the media relay apart');
+        .. 'endpoint credentials)%s; set both to keep jicofo and the media relay apart',
+        CHAT_ENABLED and ', and reads and writes the chat of rooms with an agent' or '');
+end
+if CHAT_ENABLED and DIAL_SECRET == '' and STATUS_SECRET == '' and not INSECURE_SKIP_AUTH then
+    module:log('warn', 'voice_agent_chat_enabled is set, but neither voice_agent_dial_secret nor '
+        .. 'voice_agent_status_secret is: the chat routes take no other credential and refuse every request');
 end
 
 -- A key repo of this API's own, when set: a key published in it is not accepted by the other system routes.
@@ -324,6 +378,16 @@ local function check_dial_authorization(request)
     return check_authorization(request);
 end
 
+-- The chat routes read a room's chat and write to it under an agent's name: only the media relay's secret, the one
+-- it presents on dial, is accepted. ASAP is not, so a provisioning token cannot write to a room as an agent.
+local function check_chat_authorization(request)
+    if INSECURE_SKIP_AUTH or bearer_matches(request, DIAL_SECRET ~= '' and DIAL_SECRET or STATUS_SECRET) then
+        return nil;
+    end
+    module:log('warn', 'Chat request without the media relay secret');
+    return { status_code = 401 };
+end
+
 local function error_response(status_code, message)
     return { status_code = status_code, body = json.encode({ error = message }) };
 end
@@ -387,8 +451,9 @@ local function parse_json_request(request)
         return nil, { status_code = 400 };
     end
     local payload, decode_error = json.decode(request.body);
-    if not payload then
-        module:log('warn', 'Cannot decode json error:%s', decode_error);
+    -- Valid JSON that is not an object (a number, true, null) has no fields to read.
+    if type(payload) ~= 'table' then
+        module:log('warn', 'Cannot decode json error:%s', decode_error or 'not an object');
         return nil, { status_code = 400 };
     end
     return payload;
@@ -742,6 +807,7 @@ local function agent_response(agent_id, entry)
         displayName = entry.displayName;
         sourceName = entry.sourceName;
         state = entry.state;
+        chat = entry.chat;
     };
 end
 
@@ -763,6 +829,9 @@ shared.rooms = shared.rooms or setmetatable({}, { __mode = 'k' });
 -- Open streams: { response, conference = <public name, or nil for every room>, opened } → true.
 shared.streams = shared.streams or {};
 shared.count = shared.count or 0;
+-- Open chat streams (GET /voice-agent/chat): { response, chat = <the agent's chat state> } → true.
+shared.chat_streams = shared.chat_streams or {};
+shared.chat_count = shared.chat_count or 0;
 -- Event ids are '<epoch>-<n>'. The epoch changes with every restart, so an id from before never replays another
 -- process's events; clients treat the id as opaque.
 shared.epoch = shared.epoch or (random.bytes(4):gsub('.', function(c) return string.format('%02x', c:byte()); end));
@@ -775,6 +844,7 @@ shared.buffer = shared.buffer or {};
 shared.decisions = shared.decisions or cache_new(4096);
 local rooms_with_agents = shared.rooms;
 local streams = shared.streams;
+local chat_streams = shared.chat_streams;
 local event_buffer = shared.buffer;
 local decisions = shared.decisions;
 local EVENT_BUFFER_SIZE = 256;
@@ -795,13 +865,35 @@ local function chunked(data)
     return string.format('%x\r\n%s\r\n', #data, data);
 end
 
+-- Starts a chunked text/event-stream on the response.
+local function write_stream_headers(response)
+    response.status_code = 200;
+    response.headers.content_type = 'text/event-stream';
+    response.headers.cache_control = 'no-cache';
+    response.headers.transfer_encoding = 'chunked';
+    -- nginx would otherwise hold the chunks back.
+    response.headers.x_accel_buffering = 'no';
+    response:write_headers();
+end
+
 local function close_stream(stream, why)
     if stream.closed then
         return;
     end
     stream.closed = true;
-    streams[stream] = nil;
-    shared.count = shared.count - 1;
+    local chat = stream.chat;
+    if chat then
+        chat_streams[stream] = nil;
+        shared.chat_count = shared.chat_count - 1;
+        -- Unless a newer stream already took its place.
+        if chat.stream == stream then
+            chat.stream = nil;
+            chat.detached = os.time();
+        end
+    else
+        streams[stream] = nil;
+        shared.count = shared.count - 1;
+    end
     local response = stream.response;
     response.on_destroy = nil;
     if not response.finished then
@@ -810,7 +902,8 @@ local function close_stream(stream, why)
             response:done();
         end);
     end
-    module:log('debug', 'Event stream closed (%s), %d open', why, shared.count);
+    module:log('debug', '%s stream closed (%s), %d open', chat and 'Chat' or 'Event', why,
+        chat and shared.chat_count or shared.count);
 end
 
 local function stream_write(stream, data)
@@ -938,7 +1031,7 @@ local function arm_keepalive()
     shared.keepalive_armed = true;
     keepalive_here = true;
     module:add_timer(EVENT_STREAM_KEEPALIVE, function()
-        if next(streams) == nil then
+        if next(streams) == nil and next(chat_streams) == nil then
             shared.keepalive_armed = false;
             keepalive_here = false;
             return;
@@ -951,8 +1044,249 @@ local function arm_keepalive()
                 stream_write(stream, ': keepalive\n\n');
             end
         end
+        -- No max age: a chat stream is opened with the relay's secret, which does not expire, and ends with its agent.
+        for stream in pairs(chat_streams) do
+            stream_write(stream, ': keepalive\n\n');
+        end
         return EVENT_STREAM_KEEPALIVE;
     end);
+end
+
+-- ── Chat ──────────────────────────────────────────────────────────────────────
+
+-- An agent's chat state, kept on the room object rather than in _data, which room:save() serializes:
+--   room.voice_agent_chat[agentId] = { seq, buffer = { { seq, frame }, … }, stream, detached, forwarded, posted }
+-- It exists from the agent's first chat request until the agent goes. seq numbers the messages passed on to the
+-- agent, buffer holds the last of them for a stream that resumes, detached is when its stream last closed, and
+-- forwarded and posted count, as { window, count }, the messages of the current minute in each direction.
+local CHAT_BUFFER_SIZE = 32;
+-- How long after an agent's stream closed it may still resume with Last-Event-ID, and messages are still kept for
+-- it. What is kept by then stays until the agent's next stream opens or the agent goes.
+local CHAT_RESUME_WINDOW = 30;
+local MAX_MESSAGE_ID_LENGTH = 128;
+
+local NICK_NS = 'http://jabber.org/protocol/nick';
+local DISPLAY_NAME_NS = 'http://jitsi.org/protocol/display-name';
+local REPLY_NS = 'urn:xmpp:reply:0';
+-- Children of a message that change an earlier one: an edit, a retraction, a moderation.
+local CORRECT_NS = 'urn:xmpp:message-correct:0';
+local RETRACT_NS = 'urn:xmpp:message-retract:1';
+local FASTEN_NS = 'urn:xmpp:fasten:0';
+-- Presence property a participant's client sets to the agents it allowed, as a JSON array of agent ids.
+local CONSENT_PRESENCE_PROPERTY = 'jitsi_participant_voiceAgentConsent';
+
+-- A message id as a client may have set it: short, and nothing that an XML attribute cannot hold.
+local function is_message_id(value)
+    return type(value) == 'string' and value ~= '' and #value <= MAX_MESSAGE_ID_LENGTH
+        and not value:find('[%c]') and not has_invalid_xml_chars(value);
+end
+
+-- A client lists the agents in the room, under 64 bytes each. A longer text is not parsed: what a participant puts
+-- in its own presence must not make each of its chat messages costly for the server.
+local MAX_CONSENT_LENGTH = math.max(1024, MAX_AGENTS_PER_ROOM * 64);
+
+-- The agents the occupant allowed, as a set, read the way jicofo reads it for the audio: the presence property is a
+-- JSON array of agent ids, and anything else is no consent.
+local function consented_agents(occupant)
+    local presence = occupant:get_presence();
+    local text = presence and presence:get_child_text(CONSENT_PRESENCE_PROPERTY);
+    local ids = text and text ~= '' and #text <= MAX_CONSENT_LENGTH and json.decode(text);
+    if type(ids) ~= 'table' then
+        return {};
+    end
+    local allowed = {};
+    for key, value in pairs(ids) do
+        if type(key) ~= 'number' or type(value) ~= 'string' then
+            return {};
+        end
+        allowed[value] = true;
+    end
+    return allowed;
+end
+
+-- Whether the text names the agent: its display name, in any case of the ASCII letters, and not inside a longer
+-- ASCII word.
+local function mentions_agent(text, display_name)
+    local haystack, name = text:lower(), display_name:lower();
+    local from = 1;
+    while true do
+        local first, last = haystack:find(name, from, true);
+        if not first then
+            return false;
+        end
+        if not haystack:sub(first - 1, first - 1):find('%w') and not haystack:sub(last + 1, last + 1):find('%w') then
+            return true;
+        end
+        from = first + 1;
+    end
+end
+
+-- Who wrote a chat message: the occupant's endpoint id and, when it has a usable one, its display name.
+local function chat_sender(occupant)
+    local sender = { id = occupant.nick:match('/(.*)$'); };
+    local presence = occupant:get_presence();
+    local name = presence and presence:get_child_text('nick', NICK_NS);
+    if is_valid_display_name(name) then
+        sender.displayName = name;
+    end
+    return sender;
+end
+
+-- The chat state of an agent, made on its first chat request.
+local function chat_state(room, agent_id)
+    local chats = room.voice_agent_chat or {};
+    room.voice_agent_chat = chats;
+    local chat = chats[agent_id];
+    if not chat then
+        -- detached long ago: nothing is kept for an agent that never had a stream.
+        chat = { seq = 0; buffer = {}; detached = 0; forwarded = { window = 0; count = 0; };
+            posted = { window = 0; count = 0; }; };
+        chats[agent_id] = chat;
+    end
+    return chat;
+end
+
+-- Counts one more message against a limit per minute; false when this minute's are used up.
+local function within_rate(counter, now, limit)
+    -- A clock that was set back starts a minute too: the old one would stay used up for as long as it went back.
+    if now - counter.window >= 60 or now < counter.window then
+        counter.window, counter.count = now, 0;
+    end
+    counter.count = counter.count + 1;
+    return counter.count <= limit;
+end
+
+-- Whether an agent's stream is open, or closed so recently that it may still resume with what it missed.
+local function is_listening(chat, now)
+    return chat.stream ~= nil or now - chat.detached <= CHAT_RESUME_WINDOW;
+end
+
+-- Passes a message the room is delivering on to the agents that read its chat. Only the text messages of occupants
+-- who allowed the agent: a private message never gets here; a message from the room, a visitor node or an agent
+-- has no occupant; an edit, a retraction and a moderation change an earlier message; a reaction has no body.
+local function forward_room_message(event)
+    local room, stanza = event.room, event.stanza;
+    local chats = room.voice_agent_chat;
+    -- The module may be loaded on several hosts, each hooking the same room: the first run passes the message on.
+    if not chats or event.voice_agent_chat_done or stanza.attr.type ~= 'groupchat' then
+        return;
+    end
+    event.voice_agent_chat_done = true;
+    local text = stanza:get_child_text('body');
+    if not text or text == '' or stanza:get_child('replace', CORRECT_NS) or stanza:get_child('retract', RETRACT_NS)
+            or stanza:get_child('apply-to', FASTEN_NS) then
+        return;
+    end
+    local occupant = room:get_occupant_by_nick(stanza.attr.from);
+    if not occupant then
+        return;
+    end
+    local sender = chat_sender(occupant);
+    -- An occupant under an id of the agents' kind, which a room without mod_muc_resource_validate permits: what an
+    -- agent writes would come back to the agents as this occupant's.
+    if starts_with(sender.id, AGENT_ID_PREFIX) then
+        return;
+    end
+
+    local agents = room.jitsiMetadata and room.jitsiMetadata.agents or {};
+    local now = os.time();
+    local listening = {};
+    for agent_id, chat in pairs(chats) do
+        if agents[agent_id] and is_listening(chat, now) then
+            listening[agent_id] = chat;
+        end
+    end
+    -- Agents take no part in a meeting with encryption on, whatever a participant's presence still says.
+    if next(listening) == nil or is_e2ee_enabled(room) then
+        return;
+    end
+    local allowed = consented_agents(occupant);
+    local too_long = #text > MAX_CHAT_LENGTH;
+    local message_id = is_message_id(stanza.attr.id) and stanza.attr.id or nil;
+    local timestamp = math.floor(time_now() * 1000);
+    for agent_id, chat in pairs(listening) do
+        local entry = agents[agent_id];
+        if allowed[agent_id] then
+            if too_long then
+                chat_dropped_count();
+                module:log('debug', 'A chat message of %d bytes in room %s is too long for agent %s', #text, room.jid,
+                    agent_id);
+            elseif within_rate(chat.forwarded, now, CHAT_FORWARD_RATE) then
+                chat.seq = chat.seq + 1;
+                local frame = sse_frame(event_id(chat.seq), 'chat', json.encode({
+                    id = message_id;
+                    text = text;
+                    from = sender;
+                    mentionsAgent = mentions_agent(text, entry.displayName);
+                    timestamp = timestamp;
+                }));
+                table.insert(chat.buffer, { seq = chat.seq; frame = frame; });
+                if #chat.buffer > CHAT_BUFFER_SIZE then
+                    table.remove(chat.buffer, 1);
+                end
+                if chat.stream then
+                    stream_write(chat.stream, frame);
+                end
+                chat_forwarded_count();
+            else
+                chat_dropped_count();
+                if chat.forwarded.count == CHAT_FORWARD_RATE + 1 then
+                    module:log('info', 'Chat for agent %s in room %s is over %d messages a minute, dropping the rest',
+                        agent_id, room.jid, CHAT_FORWARD_RATE);
+                end
+            end
+        end
+    end
+end
+
+-- The room delivers the message only after this hook returns, and not at all when it fails: a failure here must
+-- cost the agents a message, never the room its chat.
+local function on_room_message(event)
+    local ok, err = pcall(forward_room_message, event);
+    if not ok then
+        module:log('error', 'Could not pass a chat message of room %s on to its agents: %s', event.room.jid,
+            tostring(err));
+    end
+end
+
+-- The frames an agent's stream missed since its Last-Event-ID, as many as the buffer still holds, or nil when the
+-- id is not one of this agent's (another epoch, a number not handed out yet): the stream then starts from now.
+local function missed_chat_frames(chat, last_event_id)
+    local epoch, seq = tostring(last_event_id or ''):match('^(%x+)%-(%d+)$');
+    seq = tonumber(seq);
+    if epoch ~= shared.epoch or not seq or seq > chat.seq then
+        return nil;
+    end
+    local frames = {};
+    for _, entry in ipairs(chat.buffer) do
+        if entry.seq > seq then
+            table.insert(frames, entry.frame);
+        end
+    end
+    return frames;
+end
+
+-- Closes a chat stream for good. The `end` event tells its holder not to open it again, which a stream that only
+-- dropped would be.
+local function end_chat_stream(stream, reason)
+    stream_write(stream, 'event: end\ndata: ' .. json.encode({ reason = reason; }) .. '\n\n');
+    close_stream(stream, reason);
+end
+
+-- Forgets an agent's chat state and ends its stream: the agent went, failed, or is being replaced.
+local function end_chat(room, agent_id)
+    local chats = room.voice_agent_chat;
+    local chat = chats and chats[agent_id];
+    if not chat then
+        return;
+    end
+    chats[agent_id] = nil;
+    if next(chats) == nil then
+        room.voice_agent_chat = nil;
+    end
+    if chat.stream then
+        end_chat_stream(chat.stream, 'agent_gone');
+    end
 end
 
 -- ── Webhooks ──────────────────────────────────────────────────────────────────
@@ -1038,6 +1372,7 @@ local function remove_agent(room, agent_id, reason)
     if room._data.voice_agents then
         room._data.voice_agents[agent_id] = nil;
     end
+    end_chat(room, agent_id);
     if next(room.jitsiMetadata.agents) == nil then
         rooms_with_agents[room] = nil;
     end
@@ -1137,6 +1472,14 @@ local function invite(event)
         -- The options belong to the mix fan-in: checked all the same, so a mistake is heard about, but not kept.
         mix = nil;
     end
+    if payload.chat ~= nil and type(payload.chat) ~= 'boolean' then
+        return refuse(400, 'chat must be a boolean');
+    end
+    if payload.chat and not CHAT_ENABLED then
+        return refuse(400, 'chat requires voice_agent_chat_enabled to be configured');
+    end
+    -- Stored only when on, so an agent without chat reads as it did before the option existed.
+    local chat = payload.chat or nil;
     room.jitsiMetadata = room.jitsiMetadata or {};
     local agents = room.jitsiMetadata.agents or {};
     local voice_agents = room._data.voice_agents or {};
@@ -1153,6 +1496,7 @@ local function invite(event)
                 and (jicofo_entry.mediaFormat or { encoding = DEFAULT_MEDIA_ENCODING }).encoding == media_format.encoding
                 and (jicofo_entry.fanIn or PER_SOURCE_FAN_IN) == fan_in -- no fanIn: from before it existed
                 and maps_equal(jicofo_entry.mix, mix)
+                and jicofo_entry.chat == chat
                 and jicofo_entry.callbackUrl == callback_url then
             return { status_code = 200, body = json.encode({ agentId = agent_id, sourceName = source_name }) };
         end
@@ -1170,6 +1514,7 @@ local function invite(event)
         module:log('info', 'Replacing failed voice agent %s in room %s', agent_id, room.jid);
         agents[agent_id] = nil;
         voice_agents[agent_id] = nil;
+        end_chat(room, agent_id);
         notify_metadata_changed(room);
     end
 
@@ -1187,6 +1532,8 @@ local function invite(event)
         displayName = payload.displayName;
         sourceName = source_name;
         state = STATE_PROVISIONING;
+        -- Clients may tell a participant that the agent reads what they write in the chat.
+        chat = chat;
     };
     -- Dial config, fetched by the media relay by id; never broadcast.
     voice_agents[agent_id] = {
@@ -1196,6 +1543,7 @@ local function invite(event)
         mediaFormat = media_format;
         fanIn = fan_in;
         mix = mix;
+        chat = chat;
     };
 
     room.jitsiMetadata.agents = agents;
@@ -1351,13 +1699,7 @@ local function open_event_stream(request, response, session)
         return error_response(503, 'Too many event streams');
     end
 
-    response.status_code = 200;
-    response.headers.content_type = 'text/event-stream';
-    response.headers.cache_control = 'no-cache';
-    response.headers.transfer_encoding = 'chunked';
-    -- nginx would otherwise hold the chunks back.
-    response.headers.x_accel_buffering = 'no';
-    response:write_headers();
+    write_stream_headers(response);
 
     local stream = { response = response; conference = conference; opened = os.time(); session = session;
         token_key = session and hashes.sha256(session.auth_token, true);
@@ -1448,6 +1790,7 @@ local function handle_status(event)
             agent_id, room.jid, room._data.meetingId, tostring(code), tostring(reason));
         notify_lifecycle(room, agent_id, entry, jicofo_entry.callbackUrl, 'agent.failed',
             { reason = reason; code = code; });
+        end_chat(room, agent_id);
     else
         module:log('info', 'Voice agent %s is %s in room %s,meeting_id:%s',
             agent_id, payload.state, room.jid, room._data.meetingId);
@@ -1491,10 +1834,159 @@ local function handle_dial(event)
         mediaFormat = jicofo_entry.mediaFormat;
         fanIn = jicofo_entry.fanIn or PER_SOURCE_FAN_IN; -- no fanIn: from before it existed; the relay's default is mix
         mix = jicofo_entry.mix;
+        chat = jicofo_entry.chat;
     }) };
 end
 
-module:log('info', 'Adding http handlers for /voice-agent on %s', module.host);
+-- The room and the agent that a chat request names: the room, the agent's entry and its id, or nil and the error
+-- response for a room or an agent that is not there, an agent invited without chat, and one that failed.
+local function chat_target(conference, agent_id)
+    local room = find_room(conference);
+    if not room then
+        return nil, error_response(404, 'Room not found');
+    end
+    local entry, jicofo_entry, id = get_agent(room, agent_id);
+    if not entry then
+        return nil, error_response(404, 'Agent not found');
+    end
+    if not jicofo_entry.chat then
+        return nil, error_response(409, 'Chat is not on for this agent');
+    end
+    if entry.state == STATE_FAILED or entry.state == STATE_ENDED then
+        return nil, error_response(409, 'The agent is not connected');
+    end
+    return room, entry, id;
+end
+
+-- Opens an agent's chat stream on the response; returns an error response instead when it cannot be opened.
+local function open_chat_stream(request, response)
+    local params = query_params(request);
+    local room, entry, agent_id = chat_target(params.conference, params.agentId);
+    if not room then
+        return entry;
+    end
+    local chat = chat_state(room, agent_id);
+    -- A stream that takes another's place adds none.
+    if not chat.stream and shared.chat_count >= MAX_CHAT_STREAMS then
+        return error_response(503, 'Too many chat streams');
+    end
+    -- Nothing was kept for a stream that stayed away longer than that, and nothing is passed on with encryption on:
+    -- not what was said before it came on either.
+    local missed = is_listening(chat, os.time()) and not is_e2ee_enabled(room)
+        and missed_chat_frames(chat, request.headers['last_event_id']) or nil;
+
+    write_stream_headers(response);
+
+    -- One stream per agent: a relay session that lingers after the agent was dialed again gets no copies.
+    if chat.stream then
+        end_chat_stream(chat.stream, 'replaced');
+    end
+    local stream = { response = response; chat = chat; };
+    chat_streams[stream] = true;
+    shared.chat_count = shared.chat_count + 1;
+    response.on_destroy = function()
+        close_stream(stream, 'disconnected');
+    end;
+    chat.stream = stream;
+
+    -- A first chunk, so that a proxy passes the response headers on at once.
+    if missed then
+        -- No id here: one would put a stream that drops again before these frames past them.
+        stream_write(stream, ': open\n\n');
+        for _, frame in ipairs(missed) do
+            stream_write(stream, frame);
+        end
+    else
+        -- From now on: what the room said before is not for this stream. The id says where it starts, so that it
+        -- can resume before its first message.
+        chat.buffer = {};
+        stream_write(stream, 'id: ' .. event_id(chat.seq) .. '\n: open\n\n');
+    end
+    arm_keepalive();
+    module:log('info', 'Chat stream opened for voice agent %s in room %s, %d open', agent_id, room.jid,
+        shared.chat_count);
+    return nil;
+end
+
+-- GET /voice-agent/chat: an agent's chat stream, held open until the relay leaves, a newer stream takes its place
+-- or the agent goes. Like the lifecycle stream it takes the response over; the relay's secret needs no key fetch,
+-- so nothing here has to wait.
+local function handle_chat_stream(event)
+    local request = event.request;
+    -- Prosody answers a HEAD with the handler of the GET: it must not take the place of the agent's stream.
+    local refused = check_chat_authorization(request)
+        or request.method == 'HEAD' and error_response(405, 'Method not allowed')
+        or open_chat_stream(request, event.response);
+    if refused then
+        event.response.status_code = refused.status_code;
+        event.response:send(refused.body);
+    end
+    return true;
+end
+
+-- POST /voice-agent/chat: what an agent writes, sent to every occupant as a chat message from the agent's id.
+local function handle_chat_post(event)
+    local request = event.request;
+
+    local auth_error = check_chat_authorization(request);
+    if auth_error then
+        return auth_error;
+    end
+    local payload, parse_error = parse_json_request(request);
+    if not payload then
+        return parse_error;
+    end
+
+    local room, entry, agent_id = chat_target(payload.conference, payload.agentId);
+    if not room then
+        return entry;
+    end
+    -- Decoded JSON can hold what XML 1.0 does not permit, and a stanza with it is not well-formed for any client.
+    local text = type(payload.text) == 'string' and remove_invalid_xml_chars(payload.text) or '';
+    if text == '' or #text > MAX_CHAT_LENGTH then
+        return error_response(400, 'Missing or invalid text');
+    end
+    local in_reply_to = payload.inReplyTo;
+    if in_reply_to ~= nil and not is_message_id(in_reply_to) then
+        return error_response(400, 'Invalid inReplyTo');
+    end
+    -- Clients drop the agent while encryption is on, so its message would come from nobody they show.
+    if is_e2ee_enabled(room) then
+        return error_response(409, 'End-to-end encryption is on in this meeting');
+    end
+    -- A room without mod_muc_resource_validate lets a participant join under an agent's id: the message would be
+    -- that participant's to the room, to edit and to retract.
+    if room:get_occupant_by_nick(room.jid .. '/' .. agent_id) then
+        return error_response(409, 'A participant has the id of this agent');
+    end
+    local posted = chat_state(room, agent_id).posted;
+    if not within_rate(posted, os.time(), CHAT_POST_RATE) then
+        if posted.count == CHAT_POST_RATE + 1 then
+            module:log('info', 'Voice agent %s in room %s wrote more than %d chat messages in a minute, refusing '
+                .. 'the rest', agent_id, room.jid, CHAT_POST_RATE);
+        end
+        return error_response(429, 'Too many chat messages');
+    end
+
+    local message_id = new_id();
+    local stanza = st.message({ type = 'groupchat'; from = room.jid .. '/' .. agent_id; id = message_id; }, text)
+        -- For a client that reads it in the room's history after the agent left. Where mod_muc_displayname is loaded
+        -- it takes it off the message as delivered; the room metadata has the agent's name for a client in the room.
+        :tag('display-name', { xmlns = DISPLAY_NAME_NS; source = 'agent'; })
+            :text(remove_invalid_xml_chars(entry.displayName)):up();
+    if in_reply_to then
+        -- Clients read the id of the message answered from `to`.
+        stanza:tag('reply', { xmlns = REPLY_NS; to = in_reply_to; }):up();
+    end
+    room:broadcast_message(stanza);
+    chat_posted_count();
+    module:log('debug', 'Voice agent %s wrote %d bytes to the chat of room %s', agent_id, #text, room.jid);
+
+    return { status_code = 200, body = json.encode({ agentId = agent_id; id = message_id; }) };
+end
+
+module:log('info', 'Adding http handlers for /voice-agent on %s%s', module.host,
+    CHAT_ENABLED and ', with chat for agents' or '');
 module:depends('http');
 module:provides('http', {
     default_path = '/';
@@ -1518,6 +2010,11 @@ module:provides('http', {
             return async_handler_wrapper(event, handle_dial);
         end;
         ['GET voice-agent/events'] = handle_events;
+        -- The chat routes exist only where chat is on: a nil value adds no route.
+        ['GET voice-agent/chat'] = CHAT_ENABLED and handle_chat_stream or nil;
+        ['POST voice-agent/chat'] = CHAT_ENABLED and function(event)
+            return async_handler_wrapper(event, handle_chat_post);
+        end or nil;
     };
 });
 
@@ -1541,15 +2038,34 @@ local function hook_room_destroyed(host_module)
                 module:log('info', 'Voice agent %s ended (room-destroyed) in room %s,meeting_id:%s',
                     agent_id, room.jid, room._data.meetingId);
             end
+            end_chat(room, agent_id);
         end
         rooms_with_agents[room] = nil;
     -- Before the room-end reports (1), so agent.ended comes first, and mod_muc forgetting the room (0), for stream checks.
     end, 2);
 end
 
-process_host_module(muc_component_host, hook_room_destroyed);
+-- The room's chat, for the agents that read it. After the handlers that keep a message from the room: one that
+-- returns a value stops the delivery, and with it this hook.
+local function hook_room_chat(host_module)
+    host_module:hook('muc-broadcast-message', on_room_message, -10);
+end
+
+local function hook_muc_host(host_module)
+    hook_room_destroyed(host_module);
+    if CHAT_ENABLED then
+        hook_room_chat(host_module);
+    end
+end
+
+process_host_module(muc_component_host, hook_muc_host);
 if breakout_rooms_component_host then
-    process_host_module(breakout_rooms_component_host, hook_room_destroyed);
+    process_host_module(breakout_rooms_component_host, hook_muc_host);
+end
+
+-- Streams outlive a reload of the instance that had the keepalive timer.
+if next(streams) ~= nil or next(chat_streams) ~= nil then
+    arm_keepalive();
 end
 
 -- Prosody cancels this instance's timers on unload; the shared flag must not keep claiming a keepalive that is gone.
