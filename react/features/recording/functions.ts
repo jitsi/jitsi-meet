@@ -308,7 +308,7 @@ export function canStopRecording(state: IReduxState) {
 export function shouldAutoTranscribeOnRecord(state: IReduxState) {
     const { transcription } = state['features/base/config'];
 
-    return (transcription?.autoTranscribeOnRecord ?? true)
+    return (transcription?.autoTranscribeOnRecord ?? false)
         && canAddTranscriber(state)
         && !isE2EEOnInMeeting(state)
         && !isTranscribing(state);

@@ -395,10 +395,22 @@ describe('Recording Functions Unit Tests', () => {
     });
 
     describe('shouldAutoTranscribeOnRecord', () => {
+        const enabledConfig = {
+            'features/base/config': {
+                transcription: { autoTranscribeOnRecord: true }
+            }
+        };
+
         it('returns true when autoTranscribeOnRecord is enabled, transcriber can be added, and no E2EE or active transcription', () => {
             vi.mocked(canAddTranscriber).mockReturnValue(true);
 
-            expect(shouldAutoTranscribeOnRecord(createState())).toBe(true);
+            expect(shouldAutoTranscribeOnRecord(createState(enabledConfig))).toBe(true);
+        });
+
+        it('returns false when autoTranscribeOnRecord is not set', () => {
+            vi.mocked(canAddTranscriber).mockReturnValue(true);
+
+            expect(shouldAutoTranscribeOnRecord(createState())).toBe(false);
         });
 
         it('returns false when autoTranscribeOnRecord is disabled in config', () => {
@@ -414,11 +426,11 @@ describe('Recording Functions Unit Tests', () => {
         it('returns false when E2EE is on or transcription is already running', () => {
             vi.mocked(canAddTranscriber).mockReturnValue(true);
             vi.mocked(isE2EEOnInMeeting).mockReturnValue(true);
-            expect(shouldAutoTranscribeOnRecord(createState())).toBe(false);
+            expect(shouldAutoTranscribeOnRecord(createState(enabledConfig))).toBe(false);
 
             vi.mocked(isE2EEOnInMeeting).mockReturnValue(false);
             vi.mocked(isTranscribing).mockReturnValue(true);
-            expect(shouldAutoTranscribeOnRecord(createState())).toBe(false);
+            expect(shouldAutoTranscribeOnRecord(createState(enabledConfig))).toBe(false);
         });
     });
 
@@ -510,7 +522,6 @@ describe('Recording Functions Unit Tests', () => {
 
     describe('getRecordingDialogModel', () => {
         const baseFacts = {
-            autoTranscribeOnRecord: false,
             canTranscribe: true,
             dropboxEnabled: true,
             e2eeOn: false,
