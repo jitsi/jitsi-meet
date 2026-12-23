@@ -1,7 +1,7 @@
 import { expect } from '@wdio/globals';
 
 import { setTestProperties } from '../../helpers/TestProperties';
-import { ensureTwoParticipants } from '../../helpers/participants';
+import { ensureTwoParticipants, hangupAllParticipants } from '../../helpers/participants';
 
 setTestProperties(__filename, {
     usesBrowsers: [ 'p1', 'p2' ]
@@ -75,6 +75,7 @@ describe('Filmstrip', () => {
 
 describe('Filmstrip resize disabled via config', () => {
     it('does not render resize handle when filmstrip.disableResizable is true', async () => {
+        await hangupAllParticipants();
         await ensureTwoParticipants({
             configOverwrite: {
                 filmstrip: {
