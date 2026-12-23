@@ -64,7 +64,14 @@ describe('Participants pane', () => {
 
         await pane.waitForMuteAudioAction(p2);
         await pane.muteAudio(p2);
-        await p1.driver.$(SEARCH_INPUT_SELECTOR).moveTo();
+        await p2.driver.waitUntil(
+            async () => await p2.execute(() => APP.conference.isLocalAudioMuted()),
+            {
+                timeout: 5000,
+                timeoutMsg: 'Expected p2 to be audio muted by p1'
+            }
+        );
+        await p1.driver.$(MUTE_EVERYONE_SELECTOR).moveTo();
         await pane.assertAudioMuteIconIsDisplayed(p2);
 
         await p1.driver.$(MUTE_EVERYONE_SELECTOR).waitForDisplayed({ timeout: 3000 });
