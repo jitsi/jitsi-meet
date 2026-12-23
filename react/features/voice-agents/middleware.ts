@@ -18,6 +18,7 @@ import {
 } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
 import { joinLeaveNotificationsDisabled } from '../notifications/functions';
+import { I_AM_VISITOR_MODE } from '../visitors/actionTypes';
 
 import { SET_VOICE_AGENT_CONSENT } from './actionTypes';
 import {
@@ -85,6 +86,13 @@ MiddlewareRegistry.register(store => next => action => {
         // Another room: nothing known or decided about the previous one's agents carries over.
         store.dispatch(releaseVoiceAgentConsentMute());
         store.dispatch(setVoiceAgents({}));
+        break;
+    case I_AM_VISITOR_MODE:
+        // A visitor is not asked, as no agent hears them. Once promoted they can be heard, so forget what was
+        // recorded for them: they are asked when the agents are next advertised.
+        if (shouldAskForVoiceAgentConsent(store.getState())) {
+            store.dispatch(setVoiceAgents({}));
+        }
         break;
     case SET_VOICE_AGENT_CONSENT:
         _consentChanged(store, action.agentId, action.allowed);
