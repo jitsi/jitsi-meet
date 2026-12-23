@@ -946,6 +946,31 @@ describe('chat/middleware', () => {
                 'json-message'
             );
         });
+
+        it('replays no moderated message to a voice agent', () => {
+            vi.useFakeTimers();
+            const { conference } = createMockConference();
+            const { store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, role: 'moderator' } as IParticipant,
+                    remote: new Map()
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [ createMessage({ isModerated: true, messageId: 'msg-1' }) ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({ participant: { id: 'p-new' }, type: PARTICIPANT_JOINED });
+            store.dispatch({
+                participant: { fakeParticipant: FakeParticipant.Agent, id: 'agent-support' },
+                type: PARTICIPANT_JOINED
+            });
+            vi.advanceTimersByTime(3000);
+
+            expect(conference.sendPrivateTextMessage.mock.calls.map(([ id ]) => id)).toEqual([ 'p-new' ]);
+        });
     });
 
     describe('SEND_MESSAGE, SEND_MESSAGE_RETRACTION, SEND_MESSAGE_EDIT, SEND_REACTION, SEND_MESSAGE_MODERATION', () => {

@@ -7,6 +7,7 @@ import { FakeParticipant, IParticipant } from '../base/participants/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { I_AM_VISITOR_MODE } from '../visitors/actionTypes';
 
 import { allowVoiceAgent, declineVoiceAgent } from './actions';
 import { CONSENT_PRESENCE_PROPERTY } from './middleware';
@@ -61,7 +62,7 @@ vi.mock('../notifications/functions', () => ({
 }));
 
 vi.mock('../visitors/functions', () => ({
-    iAmVisitor: () => false
+    iAmVisitor: (state: IReduxState) => state['features/visitors'].iAmVisitor
 }));
 
 vi.mock('./components/VoiceAgentConsentDialog', () => ({
@@ -75,9 +76,10 @@ const GRETCHEN = { displayName: 'Gretchen', sourceName: 'agent-support-a0', stat
  * Creates a store with the feature's reducer, middleware and state listeners, and joins a conference on it.
  *
  * @param {boolean} requireConsent - Whether the deployment asks before it lets an agent in.
+ * @param {boolean} [visitor] - Whether to join as a visitor.
  * @returns {Object} The store, and what the tests look at.
  */
-function joinConference(requireConsent: boolean) {
+function joinConference(requireConsent: boolean, visitor = false) {
     const actions: AnyAction[] = [];
     const conference = {
         setAgentAudioSubscription: vi.fn(),
@@ -90,6 +92,7 @@ function joinConference(requireConsent: boolean) {
         'features/base/media': { audio: { muted: false, unmuteBlocked: false } },
         'features/base/participants': { remote: new Map() },
         'features/base/settings': {},
+        'features/visitors': { iAmVisitor: visitor },
         'features/voice-agents': ReducerRegistry._elements['features/voice-agents'](undefined, { type: '@@INIT' })
     } as unknown as IReduxState;
 
@@ -116,6 +119,9 @@ function joinConference(requireConsent: boolean) {
             ...state,
             'features/base/dialog': dialog,
             'features/base/participants': { ...state['features/base/participants'], remote },
+            'features/visitors': action.type === I_AM_VISITOR_MODE
+                ? { ...state['features/visitors'], iAmVisitor: action.enabled }
+                : state['features/visitors'],
             'features/voice-agents': ReducerRegistry._elements['features/voice-agents'](
                 state['features/voice-agents'], action)
         };
@@ -214,6 +220,37 @@ describe('voice-agents/middleware', () => {
             expect(client.advertisedConsent()).toEqual([ AGENT ]);
             expect(client.isOnRoster()).toBe(true);
             expect(client.voiceAgents().agents[AGENT].chat).toBe(true);
+        });
+    });
+
+    describe('a visitor who is promoted', () => {
+        const agents = { [AGENT]: { ...GRETCHEN, chat: true } };
+
+        it('is asked about the agents, which they heard without being asked', () => {
+            const client = joinConference(true, true);
+
+            client.dispatch({ metadata: { agents }, type: UPDATE_CONFERENCE_METADATA });
+            expect(client.count('MOCK_OPEN_DIALOG')).toBe(0);
+            expect(client.isOnRoster()).toBe(true);
+
+            client.dispatch({ enabled: false, type: I_AM_VISITOR_MODE });
+            client.reconnect(agents);
+
+            expect(client.count('MOCK_OPEN_DIALOG')).toBe(1);
+            expect(client.advertisedConsent()).toEqual([]);
+            expect(client.voiceAgents().consent).toEqual({});
+        });
+
+        it('keeps the agents where participants are not asked', () => {
+            const client = joinConference(false, true);
+
+            client.dispatch({ metadata: { agents }, type: UPDATE_CONFERENCE_METADATA });
+            client.dispatch({ enabled: false, type: I_AM_VISITOR_MODE });
+            client.reconnect(agents);
+
+            expect(client.count('MOCK_OPEN_DIALOG')).toBe(0);
+            expect(client.count('MOCK_JOINED_NOTIFICATION')).toBe(1);
+            expect(client.advertisedConsent()).toEqual([ AGENT ]);
         });
     });
 });
