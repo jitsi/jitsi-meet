@@ -55,7 +55,11 @@ describe('Follow me', () => {
 
         const { p1, p2, p3 } = ctx;
 
-        await p1.waitForTileViewDisplayed();
+        await Promise.all([
+            p1.waitForTileViewDisplayed(),
+            p2.waitForTileViewDisplayed(),
+            p3.waitForTileViewDisplayed()
+        ]);
 
         await p1.getToolbar().clickExitTileViewButton();
 

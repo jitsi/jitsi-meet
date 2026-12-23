@@ -1,5 +1,4 @@
 import { IReduxState, IStore } from '../app/types';
-import { getCurrentConference } from '../base/conference/functions';
 import {
     getPinnedParticipant,
     isLocalParticipantModerator
@@ -62,11 +61,26 @@ StateListenerRegistry.register(
     });
 
 /**
- * Subscribes to changes to the tile view setting in the user interface of the
- * local participant.
+ * Subscribes to changes to the displayed layout (tile view or not) in the user
+ * interface of the local participant.
  */
 StateListenerRegistry.register(
-    /* selector */ state => state['features/video-layout'].tileViewEnabled,
+    /* selector */ shouldDisplayTileView,
+    /* listener */ _sendFollowMeCommand);
+
+/**
+ * Subscribes to changes of the current conference, so that the state is sent again after the local participant
+ * returns to the conference, for example from a breakout room.
+ */
+StateListenerRegistry.register(
+    /* selector */ state => state['features/base/conference'].conference,
+    /* listener */ _sendFollowMeCommand);
+
+/**
+ * Subscribes to changes of the moderator role of the local participant.
+ */
+StateListenerRegistry.register(
+    /* selector */ isLocalParticipantModerator,
     /* listener */ _sendFollowMeCommand);
 
 /**
@@ -109,9 +123,9 @@ function _getFollowMeState(state: IReduxState) {
 function _sendFollowMeCommand(
         newSelectedValue: any, store: IStore) {
     const state = store.getState();
-    const conference = getCurrentConference(state);
+    const { conference, leaving } = state['features/base/conference'];
 
-    if (!conference) {
+    if (!conference || conference === leaving) {
         return;
     }
 
