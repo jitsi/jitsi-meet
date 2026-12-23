@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { connect } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
@@ -67,6 +68,7 @@ const CountryPicker = (props: IProps) => {
     const [ focusLockActive, setFocusLockActive ] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const { classes } = useStyles();
+    const { t } = useTranslation();
 
     useEffect(() => {
         inputRef.current?.focus();
@@ -138,6 +140,7 @@ const CountryPicker = (props: IProps) => {
                     expanded = { isOpen }
                     onClick = { onCountrySelectorClick } />
                 <input
+                    aria-label = { t('prejoin.callMeAtNumber') }
                     className = { classes.input }
                     onChange = { onChange }
                     onKeyPress = { onKeyPress }
