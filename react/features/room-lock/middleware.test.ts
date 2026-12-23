@@ -128,10 +128,27 @@ describe('room-lock middleware', () => {
             };
             const action = { type: CONFERENCE_FAILED, conference, error };
 
-            next.mockReturnValue('failed-result');
+            next.mockImplementation(() => {
+                expect(error.recoverable).toBe(true);
+
+                return 'failed-result';
+            });
 
             expect(invokeMiddleware(action)).toBe('failed-result');
-            expect(error.recoverable).toBe(true);
+            expect(dispatch).toHaveBeenCalledWith(mockOpenPasswordRequiredPrompt(conference));
+            expect(next).toHaveBeenCalledWith(action);
+        });
+
+        it('opens password prompt when PASSWORD_REQUIRED already has recoverable set to true', () => {
+            const conference = { id: 'conf-1' };
+            const error = {
+                name: JitsiConferenceErrors.PASSWORD_REQUIRED,
+                recoverable: true
+            };
+            const action = { type: CONFERENCE_FAILED, conference, error };
+
+            invokeMiddleware(action);
+
             expect(dispatch).toHaveBeenCalledWith(mockOpenPasswordRequiredPrompt(conference));
             expect(next).toHaveBeenCalledWith(action);
         });
@@ -183,13 +200,11 @@ describe('room-lock middleware', () => {
 
     describe('LOCK_STATE_CHANGED', () => {
         it.each([
-            [ false, LOCKED_REMOTELY, 'notify.passwordSetRemotely' ],
-            [ LOCKED_LOCALLY, LOCKED_REMOTELY, 'notify.passwordSetRemotely' ],
+            [ undefined, LOCKED_REMOTELY, 'notify.passwordSetRemotely' ],
             [ LOCKED_REMOTELY, LOCKED_REMOTELY, 'notify.passwordSetRemotely' ],
-            [ LOCKED_REMOTELY, false, 'notify.passwordRemovedRemotely' ],
-            [ false, LOCKED_LOCALLY, 'no notification' ],
-            [ LOCKED_LOCALLY, false, 'no notification' ],
-            [ LOCKED_REMOTELY, LOCKED_LOCALLY, 'no notification' ]
+            [ LOCKED_REMOTELY, undefined, 'notify.passwordRemovedRemotely' ],
+            [ LOCKED_LOCALLY, undefined, 'no notification' ],
+            [ LOCKED_LOCALLY, LOCKED_LOCALLY, 'no notification' ]
         ] as const)('on lock change %s -> %s shows %s', (before, after, titleKey) => {
             state['features/base/conference'].locked = before;
             next.mockImplementation(() => {
