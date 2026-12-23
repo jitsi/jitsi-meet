@@ -99,7 +99,8 @@ export function updateRemoteParticipants(store: IStore, force?: boolean, partici
 
     const participants = Array.from(new Set(reorderedParticipants));
 
-    // A dominant speaker change can leave the sorted thumbnails in the same order.
+    // Skip the update when the order is unchanged, to avoid re-rendering the filmstrip and recomputing the
+    // receiver video constraints for an identical list.
     if (!equals(participants, state['features/filmstrip'].remoteParticipants)) {
         store.dispatch(setRemoteParticipants(participants));
     }

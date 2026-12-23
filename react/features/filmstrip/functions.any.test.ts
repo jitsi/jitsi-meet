@@ -8,7 +8,8 @@ import { updateRemoteParticipants } from './functions.any';
 vi.mock('./actions', () => import('./actions.any'));
 vi.mock('./functions', () => ({ isFilmstripScrollVisible: () => true }));
 vi.mock('../base/participants/functions', () => ({
-    getParticipantById: (_state: IReduxState, id: string) => ({ id, name: id })
+    getParticipantById: (_state: IReduxState, id: string) => ({ id, name: id }),
+    getVirtualScreenshareParticipantOwnerId: (id: string) => id.split('-')[0]
 }));
 
 describe('updateRemoteParticipants', () => {
