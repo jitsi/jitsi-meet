@@ -3,25 +3,8 @@ import { getLocalParticipant } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { REMOVE_POLL, SAVE_POLL } from '../polls/actionTypes';
 import { savePoll } from '../polls/actions';
-import { IPollData } from '../polls/types';
 
 import { removePollFromHistory, savePollInHistory } from './actions';
-
-/**
- * Returns a saved draft with {@code senderId} set to the current local participant.
- * History stores the id from the session that created the draft, and that id is
- * replaced on the next join.
- *
- * @param {IPollData} poll - The saved poll restored from history.
- * @param {string} [localId] - The current local participant id.
- * @returns {IPollData}
- */
-function restoreSavedPoll(poll: IPollData, localId?: string): IPollData {
-    return {
-        ...poll,
-        senderId: localId ?? poll.senderId
-    };
-}
 
 MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     const result = next(action);
@@ -32,15 +15,19 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     case CONFERENCE_JOINED: {
         const state = getState();
         const pollsHistory = meetingId && state['features/polls-history'].polls?.[meetingId];
-        const localId = getLocalParticipant(state)?.id;
 
         if (!pollsHistory) {
             break;
         }
 
+        const localId = getLocalParticipant(state)?.id;
+
         for (const key in pollsHistory) {
             if (pollsHistory.hasOwnProperty(key) && pollsHistory[key].saved) {
-                dispatch(savePoll(restoreSavedPoll(pollsHistory[key], localId)));
+                dispatch(savePoll({
+                    ...pollsHistory[key],
+                    senderId: localId
+                }));
             }
         }
         break;
