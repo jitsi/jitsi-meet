@@ -400,6 +400,18 @@ export const useKeyboardShortcuts = (toolbarButtons: Array<string>) => {
     const screenSharing = useSelector(isScreenVideoShared);
     const tileViewEnabled = useSelector(shouldDisplayTileView);
 
+    // The toolbar buttons can change during the meeting, e.g. with overwriteConfig or in visitor mode. The effect
+    // below depends on these flags rather than on the list, which the pre-meeting screen recreates on every render.
+    const videoQualityShortcutEnabled = isButtonEnabled('videoquality', _toolbarButtons);
+    const chatShortcutEnabled = !_isChatDisabled && isButtonEnabled('chat', _toolbarButtons);
+    const desktopShortcutEnabled = isButtonEnabled('desktop', _toolbarButtons);
+    const participantsPaneShortcutEnabled
+        = _isParticipantsPaneEnabled && isButtonEnabled('participants-pane', _toolbarButtons);
+    const raiseHandShortcutEnabled = isButtonEnabled('raisehand', _toolbarButtons);
+    const fullScreenShortcutEnabled = isButtonEnabled('fullscreen', _toolbarButtons);
+    const tileViewShortcutEnabled = isButtonEnabled('tileview', _toolbarButtons);
+    const speakerStatsShortcutEnabled = !_isSpeakerStatsDisabled && isButtonEnabled('stats', _toolbarButtons);
+
     /**
      * Creates an analytics keyboard shortcut event and dispatches an action for
      * toggling the display of chat.
@@ -558,42 +570,42 @@ export const useKeyboardShortcuts = (toolbarButtons: Array<string>) => {
 
     useEffect(() => {
         const KEYBOARD_SHORTCUTS = [
-            isButtonEnabled('videoquality', _toolbarButtons) && {
+            videoQualityShortcutEnabled && {
                 character: 'A',
                 exec: onToggleVideoQuality,
                 helpDescription: 'toolbar.callQuality'
             },
-            !_isChatDisabled && isButtonEnabled('chat', _toolbarButtons) && {
+            chatShortcutEnabled && {
                 character: 'C',
                 exec: onToggleChat,
                 helpDescription: 'keyboardShortcuts.toggleChat'
             },
-            isButtonEnabled('desktop', _toolbarButtons) && {
+            desktopShortcutEnabled && {
                 character: 'D',
                 exec: onToggleScreenshare,
                 helpDescription: 'keyboardShortcuts.toggleScreensharing'
             },
-            _isParticipantsPaneEnabled && isButtonEnabled('participants-pane', _toolbarButtons) && {
+            participantsPaneShortcutEnabled && {
                 character: 'P',
                 exec: onToggleParticipantsPane,
                 helpDescription: 'keyboardShortcuts.toggleParticipantsPane'
             },
-            isButtonEnabled('raisehand', _toolbarButtons) && {
+            raiseHandShortcutEnabled && {
                 character: 'R',
                 exec: onToggleRaiseHand,
                 helpDescription: 'keyboardShortcuts.raiseHand'
             },
-            isButtonEnabled('fullscreen', _toolbarButtons) && {
+            fullScreenShortcutEnabled && {
                 character: 'S',
                 exec: onToggleFullScreen,
                 helpDescription: 'keyboardShortcuts.fullScreen'
             },
-            isButtonEnabled('tileview', _toolbarButtons) && {
+            tileViewShortcutEnabled && {
                 character: 'W',
                 exec: onToggleTileView,
                 helpDescription: 'toolbar.tileViewToggle'
             },
-            !_isSpeakerStatsDisabled && isButtonEnabled('stats', _toolbarButtons) && {
+            speakerStatsShortcutEnabled && {
                 character: 'T',
                 exec: onSpeakerStats,
                 helpDescription: 'keyboardShortcuts.showSpeakerStats'
@@ -682,13 +694,21 @@ export const useKeyboardShortcuts = (toolbarButtons: Array<string>) => {
         _ctrlAltReactionShortcutsEnabled,
         _shouldDisplayReactionsButtons,
         chatOpen,
+        chatShortcutEnabled,
         desktopSharingButtonDisabled,
         desktopSharingEnabled,
+        desktopShortcutEnabled,
         fullScreen,
+        fullScreenShortcutEnabled,
         gifsEnabled,
         participantsPaneOpen,
+        participantsPaneShortcutEnabled,
+        raiseHandShortcutEnabled,
         raisedHand,
         screenSharing,
-        tileViewEnabled
+        speakerStatsShortcutEnabled,
+        tileViewEnabled,
+        tileViewShortcutEnabled,
+        videoQualityShortcutEnabled
     ]);
 };
