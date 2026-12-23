@@ -7,10 +7,12 @@ on:
     paths:
       - 'resources/prosody-plugins/**'
       - 'tests/prosody/**'
+      - '.github/workflows/prosody-plugin-tests.yml'
   pull_request:
     paths:
       - 'resources/prosody-plugins/**'
       - 'tests/prosody/**'
+      - '.github/workflows/prosody-plugin-tests.yml'
 
 jobs:
   test:
