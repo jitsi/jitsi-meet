@@ -40,7 +40,6 @@
 local jid = require "util.jid";
 local it = require "util.iterators";
 local json = require 'cjson.safe';
-local iterators = require "util.iterators";
 local array = require"util.array";
 
 local have_async = pcall(require, "util.async");
@@ -181,17 +180,17 @@ function handle_get_room_size(event)
     if room then
         local occupants = room._occupants;
         if occupants then
-            participant_count = iterators.count(room:each_occupant());
+            for _, occupant in room:each_occupant() do
+                if not is_focus(occupant.nick) then
+                    participant_count = participant_count + 1;
+                end
+            end
         end
         log("debug",
             "there are %s occupants in room", tostring(participant_count));
     else
         log("debug", "no such room exists");
         return { status_code = 404; };
-    end
-
-    if participant_count > 1 then
-        participant_count = participant_count - 1;
     end
 
     return { status_code = 200; body = [[{"participants":]]..participant_count..[[}]] };
@@ -217,7 +216,6 @@ function handle_get_room (event)
     end
 
     local room = get_room_from_jid(room_address);
-    local participant_count = 0;
     local occupants_json = array();
 
     log("debug", "Querying room %s", tostring(room_address));
@@ -225,7 +223,6 @@ function handle_get_room (event)
     if room then
         local occupants = room._occupants;
         if occupants then
-            participant_count = iterators.count(room:each_occupant());
             for _, occupant in room:each_occupant() do
                 -- filter focus as we keep it as hidden participant
                 if not is_focus(occupant.nick) then
@@ -241,14 +238,10 @@ function handle_get_room (event)
             end
         end
         log("debug",
-            "there are %s occupants in room", tostring(participant_count));
+            "there are %s occupants in room", tostring(#occupants_json));
     else
         log("debug", "no such room exists");
         return { status_code = 404; };
-    end
-
-    if participant_count > 1 then
-        participant_count = participant_count - 1;
     end
 
     return { status_code = 200; body = json.encode(occupants_json); };

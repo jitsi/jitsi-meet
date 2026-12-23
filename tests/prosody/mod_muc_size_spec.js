@@ -78,7 +78,19 @@ describe('mod_muc_size', () => {
             assert.equal(res.status, 404);
         });
 
-        it('returns 200 with participant count for an existing room', async () => {
+        it('returns zero participants when only focus is in the room', async () => {
+            const r = room();
+
+            await ctx.connectFocus(r);
+
+            const res = await getRoomSize({ room: r.split('@')[0],
+                domain: 'localhost' });
+
+            assert.equal(res.status, 200);
+            assert.deepEqual(await res.json(), { participants: 0 });
+        });
+
+        it('excludes focus when two regular participants join', async () => {
             const r = room();
 
             await ctx.connectFocus(r);
@@ -88,8 +100,31 @@ describe('mod_muc_size', () => {
             await c1.joinRoom(r);
             await c2.joinRoom(r);
 
-            // Extract local part (before @).
+            const res = await getRoomSize({ room: r.split('@')[0],
+                domain: 'localhost' });
+
+            assert.equal(res.status, 200);
+            assert.deepEqual(await res.json(), { participants: 2 });
+        });
+
+        it('returns 200 with participant count for an existing room', async () => {
+            const r = room();
+
+            await ctx.connectFocus(r);
+            const c1 = await ctx.connect();
+            const c2 = await ctx.connect();
+
+            await c1.joinRoom(r);
+
             const roomName = r.split('@')[0];
+            const oneUser = await getRoomSize({ room: roomName,
+                domain: 'localhost' });
+
+            assert.equal(oneUser.status, 200);
+            assert.deepEqual(await oneUser.json(), { participants: 1 });
+
+            await c2.joinRoom(r);
+
             const res = await getRoomSize({ room: roomName,
                 domain: 'localhost' });
 
@@ -100,10 +135,7 @@ describe('mod_muc_size', () => {
             assert.ok(typeof body.participants === 'number',
                 'response must have numeric participants field');
 
-            // Two regular clients joined (focus is whitelisted/not counted by
-            // mod_muc_size which subtracts 1 for focus). Expect at least 1.
-            assert.ok(body.participants >= 1,
-                `expected participants >= 1, got ${body.participants}`);
+            assert.equal(body.participants, 2, 'focus must not count as a participant');
         });
 
         it('participant count decreases after a client leaves', async () => {
@@ -145,8 +177,8 @@ describe('mod_muc_size', () => {
             assert.equal(res2.status, 200);
             const { participants: count2 } = await res2.json();
 
-            assert.ok(count2 < count1,
-                `count should drop after disconnect (before=${count1}, after=${count2})`);
+            assert.equal(count1, 3, 'focus must not count as a participant');
+            assert.equal(count2, 2, 'count should drop after disconnect');
         });
     });
 
