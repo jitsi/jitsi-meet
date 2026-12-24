@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import './testMocks';
-import { IReduxState } from '../../app/types';
+import { IReduxState, IStore } from '../../app/types';
+import { MEDIA_TYPE, VIDEO_TYPE } from '../media/constants';
+import { ITrack } from '../tracks/types';
 
 import { LOCAL_PARTICIPANT_DEFAULT_ID, PARTICIPANT_ROLE } from './constants';
 import {
@@ -13,6 +15,7 @@ import {
     getParticipantCount,
     getParticipantDisplayName,
     getRemoteParticipants,
+    getScreenshareParticipantIds,
     getVirtualScreenshareParticipantOwnerId,
     isLocalScreenshareParticipant,
     isParticipantModerator,
@@ -267,6 +270,147 @@ describe('Participants Functions Unit Tests', () => {
             });
 
             expect(getParticipantDisplayName(unnamedLocalState, LOCAL_PARTICIPANT_DEFAULT_ID)).toBe('Local Guest');
+        });
+    });
+
+    describe('getScreenshareParticipantIds', () => {
+        const createTrack = (partial: Partial<ITrack>): ITrack => partial as ITrack;
+        const createTracksState = (
+                tracks: ITrack[],
+                otherValue = 0
+        ) => ({
+            'features/base/tracks': tracks,
+            'features/other': { value: otherValue }
+        }) as unknown as IReduxState;
+
+        it('returns only participant IDs for unmuted desktop tracks', () => {
+            const state = createTracksState([
+                createTrack({
+                    mediaType: MEDIA_TYPE.VIDEO,
+                    muted: false,
+                    participantId: 'desktop-active',
+                    videoType: VIDEO_TYPE.DESKTOP
+                }),
+                createTrack({
+                    mediaType: MEDIA_TYPE.VIDEO,
+                    muted: true,
+                    participantId: 'desktop-muted',
+                    videoType: VIDEO_TYPE.DESKTOP
+                }),
+                createTrack({
+                    mediaType: MEDIA_TYPE.VIDEO,
+                    muted: false,
+                    participantId: 'camera-user',
+                    videoType: VIDEO_TYPE.CAMERA
+                }),
+                createTrack({
+                    mediaType: MEDIA_TYPE.AUDIO,
+                    muted: false,
+                    participantId: 'audio-user'
+                })
+            ]);
+
+            expect(getScreenshareParticipantIds(state)).toEqual([ 'desktop-active' ]);
+        });
+
+        it('preserves array reference across unrelated state updates', () => {
+            const activeTracks = [
+                createTrack({
+                    mediaType: MEDIA_TYPE.VIDEO,
+                    muted: false,
+                    participantId: 'p1',
+                    videoType: VIDEO_TYPE.DESKTOP
+                })
+            ];
+            const state = createTracksState(activeTracks, 0);
+            const unrelatedUpdate = createTracksState(activeTracks, 1);
+
+            const initialResult = getScreenshareParticipantIds(state);
+
+            expect(getScreenshareParticipantIds(state)).toBe(initialResult);
+            expect(getScreenshareParticipantIds(unrelatedUpdate)).toBe(initialResult);
+        });
+
+        it('preserves empty array reference across non-desktop or muted-desktop track updates', () => {
+            const stateWithCamera = createTracksState([
+                createTrack({
+                    mediaType: MEDIA_TYPE.VIDEO,
+                    muted: false,
+                    participantId: 'p1',
+                    videoType: VIDEO_TYPE.CAMERA
+                })
+            ]);
+            const stateWithMutedDesktop = createTracksState([
+                createTrack({
+                    mediaType: MEDIA_TYPE.VIDEO,
+                    muted: true,
+                    participantId: 'p1',
+                    videoType: VIDEO_TYPE.DESKTOP
+                })
+            ]);
+
+            const firstEmpty = getScreenshareParticipantIds(stateWithCamera);
+
+            expect(firstEmpty).toEqual([]);
+            expect(getScreenshareParticipantIds(stateWithMutedDesktop)).toBe(firstEmpty);
+        });
+
+        it('recomputes when desktop tracks are added, muted, unmuted, or removed', () => {
+            const baseTrack = createTrack({
+                mediaType: MEDIA_TYPE.VIDEO,
+                muted: false,
+                participantId: 'p1',
+                videoType: VIDEO_TYPE.DESKTOP
+            });
+
+            const emptyState = createTracksState([]);
+            const addedState = createTracksState([ baseTrack ]);
+            const mutedState = createTracksState([ { ...baseTrack, muted: true } ]);
+            const unmutedState = createTracksState([ { ...baseTrack, muted: false } ]);
+            const removedState = createTracksState([]);
+
+            expect(getScreenshareParticipantIds(emptyState)).toEqual([]);
+            expect(getScreenshareParticipantIds(addedState)).toEqual([ 'p1' ]);
+            expect(getScreenshareParticipantIds(mutedState)).toEqual([]);
+            expect(getScreenshareParticipantIds(unmutedState)).toEqual([ 'p1' ]);
+            expect(getScreenshareParticipantIds(removedState)).toEqual([]);
+        });
+
+        it('unwraps IReduxState, getState function, and IStore without going stale', () => {
+            const desktopP1 = createTrack({
+                mediaType: MEDIA_TYPE.VIDEO,
+                muted: false,
+                participantId: 'p1',
+                videoType: VIDEO_TYPE.DESKTOP
+            });
+            const desktopP2 = createTrack({
+                mediaType: MEDIA_TYPE.VIDEO,
+                muted: false,
+                participantId: 'p2',
+                videoType: VIDEO_TYPE.DESKTOP
+            });
+
+            let currentState = createTracksState([ desktopP1 ]);
+            const getState = () => currentState;
+            const store = { getState } as unknown as IStore;
+
+            const fromState = getScreenshareParticipantIds(currentState);
+            const fromGetter = getScreenshareParticipantIds(getState);
+            const fromStore = getScreenshareParticipantIds(store);
+
+            expect(fromState).toEqual([ 'p1' ]);
+            expect(fromGetter).toBe(fromState);
+            expect(fromStore).toBe(fromState);
+
+            // Mutate underlying state returned by the same getState/store reference.
+            currentState = createTracksState([ desktopP1, desktopP2 ]);
+
+            const updatedFromGetter = getScreenshareParticipantIds(getState);
+            const updatedFromStore = getScreenshareParticipantIds(store);
+
+            expect(updatedFromGetter).toEqual([ 'p1', 'p2' ]);
+            expect(updatedFromStore).toBe(updatedFromGetter);
+            expect(updatedFromStore).not.toBe(fromStore);
         });
     });
 });
