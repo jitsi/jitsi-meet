@@ -326,12 +326,38 @@ describe('av-moderation middleware', () => {
             return handlers;
         };
 
-        it('does not attach listeners if conference is missing or previousConference is set', () => {
+        it('does not attach listeners if conference is missing', () => {
             expect(capturedListener.current.selector(state)).toBe(mockConference);
             capturedListener.current.listener(undefined, { dispatch, getState: () => state }, undefined);
-            capturedListener.current.listener(mockConference, { dispatch, getState: () => state }, mockConference);
 
             expect(mockConference.on).not.toHaveBeenCalled();
+        });
+
+        it('attaches listeners once to a conference that directly replaces another', () => {
+            const store = { dispatch, getState: () => state };
+            const replacement = { on: vi.fn() };
+
+            capturedListener.current.listener(mockConference, store, undefined);
+            capturedListener.current.listener(replacement, store, mockConference);
+            expect(replacement.on).toHaveBeenCalledTimes(5);
+
+            capturedListener.current.listener(undefined, store, replacement);
+            capturedListener.current.listener(mockConference, store, undefined);
+            expect(mockConference.on).toHaveBeenCalledTimes(5);
+        });
+
+        it.each([
+            [ 'left', undefined ],
+            [ 'replaced', { on: vi.fn() } ]
+        ])('ignores events from a conference that was %s', (_label, current) => {
+            const handlers = registerConferenceListeners();
+            const event = { enabled: true, mediaType: MEDIA_TYPE.AUDIO, participant: { _id: 'p-1' } };
+
+            state['features/base/conference'] = { conference: current };
+            expect(Object.keys(handlers)).toHaveLength(5);
+            Object.values(handlers).forEach(handler => handler(event));
+
+            expect(dispatch).not.toHaveBeenCalled();
         });
 
         it.each([

@@ -172,15 +172,23 @@ MiddlewareRegistry.register(store => next => action => {
     return next(action);
 });
 
+const registeredConferences = new WeakSet<object>();
+
 /**
  * Set up state change listener to perform maintenance tasks when the conference
  * is left or failed.
  */
 StateListenerRegistry.register(
     state => getCurrentConference(state),
-    (conference, { dispatch }, previousConference): void => {
-        if (conference && !previousConference) {
+    (conference, { dispatch, getState }, previousConference): void => {
+        if (conference && !registeredConferences.has(conference)) {
+            registeredConferences.add(conference);
+
             conference.on(JitsiConferenceEvents.METADATA_UPDATED, (metadata: IConferenceMetadata) => {
+                if (getCurrentConference(getState()) !== conference) {
+                    return;
+                }
+
                 dispatch(updateConferenceMetadata(metadata));
             });
         }

@@ -209,6 +209,9 @@ function createStoreForFiles(chatOverrides: Partial<IReduxState['features/chat']
     const seen: AnyAction[] = [];
     const reducer = (state = initialState, action: AnyAction) => ({
         ...state,
+        'features/base/conference': action.type === 'TEST_SET_CONFERENCE'
+            ? { conference: action.conference } as IReduxState['features/base/conference']
+            : state['features/base/conference'],
         'features/chat': chatReducer(state['features/chat'], action),
         'features/file-sharing': fileReducer(state['features/file-sharing'], action)
     });
@@ -230,6 +233,60 @@ describe('file-sharing middleware chat messages', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.unstubAllGlobals();
+    });
+
+    it('handles file events on a replacement conference and ignores the previous one', () => {
+        const { store } = createStoreForFiles({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true });
+        const first = new EventEmitter();
+        const second = new EventEmitter();
+        const file = createFile();
+        const files = () => store.getState()['features/file-sharing'].files;
+
+        store.dispatch({ conference: first, type: 'TEST_SET_CONFERENCE' });
+        store.dispatch({ conference: second, type: 'TEST_SET_CONFERENCE' });
+
+        second.emit('files-received', { [file.fileId]: file });
+        expect(files().get(file.fileId)).toEqual(file);
+
+        first.emit('file-removed', file.fileId);
+        first.emit('files-received', {});
+        first.emit('file-added', createFile({ fileId: 'stale' }));
+        expect(Array.from(files().keys())).toEqual([ file.fileId ]);
+        expect(APP.API.notifyFileDeleted).not.toHaveBeenCalled();
+
+        second.emit('file-removed', file.fileId);
+        expect(files().size).toBe(0);
+        second.emit('file-added', file);
+        expect(files().get(file.fileId)).toEqual(file);
+    });
+
+    it('ignores file events after leaving and handles them once when the same conference returns', () => {
+        const { conference, store } = createStoreForFiles({});
+        const file = createFile();
+
+        store.dispatch({ conference: undefined, type: 'TEST_SET_CONFERENCE' });
+
+        conference.emit('files-received', { [file.fileId]: file });
+        expect(APP.API.notifyFileUploaded).not.toHaveBeenCalled();
+
+        store.dispatch({ conference, type: 'TEST_SET_CONFERENCE' });
+        conference.emit('files-received', { [file.fileId]: file });
+        expect(APP.API.notifyFileUploaded).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        [ 'left', undefined ],
+        [ 'replaced', new EventEmitter() ]
+    ])('clears the files when the conference is %s', (_label, next) => {
+        const { conference, store } = createStoreForFiles({});
+        const files = () => store.getState()['features/file-sharing'].files;
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-1': createFile() });
+        expect(files().size).toBe(1);
+
+        // The next conference sends no list, as a room without files does.
+        store.dispatch({ conference: next, type: 'TEST_SET_CONFERENCE' });
+        expect(files().size).toBe(0);
     });
 
     it('counts only new remote files after the user reads the list and closes the panel', () => {

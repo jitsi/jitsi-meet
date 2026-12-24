@@ -30,6 +30,15 @@ export const UPLOAD_FILES = 'UPLOAD_FILES';
 export const ADD_FILE = 'ADD_FILE';
 
 /**
+ * The type of redux action to remove all files from the state when the conference changes.
+ *
+ * {
+ *    type: _CLEAR_FILES
+ * }
+ */
+export const _CLEAR_FILES = '_CLEAR_FILES';
+
+/**
  * The type of redux action to add files to the state.
  *
  * {

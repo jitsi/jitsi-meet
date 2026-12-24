@@ -8,6 +8,7 @@ import ReducerRegistry from '../base/redux/ReducerRegistry';
 import {
     ADD_FILE,
     UPDATE_FILE_UPLOAD_PROGRESS,
+    _CLEAR_FILES,
     _FILE_LIST_RECEIVED,
     _FILE_REMOVED
 } from './actionTypes';
@@ -134,6 +135,13 @@ describe('features/file-sharing reducer', () => {
 
         expect(state3.files.size).toBe(2);
         expect(state3.files.has('non-existent')).toBe(false);
+    });
+
+    it('handles _CLEAR_FILES immutably', () => {
+        const state = { files: new Map([ [ 'file-1', makeFile() ] ]) };
+
+        expect(reducer(state, { type: _CLEAR_FILES }).files.size).toBe(0);
+        expect(state.files.size).toBe(1);
     });
 
     it('handles _FILE_LIST_RECEIVED', () => {

@@ -170,16 +170,24 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     return next(action);
 });
 
+const registeredConferences = new WeakSet<object>();
+
 /**
  * Registers a change handler for state['features/base/conference'].conference to
  * set the event listeners needed for the A/V moderation feature to operate.
  */
 StateListenerRegistry.register(
     state => state['features/base/conference'].conference,
-    (conference, { dispatch, getState }, previousConference) => {
-        if (conference && !previousConference) {
+    (conference, { dispatch, getState }) => {
+        if (conference && !registeredConferences.has(conference)) {
+            registeredConferences.add(conference);
+
             // local participant is allowed to unmute
             conference.on(JitsiConferenceEvents.AV_MODERATION_APPROVED, ({ mediaType }: { mediaType: MediaType; }) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 dispatch(localParticipantApproved(mediaType));
 
                 const customActionNameKey = [];
@@ -231,12 +239,20 @@ StateListenerRegistry.register(
             });
 
             conference.on(JitsiConferenceEvents.AV_MODERATION_REJECTED, ({ mediaType }: { mediaType: MediaType; }) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 dispatch(localParticipantRejected(mediaType));
             });
 
             conference.on(JitsiConferenceEvents.AV_MODERATION_CHANGED, ({ enabled, mediaType, actor }: {
                 actor: Object; enabled: boolean; mediaType: MediaType;
             }) => {
+                if (getState()['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 enabled ? dispatch(enableModeration(mediaType, actor)) : dispatch(disableModeration(mediaType, actor));
             });
 
@@ -244,6 +260,10 @@ StateListenerRegistry.register(
             conference.on(
                 JitsiConferenceEvents.AV_MODERATION_PARTICIPANT_APPROVED,
                 ({ participant, mediaType }: { mediaType: MediaType; participant: { _id: string; }; }) => {
+                    if (getState()['features/base/conference'].conference !== conference) {
+                        return;
+                    }
+
                     const { _id: id } = participant;
 
                     dispatch(participantApproved(id, mediaType));
@@ -253,6 +273,10 @@ StateListenerRegistry.register(
             conference.on(
                 JitsiConferenceEvents.AV_MODERATION_PARTICIPANT_REJECTED,
                 ({ participant, mediaType }: { mediaType: MediaType; participant: { _id: string; }; }) => {
+                    if (getState()['features/base/conference'].conference !== conference) {
+                        return;
+                    }
+
                     const { _id: id } = participant;
 
                     dispatch(participantRejected(id, mediaType));

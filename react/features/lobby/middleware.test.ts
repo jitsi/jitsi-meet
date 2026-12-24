@@ -594,11 +594,56 @@ describe('Lobby Middleware Unit Tests', () => {
         const createConference = () => {
             const listeners = new Map<string, Function>();
             const conference = {
-                on: (event: string, cb: Function) => listeners.set(event, cb)
-            } as unknown as IReduxState['features/base/conference']['conference'];
+                on: vi.fn((event: string, cb: Function) => listeners.set(event, cb))
+            } as unknown as NonNullable<IReduxState['features/base/conference']['conference']>;
 
             return { conference, listeners };
         };
+
+        it('registers lobby listeners once on a conference that directly replaces another', () => {
+            const first = createConference().conference;
+            const second = createConference().conference;
+            const { updateState } = createTestStore({}, true);
+
+            updateState({ 'features/base/conference': { conference: first } });
+            updateState({ 'features/base/conference': { conference: second } });
+            expect(second.on).toHaveBeenCalledTimes(4);
+
+            updateState({ 'features/base/conference': { conference: undefined } });
+            updateState({ 'features/base/conference': { conference: first } });
+            expect(first.on).toHaveBeenCalledTimes(4);
+        });
+
+        it.each([
+            [ 'left', undefined ],
+            [ 'replaced', createConference().conference ]
+        ])('ignores events from a conference that was %s', (_label, current) => {
+            const notifyKnockingParticipant = vi.fn();
+
+            vi.stubGlobal('APP', { API: { notifyKnockingParticipant } });
+
+            const { conference, listeners } = createConference();
+            const { passedToNext, store, updateState } = createTestStore({}, true);
+            const bob = { id: 'bob', name: 'Bob' };
+
+            updateState({ 'features/base/conference': { conference } });
+            updateState({
+                'features/base/conference': { conference: current },
+                'features/base/settings': { soundsParticipantKnocking: true },
+                'features/lobby': { knockingParticipants: [ bob ] }
+            });
+            passedToNext.length = 0;
+
+            listeners.get(JitsiConferenceEvents.MEMBERS_ONLY_CHANGED)?.(true);
+            listeners.get(JitsiConferenceEvents.LOBBY_USER_JOINED)?.('stale', 'Stale');
+            listeners.get(JitsiConferenceEvents.LOBBY_USER_UPDATED)?.('bob', { name: 'Stale' });
+            listeners.get(JitsiConferenceEvents.LOBBY_USER_LEFT)?.('bob');
+
+            expect(listeners.size).toBe(4);
+            expect(passedToNext).toEqual([]);
+            expect(notifyKnockingParticipant).not.toHaveBeenCalled();
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ bob ]);
+        });
 
         it('keeps the lobby chat open until its recipient leaves', () => {
             const { conference, listeners } = createConference();

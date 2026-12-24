@@ -19,6 +19,7 @@ import {
     REMOVE_FILE,
     UPDATE_FILE_UPLOAD_PROGRESS,
     UPLOAD_FILES,
+    _CLEAR_FILES,
     _FILE_LIST_RECEIVED,
     _FILE_REMOVED
 } from './actionTypes';
@@ -28,6 +29,7 @@ import logger from './logger';
 import { IFileMetadata } from './types';
 import { downloadFile } from './utils';
 
+const registeredConferences = new WeakSet<object>();
 
 /**
  * Registers a change handler for state['features/base/conference'].conference to
@@ -35,10 +37,20 @@ import { downloadFile } from './utils';
  */
 StateListenerRegistry.register(
     state => state['features/base/conference'].conference,
-    (conference, { dispatch, getState }, previousConference) => {
-        if (conference && !previousConference) {
+    (conference, { dispatch, getState }) => {
+        // A room without files sends no list, so nothing else removes the files of the previous room.
+        dispatch({ type: _CLEAR_FILES });
+
+        if (conference && !registeredConferences.has(conference)) {
+            registeredConferences.add(conference);
+
             conference.on(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, (file: IFileMetadata) => {
                 const state = getState();
+
+                if (state['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 const localParticipant = getLocalParticipant(state);
                 const isRemoteFile = file.authorParticipantId !== localParticipant?.id;
                 const shouldIncrementUnread = isRemoteFile && !isFileSharingTabVisible(state['features/chat']);
@@ -54,6 +66,11 @@ StateListenerRegistry.register(
             });
             conference.on(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, (fileId: string) => {
                 const state = getState();
+
+                if (state['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 const localParticipant = getLocalParticipant(state);
                 const { files } = state['features/file-sharing'];
                 const removedFile = files.get(fileId);
@@ -78,6 +95,11 @@ StateListenerRegistry.register(
 
             conference.on(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, (files: Record<string, IFileMetadata>) => {
                 const state = getState();
+
+                if (state['features/base/conference'].conference !== conference) {
+                    return;
+                }
+
                 const localParticipant = getLocalParticipant(state);
                 const { files: existingFiles } = state['features/file-sharing'];
                 const receivedFiles = Object.values(files);
