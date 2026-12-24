@@ -1,5 +1,6 @@
 import { batch } from 'react-redux';
 
+import { IReduxState, IStore } from '../app/types';
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
 import { getConferenceState } from '../base/conference/functions';
 import { JitsiConferenceEvents } from '../base/lib-jitsi-meet';
@@ -14,6 +15,7 @@ import { getLocalParticipant, hasRaisedHand } from '../base/participants/functio
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { playSound, registerSound, unregisterSound } from '../base/sounds/actions';
+import { isLocalVideoTrackDesktop } from '../base/tracks/functions';
 import { hideNotification, showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
 import { muteLocal } from '../video-menu/actions.any';
@@ -51,6 +53,32 @@ import {
     VIDEO_MODERATION_NOTIFICATION_ID,
 } from './constants';
 import { ASKED_TO_UNMUTE_FILE } from './sounds';
+
+/**
+ * The names of the actions which the asked to unmute notification offers.
+ */
+const UNMUTE_ACTION_NAME_KEYS = {
+    [MEDIA_TYPE.AUDIO]: 'notify.unmute',
+    [MEDIA_TYPE.DESKTOP]: 'notify.unmuteScreen',
+    [MEDIA_TYPE.VIDEO]: 'notify.unmuteVideo'
+};
+
+/**
+ * Hides the asked to unmute notification if it offers to unmute the given media type. The notification is sticky, thus
+ * it has to be hidden once the local participant has unmuted in another way, or is not allowed to unmute any more.
+ *
+ * @param {Store} store - The redux store.
+ * @param {MediaType} mediaType - The media type.
+ * @returns {void}
+ */
+function _hideAskedToUnmuteNotification({ dispatch, getState }: IStore, mediaType: MediaType) {
+    const notification = getState()['features/notifications'].notifications
+        .find(({ uid }) => uid === ASKED_TO_UNMUTE_NOTIFICATION_ID);
+
+    if (notification?.props.customActionNameKey?.includes(UNMUTE_ACTION_NAME_KEYS[mediaType])) {
+        dispatch(hideNotification(ASKED_TO_UNMUTE_NOTIFICATION_ID));
+    }
+}
 
 MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     const { type } = action;
@@ -173,6 +201,31 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 const registeredConferences = new WeakSet<object>();
 
 /**
+ * Hides the asked to unmute notification when the local participant unmutes in another way than with the notification,
+ * e.g. with the toolbar or a keyboard shortcut.
+ */
+[
+    {
+        isUnmuted: (state: IReduxState) => !isAudioMuted(state),
+        mediaType: MEDIA_TYPE.AUDIO
+    },
+    {
+        isUnmuted: isLocalVideoTrackDesktop,
+        mediaType: MEDIA_TYPE.DESKTOP
+    },
+    {
+        isUnmuted: (state: IReduxState) => !isVideoMuted(state),
+        mediaType: MEDIA_TYPE.VIDEO
+    }
+].forEach(({ isUnmuted, mediaType }) => {
+    StateListenerRegistry.register(
+        isUnmuted,
+        (unmuted, store) => {
+            unmuted && _hideAskedToUnmuteNotification(store, mediaType);
+        });
+});
+
+/**
  * Registers a change handler for state['features/base/conference'].conference to
  * set the event listeners needed for the A/V moderation feature to operate.
  */
@@ -195,7 +248,7 @@ StateListenerRegistry.register(
 
                 if ((mediaType === MEDIA_TYPE.AUDIO || getState()['features/av-moderation'].audioUnmuteApproved)
                         && isAudioMuted(getState())) {
-                    customActionNameKey.push('notify.unmute');
+                    customActionNameKey.push(UNMUTE_ACTION_NAME_KEYS[MEDIA_TYPE.AUDIO]);
                     customActionHandler.push(() => {
                         dispatch(muteLocal(false, TRACK_MEDIA_TYPE.AUDIO));
                         dispatch(hideNotification(ASKED_TO_UNMUTE_NOTIFICATION_ID));
@@ -204,7 +257,7 @@ StateListenerRegistry.register(
 
                 if ((mediaType === MEDIA_TYPE.DESKTOP || getState()['features/av-moderation'].desktopUnmuteApproved)
                         && isScreenshareMuted(getState())) {
-                    customActionNameKey.push('notify.unmuteScreen');
+                    customActionNameKey.push(UNMUTE_ACTION_NAME_KEYS[MEDIA_TYPE.DESKTOP]);
                     customActionHandler.push(() => {
                         dispatch(muteLocal(false, TRACK_MEDIA_TYPE.SCREENSHARE));
                         dispatch(hideNotification(ASKED_TO_UNMUTE_NOTIFICATION_ID));
@@ -217,7 +270,7 @@ StateListenerRegistry.register(
 
                 if ((mediaType === MEDIA_TYPE.VIDEO || getState()['features/av-moderation'].videoUnmuteApproved)
                         && isVideoMuted(getState())) {
-                    customActionNameKey.push('notify.unmuteVideo');
+                    customActionNameKey.push(UNMUTE_ACTION_NAME_KEYS[MEDIA_TYPE.VIDEO]);
                     customActionHandler.push(() => {
                         dispatch(muteLocal(false, TRACK_MEDIA_TYPE.VIDEO));
                         dispatch(hideNotification(ASKED_TO_UNMUTE_NOTIFICATION_ID));
@@ -244,6 +297,10 @@ StateListenerRegistry.register(
                 }
 
                 dispatch(localParticipantRejected(mediaType));
+                _hideAskedToUnmuteNotification({
+                    dispatch,
+                    getState
+                }, mediaType);
             });
 
             conference.on(JitsiConferenceEvents.AV_MODERATION_CHANGED, ({ enabled, mediaType, actor }: {
