@@ -4,6 +4,7 @@ import { AnyAction, Store, createStore } from 'redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DATA_CHANNEL_CLOSED_NOTIFICATION_ID } from '../../notifications/constants';
+import { JitsiConferenceErrors } from '../lib-jitsi-meet';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import ReducerRegistry from '../redux/ReducerRegistry';
 
@@ -14,6 +15,7 @@ import {
     DATA_CHANNEL_CLOSED,
     DATA_CHANNEL_OPENED
 } from './actionTypes';
+import { getCurrentConference, processDestroyConferenceEvent } from './functions';
 import './reducer';
 import './middleware.web';
 
@@ -27,7 +29,7 @@ vi.mock('../../visitors/functions', () => ({ iAmVisitor: () => false }));
 vi.mock('i18next', () => ({ default: { t: (k: string) => k } }));
 vi.mock('../i18n/i18next', () => ({ default: { t: (k: string) => k } }));
 vi.mock('../lib-jitsi-meet', () => ({
-    JitsiConferenceErrors: {},
+    JitsiConferenceErrors: { CONFERENCE_DESTROYED: 'conference.destroyed' },
     JitsiConnectionErrors: {},
     JitsiRecordingConstants: { status: {} },
     browser: {}
@@ -36,7 +38,10 @@ vi.mock('../connection/actions.web', () => ({ hangup: vi.fn() }));
 vi.mock('../media/actions', () => ({ gumPending: vi.fn(), setInitialGUMPromise: vi.fn() }));
 vi.mock('../tracks/actions.any', () => ({ replaceLocalTrack: vi.fn() }));
 vi.mock('../tracks/functions.any', () => ({ getLocalTracks: () => [] }));
-vi.mock('./functions', () => ({ processDestroyConferenceEvent: vi.fn() }));
+vi.mock('./functions', () => ({
+    getCurrentConference: vi.fn(),
+    processDestroyConferenceEvent: vi.fn()
+}));
 vi.mock('./middleware.any', () => ({}));
 vi.mock('../config/functions', () => ({
     getSsrcRewritingFeatureFlag: (state: any) => Boolean(state['features/base/config'].ssrcRewritingEnabled)
@@ -54,6 +59,7 @@ const dataChannelClosed = (code: number, reason: string) => ({ code,
 describe('data channel closed notification', () => {
     let store: Store<any, AnyAction>;
     let dispatched: AnyAction[];
+    const getMediaSessions = vi.fn(() => [ { isP2P: false } ]);
 
     const types = () => dispatched.map(a => a.type);
     const shown = () => dispatched.filter(a => a.type === 'SHOW_NOTIFICATION');
@@ -61,6 +67,8 @@ describe('data channel closed notification', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         dispatched = [];
+        getMediaSessions.mockReset();
+        vi.mocked(getCurrentConference, { partial: true }).mockReturnValue({ getMediaSessions });
 
         const recorder = () => (next: Function) => (action: AnyAction) => {
             dispatched.push(action);
@@ -128,6 +136,16 @@ describe('data channel closed notification', () => {
         expect(dispatched).toContainEqual({ type: 'HIDE_NOTIFICATION', uid: DATA_CHANNEL_CLOSED_NOTIFICATION_ID });
     });
 
+    it('does not notify when the JVB session ends during the reconnect delay', () => {
+        store.dispatch(dataChannelOpened());
+        store.dispatch(dataChannelClosed(1006, 'abnormal'));
+        vi.advanceTimersByTime(30000);
+        getMediaSessions.mockReturnValue([]);
+        vi.advanceTimersByTime(30000);
+
+        expect(shown()).toHaveLength(0);
+    });
+
     it('does not fire early for a second close after a reopen', () => {
         store.dispatch(dataChannelOpened());
         store.dispatch(dataChannelClosed(1006, 'abnormal'));
@@ -153,6 +171,17 @@ describe('data channel closed notification', () => {
 
             expect(shown()).toHaveLength(0);
         }
+    });
+
+    it('clears the pending notification when conference destruction triggers a reconnect', () => {
+        vi.mocked(processDestroyConferenceEvent).mockReturnValueOnce(true);
+        store.dispatch(dataChannelClosed(1006, 'abnormal'));
+        store.dispatch({
+            error: { name: JitsiConferenceErrors.CONFERENCE_DESTROYED, params: [] },
+            type: CONFERENCE_FAILED
+        });
+
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     it('applies the 15s rule again after the conference was left', () => {

@@ -161,6 +161,7 @@ export interface IJitsiConference {
     getLocalParticipantProperty: Function;
     getLocalTracks: Function;
     getMediaConnectivity: Function;
+    getMediaSessions: () => { isP2P: boolean; }[];
     getMeetingUniqueId: Function;
     getMetadataHandler: Function;
     getName: Function;

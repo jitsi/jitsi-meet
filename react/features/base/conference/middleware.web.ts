@@ -31,7 +31,7 @@ import {
     KICKED_OUT
 } from './actionTypes';
 import { TRIGGER_READY_TO_CLOSE_REASONS } from './constants';
-import { processDestroyConferenceEvent } from './functions';
+import { getCurrentConference, processDestroyConferenceEvent } from './functions';
 import logger from './logger';
 import './middleware.any';
 
@@ -150,11 +150,15 @@ MiddlewareRegistry.register(store => next => action => {
         dataChannelClosedTimeout = setTimeout(() => {
             dataChannelClosedTimeout = undefined;
 
-            if (getState()['features/base/conference'].dataChannelOpen) {
+            const state = getState();
+            const conference = getCurrentConference(state);
+
+            if (state['features/base/conference'].dataChannelOpen
+                || !conference?.getMediaSessions().some(session => !session.isP2P)) {
                 return;
             }
 
-            const ssrcRewriting = getSsrcRewritingFeatureFlag(getState());
+            const ssrcRewriting = getSsrcRewritingFeatureFlag(state);
 
             dispatch(showWarningNotification({
                 descriptionKey: ssrcRewriting
@@ -204,6 +208,8 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
     case CONFERENCE_FAILED: {
+        clearDataChannelClosedTimeout();
+
         const errorName = action.error?.name;
 
         if (enableForcedReload
@@ -228,7 +234,6 @@ MiddlewareRegistry.register(store => next => action => {
             dispatch(hangup(true, i18next.t(titlekey) || reason, notifyOnConferenceDestruction));
         }
 
-        clearDataChannelClosedTimeout();
         releaseScreenLock();
         document.removeEventListener('visibilitychange', onVisibilityChange);
         window.removeEventListener('pagehide', onPageHide);
