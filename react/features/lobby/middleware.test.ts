@@ -420,6 +420,59 @@ describe('Lobby Middleware Unit Tests', () => {
     });
 
     describe('KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED & KNOCKING_PARTICIPANT_LEFT', () => {
+        const bob = { id: 'bob', name: 'Bob', email: 'bob@example.com' };
+        const avatar = { isUsingCORS: true, src: 'https://example.com/bob.png' };
+
+        it('does not restore a departed participant or replace the remaining lobby notification', async () => {
+            const charlie = { id: 'charlie', name: 'Charlie' };
+            const { store } = createTestStore({
+                'features/lobby': { knockingParticipants: [ charlie ] }
+            });
+
+            vi.mocked(getFirstLoadableAvatarUrl).mockResolvedValueOnce(avatar);
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
+            store.dispatch({ type: KNOCKING_PARTICIPANT_LEFT, id: bob.id });
+            mocks.showNotification.mockClear();
+
+            await Promise.resolve();
+
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ charlie ]);
+            expect(mocks.showNotification).not.toHaveBeenCalled();
+        });
+
+        it('ignores an avatar that resolves after leaving the conference', async () => {
+            const { store } = createTestStore();
+
+            vi.mocked(getFirstLoadableAvatarUrl).mockResolvedValueOnce(avatar);
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
+            store.dispatch({ type: CONFERENCE_LEFT });
+
+            await Promise.resolve();
+
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([]);
+        });
+
+        it('drops the result of a lookup with the old email', async () => {
+            const { store } = createTestStore();
+            const updatedBob = { ...bob, email: 'new@example.com' };
+            const newAvatar = 'https://example.com/new.png';
+
+            vi.mocked(getFirstLoadableAvatarUrl)
+                .mockResolvedValueOnce(avatar)
+                .mockResolvedValueOnce({ ...avatar, src: newAvatar });
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: bob });
+            store.dispatch({ type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: updatedBob });
+
+            await Promise.resolve();
+
+            expect(mocks.participantIsKnockingOrUpdated).toHaveBeenCalledTimes(1);
+            expect(store.getState()['features/lobby'].knockingParticipants).toEqual([ {
+                ...updatedBob,
+                isUsingCORS: true,
+                loadableAvatarUrl: newAvatar
+            } ]);
+        });
+
         it('updates store first, shows single-participant notification with chat/admit/reject handlers, and resolves avatar', async () => {
             const participant = { id: 'k1', name: 'Alice' } as IKnockingParticipant;
 
