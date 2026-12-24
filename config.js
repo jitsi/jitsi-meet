@@ -1868,6 +1868,9 @@ var config = {
     // tokenGetUserInfoOutOfContext: false,
     // An option to pass the token in the iframe API directly instead of using the redirect flow.
     // tokenAuthInline: false,
+    // An option to send the token to Prosody in a header instead of the URL, so that it does not end up in the
+    // access logs of the proxies. Prosody needs a mod_jitsi_session that supports it.
+    // tokenInHeader: false,
 
     // You can put an array of values to target different entity types in the invite dialog.
     // Valid values are "phone", "room", "sip", "user", "videosipgw" and "email"
