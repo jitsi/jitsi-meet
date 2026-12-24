@@ -1,4 +1,5 @@
 import { client, xml } from '@xmpp/client';
+import WebSocket from 'ws';
 
 let _counter = 0;
 
@@ -109,6 +110,33 @@ export async function joinWithFocus(roomJid) {
 }
 
 /**
+ * Makes the client offer additional WebSocket subprotocols. The WebSocket transport of @xmpp/client
+ * offers only 'xmpp' and has no option for it, so its socket is replaced with one that offers more.
+ *
+ * @param {object} xmpp            the @xmpp/client instance, not started yet
+ * @param {string} service         the WebSocket URL the client connects to
+ * @param {string[]} subprotocols  the subprotocols to offer after 'xmpp'
+ */
+function offerSubprotocols(xmpp, service, subprotocols) {
+    const Transport = xmpp.transports.find(t => t.prototype.socketParameters(service) !== undefined);
+
+    /** The socket of the transport, with the additional subprotocols. */
+    class Socket extends Transport.prototype.Socket {
+        /** @inheritdoc */
+        connect(url) {
+            this.url = url;
+            this._attachSocket(new WebSocket(url, [ 'xmpp', ...subprotocols ]));
+        }
+    }
+
+    /** The WebSocket transport using the socket above. */
+    class SubprotocolTransport extends Transport {}
+
+    SubprotocolTransport.prototype.Socket = Socket;
+    xmpp.transports.unshift(SubprotocolTransport);
+}
+
+/**
  * Creates a connected anonymous XMPP client.
  * Prosody must be configured with `authentication = "anonymous"` and no TLS.
  *
@@ -121,6 +149,8 @@ export async function joinWithFocus(roomJid) {
  *                                            domain without changing the TCP target.
  * @param {object} [opts.params]              Optional query parameters appended to the
  *                                            WebSocket URL (e.g. { previd: 'token' }).
+ * @param {string[]} [opts.subprotocols]      Additional WebSocket subprotocols to offer after
+ *                                            'xmpp' (e.g. [ 'jwt.<token>' ]).
  * @param {string} [opts.username]            SASL username for PLAIN auth. When omitted,
  *                                            ANONYMOUS auth is used.
  * @param {string} [opts.password]            SASL password for PLAIN auth.
@@ -132,8 +162,8 @@ export async function joinWithFocus(roomJid) {
  * @returns {Promise<XmppTestClient>} If start() fails after the server closed the
  *                                    stream, the rejection has `streamClosed: true`.
  */
-export async function createXmppClient({ host = 'localhost', port = 5280, domain, params, username, password,
-    resource, restartDelay } = {}) {
+export async function createXmppClient({ host = 'localhost', port = 5280, domain, params, subprotocols,
+    username, password, resource, restartDelay } = {}) {
     const url = new URL(`ws://${host}:${port}/xmpp-websocket`);
 
     if (params) {
@@ -149,6 +179,10 @@ export async function createXmppClient({ host = 'localhost', port = 5280, domain
         ...username === undefined ? {} : { username,
             password }
     });
+
+    if (subprotocols) {
+        offerSubprotocols(xmpp, url.toString(), subprotocols);
+    }
 
     // Suppress unhandled 'error' events (e.g. WebSocket close after auth failure).
     // Errors surface through the xmpp.start() promise rejection instead.
