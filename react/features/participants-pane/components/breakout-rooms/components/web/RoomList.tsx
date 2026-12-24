@@ -73,6 +73,15 @@ export const RoomList = ({ searchString }: IProps) => {
         }
     }, [ raiseMenu, store ]);
 
+    // The menu keeps the room object it was opened with, while the store replaces that object whenever the room
+    // changes, for example when someone joins it. So the menu shows the room as it is now, found by its id.
+    const menuRoom = useMemo(() => raiseContext.entity && rooms.find(r => r.id === raiseContext.entity?.id),
+        [ raiseContext, rooms ]);
+
+    // toggleMenu closes the menu only for the object it was opened with, which may be an older copy of the room.
+    const toggleRoomMenu = (room: IRoom) =>
+        toggleMenu(raiseContext.entity?.id === room.id ? raiseContext.entity : room);
+
     // close the menu when the room vanishes
     useEffect(() => {
         if (raiseContext.entity && !rooms.some(r => r.id === raiseContext.entity?.id)) {
@@ -103,7 +112,7 @@ export const RoomList = ({ searchString }: IProps) => {
                             {!isMobileBrowser() && <>
                                 {!hideJoinRoomButton && <JoinActionButton room = { room } />}
                                 {isLocalModerator && !room.isMainRoom
-                                    && <RoomActionEllipsis onClick = { toggleMenu(room) } />}
+                                    && <RoomActionEllipsis onClick = { toggleRoomMenu(room) } />}
                             </>}
                         </CollapsibleRoom>
                     </React.Fragment>
@@ -113,7 +122,8 @@ export const RoomList = ({ searchString }: IProps) => {
                 onEnter = { menuEnter }
                 onLeave = { menuLeave }
                 onSelect = { lowerMenu }
-                { ...raiseContext } />
+                { ...raiseContext }
+                room = { menuRoom } />
             <RoomParticipantContextMenu
                 onEnter = { participantMenuEnter }
                 onLeave = { participantMenuLeave }

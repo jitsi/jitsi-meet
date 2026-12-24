@@ -248,7 +248,6 @@ const ContextMenuItem = ({
             ) }
             data-testid = { testId }
             id = { id }
-            key = { text }
             onClick = { disabled ? undefined : onClick }
             onKeyDown = { disabled ? undefined : onKeyDown }
             onKeyPress = { disabled ? undefined : onKeyPressHandler }
