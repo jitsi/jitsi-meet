@@ -148,6 +148,7 @@ const AudioSettingsContent = ({
     }));
     const microphoneDevicesRef = useRef(microphoneDevices);
     const audioTracksRef = useRef(audioTracks);
+    const requestRef = useRef(0);
 
     audioTracksRef.current = audioTracks;
 
@@ -256,11 +257,13 @@ const AudioSettingsContent = ({
             return;
         }
 
+        const requestId = ++requestRef.current;
+
         _disposeTracks(audioTracks);
 
         const newAudioTracks = await createLocalAudioTracks(microphoneDevices, currentMicDeviceId, 5000);
 
-        if (_componentWasUnmounted.current) {
+        if (_componentWasUnmounted.current || requestId !== requestRef.current) {
             _disposeTracks(newAudioTracks);
         } else {
             setAudioTracks(newAudioTracks);
