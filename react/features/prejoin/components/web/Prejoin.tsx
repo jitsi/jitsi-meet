@@ -1,5 +1,6 @@
 /* eslint-disable react/jsx-no-bind */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { connect, useDispatch, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
@@ -612,11 +613,13 @@ const Prejoin = ({
                     </Popover>
                 </div>
             </div>
-            {showDialog && (
+            {/* The watermark is above this screen, so the dialog has to be rendered outside of it to cover it. */}
+            {showDialog && createPortal(
                 <JoinByPhoneDialog
                     callOnOpen = { audioChoice === PrejoinAudio.CALL_ME }
                     joinConferenceWithoutAudio = { joinConferenceWithoutAudio }
-                    onClose = { closeDialog } />
+                    onClose = { closeDialog } />,
+                document.body
             )}
         </PreMeetingScreen>
     );

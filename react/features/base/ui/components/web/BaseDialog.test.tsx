@@ -6,9 +6,16 @@ import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import BaseDialog from './BaseDialog';
 
+// The callback with which the dialog tells the focus lock whether to return the focus to the given opener.
+let returnFocus: (opener: Element) => boolean;
+
 vi.mock('react-focus-on', () => {
     return {
-        FocusOn: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div>
+        FocusOn: (props: { children: React.ReactNode; returnFocus: typeof returnFocus; }) => {
+            returnFocus = props.returnFocus;
+
+            return <div>{ props.children }</div>;
+        }
     };
 });
 vi.mock('../../../../popover/functions.web', () => {
@@ -106,5 +113,43 @@ describe('BaseDialog', () => {
         press('Enter');
 
         expect(submit).not.toHaveBeenCalled();
+    });
+
+    describe('returning the focus', () => {
+        let opener: HTMLButtonElement;
+
+        beforeEach(() => {
+            opener = document.createElement('button');
+            document.body.appendChild(opener);
+            opener.focus();
+            render({});
+        });
+
+        afterEach(() => {
+            opener.remove();
+        });
+
+        it('lets the focus lock return it to an opener outside of the dialog', () => {
+            expect(returnFocus(opener)).toBe(true);
+        });
+
+        it('returns it to the opener when the content took the focus before the lock', async () => {
+            const content = container.querySelector<HTMLElement>('[role="dialog"]');
+
+            content?.focus();
+            expect(document.activeElement).toBe(content);
+            expect(returnFocus(content?.firstElementChild as Element)).toBe(false);
+            await Promise.resolve();
+
+            expect(document.activeElement).toBe(opener);
+        });
+
+        it('returns it to the opener when the element seen by the lock is gone', async () => {
+            opener.blur();
+            expect(returnFocus(document.createElement('input'))).toBe(false);
+            await Promise.resolve();
+
+            expect(document.activeElement).toBe(opener);
+        });
     });
 });
