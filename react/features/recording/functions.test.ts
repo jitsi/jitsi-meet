@@ -333,6 +333,28 @@ describe('Recording Functions Unit Tests', () => {
             }))).toBe(true);
         });
 
+        it('returns false when the requested recording failed to start', () => {
+            expect(isFileRecordingRequested(createState({
+                'features/recording': {
+                    startRecordingIntent: { recording: true, recordingFailed: true, transcription: true }
+                }
+            }))).toBe(false);
+        });
+
+        it('ignores a failed file session still marked as on', () => {
+            const failedSession = { error: new Error('service-unavailable'), id: 's1', mode: 'file', status: 'on' };
+
+            expect(isFileRecordingRequested(createState({
+                'features/recording': { sessionDatas: [ failedSession ] }
+            }))).toBe(false);
+
+            expect(isFileRecordingRequested(createState({
+                'features/recording': {
+                    sessionDatas: [ failedSession, { id: 's2', mode: 'file', status: 'pending' } ]
+                }
+            }))).toBe(true);
+        });
+
         it('returns false when recording was requested, started, and the session has ended', () => {
             expect(isFileRecordingRequested(createState({
                 'features/recording': {

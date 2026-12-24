@@ -6,6 +6,7 @@ import { IStore } from '../app/types';
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
 import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
+import { IJitsiConference } from '../base/conference/reducer';
 import { openDialog } from '../base/dialog/actions';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
@@ -55,6 +56,7 @@ import {
     showStartRecordingNotification,
     showStartedRecordingNotification,
     showStoppedRecordingNotification,
+    updateRecordingMetadata,
     updateRecordingSessionData
 } from './actions';
 import { RecordingConsentDialog } from './components/Recording';
@@ -81,6 +83,9 @@ import {
 import logger from './logger';
 import { getNudge } from './nudge';
 import { ISessionData } from './reducer';
+
+// Rejections without a session ID are only seen by the requester and aren't stored in sessionDatas.
+const conferencesWithRejectedRecordingRequest = new WeakSet<IJitsiConference>();
 
 /**
  * Evaluates whether all intended services (recording and/or transcription) have
@@ -125,9 +130,9 @@ export function maybeNotifyRecordingStart(dispatch: IStore['dispatch'], getState
 
     // Locate the active FILE recording session (if any) and derive its state.
     const fileSession = sessionDatas.find(sd => sd.mode === modeConstants.FILE
-        && (sd.status === statusConstants.ON || sd.error));
-    const recordingOn = fileSession?.status === statusConstants.ON;
-    const recordingFailed = Boolean(fileSession?.error);
+        && sd.status === statusConstants.ON && !sd.error);
+    const recordingOn = Boolean(fileSession);
+    const recordingFailed = Boolean(intent?.recordingFailed);
     const recordingResolved = !wantsRecording || recordingOn || recordingFailed;
 
     // Derive transcription resolution from existing state.
@@ -325,7 +330,7 @@ StateListenerRegistry.register(
  * Detects false↔true transitions for {@code isRecordingRequested} and
  * {@code isTranscribingEnabled} and seeds the corresponding intent for remote
  * observers. Local initiators already have the intent set synchronously from
- * their dialog — the {@code if (!existing)} guard prevents clobbering.
+ * their dialog.
  */
 StateListenerRegistry.register(
     /* selector */ state => state['features/base/conference'].metadata?.recording,
@@ -346,10 +351,22 @@ StateListenerRegistry.register(
             if (!existing) {
                 dispatch(setStartRecordingIntent({
                     recording: recordingStarting,
+                    remote: true,
                     transcription: transcriptionStarting
+                }));
+            } else if (existing.remote && recordingStarting) {
+                dispatch(setStartRecordingIntent({
+                    ...existing,
+                    recording: true,
+                    recordingFailed: false,
+                    recordingStarted: false
                 }));
             }
             maybeNotifyRecordingStart(dispatch, getState);
+        }
+
+        if (!recordingStopping && !transcriptionStopping) {
+            return;
         }
 
         // The flag cleared with no transcriber present, while a start is still waiting for the
@@ -358,22 +375,26 @@ StateListenerRegistry.register(
         // so the start of a recording requested along with it is still notified. A normal stop can
         // also clear the flag with no transcriber present, when the transcriber left first, but
         // then nothing is waiting for the transcription and no invite failed.
-        const startIntent = getState()['features/recording'].startRecordingIntent;
+        const state = getState();
+        const { conference } = state['features/base/conference'];
+        const { sessionDatas, startRecordingIntent: startIntent } = state['features/recording'];
         const transcriptionStartFailed = transcriptionStopping
-            && !isTranscribing(getState())
-            && (Boolean(startIntent?.transcription) || getState()['features/subtitles']._hasError);
+            && !isTranscribing(state)
+            && (Boolean(startIntent?.transcription) || state['features/subtitles']._hasError);
 
-        // Likewise, the recording request withdrawn while a start is still waiting for the recording,
-        // before any file recording session was seen on and with none active now, means the recording
-        // was cancelled before it started (e.g. stopped while the transcriber invite was pending):
-        // there is no stop to notify, and the start must stop waiting for it, or it would keep waiting
-        // and a later start would not be announced correctly. A start still waiting after its session
-        // was on (e.g. for the initiator jicofo never delivered) is not that: the request withdrawn is
-        // then a real stop, whether or not the session's off update arrived first.
+        const rejectedRecordingRequest = recordingStopping && conference
+            && conferencesWithRejectedRecordingRequest.delete(conference);
+        const fileSessions = sessionDatas.filter(sd => sd.mode === JitsiRecordingConstants.mode.FILE);
+        const recordingFailed = recordingStopping
+            && (rejectedRecordingRequest || Boolean(fileSessions[fileSessions.length - 1]?.error));
+
+        // A failure can arrive while Jibri is still present and the session is marked ON.
+        // A withdrawn request can also be a cancellation before any session was seen ON.
+        // In either case, let a pending transcription start resolve on its own.
         const recordingStartCancelled = recordingStopping
             && Boolean(startIntent?.recording)
-            && !startIntent?.recordingStarted
-            && !getActiveSession(getState(), JitsiRecordingConstants.mode.FILE);
+            && (recordingFailed || (!startIntent?.recordingStarted
+                && !getActiveSession(state, JitsiRecordingConstants.mode.FILE)));
 
         if ((transcriptionStartFailed && startIntent?.transcription) || recordingStartCancelled) {
             const recording = Boolean(startIntent?.recording) && !recordingStartCancelled;
@@ -389,7 +410,7 @@ StateListenerRegistry.register(
             maybeNotifyRecordingStart(dispatch, getState);
         }
 
-        const recordingReallyStopping = recordingStopping && !recordingStartCancelled;
+        const recordingReallyStopping = recordingStopping && !recordingStartCancelled && !recordingFailed;
         const transcriptionReallyStopping = transcriptionStopping && !transcriptionStartFailed;
 
         if (recordingReallyStopping || transcriptionReallyStopping) {
@@ -440,11 +461,18 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             JitsiConferenceEvents.RECORDER_STATE_CHANGED,
             (recorderSession: any) => {
                 if (recorderSession) {
-                    recorderSession.getID() && dispatch(updateRecordingSessionData(recorderSession));
-                    if (recorderSession.getError()) {
-                        _showRecordingErrorNotification(recorderSession, dispatch, getState);
-                    } else {
+                    const id = recorderSession.getID();
+                    const error = recorderSession.getError();
+                    const previousError = id && error && recorderSession.getMode() === JitsiRecordingConstants.mode.FILE
+                        ? getSessionById(getState(), id)?.error
+                        : undefined;
+
+                    id && dispatch(updateRecordingSessionData(recorderSession));
+                    if (!error) {
                         _showExplicitConsentDialog(recorderSession, dispatch, getState);
+                    } else if (error !== previousError) {
+                        // Jibri leaving can repeat the failure after a new request has already been made.
+                        _showRecordingErrorNotification(recorderSession, dispatch, getState);
                     }
                 }
 
@@ -574,7 +602,8 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 
             // Remember that the requested recording did start, whether or not the start can be
             // notified yet: the metadata listener tells a stop from a cancelled start by it.
-            if (mode === JitsiRecordingConstants.mode.FILE && startIntent?.recording && !startIntent.recordingStarted) {
+            if (mode === JitsiRecordingConstants.mode.FILE && !updatedSessionData?.error
+                    && startIntent?.recording && !startIntent.recordingStarted) {
                 dispatch(setStartRecordingIntent({
                     ...startIntent,
                     recordingStarted: true
@@ -588,6 +617,13 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             // FIXME: simplify checks when the backend start sending only one status ON update containing
             // the initiator.
             if (initiator && !oldSessionData?.initiator) {
+                const { conference } = state['features/base/conference'];
+
+                if (mode === JitsiRecordingConstants.mode.FILE && !updatedSessionData?.error && conference) {
+                    // A rejected request may never have been echoed as active in the room metadata.
+                    conferencesWithRejectedRecordingRequest.delete(conference);
+                }
+
                 // Initiator just became known — let maybeNotifyRecordingStart
                 // decide whether to emit the notification now. It reads the
                 // initiator directly from sessionDatas and gates on its presence.
@@ -755,10 +791,42 @@ function _showRecordingErrorNotification(session: any, dispatch: IStore['dispatc
         APP.API.notifyRecordingStatusChanged(false, mode, error, isRecorderTranscriptionsRunning(getState()));
     }
 
-    // Recording failed — re-evaluate. maybeNotifyRecordingStart derives state from
-    // sessionDatas (which now has the error) and will play transcription-only sound
-    // if transcription succeeded.
-    const intent = getState()['features/recording'].startRecordingIntent;
+    const state = getState();
+    const intent = state['features/recording'].startRecordingIntent;
+    const fileRecordingFailed = mode === JitsiRecordingConstants.mode.FILE
+        && error !== JitsiMeetJS.constants.recording.error.UNEXPECTED_REQUEST;
+
+    if (fileRecordingFailed) {
+        if (intent?.recording) {
+            dispatch(setStartRecordingIntent({
+                ...intent,
+                recordingFailed: true
+            }));
+        }
+
+        const localParticipantId = getLocalParticipant(state)?.id;
+        const requestedLocally = intent?.recording
+            ? !intent.remote
+            : localParticipantId && getResourceId(session.getInitiator()) === localParticipantId;
+        const activeSession = getActiveSession(state, JitsiRecordingConstants.mode.FILE);
+
+        if (requestedLocally && !(activeSession && !activeSession.error)) {
+            const { conference } = state['features/base/conference'];
+            const { stopRecordingIntent } = state['features/recording'];
+            const { _hasError, _requestingSubtitles } = state['features/subtitles'];
+            const transcriptionDisabled = _hasError || Boolean(stopRecordingIntent?.transcription);
+            const updateTranscriptionFlag = intent?.transcription && (transcriptionDisabled || _requestingSubtitles);
+
+            if (conference && !session.getID()) {
+                conferencesWithRejectedRecordingRequest.add(conference);
+            }
+            // The transcription flag in the last metadata echo may lag behind the local request or failure.
+            dispatch(updateRecordingMetadata({
+                isRecordingRequested: false,
+                ...(updateTranscriptionFlag && { isTranscribingEnabled: !transcriptionDisabled })
+            }));
+        }
+    }
 
     if (intent) {
         maybeNotifyRecordingStart(dispatch, getState);
