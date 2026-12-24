@@ -402,6 +402,17 @@ end
 -- handle messages to this component
 module:hook("message/host", on_message);
 
+-- The connection jid for authenticated users (like jicofo) and clients moving between
+-- main and breakout rooms stays the same, so leaving and re-joining will result in not
+-- sending metadata again. Make sure we clear the sent_initial_metadata entry on leave.
+local function on_occupant_left(event)
+    local room, occupant = event.room, event.occupant;
+
+    if room.sent_initial_metadata then
+        room.sent_initial_metadata[jid.bare(occupant.jid)] = nil;
+    end
+end
+
 -- operates on already loaded main muc module
 function process_main_muc_loaded(main_muc, host_module)
     main_muc_module = host_module;
@@ -474,16 +485,7 @@ function process_main_muc_loaded(main_muc, host_module)
         end
     end);
 
-    -- The the connection jid for authenticated users (like jicofo) stays the same,
-    -- so leaving and re-joining will result not sending metatadata again.
-    -- Make sure we clear the sent_initial_metadata entry for the occupant on leave.
-    host_module:hook("muc-occupant-left", function(event)
-        local room, occupant = event.room, event.occupant;
-
-        if room.sent_initial_metadata then
-            room.sent_initial_metadata[jid.bare(event.occupant.jid)] = nil;
-        end
-    end);
+    host_module:hook("muc-occupant-left", on_occupant_left);
 end
 
 -- process or waits to process the main muc component
@@ -508,6 +510,7 @@ function process_breakout_muc_loaded(breakout_muc, host_module)
     module:log("info", "Hook to muc events on %s", breakout_rooms_component_host);
 
     host_module:hook("muc-room-created", room_created, -1);
+    host_module:hook("muc-occupant-left", on_occupant_left);
 end
 
 if breakout_rooms_component_host then
