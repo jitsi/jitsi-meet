@@ -71,6 +71,7 @@ export default {
     buttonLabelTertiaryDisabled: {
         ...buttonLabel,
         color: BaseTheme.palette.text03,
+        marginHorizontal: BaseTheme.spacing[2],
         textAlign: 'center'
     }
 };
