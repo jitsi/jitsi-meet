@@ -6,6 +6,7 @@ import { JitsiConferenceEvents } from '../base/lib-jitsi-meet';
 import { getLocalParticipant, getParticipantDisplayName } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
+import { getCurrentRoomId } from '../breakout-rooms/functions';
 import { addMessage } from '../chat/actions.any';
 import { MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
 import { isChatTabVisible, isFileSharingTabVisible } from '../chat/functions';
@@ -30,6 +31,12 @@ import { IFileMetadata } from './types';
 import { downloadFile } from './utils';
 
 const registeredConferences = new WeakSet<object>();
+
+/**
+ * The names of the files whose upload was aborted because the conference changed, by the id of the room they were
+ * uploaded to. They are kept until the user is back in that room, because they mean nothing in another one.
+ */
+const abortedUploads = new Map<string, string[]>();
 
 /**
  * Registers a change handler for state['features/base/conference'].conference to
@@ -120,6 +127,13 @@ StateListenerRegistry.register(
             });
         }
     });
+
+/**
+ * Reports the aborted uploads of a room once the user is back in it.
+ */
+StateListenerRegistry.register(
+    state => getCurrentRoomId(state),
+    (_roomId, store) => notifyAbortedUploads(store));
 
 /**
  * Middleware that handles file sharing actions.
@@ -308,6 +322,42 @@ MiddlewareRegistry.register(store => next => action => {
 });
 
 /**
+ * Creates the notification for a file that could not be uploaded.
+ *
+ * @param {string} fileName - The name of the file.
+ * @returns {Function}
+ */
+function showUploadFileFailedNotification(fileName: string) {
+    return showErrorNotification({
+        titleKey: 'fileSharing.uploadFileFailedTitle',
+        titleArguments: {
+            fileName
+        },
+        descriptionKey: 'fileSharing.uploadFailedDescription',
+        appearance: NOTIFICATION_TYPE.ERROR
+    }, NOTIFICATION_TIMEOUT_TYPE.STICKY);
+}
+
+/**
+ * Shows, once, the upload failed notification for each aborted upload of the current room.
+ *
+ * @param {IStore} store - The redux store.
+ * @returns {void}
+ */
+function notifyAbortedUploads({ dispatch, getState }: Pick<IStore, 'dispatch' | 'getState'>): void {
+    const roomId = getCurrentRoomId(getState);
+    const fileNames = roomId && abortedUploads.get(roomId);
+
+    if (!fileNames) {
+        return;
+    }
+
+    // Delete the entry first, as the dispatch below runs the state listeners again.
+    abortedUploads.delete(roomId);
+    fileNames.forEach((fileName: string) => dispatch(showUploadFileFailedNotification(fileName)));
+}
+
+/**
  * Uploads a file to the server.
  *
  * @param {File} file - The file to upload.
@@ -322,6 +372,7 @@ function uploadFile(file: File, store: IStore, token: string): void {
     const localParticipant = getLocalParticipant(state);
     const { fileSharing } = state['features/base/config'];
     const { connection } = state['features/base/connection'];
+    const roomId = getCurrentRoomId(state);
     const roomJid = conference?.room?.roomjid;
 
     const jid = connection!.getJid();
@@ -359,11 +410,24 @@ function uploadFile(file: File, store: IStore, token: string): void {
             return false;
         }
 
+        // Remove the handlers first, so that nothing the request still fires can get here again.
+        xhr.upload.onprogress = null;
+        xhr.onload = null;
+        xhr.onerror = null;
+        xhr.abort();
+
         logger.warn(`Removed file ${fileId}: the conference changed during the upload`);
         store.dispatch({
             type: _FILE_REMOVED,
             fileId
         });
+
+        if (roomId) {
+            abortedUploads.set(roomId, [ ...abortedUploads.get(roomId) ?? [], file.name ]);
+
+            // The user may already be back in the room, with a new conference.
+            notifyAbortedUploads(store);
+        }
 
         return true;
     };
@@ -382,14 +446,7 @@ function uploadFile(file: File, store: IStore, token: string): void {
             type: _FILE_REMOVED,
             fileId
         });
-        store.dispatch(showErrorNotification({
-            titleKey: 'fileSharing.uploadFileFailedTitle',
-            titleArguments: {
-                fileName: file.name
-            },
-            descriptionKey: 'fileSharing.uploadFailedDescription',
-            appearance: NOTIFICATION_TYPE.ERROR
-        }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
+        store.dispatch(showUploadFileFailedNotification(file.name));
     };
 
     xhr.open('POST', `${fileSharing!.apiUrl!}/sessions/${sessionId}/files`);
@@ -400,6 +457,10 @@ function uploadFile(file: File, store: IStore, token: string): void {
     }
 
     xhr.upload.onprogress = event => {
+        if (removeIfConferenceChanged()) {
+            return;
+        }
+
         if (event.lengthComputable) {
             // We use 99% as the max value to avoid showing 100% before the
             // upload is actually finished, that is, when the request is completed.
