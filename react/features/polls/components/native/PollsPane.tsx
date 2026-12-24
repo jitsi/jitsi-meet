@@ -33,11 +33,13 @@ const PollsPane = (props: AbstractProps) => {
 
     // On mobile the chat screen is not marked open while this tab is on screen, so polls that arrive here are
     // counted as unread. They have been seen, so clear them when the tab loses focus or a poll arrives while focused.
+    // The form hides the list, so it does not clear them. On unmount the form is already marked closed, so check
+    // createMode here.
     useEffect(() => () => {
-        if (isFocused) {
+        if (isFocused && !createMode) {
             dispatch(resetUnreadPollsCount());
         }
-    }, [ isFocused, unreadPollsCount ]);
+    }, [ createMode, isFocused, unreadPollsCount ]);
 
     useEffect(() => {
         const activeUnreadPollsNr = !isPollsTabFocused && unreadPollsCount > 0;
