@@ -11,8 +11,20 @@ import { ICoverCropCache, drawImageWithCover } from './utils';
 /** Benchmark log interval in frames. */
 const BENCHMARK_LOG_INTERVAL = 60;
 
-/** Default temporal blend ratio — 75% toward previous blended mask. */
-const DEFAULT_TEMPORAL_BLEND_RATIO = 0.75;
+/** Default temporal blend ratio for the LOW tier. */
+const DEFAULT_TEMPORAL_BLEND_RATIO_TFLITE = 0.75;
+
+/** Default temporal blend ratio for the MEDIUM/HIGH tiers, where the mask is stable. */
+const DEFAULT_TEMPORAL_BLEND_RATIO_GPU = 0.85;
+
+/** Blend ratio for the MEDIUM/HIGH tiers where the mask changes a lot (motion). */
+const MOTION_BLEND_RATIO = 0.3;
+
+/** Mask change (0-255) at which the blend ratio starts moving towards MOTION_BLEND_RATIO. */
+const MOTION_CHANGE_LOW = 75;
+
+/** Mask change (0-255) at which MOTION_BLEND_RATIO fully applies. */
+const MOTION_CHANGE_HIGH = 150;
 
 /**
  * Default smoothstep lower threshold for the LOW tier (TFLite selfie_segmentation_landscape).
@@ -104,6 +116,7 @@ export default class BackgroundFrameProcessor {
     _maskAccumF32: Float32Array | null = null;
     _initPromise: Promise<void> | null = null;
     _options: IVirtualBackground;
+    _motionBlendRatio: number;
     _temporalBlendRatio: number;
     _vbConfig?: IVirtualBackgroundAdvancedConfig;
     _virtualImage: HTMLImageElement | null = null;
@@ -126,12 +139,16 @@ export default class BackgroundFrameProcessor {
         this._vbConfig = opts.vbConfig;
         this._options = opts.virtualBackground;
 
+        const isTFLite = opts.backend.capabilities.backend === BackendType.TFLITE;
+
         this._temporalBlendRatio = opts.vbConfig?.temporalBlendRatio
-            ?? DEFAULT_TEMPORAL_BLEND_RATIO;
+            ?? (isTFLite ? DEFAULT_TEMPORAL_BLEND_RATIO_TFLITE : DEFAULT_TEMPORAL_BLEND_RATIO_GPU);
+        this._motionBlendRatio = isTFLite
+            ? this._temporalBlendRatio
+            : Math.min(MOTION_BLEND_RATIO, this._temporalBlendRatio);
 
         // Tier-specific edge thresholds — only used by WebGL compositor (V2).
         // V1 Canvas 2D path ignores these (mask is used as-is for alpha compositing).
-        const isTFLite = opts.backend.capabilities.backend === BackendType.TFLITE;
         const defaultEdgeLow = isTFLite ? DEFAULT_EDGE_LOW_TFLITE : DEFAULT_EDGE_LOW_GPU;
         const defaultEdgeHigh = isTFLite ? DEFAULT_EDGE_HIGH_TFLITE : DEFAULT_EDGE_HIGH_GPU;
 
@@ -337,8 +354,6 @@ export default class BackgroundFrameProcessor {
      */
     _applyMaskEMA(maskData: ImageData): ImageData {
         const n = maskData.width * maskData.height;
-        const decay = this._temporalBlendRatio;
-        const newWeight = 1 - decay;
 
         if (!this._maskAccumF32 || this._maskAccumF32.length !== n || this._firstMaskFrame) {
             // First frame or resolution change: seed accumulator from the raw mask.
@@ -355,9 +370,16 @@ export default class BackgroundFrameProcessor {
 
         const raw = maskData.data;
         const acc = this._maskAccumF32;
+        const stable = this._temporalBlendRatio;
+        const moving = this._motionBlendRatio;
 
         for (let i = 0, j = 0; i < n; i++, j += 4) {
-            acc[i] = newWeight * raw[j] + decay * acc[i];
+            const change = Math.abs(raw[j] - acc[i]);
+            const motion = Math.min(1, Math.max(0,
+                (change - MOTION_CHANGE_LOW) / (MOTION_CHANGE_HIGH - MOTION_CHANGE_LOW)));
+            const decay = stable + ((moving - stable) * motion);
+
+            acc[i] = ((1 - decay) * raw[j]) + (decay * acc[i]);
             raw[j] = acc[i]; // R — what the compositor shader reads as .r
             raw[j + 3] = acc[i]; // A — kept in sync for Canvas 2D fallback
         }

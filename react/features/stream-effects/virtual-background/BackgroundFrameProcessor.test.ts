@@ -5,9 +5,9 @@ import BackgroundFrameProcessor from './BackgroundFrameProcessor';
 import { BackendType, DeviceTier } from './DeviceTierDetector';
 import WorkerSegmentationBackend from './backend/WorkerSegmentationBackend';
 
-function createProcessor() {
+function createProcessor(backendType = BackendType.TFLITE, temporalBlendRatio?: number) {
     const backend = new WorkerSegmentationBackend({
-        backend: BackendType.TFLITE,
+        backend: backendType,
         hardwareTier: DeviceTier.LOW,
         segHeight: 144,
         segWidth: 256,
@@ -23,6 +23,7 @@ function createProcessor() {
             outputCanvas: document.createElement('canvas'),
             resize: vi.fn()
         },
+        vbConfig: { temporalBlendRatio },
         virtualBackground: {
             backgroundType: 'blur',
             blurValue: 25
@@ -33,6 +34,18 @@ function createProcessor() {
         backend,
         processor
     };
+}
+
+function smooth(processor: BackgroundFrameProcessor, ...values: number[]) {
+    let result = 0;
+
+    for (const value of values) {
+        const mask = { data: new Uint8ClampedArray([ value, 0, 0, value ]), height: 1, width: 1 } as ImageData;
+
+        result = processor._applyMaskEMA(mask).data[0];
+    }
+
+    return result;
 }
 
 describe('BackgroundFrameProcessor', () => {
@@ -61,5 +74,21 @@ describe('BackgroundFrameProcessor', () => {
 
         await expect(processor.init()).resolves.toBeUndefined();
         expect(backendInitSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('smooths small mask changes strongly and large ones lightly on GPU tiers', () => {
+        expect(smooth(createProcessor(BackendType.WEBGPU).processor, 200, 160)).toBe(194);
+        expect(smooth(createProcessor(BackendType.WEBGPU).processor, 250, 0)).toBe(75);
+        expect(smooth(createProcessor(BackendType.WEBGPU).processor, 0, 250)).toBe(175);
+    });
+
+    it('smooths all mask changes equally on the LOW tier', () => {
+        expect(smooth(createProcessor().processor, 200, 160)).toBe(190);
+        expect(smooth(createProcessor().processor, 200, 0)).toBe(150);
+    });
+
+    it('never smooths motion more than the configured ratio', () => {
+        expect(smooth(createProcessor(BackendType.WEBGPU, 0).processor, 200, 0)).toBe(0);
+        expect(smooth(createProcessor(BackendType.WEBGPU, 0.5).processor, 200, 0)).toBe(60);
     });
 });
