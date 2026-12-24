@@ -12,6 +12,7 @@ const CHAT = 'Open chat';
 const CLOSE_CHAT = 'Close chat';
 const CLOSE_PARTICIPANTS_PANE = 'Close participants pane';
 const DESKTOP = 'Start sharing your screen';
+const EMBED_MEETING = 'Embed meeting';
 const HANGUP = 'Leave the meeting';
 const OVERFLOW_MENU = 'More actions menu';
 const OVERFLOW = 'More actions';
@@ -466,6 +467,13 @@ export default class Toolbar extends BasePageObject {
      */
     clickExitTileViewButton() {
         return this.getButton(EXIT_TILE_VIEW_BUTTON).click();
+    }
+
+    /**
+     * Clicks on the embed meeting toolbar button which opens the embed meeting dialog.
+     */
+    clickEmbedMeetingButton() {
+        return this.clickButtonInOverflowMenu(EMBED_MEETING);
     }
 
     /**
