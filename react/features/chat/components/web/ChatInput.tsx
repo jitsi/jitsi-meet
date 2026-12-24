@@ -137,6 +137,7 @@ function _isSendDisabled({
  * @augments Component
  */
 class ChatInput extends Component<IProps, IState> {
+    _draft = '';
     _textArea?: RefObject<HTMLTextAreaElement>;
 
     override state = {
@@ -179,7 +180,7 @@ class ChatInput extends Component<IProps, IState> {
     }
 
     /**
-     * Implements {@code Component#componentDidUpdate}.
+     * Fills the input with the text of the message to edit, and restores the draft when the edit ends.
      *
      * @inheritdoc
      */
@@ -187,10 +188,24 @@ class ChatInput extends Component<IProps, IState> {
         if (prevProps._privateMessageRecipientId !== this.props._privateMessageRecipientId) {
             this._textArea?.current?.focus();
         }
-        if (prevProps.editingMessage?.messageId !== this.props.editingMessage?.messageId) {
+
+        const prevId = prevProps.editingMessage?.messageId;
+        const id = this.props.editingMessage?.messageId;
+
+        if (prevId !== id) {
+            // Keeps what the user was typing before the edit, and restores it after the edit.
+            if (!prevId) {
+                this._draft = this.state.message;
+            }
+
             this.setState({
-                message: this.props.editingMessage?.message ?? ''
+                message: id ? this.props.editingMessage?.message ?? '' : this._draft
             });
+
+            if (!id) {
+                this._draft = '';
+            }
+
             this._focus();
         }
     }
@@ -308,7 +323,6 @@ class ChatInput extends Component<IProps, IState> {
             event.stopPropagation();
 
             this.props.onCancelEdit?.();
-            this.setState({ message: '' });
         }
     }
 
