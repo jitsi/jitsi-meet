@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import EventEmitter from 'events';
 import { AnyAction, applyMiddleware, createStore } from 'redux';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 import { JitsiConferenceEvents } from '../base/lib-jitsi-meet';
@@ -13,10 +13,14 @@ import { closeChat, setFocusedTab } from '../chat/actions.any';
 import { ChatTabs, MESSAGE_TYPE_LOCAL, MESSAGE_TYPE_REMOTE } from '../chat/constants';
 import { getUnreadCount } from '../chat/functions';
 import { IMessage } from '../chat/types';
-import { showNotification } from '../notifications/actions';
+import { showErrorNotification, showNotification, showSuccessNotification } from '../notifications/actions';
 
-import { ADD_FILE, _FILE_LIST_RECEIVED } from './actionTypes';
+import { ADD_FILE, UPDATE_FILE_UPLOAD_PROGRESS, _FILE_LIST_RECEIVED, _FILE_REMOVED } from './actionTypes';
+import { uploadFiles } from './actions';
+import logger from './logger';
 import { IFileMetadata } from './types';
+
+const currentConference = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../modules/UI/videolayout/LargeVideoManager', () => ({}));
 vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({ default: {} }));
@@ -44,7 +48,7 @@ vi.mock('../base/lib-jitsi-meet', () => ({
     }
 }));
 vi.mock('../base/conference/functions', () => ({
-    getCurrentConference: () => undefined
+    getCurrentConference: currentConference
 }));
 vi.mock('../base/participants/functions', () => ({
     getLocalParticipant: (state: { getState?: () => IReduxState; } | IReduxState) => {
@@ -82,9 +86,9 @@ vi.mock('./utils', () => ({
     downloadFile: vi.fn()
 }));
 vi.mock('../notifications/actions', () => ({
-    showErrorNotification: vi.fn(),
+    showErrorNotification: vi.fn(() => ({ type: 'UPLOAD_ERROR' })),
     showNotification: vi.fn(() => ({ type: 'SHOW_NOTIFICATION' })),
-    showSuccessNotification: vi.fn()
+    showSuccessNotification: vi.fn(() => ({ type: 'UPLOAD_SUCCESS' }))
 }));
 vi.mock('../notifications/constants', () => ({
     NOTIFICATION_TIMEOUT_TYPE: { MEDIUM: 'medium', SHORT: 'short' },
@@ -186,7 +190,8 @@ function createStoreForFiles(chatOverrides: Partial<IReduxState['features/chat']
 
     const initialState = {
         'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
-        'features/base/config': {},
+        'features/base/config': { fileSharing: { apiUrl: 'https://files.example.com' } },
+        'features/base/connection': { connection: { getJid: () => 'local@example.com' } },
         'features/base/participants': {
             local: { id: localParticipantId, local: true, name: 'Local' }
         },
@@ -393,5 +398,127 @@ describe('file-sharing middleware chat messages', () => {
         expect(chatState.unreadMessagesCount).toBe(2);
         expect(getUnreadCount(store.getState())).toBe(2);
         expect(notifyChatUpdated).toHaveBeenLastCalledWith(2, true);
+    });
+});
+
+describe('file uploads', () => {
+    const addFile = vi.fn();
+    const fileSharing = { addFile, getIdentityType: () => 'file-sharing' };
+    const conference = {
+        getFileSharing: vi.fn(),
+        getMeetingUniqueId: () => 'room-a',
+        getShortTermCredentials: vi.fn()
+    };
+    const files = [ new File([ 'a' ], 'a.txt'), new File([ 'b' ], 'b.txt') ];
+    let credentials: PromiseWithResolvers<string>;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        currentConference.mockReturnValue(conference);
+        conference.getFileSharing.mockReturnValue(fileSharing);
+        credentials = Promise.withResolvers<string>();
+        conference.getShortTermCredentials.mockReturnValue(credentials.promise);
+        vi.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(function(this: XMLHttpRequest) {
+            Object.defineProperty(this, 'status', { value: 200 });
+            this.dispatchEvent(new Event('load'));
+        });
+    });
+
+    afterEach(() => {
+        currentConference.mockReset();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        [ 'leaving', undefined ],
+        [ 'switching rooms', { ...conference, getMeetingUniqueId: () => 'room-b' } ]
+    ])('does not start pending uploads after %s', async (_, nextConference) => {
+        const { store } = createStoreForFiles({});
+
+        store.dispatch(uploadFiles(files));
+        currentConference.mockReturnValue(nextConference);
+        credentials.resolve('token');
+        await credentials.promise;
+
+        expect(XMLHttpRequest.prototype.send).not.toHaveBeenCalled();
+        expect(store.getState()['features/file-sharing'].files.size).toBe(0);
+        expect(showErrorNotification).not.toHaveBeenCalled();
+        expect(showSuccessNotification).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('uploads each selected file when the conference stays the same', async () => {
+        const { store } = createStoreForFiles({});
+
+        store.dispatch(uploadFiles(files));
+        credentials.resolve('token');
+        await credentials.promise;
+
+        expect(XMLHttpRequest.prototype.send).toHaveBeenCalledTimes(2);
+        expect(addFile.mock.calls.map(([ file ]) => file.fileName)).toEqual([ 'a.txt', 'b.txt' ]);
+        expect(showSuccessNotification).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([ true, false ])('reports credential errors only in the original conference (left: %s)', async left => {
+        const { store } = createStoreForFiles({});
+
+        store.dispatch(uploadFiles(files));
+        if (left) {
+            currentConference.mockReturnValue(undefined);
+        }
+        credentials.reject(new Error('No credentials'));
+        await expect(credentials.promise).rejects.toThrow('No credentials');
+
+        expect(showErrorNotification).toHaveBeenCalledTimes(left ? 0 : 1);
+        expect(logger.warn).toHaveBeenCalledTimes(left ? 1 : 0);
+        expect(logger.error).toHaveBeenCalledTimes(left ? 0 : 1);
+        expect(XMLHttpRequest.prototype.send).not.toHaveBeenCalled();
+    });
+
+    describe.each([
+        [ 'leaving', undefined ],
+        [ 'switching rooms', { ...conference, getFileSharing: () => fileSharing } ]
+    ])('that finish after %s', (_, nextConference) => {
+        it.each([
+            [ 'a successful response', 'onload', 200 ],
+            [ 'an HTTP error', 'onload', 500 ],
+            [ 'a network error', 'onerror', 0 ]
+        ] as const)('removes the file without notifying on %s', async (__, handler, status) => {
+            const requests: XMLHttpRequest[] = [];
+
+            vi.mocked(XMLHttpRequest.prototype.send).mockImplementation(function(this: XMLHttpRequest) {
+                requests.push(this);
+            });
+            const { seen, store } = createStoreForFiles({});
+
+            store.dispatch(uploadFiles([ files[0] ]));
+            credentials.resolve('token');
+            await credentials.promise;
+
+            const [ fileId ] = store.getState()['features/file-sharing'].files.keys();
+
+            expect(fileId).toBeDefined();
+
+            // JitsiConference.leave() clears the room, so getFileSharing() returns undefined from then on.
+            conference.getFileSharing.mockReturnValue(undefined);
+            currentConference.mockReturnValue(nextConference);
+            seen.length = 0;
+
+            const [ xhr ] = requests;
+
+            Object.defineProperty(xhr, 'status', { value: status });
+
+            // Call the handler directly: dispatchEvent() would not rethrow its exceptions.
+            expect(() => xhr[handler]?.(new ProgressEvent('done'))).not.toThrow();
+
+            expect(seen).toContainEqual({ type: _FILE_REMOVED, fileId });
+            expect(seen.map(({ type }) => type)).not.toContain(UPDATE_FILE_UPLOAD_PROGRESS);
+            expect(store.getState()['features/file-sharing'].files.size).toBe(0);
+            expect(addFile).not.toHaveBeenCalled();
+            expect(APP.API.notifyFileUploaded).not.toHaveBeenCalled();
+            expect(showErrorNotification).not.toHaveBeenCalled();
+            expect(showSuccessNotification).not.toHaveBeenCalled();
+        });
     });
 });
