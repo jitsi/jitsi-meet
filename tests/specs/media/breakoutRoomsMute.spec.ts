@@ -224,3 +224,124 @@ describe('Breakout rooms - audio/video moderation after a move', () => {
         await p1ParticipantsPane.close();
     });
 });
+
+/**
+ * Keeps, in the participant's page, the screen share audio track that is captured now and records the events sent to
+ * the iframe API. The page stays loaded through breakout room moves.
+ *
+ * @param {Participant} p - The participant, sharing the screen with audio.
+ * @returns {Promise<void>}
+ */
+function keepScreenShareAudio(p: Participant) {
+    return p.execute(() => {
+        const w = window as any;
+        const sendEvent = APP.API._sendEvent.bind(APP.API);
+
+        w.testShareAudio = APP.store.getState()['features/screen-share'].desktopAudioTrack.getTrack();
+        w.testApiEvents = [];
+        APP.API._sendEvent = (event: any) => {
+            w.testApiEvents.push(event);
+            sendEvent(event);
+        };
+    });
+}
+
+/**
+ * Reads what the participant captures and sends: whether the kept screen share audio is still captured, and the audio
+ * tracks its active peer connection sends that are not a device capture. Mixing the screen share audio into the
+ * microphone makes the sent track a Web Audio track.
+ *
+ * @param {Participant} p - The participant.
+ * @returns {Promise<Object>}
+ */
+function getSharedAudioState(p: Participant) {
+    return p.execute(() => {
+        const w = window as any;
+        const pc = APP.conference._room?.getActivePeerConnection()?.peerconnection;
+        const sent = (pc?.getSenders() ?? [])
+            .map((sender: RTCRtpSender) => sender.track)
+            .filter((track: MediaStreamTrack | null) => track?.kind === 'audio' && track.readyState === 'live');
+
+        return {
+            screenShareAudioCaptured: w.testShareAudio?.readyState === 'live',
+            sentAudio: sent.length,
+            sentAudioMixedOrShared: sent.filter((t: MediaStreamTrack) => t === w.testShareAudio
+                || t.getSettings().deviceId?.startsWith('WebAudio-')).length,
+            screenSharingStoppedEvents: w.testApiEvents
+                .filter((e: any) => e.name === 'screen-sharing-status-changed' && !e.on).length
+        };
+    });
+}
+
+describe('Breakout rooms - screen share audio after a move', () => {
+    it('setup', async () => {
+        await hangupAllParticipants();
+
+        // A new meeting, so that the breakout rooms of the previous suite are gone.
+        ctx.roomName += `audio-${ctx.roomName}`;
+
+        // In test mode lib-jitsi-meet requests screen share audio only for stereo audio.
+        await ensureTwoParticipants({ configOverwrite: { audioQuality: { stereo: true } } });
+
+        const { p1 } = ctx;
+
+        if (!await p1.isBreakoutRoomsSupported() || !await p1.isModerator()) {
+            ctx.skipSuiteTests = 'The environment does not support breakout rooms with p1 as moderator.';
+        }
+    });
+
+    it('the screen share audio is not captured or sent in the breakout room', async function() {
+        const { p1, p2 } = ctx;
+
+        // Firefox does not capture screen share audio.
+        if (p2.driver.isFirefox) {
+            // eslint-disable-next-line @typescript-eslint/no-invalid-this
+            this.skip();
+        }
+
+        if (await p2.execute(() => APP.conference.isLocalAudioMuted())) {
+            await p2.getToolbar().clickAudioUnmuteButton();
+        }
+        await p2.getToolbar().clickDesktopSharingButton();
+        await checkForScreensharingTile(p2, p1);
+
+        // The screen share audio is set up after the video, which the tile above shows.
+        await p2.driver.waitUntil(
+            () => p2.execute(() => Boolean(APP.store.getState()['features/screen-share'].desktopAudioTrack)), {
+                timeout: 10000,
+                timeoutMsg: 'p2 shares no screen audio'
+            });
+        await keepScreenShareAudio(p2);
+
+        // The probe must see the screen share audio mixed into the microphone, or the checks below would prove nothing.
+        await p2.driver.waitUntil(async () => {
+            const state = await getSharedAudioState(p2);
+
+            return state.screenShareAudioCaptured && state.sentAudioMixedOrShared === 1;
+        }, { timeout: 10000 }).catch(async () => {
+            throw new Error(`The screen share audio is not mixed in: ${JSON.stringify(await getSharedAudioState(p2))}`);
+        });
+
+        // The move ends the screen share.
+        await moveBothToBreakoutRoom(p1, p2);
+        await checkForScreensharingTile(p2, p1, true);
+        await p1.waitForAudioMuted(p2, false);
+
+        // The audio of the share ends with it: it is neither captured nor mixed into the microphone that p2 sends.
+        const expected = {
+            screenShareAudioCaptured: false,
+            sentAudio: 1,
+            sentAudioMixedOrShared: 0,
+            screenSharingStoppedEvents: 1
+        };
+
+        await p2.driver.waitUntil(
+            async () => JSON.stringify(await getSharedAudioState(p2)) === JSON.stringify(expected),
+            { timeout: 10000 }
+        ).catch(async () => {
+            throw new Error(`The screen share audio outlived the share: ${JSON.stringify(await getSharedAudioState(p2))}`);
+        });
+
+        await moveBothToMainRoom(p1, p2);
+    });
+});
