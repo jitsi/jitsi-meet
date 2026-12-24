@@ -5,6 +5,7 @@ import { MEDIA_TYPE, MODERATION_NOTIFICATIONS } from '../av-moderation/constants
 
 import {
     areThereNotifications,
+    getVisibleNotifications,
     isModerationNotificationDisplayed,
     joinLeaveNotificationsDisabled
 } from './functions';
@@ -42,6 +43,15 @@ describe('Notifications Functions Unit Tests', () => {
         it('returns true when enabled and at least one notification is queued', () => {
             expect(areThereNotifications(makeState(true, [ { uid: 'n1' } ]))).toBe(true);
         });
+    });
+
+    it('shares an empty list while notifications are empty or disabled and preserves the visible queue', () => {
+        const empty = getVisibleNotifications(makeState(true));
+        const queue = [ { uid: 'n1' } ];
+
+        expect(empty).toEqual([]);
+        expect(getVisibleNotifications(makeState(false, queue))).toBe(empty);
+        expect(getVisibleNotifications(makeState(true, queue))).toBe(queue);
     });
 
     describe('joinLeaveNotificationsDisabled', () => {

@@ -6,7 +6,7 @@ import { connect } from 'react-redux';
 
 import { IReduxState, IStore } from '../../../app/types';
 import { hideNotification } from '../../actions';
-import { areThereNotifications } from '../../functions';
+import { getVisibleNotifications } from '../../functions';
 import NotificationsTransition from '../NotificationsTransition';
 
 import Notification from './Notification';
@@ -19,7 +19,7 @@ interface IProps extends WithTranslation {
      * The notifications to be displayed, with the first index being the
      * notification at the top and the rest shown below it in order.
      */
-    _notifications: Array<Object>;
+    _notifications: ReadonlyArray<Object>;
 
     /**
      * Invoked to update the redux store in order to remove notifications.
@@ -228,11 +228,8 @@ class NotificationsContainer extends Component<IProps> {
  * @returns {Props}
  */
 export function mapStateToProps(state: IReduxState) {
-    const { notifications } = state['features/notifications'];
-    const _visible = areThereNotifications(state);
-
     return {
-        _notifications: _visible ? notifications : []
+        _notifications: getVisibleNotifications(state)
     };
 }
 

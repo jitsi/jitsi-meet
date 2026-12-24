@@ -1,4 +1,4 @@
-import { IReduxState, IStore } from '../app/types';
+import { IStore } from '../app/types';
 import { getCurrentConference } from '../base/conference/functions';
 import {
     PARTICIPANT_JOINED,
@@ -34,7 +34,7 @@ import {
     NOTIFICATION_TIMEOUT_TYPE,
     RAISE_HAND_NOTIFICATION_ID
 } from './constants';
-import { areThereNotifications, joinLeaveNotificationsDisabled } from './functions';
+import { getVisibleNotifications, joinLeaveNotificationsDisabled } from './functions';
 
 /**
  * Map of timers.
@@ -66,19 +66,6 @@ const createTimeoutId = (notification: { timeout: number; uid: string; }, dispat
 };
 
 /**
- * Returns notifications state.
- *
- * @param {Object} state - Global state.
- * @returns {Array<Object>} - Notifications state.
- */
-const getNotifications = (state: IReduxState) => {
-    const _visible = areThereNotifications(state);
-    const { notifications } = state['features/notifications'];
-
-    return _visible ? notifications : [];
-};
-
-/**
  * Middleware that captures actions to display notifications.
  *
  * @param {Store} store - The redux store.
@@ -90,7 +77,7 @@ MiddlewareRegistry.register(store => next => action => {
 
     switch (action.type) {
     case CLEAR_NOTIFICATIONS: {
-        const _notifications = getNotifications(state);
+        const _notifications = getVisibleNotifications(state);
 
         for (const notification of _notifications) {
             if (timers.has(notification.uid)) {

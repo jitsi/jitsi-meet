@@ -4,7 +4,7 @@ import { makeStyles } from 'tss-react/mui';
 
 import { IReduxState, IStore } from '../../../app/types';
 import { hideNotification } from '../../actions';
-import { areThereNotifications } from '../../functions';
+import { getVisibleNotifications } from '../../functions';
 import { INotificationProps } from '../../types';
 import NotificationsTransition from '../NotificationsTransition';
 
@@ -17,15 +17,10 @@ interface IProps {
     _iAmSipGateway: boolean;
 
     /**
-     * Whether or not the chat is open.
-     */
-    _isChatOpen: boolean;
-
-    /**
      * The notifications to be displayed, with the first index being the
      * notification at the top and the rest shown below it in order.
      */
-    _notifications: Array<{
+    _notifications: ReadonlyArray<{
         props: INotificationProps;
         uid: string;
     }>;
@@ -102,15 +97,11 @@ const NotificationsContainer = ({
  * @returns {IProps}
  */
 function _mapStateToProps(state: IReduxState) {
-    const { notifications } = state['features/notifications'];
     const { iAmSipGateway } = state['features/base/config'];
-    const { isOpen: isChatOpen } = state['features/chat'];
-    const _visible = areThereNotifications(state);
 
     return {
         _iAmSipGateway: Boolean(iAmSipGateway),
-        _isChatOpen: isChatOpen,
-        _notifications: _visible ? notifications : []
+        _notifications: getVisibleNotifications(state)
     };
 }
 
