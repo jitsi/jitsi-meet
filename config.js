@@ -1729,7 +1729,8 @@ var config = {
 
         //     // Temporal mask blend ratio (0-1). Higher = smoother motion, slower to respond
         //     // to fast movement. 0 = raw mask each frame (no temporal smoothing).
-        //     // temporalBlendRatio: 0.75,
+        //     // On the MEDIUM/HIGH tiers it drops to at most 0.3 where the mask changes a lot.
+        //     // temporalBlendRatio: null,  // auto: 0.85 (high/medium) / 0.75 (low)
 
         //     // Smoothstep edge thresholds for the WebGL compositor (0-1).
         //     // Pixels with segmentation confidence below edgeLow are fully transparent;
