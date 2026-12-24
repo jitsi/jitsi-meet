@@ -1,4 +1,5 @@
 import { CONFERENCE_JOINED } from '../base/conference/actionTypes';
+import { getLocalParticipant } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { REMOVE_POLL, SAVE_POLL } from '../polls/actionTypes';
 import { savePoll } from '../polls/actions';
@@ -19,9 +20,14 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             break;
         }
 
+        const localId = getLocalParticipant(state)?.id;
+
         for (const key in pollsHistory) {
             if (pollsHistory.hasOwnProperty(key) && pollsHistory[key].saved) {
-                dispatch(savePoll(pollsHistory[key]));
+                dispatch(savePoll({
+                    ...pollsHistory[key],
+                    senderId: localId
+                }));
             }
         }
         break;
