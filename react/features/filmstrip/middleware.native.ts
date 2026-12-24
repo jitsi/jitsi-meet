@@ -1,4 +1,4 @@
-import { PARTICIPANT_JOINED, PARTICIPANT_LEFT } from '../base/participants/actionTypes';
+import { PARTICIPANT_JOINED, PARTICIPANT_LEFT, PARTICIPANT_UPDATED } from '../base/participants/actionTypes';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import { CLIENT_RESIZED, SAFE_AREA_INSETS_CHANGED, SET_ASPECT_RATIO } from '../base/responsive-ui/actionTypes';
 
@@ -19,6 +19,7 @@ MiddlewareRegistry.register(store => next => action => {
         updateRemoteParticipantsOnLeave(store, action.participant?.id);
     }
 
+    const { sortedRemoteParticipants } = store.getState()['features/base/participants'];
     const result = next(action);
 
     switch (action.type) {
@@ -29,6 +30,13 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     case PARTICIPANT_JOINED: {
         updateRemoteParticipants(store, false, action.participant?.id);
+        break;
+    }
+    case PARTICIPANT_UPDATED: {
+        // A name change can move the participant in the list.
+        if (store.getState()['features/base/participants'].sortedRemoteParticipants !== sortedRemoteParticipants) {
+            updateRemoteParticipants(store);
+        }
         break;
     }
     }
