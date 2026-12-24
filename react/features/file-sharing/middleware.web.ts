@@ -53,7 +53,11 @@ StateListenerRegistry.register(
 
                 const localParticipant = getLocalParticipant(state);
                 const isRemoteFile = file.authorParticipantId !== localParticipant?.id;
-                const shouldIncrementUnread = isRemoteFile && !isFileSharingTabVisible(state['features/chat']);
+
+                // A file which is already listed can be delivered again, and counts only once.
+                const shouldIncrementUnread = isRemoteFile
+                    && !state['features/file-sharing'].files.has(file.fileId)
+                    && !isFileSharingTabVisible(state['features/chat']);
 
                 dispatch(addFile(file, shouldIncrementUnread));
 
@@ -103,14 +107,14 @@ StateListenerRegistry.register(
                 const localParticipant = getLocalParticipant(state);
                 const { files: existingFiles } = state['features/file-sharing'];
                 const receivedFiles = Object.values(files);
-                const newRemoteFilesCount = receivedFiles.filter(
+                const newRemoteFileIds = receivedFiles.filter(
                     file => file.authorParticipantId !== localParticipant?.id && !existingFiles.has(file.fileId)
-                ).length;
+                ).map(file => file.fileId);
 
                 dispatch({
                     type: _FILE_LIST_RECEIVED,
                     files,
-                    newRemoteFilesCount
+                    newRemoteFileIds
                 });
 
                 // Notify external API about existing files (for participants joining late)

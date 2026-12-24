@@ -126,7 +126,7 @@ const defaultChat: Partial<IReduxState['features/chat']> = {
     privateChatWithPermissions: false,
     searchMatchIndex: 0,
     searchQuery: '',
-    unreadFilesCount: 0,
+    unreadFileIds: [],
     unreadMessagesCount: 0,
     width: { current: 315, userSet: null }
 };
@@ -391,8 +391,8 @@ describe('Chat Functions Unit Tests', () => {
     });
 
     describe('getUnreadFilesCount', () => {
-        it('returns unreadFilesCount when set', () => {
-            expect(getUnreadFilesCount(createState({ 'features/chat': { unreadFilesCount: 4 } }))).toBe(4);
+        it('returns the number of unread file ids', () => {
+            expect(getUnreadFilesCount(createState({ 'features/chat': { unreadFileIds: [ 'f1', 'f2' ] } }))).toBe(2);
         });
 
         it('defaults to 0', () => {

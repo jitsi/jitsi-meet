@@ -119,7 +119,7 @@ describe('Chat Reducer Unit Tests', () => {
         expect(state.isOpen).toBe(false);
         expect(state.messages).toEqual([]);
         expect(state.unreadMessagesCount).toBe(0);
-        expect(state.unreadFilesCount).toBe(0);
+        expect(state.unreadFileIds).toEqual([]);
         expect(state.searchQuery).toBe('');
         expect(state.searchMatchIndex).toBe(0);
         expect(state.width).toEqual({
@@ -1057,7 +1057,7 @@ describe('Chat Reducer Unit Tests', () => {
 
         it('resets unreadMessagesCount when switching focus to ChatTabs.CHAT', () => {
             const state = createState({
-                unreadFilesCount: 3,
+                unreadFileIds: [ 'f1', 'f2', 'f3' ],
                 unreadMessagesCount: 5
             });
 
@@ -1068,12 +1068,12 @@ describe('Chat Reducer Unit Tests', () => {
 
             expect(chatTabState.focusedTab).toBe(ChatTabs.CHAT);
             expect(chatTabState.unreadMessagesCount).toBe(0);
-            expect(chatTabState.unreadFilesCount).toBe(3);
+            expect(chatTabState.unreadFileIds).toEqual([ 'f1', 'f2', 'f3' ]);
         });
 
-        it('resets unreadFilesCount when switching focus to ChatTabs.FILE_SHARING', () => {
+        it('resets unreadFileIds when switching focus to ChatTabs.FILE_SHARING', () => {
             const state = createState({
-                unreadFilesCount: 3,
+                unreadFileIds: [ 'f1', 'f2', 'f3' ],
                 unreadMessagesCount: 5
             });
 
@@ -1083,7 +1083,7 @@ describe('Chat Reducer Unit Tests', () => {
             });
 
             expect(fileTabState.focusedTab).toBe(ChatTabs.FILE_SHARING);
-            expect(fileTabState.unreadFilesCount).toBe(0);
+            expect(fileTabState.unreadFileIds).toEqual([]);
             expect(fileTabState.unreadMessagesCount).toBe(5);
         });
 
@@ -1185,13 +1185,27 @@ describe('Chat Reducer Unit Tests', () => {
     });
 
     describe('File sharing unread counts and removals', () => {
-        it('increments unreadFilesCount on ADD_FILE only when shouldIncrementUnread is true', () => {
-            let state = reducer(createState(), { shouldIncrementUnread: false, type: ADD_FILE });
+        it('counts a file on ADD_FILE only when shouldIncrementUnread is true', () => {
+            const file = { fileId: 'f1', fileName: 'notes.pdf', fileSize: 100 } as IFileMetadata;
+            let state = reducer(createState(), { file, shouldIncrementUnread: false, type: ADD_FILE });
 
-            expect(state.unreadFilesCount).toBe(0);
+            expect(state.unreadFileIds).toEqual([]);
 
-            state = reducer(createState(state), { shouldIncrementUnread: true, type: ADD_FILE });
-            expect(state.unreadFilesCount).toBe(1);
+            state = reducer(createState(state), { file, shouldIncrementUnread: true, type: ADD_FILE });
+            expect(state.unreadFileIds).toEqual([ 'f1' ]);
+        });
+
+        it('counts a repeated file id once', () => {
+            const file = { fileId: 'f1', fileName: 'notes.pdf', fileSize: 100 } as IFileMetadata;
+            const added = reducer(createState(), { file, shouldIncrementUnread: true, type: ADD_FILE });
+            const repeated = reducer(createState(added), { file, shouldIncrementUnread: true, type: ADD_FILE });
+            const listed = reducer(createState(repeated), { newRemoteFileIds: [ 'f1' ], type: _FILE_LIST_RECEIVED });
+
+            expect(listed.unreadFileIds).toEqual([ 'f1' ]);
+
+            const removed = reducer(createState(listed), { fileId: 'f1', type: _FILE_REMOVED });
+
+            expect(removed.unreadFileIds).toEqual([]);
         });
 
         it.each([
@@ -1200,21 +1214,21 @@ describe('Chat Reducer Unit Tests', () => {
             { expected: 2, isOpen: true, tab: ChatTabs.CHAT }
         ])('counts a file list with tab $tab and isOpen=$isOpen', ({ expected, isOpen, tab }) => {
             const state = createState({ focusedTab: tab, isOpen, unreadMessagesCount: 3 });
-            const received = reducer(state, { newRemoteFilesCount: 2, type: _FILE_LIST_RECEIVED });
-            const repeated = reducer(received, { newRemoteFilesCount: 0, type: _FILE_LIST_RECEIVED });
+            const received = reducer(state, { newRemoteFileIds: [ 'f1', 'f2' ], type: _FILE_LIST_RECEIVED });
+            const repeated = reducer(received, { newRemoteFileIds: [], type: _FILE_LIST_RECEIVED });
 
-            expect(received.unreadFilesCount).toBe(expected);
-            expect(repeated.unreadFilesCount).toBe(expected);
+            expect(received.unreadFileIds).toHaveLength(expected);
+            expect(repeated.unreadFileIds).toHaveLength(expected);
             expect(repeated.unreadMessagesCount).toBe(3);
         });
 
         it('adds new remote files to the existing unread count on _FILE_LIST_RECEIVED', () => {
-            const state = reducer(createState({ unreadFilesCount: 3 }), {
-                newRemoteFilesCount: 2,
+            const state = reducer(createState({ unreadFileIds: [ 'f1', 'f2', 'f3' ] }), {
+                newRemoteFileIds: [ 'f4', 'f5' ],
                 type: _FILE_LIST_RECEIVED
             });
 
-            expect(state.unreadFilesCount).toBe(5);
+            expect(state.unreadFileIds).toEqual([ 'f1', 'f2', 'f3', 'f4', 'f5' ]);
         });
 
         it('marks matching file message deleted on _FILE_REMOVED and ignores already deleted files', () => {
@@ -1235,6 +1249,46 @@ describe('Chat Reducer Unit Tests', () => {
             const frozenNextState = createState(nextState);
 
             expect(reducer(frozenNextState, { fileId: 'f1', type: _FILE_REMOVED })).toBe(frozenNextState);
+        });
+
+        it('stops counting an unread file that is removed before it is seen', () => {
+            const file = { fileId: 'f1', fileName: 'notes.pdf', fileSize: 100 } as IFileMetadata;
+            const added = reducer(createState(), { file, shouldIncrementUnread: true, type: ADD_FILE });
+
+            expect(added.unreadFileIds).toEqual([ 'f1' ]);
+
+            const removed = reducer(createState(added), { fileId: 'f1', type: _FILE_REMOVED });
+
+            expect(removed.unreadFileIds).toEqual([]);
+        });
+
+        it('stops counting an unread file from the received list when it is removed', () => {
+            const received = reducer(createState(), {
+                newRemoteFileIds: [ 'f1', 'f2' ],
+                type: _FILE_LIST_RECEIVED
+            });
+
+            expect(received.unreadFileIds).toEqual([ 'f1', 'f2' ]);
+
+            const removed = reducer(createState(received), { fileId: 'f2', type: _FILE_REMOVED });
+
+            expect(removed.unreadFileIds).toEqual([ 'f1' ]);
+        });
+
+        it('keeps the unread count when a file that is not unread is removed', () => {
+            const fileMsg = createMessage({
+                fileMetadata: { fileId: 'f2', fileName: 'notes.pdf', fileSize: 100 } as IFileMetadata,
+                messageId: 'f2'
+            });
+            const state = createState({
+                messages: [ fileMsg ],
+                unreadFileIds: [ 'f1' ]
+            });
+
+            const removed = reducer(state, { fileId: 'f2', type: _FILE_REMOVED });
+
+            expect(removed.messages[0].fileMetadata?.isDeleted).toBe(true);
+            expect(removed.unreadFileIds).toEqual([ 'f1' ]);
         });
     });
 });

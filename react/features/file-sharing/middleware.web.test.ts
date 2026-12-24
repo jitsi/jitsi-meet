@@ -297,17 +297,17 @@ describe('file-sharing middleware chat messages', () => {
         };
 
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
-        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(2);
 
         store.dispatch(setFocusedTab(ChatTabs.FILE_SHARING));
         store.dispatch({ type: OPEN_CHAT });
-        expect(store.getState()['features/chat']).toMatchObject({ isOpen: true, unreadFilesCount: 0 });
+        expect(store.getState()['features/chat']).toMatchObject({ isOpen: true, unreadFileIds: [] });
 
         store.dispatch(closeChat());
         expect(store.getState()['features/chat'].isOpen).toBe(false);
 
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
-        expect(store.getState()['features/chat'].unreadFilesCount).toBe(0);
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(0);
 
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, {
             ...files,
@@ -316,19 +316,19 @@ describe('file-sharing middleware chat messages', () => {
 
         const lists = seen.filter(action => action.type === _FILE_LIST_RECEIVED);
 
-        expect(lists.map(action => action.newRemoteFilesCount)).toEqual([ 2, 0, 1 ]);
-        expect(store.getState()['features/chat']).toMatchObject({ unreadFilesCount: 1, unreadMessagesCount: 3 });
+        expect(lists.map(action => action.newRemoteFileIds)).toEqual([ [ 'file-1', 'file-2' ], [], [ 'file-3' ] ]);
+        expect(store.getState()['features/chat']).toMatchObject({ unreadFileIds: [ 'file-3' ], unreadMessagesCount: 3 });
     });
 
     it('remembers files received while Files is visible when the list is sent again', () => {
         const { conference, store } = createStoreForFiles({ focusedTab: ChatTabs.FILE_SHARING, isOpen: true });
 
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-1': createFile() });
-        expect(store.getState()['features/chat'].unreadFilesCount).toBe(0);
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(0);
 
         store.dispatch(closeChat());
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-1': createFile() });
-        expect(store.getState()['features/chat'].unreadFilesCount).toBe(0);
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(0);
     });
 
     it('excludes local files and preserves unread files on repeated lists while Chat is visible', () => {
@@ -340,10 +340,30 @@ describe('file-sharing middleware chat messages', () => {
         };
 
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
-        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(2);
 
         conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, files);
-        expect(store.getState()['features/chat'].unreadFilesCount).toBe(2);
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(2);
+    });
+
+    it.each([
+        { focusedTab: ChatTabs.CHAT, isOpen: true, label: 'Chat is visible' },
+        { focusedTab: ChatTabs.FILE_SHARING, isOpen: false, label: 'the panel is closed' }
+    ])('clears the Files badge when an unread remote file is removed while $label', ({ focusedTab, isOpen }) => {
+        const { conference, store } = createStoreForFiles({ focusedTab, isOpen });
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, {
+            'file-1': createFile(),
+            'file-2': createFile({ fileId: 'file-2' })
+        });
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(2);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, 'file-1');
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(1);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, 'file-2');
+        expect(store.getState()['features/chat']).toMatchObject({ unreadFileIds: [] });
     });
 
     it.each([ true, false ])('only notifies about local file removal when Files is hidden (isOpen=%s)', isOpen => {
@@ -412,7 +432,7 @@ describe('file-sharing middleware chat messages', () => {
         }));
         expect(chatState.messages[0].messageType).toBe(MESSAGE_TYPE_REMOTE);
         expect(chatState.lastReadMessage).toBeUndefined();
-        expect(chatState.unreadFilesCount).toBe(unreadFiles);
+        expect(chatState.unreadFileIds).toHaveLength(unreadFiles);
         expect(showNotification).toHaveBeenCalledTimes(unreadFiles);
         expect(chatState.unreadMessagesCount).toBe(1);
         expect(getUnreadCount(store.getState())).toBe(1);
@@ -455,6 +475,28 @@ describe('file-sharing middleware chat messages', () => {
         expect(chatState.unreadMessagesCount).toBe(2);
         expect(getUnreadCount(store.getState())).toBe(2);
         expect(notifyChatUpdated).toHaveBeenLastCalledWith(2, true);
+    });
+
+    it('counts a file which is delivered twice once, and drops it when it is removed', () => {
+        const { conference, store } = createStoreForFiles({});
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(1);
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_REMOVED, 'file-1');
+
+        expect(store.getState()['features/chat']).toMatchObject({ unreadFileIds: [] });
+    });
+
+    it('does not count a live delivery of a file which the list already had', () => {
+        const { conference, store } = createStoreForFiles({});
+
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILES_RECEIVED, { 'file-1': createFile() });
+        conference.emit(JitsiConferenceEvents.FILE_SHARING_FILE_ADDED, createFile());
+
+        expect(store.getState()['features/chat'].unreadFileIds).toHaveLength(1);
     });
 });
 
