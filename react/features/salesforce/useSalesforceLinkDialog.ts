@@ -77,6 +77,8 @@ export const useSalesforceLinkDialog = () => {
         }
     }, [ salesforceUrl, jwt, sessionId, t ]);
 
+    const latestSearchId = useRef(0);
+
     /**
      * Performs a search in Salesforce.
      */
@@ -87,19 +89,31 @@ export const useSalesforceLinkDialog = () => {
             return;
         }
 
+        const searchId = ++latestSearchId.current;
+
         setIsSearching(true);
 
         try {
             const results = await searchSalesforce(salesforceUrl, jwt, query);
 
+            if (searchId !== latestSearchId.current) {
+                return;
+            }
+
             setSearchResults(results);
             setError(null);
         } catch (err: any) {
+            if (searchId !== latestSearchId.current) {
+                return;
+            }
+
             console.error('Salesforce search failed:', err);
             setError(err?.error || t('dialog.searchResultsError'));
             setSearchResults(null);
         } finally {
-            setIsSearching(false);
+            if (searchId === latestSearchId.current) {
+                setIsSearching(false);
+            }
         }
     }, [ salesforceUrl, jwt, t ]);
 
@@ -140,7 +154,13 @@ export const useSalesforceLinkDialog = () => {
             debouncedSearch(searchTerm);
         } else {
             setSearchResults(null);
+            setIsSearching(false);
         }
+
+        return () => {
+            debouncedSearch.cancel();
+            latestSearchId.current += 1;
+        };
     }, [ searchTerm, debouncedSearch ]);
 
     /**
