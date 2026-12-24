@@ -73,10 +73,9 @@ const Button: React.FC<IProps> = ({
     }
 
     if (type === TERTIARY) {
-        if (disabled) {
-            buttonLabelStyles = styles.buttonLabelTertiaryDisabled;
-        }
-        buttonLabelStyles = styles.buttonLabelTertiary;
+        buttonLabelStyles = disabled
+            ? styles.buttonLabelTertiaryDisabled
+            : styles.buttonLabelTertiary;
 
         return (
             <TouchableHighlight
