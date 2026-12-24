@@ -1,4 +1,5 @@
 import { IStore } from '../app/types';
+import { getCurrentConference } from '../base/conference/functions';
 import { getMeetingRegion, getRecordingSharingUrl } from '../base/config/functions';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
@@ -6,6 +7,8 @@ import JitsiMeetJS, { JitsiRecordingConstants } from '../base/lib-jitsi-meet';
 import { getLocalParticipant, getParticipantDisplayName } from '../base/participants/functions';
 import { BUTTON_TYPES } from '../base/ui/constants.any';
 import { copyText } from '../base/util/copyText';
+import { isEnabled as isDropboxEnabled } from '../dropbox/functions';
+import { isE2EEOnInMeeting } from '../e2ee/functions';
 import { getVpaasTenant, isVpaasMeeting } from '../jaas/functions';
 import {
     hideNotification,
@@ -33,8 +36,9 @@ import {
     START_LOCAL_RECORDING,
     STOP_LOCAL_RECORDING
 } from './actionTypes';
-import { RECORDING_METADATA_ID, START_RECORDING_NOTIFICATION_ID } from './constants';
+import { RECORDING_METADATA_ID, RECORDING_TYPES, START_RECORDING_NOTIFICATION_ID } from './constants';
 import {
+    getActiveSession,
     getRecordButtonProps,
     getRecordingLink,
     getResourceId,
@@ -631,5 +635,180 @@ export function updateRecordingMetadata(changes: { isRecordingRequested?: boolea
             ...metadataHandler.getMetadata()?.[RECORDING_METADATA_ID],
             ...changes
         });
+    };
+}
+
+export interface IStartRecordingOptions {
+    dropboxToken?: string;
+    extraMetadata?: Record<string, unknown>;
+    mode: string;
+    rtmpBroadcastID?: string;
+    rtmpStreamKey?: string;
+    shouldShare?: boolean;
+    transcription?: boolean;
+    youtubeBroadcastID?: string;
+    youtubeStreamKey?: string;
+}
+
+/**
+ * Starts a recording, stream, or transcription requested through an external API.
+ *
+ * @param {IStartRecordingOptions} options - The requested recording and transcription options.
+ * @param {Function} [onBeforeStart] - Optional web callback for enabling the screenshot summary.
+ * @returns {Function}
+ */
+export function startRecording({
+    dropboxToken,
+    extraMetadata = {},
+    mode,
+    rtmpBroadcastID,
+    rtmpStreamKey,
+    shouldShare,
+    transcription,
+    youtubeBroadcastID,
+    youtubeStreamKey
+}: IStartRecordingOptions, onBeforeStart?: () => void) {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const state = getState();
+        const conference = getCurrentConference(state);
+
+        if (!conference) {
+            logger.error('Conference is not defined');
+
+            return;
+        }
+
+        if (dropboxToken && !isDropboxEnabled(state)) {
+            logger.error('Failed starting recording: dropbox is not enabled on this deployment');
+
+            return;
+        }
+
+        const { FILE, STREAM } = JitsiRecordingConstants.mode;
+        const streamId = youtubeStreamKey || rtmpStreamKey;
+
+        if (mode === STREAM && !streamId) {
+            logger.error('Failed starting recording: missing youtube or RTMP stream key');
+
+            return;
+        }
+
+        let recordingConfig;
+
+        if (mode === FILE) {
+            const { recordingService } = state['features/base/config'];
+
+            if (!recordingService?.enabled && !dropboxToken) {
+                logger.error('Failed starting recording: the recording service is not enabled');
+
+                return;
+            }
+
+            recordingConfig = {
+                mode: FILE,
+                appData: JSON.stringify({
+                    'file_recording_metadata': {
+                        ...extraMetadata,
+                        ...(dropboxToken ? {
+                            'upload_credentials': {
+                                'service_name': RECORDING_TYPES.DROPBOX,
+                                'token': dropboxToken
+                            }
+                        } : { 'share': shouldShare })
+                    }
+                })
+            };
+        } else if (mode === STREAM) {
+            recordingConfig = {
+                broadcastId: youtubeBroadcastID || rtmpBroadcastID,
+                mode: STREAM,
+                streamId
+            };
+        }
+
+        onBeforeStart?.();
+
+        const fileSession = getActiveSession(state, FILE);
+        const recordingStarting = mode === FILE && !fileSession;
+        const transcriptionStarting = Boolean(transcription)
+            && conference.getTranscriptionStatus() === JitsiMeetJS.constants.transcriptionStatus.OFF
+            && isJwtFeatureEnabled(state, MEET_FEATURES.TRANSCRIPTION, false)
+            && !isE2EEOnInMeeting(state);
+
+        if (recordingStarting || transcriptionStarting) {
+            dispatch(setStartRecordingIntent({
+                recording: recordingStarting,
+                transcription: transcriptionStarting
+            }));
+        }
+
+        if (recordingConfig) {
+            conference.startRecording(recordingConfig);
+        }
+
+        if (transcription) {
+            dispatch(setRequestingSubtitles(true, false, null, true, mode === FILE || Boolean(fileSession)));
+        }
+
+        // The subtitles middleware writes recording metadata only when it can start transcription.
+        if (recordingStarting && !transcriptionStarting) {
+            dispatch(updateRecordingMetadata({ isRecordingRequested: true }));
+        }
+    };
+}
+
+/**
+ * Stops a recording, stream, or transcription requested through an external API.
+ *
+ * @param {string} mode - The recording mode.
+ * @param {boolean} [transcription] - Whether to stop transcription.
+ * @param {Function} [onBeforeStop] - Optional web callback for disabling the screenshot summary.
+ * @returns {Function}
+ */
+export function stopRecording(mode: string, transcription?: boolean, onBeforeStop?: () => void) {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const state = getState();
+        const conference = getCurrentConference(state);
+
+        if (!conference) {
+            logger.error('Conference is not defined');
+
+            return;
+        }
+
+        const { FILE, STREAM } = JitsiRecordingConstants.mode;
+
+        if (mode !== FILE && mode !== STREAM) {
+            logger.error('Invalid recording mode provided!');
+
+            return;
+        }
+
+        const activeSession = getActiveSession(state, mode);
+        const recordingStopping = mode === FILE && Boolean(activeSession);
+        const transcriptionStopping = Boolean(transcription) && isRecorderTranscriptionsRunning(state);
+
+        if (recordingStopping || transcriptionStopping) {
+            dispatch(setStopRecordingIntent({
+                recording: recordingStopping,
+                transcription: transcriptionStopping
+            }));
+        }
+
+        const recordingKeepsRunning = Boolean(transcription && mode !== FILE && getActiveSession(state, FILE));
+
+        if (transcription) {
+            dispatch(setRequestingSubtitles(false, false, null, true, false, recordingKeepsRunning));
+        }
+
+        if (recordingStopping || recordingKeepsRunning) {
+            dispatch(updateRecordingMetadata({
+                ...recordingStopping && { isRecordingRequested: false },
+                ...transcription && { isTranscribingEnabled: false }
+            }));
+        }
+
+        onBeforeStop?.();
+        conference.stopRecording(activeSession?.id);
     };
 }
