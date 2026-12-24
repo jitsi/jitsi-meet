@@ -38,10 +38,14 @@ export function bootstrapCalendarIntegration() {
         const {
             googleApiApplicationClientID
         } = state['features/base/config'];
-        const {
-            integrationReady,
-            integrationType
-        } = state['features/calendar-sync'];
+        const { integrationType } = state['features/calendar-sync'];
+
+        // Disconnect clears the integration type, and connecting again makes the integration ready.
+        const isCurrent = () => {
+            const current = getState()['features/calendar-sync'];
+
+            return current.integrationType === integrationType && !current.integrationReady;
+        };
 
         return Promise.resolve()
             .then(() => {
@@ -50,7 +54,7 @@ export function bootstrapCalendarIntegration() {
                 }
             })
             .then(() => {
-                if (!integrationType || integrationReady) {
+                if (!integrationType || !isCurrent()) {
                     return;
                 }
 
@@ -63,9 +67,9 @@ export function bootstrapCalendarIntegration() {
                     return;
                 }
 
-                return dispatch(integrationToLoad._isSignedIn())
+                return dispatch(integrationToLoad._isSignedIn(isCurrent))
                     .then((signedIn: boolean) => {
-                        if (!signedIn) {
+                        if (!signedIn || !isCurrent()) {
                             // Keep the selected integration, so the user only
                             // has to sign in again.
                             return;

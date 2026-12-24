@@ -249,9 +249,10 @@ export const microsoftCalendarApi = {
     /**
      * Returns whether or not the user is currently signed in.
      *
+     * @param {Function} isCurrent - Whether the caller still needs the result of a token renewal.
      * @returns {function(Dispatch<any>, Function): Promise<boolean>}
      */
-    _isSignedIn() {
+    _isSignedIn(isCurrent = () => true) {
         return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
             const now = new Date().getTime();
             const state
@@ -260,15 +261,17 @@ export const microsoftCalendarApi = {
             const isExpired = now > tokenExpires && !isNaN(tokenExpires);
 
             if (state.accessToken && isExpired) {
-                // token expired, let's refresh it
                 return dispatch(refreshAuthToken())
-                    .then(() => true)
-                    .catch(() => {
-                        // Drop the dead auth state, so the refresh is not
-                        // retried on every page load.
-                        dispatch(setCalendarAPIAuthState(undefined));
+                    .catch(() => undefined)
+                    .then(authState => {
+                        if (!isCurrent()) {
+                            return false;
+                        }
 
-                        return false;
+                        // Drop the expired state on failure so the renewal isn't retried on every page load.
+                        dispatch(setCalendarAPIAuthState(authState));
+
+                        return Boolean(authState);
                     });
             }
 
@@ -502,10 +505,10 @@ function getValidatedTokenParts(tokenInfo: any, guids: any, appId: string) {
  * Renews an existing auth token so it can continue to be used.
  *
  * @private
- * @returns {function(Dispatch<any>, Function): Promise<void>}
+ * @returns {function(Dispatch<any>, Function): Promise<Object>}
  */
 function refreshAuthToken() {
-    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+    return (_dispatch: IStore['dispatch'], getState: IStore['getState']) => {
         const { microsoftApiApplicationClientID }
             = getState()['features/base/config'];
         const { msAuthState = {} }
@@ -545,11 +548,11 @@ function refreshAuthToken() {
                 return Promise.reject('Refreshing the auth token failed');
             }
 
-            dispatch(setCalendarAPIAuthState({
+            return {
                 accessToken: params.access_token,
                 idToken: params.id_token,
                 tokenExpires: params.tokenExpires
-            }));
+            };
         });
     };
 }
