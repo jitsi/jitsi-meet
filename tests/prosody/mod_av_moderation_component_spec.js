@@ -302,4 +302,84 @@ describe('mod_av_moderation_component', () => {
             }
         });
     });
+
+    describe('approve and reject', () => {
+
+        it('notifies the participant without enabling moderation when the media type is not moderated', async () => {
+            const r = nextRoom();
+            const focus = await focusJoin(r);
+            const moderator = await joinModerator(r, 'moderator');
+            const participant = await joinParticipant(r);
+            const participantJid = `${r}/${participant.nick}`;
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { enable: 'true',
+                mediaType: 'desktop' });
+            await waitForWhitelist(focus, 'desktop');
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { jidToWhitelist: participantJid,
+                mediaType: 'audio' });
+            await waitForAvModeration(participant, p => p.approved === true && p.mediaType === 'audio');
+            await assertNoAvModeration(focus, p => p.mediaType === 'audio' && p.whitelists !== undefined);
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { enable: 'true',
+                mediaType: 'audio' });
+            await waitForWhitelist(focus, 'audio');
+        });
+
+        it('whitelists the participant when the media type is moderated', async () => {
+            const r = nextRoom();
+            const focus = await focusJoin(r);
+            const moderator = await joinModerator(r, 'moderator');
+            const participant = await joinParticipant(r);
+            const participantJid = `${r}/${participant.nick}`;
+
+            await enableAll(moderator, focus);
+
+            moderator.sendAvModeration(AV_MODERATION_COMPONENT, { jidToWhitelist: participantJid,
+                mediaType: 'audio' });
+            await waitForWhitelist(focus, 'audio', w => w.includes(participantJid));
+            await waitForAvModeration(participant, p => p.approved === true && p.mediaType === 'audio');
+        });
+
+        it('removes the participant from the whitelist when the media type is moderated', async () => {
+            const r = nextRoom();
+            const focus = await focusJoin(r);
+            const moderator = await joinModerator(r, 'moderator');
+            const participant = await joinParticipant(r);
+            const participantJid = `${r}/${participant.nick}`;
+
+            await moderator.sendAvModeration(AV_MODERATION_COMPONENT, { enable: 'true',
+                mediaType: 'audio' });
+            await waitForWhitelist(focus, 'audio');
+
+            await moderator.sendAvModeration(AV_MODERATION_COMPONENT, { jidToWhitelist: participantJid,
+                mediaType: 'audio' });
+            await waitForWhitelist(focus, 'audio', w => w.includes(participantJid));
+
+            await moderator.sendAvModeration(AV_MODERATION_COMPONENT, { jidToBlacklist: participantJid,
+                mediaType: 'audio' });
+
+            const whitelist = await waitForWhitelist(focus, 'audio', undefined, { removed: true });
+
+            assert.ok(!whitelist.includes(participantJid), 'audio whitelist must not keep the rejected participant');
+        });
+
+        it('does not send the moderator an error on reject when moderation is off', async () => {
+            const r = nextRoom();
+
+            await focusJoin(r);
+            const moderator = await joinModerator(r, 'moderator');
+            const participant = await joinParticipant(r);
+
+            await moderator.sendAvModeration(AV_MODERATION_COMPONENT, { jidToBlacklist: `${r}/${participant.nick}`,
+                mediaType: 'audio' });
+
+            const isComponentError = s => s.attrs.type === 'error' && s.attrs.from === AV_MODERATION_COMPONENT;
+
+            await assert.rejects(
+                moderator.waitForMessage(isComponentError, 1000),
+                { message: 'Timeout waiting for message stanza' },
+                'the moderator must not receive an error stanza');
+        });
+    });
 });
