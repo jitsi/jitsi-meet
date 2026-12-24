@@ -113,7 +113,7 @@ end
 -- that will run every second processing the events passing them to the room handling function handle_normal_presence
 -- from where those arrived, this way we keep a maximum rate of joining
 module:hook("muc-occupant-pre-join", function (event)
-    local room, stanza = event.room, event.stanza;
+    local origin, room, stanza = event.origin, event.room, event.stanza;
 
     -- skipping events we had produced and clear our flag
     if stanza.delayed_join_skip == true then
@@ -135,8 +135,8 @@ module:hook("muc-occupant-pre-join", function (event)
         end
 
         if not add_item_to_queue(room.join_rate_presence_queue, event, room, stanza.attr.from, true) then
-            -- let's not stop processing the event
-            return nil;
+            origin.send(st.error_reply(stanza, 'wait', 'resource-constraint', 'Join queue is full'));
+            return true;
         end
 
         if not room.join_rate_queue_timer then
@@ -182,10 +182,11 @@ module:hook("muc-occupant-pre-join", function (event)
 
     if room.join_rate_queue_timer then
         -- there is timer so we need to order the presences, put it in the queue
+        if not add_item_to_queue(room.join_rate_presence_queue, event, room, stanza.attr.from, true) then
+            origin.send(st.error_reply(stanza, 'wait', 'resource-constraint', 'Join queue is full'));
+        end
 
-        -- if add fails as queue is full we return false and the event will continue processing, we risk re-order
-        -- but not losing it
-        return add_item_to_queue(room.join_rate_presence_queue, event, room, stanza.attr.from, true);
+        return true;
     end
 
 end, 9); -- as we will rate limit joins we need to be the first to execute
