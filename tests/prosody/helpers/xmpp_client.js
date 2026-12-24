@@ -1,4 +1,5 @@
 import { client, xml } from '@xmpp/client';
+import WebSocket from 'ws';
 
 let _counter = 0;
 
