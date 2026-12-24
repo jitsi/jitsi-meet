@@ -115,7 +115,8 @@ function _appWillMount({ dispatch, getState }: IStore, next: Function, action: A
 
     const delegate = {
         _onPerformSetMutedCallAction,
-        _onPerformEndCallAction
+        _onPerformEndCallAction,
+        _onProviderDidReset
     };
 
     if (isCallIntegrationEnabled(getState)) {
@@ -361,23 +362,50 @@ function _handleConnectionServiceFailure(state: IReduxState) {
 /**
  * Handles CallKit's event {@code performEndCallAction}.
  *
+ * @param {IStore} this - The Redux store context.
  * @param {Object} event - The details of the CallKit event
  * {@code performEndCallAction}.
  * @returns {void}
  */
-function _onPerformEndCallAction({ callUUID }: { callUUID: string; }) {
-    // @ts-ignore
-    const { dispatch, getState } = this; // eslint-disable-line @typescript-eslint/no-invalid-this
+function _onPerformEndCallAction(this: IStore, { callUUID }: { callUUID: string; }) {
+    const { dispatch, getState } = this;
     const conference = getCurrentConference(getState);
 
-    if (conference?.callUUID === callUUID) {
+    if (conference && conference.callUUID === callUUID) {
         // We arrive here when a call is ended by the system, for example, when
         // another incoming call is received and the user selects "End &
         // Accept".
-        delete conference.callUUID;
-
-        dispatch(appNavigate(undefined));
+        _leaveConference(conference, dispatch);
     }
+}
+
+/**
+ * Handles CallKit's event {@code providerDidReset}, which carries no data. The
+ * system has reset so the current call is terminated.
+ *
+ * @param {IStore} this - The Redux store context.
+ * @returns {void}
+ */
+function _onProviderDidReset(this: IStore) {
+    const { dispatch, getState } = this;
+    const conference = getCurrentConference(getState);
+
+    if (conference?.callUUID) {
+        _leaveConference(conference, dispatch);
+    }
+}
+
+/**
+ * Clears the native call ID before leaving the conference.
+ *
+ * @param {IJitsiConference} conference - The conference to leave.
+ * @param {Dispatch} dispatch - The Redux dispatch function.
+ * @returns {void}
+ */
+function _leaveConference(conference: IJitsiConference, dispatch: IStore['dispatch']) {
+    delete conference.callUUID;
+
+    dispatch(appNavigate(undefined));
 }
 
 /**
