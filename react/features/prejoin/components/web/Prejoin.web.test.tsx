@@ -76,10 +76,10 @@ function renderPrejoin(name: string, requireDisplayName: boolean) {
     const input = container.querySelector('input')!;
     const join = container.querySelector<HTMLButtonElement>('[data-testid="prejoin.joinMeeting"]')!;
     const options = container.querySelector<HTMLButtonElement>('[data-testid="prejoin.joinOptions"]')!;
-    const pressEnter = () => input.dispatchEvent(new KeyboardEvent('keypress', {
+    const pressEnter = (eventOptions: KeyboardEventInit = {}) => input.dispatchEvent(new KeyboardEvent('keydown', {
         bubbles: true,
-        charCode: 13,
-        key: 'Enter'
+        key: 'Enter',
+        ...eventOptions
     }));
 
     return { input, join, options, pressEnter };
@@ -115,6 +115,24 @@ describe('Prejoin display name', () => {
         expect(join.disabled).toBe(false);
         expect(options.disabled).toBe(false);
         pressEnter();
+        expect(joinConference).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores Enter during IME composition', () => {
+        const { pressEnter } = renderPrejoin('Ada Lovelace', true);
+
+        pressEnter({ isComposing: true });
+        pressEnter({ keyCode: 229 });
+
+        expect(joinConference).not.toHaveBeenCalled();
+    });
+
+    it('ignores repeated Enter keydown events', () => {
+        const { pressEnter } = renderPrejoin('Ada Lovelace', true);
+
+        pressEnter();
+        pressEnter({ repeat: true });
+
         expect(joinConference).toHaveBeenCalledTimes(1);
     });
 });
