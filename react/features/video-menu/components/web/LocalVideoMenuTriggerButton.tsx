@@ -6,6 +6,7 @@ import { makeStyles } from 'tss-react/mui';
 import { IReduxState, IStore } from '../../../app/types';
 import { isMobileBrowser } from '../../../base/environment/utils';
 import { IconDotsHorizontal } from '../../../base/icons/svg';
+import { CAMERA_FACING_MODE } from '../../../base/media/constants';
 import { getLocalParticipant, getParticipantCount } from '../../../base/participants/functions';
 import Popover from '../../../base/popover/components/Popover.web';
 import { setParticipantContextMenuOpen } from '../../../base/responsive-ui/actions';
@@ -316,7 +317,9 @@ function _mapStateToProps(state: IReduxState, ownProps: Partial<IProps>) {
     return {
         _menuPosition,
         _showDemote: !disableSelfDemote && getParticipantCount(state) > 1,
-        _showLocalVideoFlipButton: !disableLocalVideoFlip && videoTrack?.videoType !== 'desktop',
+        _showLocalVideoFlipButton: !disableLocalVideoFlip
+            && videoTrack?.videoType !== 'desktop'
+            && videoTrack?.jitsiTrack?.getCameraFacingMode?.() !== CAMERA_FACING_MODE.ENVIRONMENT,
         _showHideSelfViewButton: showHideSelfViewButton,
         _overflowDrawer: overflowDrawer,
         _localParticipantId: localParticipant?.id ?? '',
