@@ -7,7 +7,9 @@ import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../../notification
 import { CONNECTION_TOKEN_EXPIRED } from '../connection/actionTypes';
 import { openDialog } from '../dialog/actions';
 import { browser } from '../lib-jitsi-meet';
+import { MEDIA_TYPE } from '../media/constants';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
+import { isLocalTrackMuted } from '../tracks/functions.any';
 import { parseURIString } from '../util/uri';
 
 import { setJWT } from './actions';
@@ -33,20 +35,28 @@ MiddlewareRegistry.register((store: IStore) => next => action => {
             const { tenant } = parseURIString(locationURL.href) || {};
             const room = state['features/base/conference'].room;
             const dispatch = store.dispatch;
+            const buildTokenAuthUrl = () => {
+                const currentState = store.getState();
+                const tracks = currentState['features/base/tracks'];
+                const { enabled: lowBandwidthModeEnabled } = currentState['features/base/low-bandwidth-mode'];
+                const { startLowBandwidthMode } = currentState['features/base/config'];
 
-            getTokenAuthUrl(
-                state['features/base/config'],
-                locationURL,
-                {
-                    audioMuted: false,
-                    lowBandwidthModeEnabled: false,
-                    skipPrejoin: true,
-                    videoMuted: false
-                },
-                room,
-                tenant,
-                refreshToken
-            )
+                return getTokenAuthUrl(
+                    currentState['features/base/config'],
+                    locationURL,
+                    {
+                        audioMuted: isLocalTrackMuted(tracks, MEDIA_TYPE.AUDIO),
+                        lowBandwidthModeEnabled: lowBandwidthModeEnabled || startLowBandwidthMode,
+                        skipPrejoin: true,
+                        videoMuted: isLocalTrackMuted(tracks, MEDIA_TYPE.VIDEO)
+                    },
+                    room,
+                    tenant,
+                    refreshToken
+                );
+            };
+
+            buildTokenAuthUrl()
                 .then((url: string | undefined) => {
                     if (url) {
                         dispatch(showNotification({
@@ -82,14 +92,20 @@ MiddlewareRegistry.register((store: IStore) => next => action => {
                                 } else {
                                     dispatch(openDialog('LoginQuestionDialog', LoginQuestionDialog, {
                                         handler: () => {
-                                            // Give time for the dialog to close.
-                                            setTimeout(() => {
-                                                if (browser.isElectron()) {
-                                                    window.open(url, '_blank');
-                                                } else {
-                                                    window.location.href = url;
-                                                }
-                                            }, 500);
+                                            buildTokenAuthUrl()
+                                                .then((currentUrl: string | undefined) => {
+                                                    const loginUrl = currentUrl || url;
+
+                                                    // Give time for the dialog to close.
+                                                    setTimeout(() => {
+                                                        if (browser.isElectron()) {
+                                                            window.open(loginUrl, '_blank');
+                                                        } else {
+                                                            window.location.href = loginUrl;
+                                                        }
+                                                    }, 500);
+                                                })
+                                                .catch(logger.error);
                                         }
                                     }));
                                 }
