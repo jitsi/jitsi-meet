@@ -350,7 +350,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
         });
 
         if (Array.isArray(invitees) && invitees.length > 0) {
-            this.invite(invitees);
+            this.invite(invitees)
+                .catch(error => console.error('Error inviting participants:', error));
         }
 
         this._onload = onload;

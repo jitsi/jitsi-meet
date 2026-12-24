@@ -155,7 +155,10 @@ export function invite(
                             ({ type }) => ![ INVITE_TYPES.USER, INVITE_TYPES.EMAIL, INVITE_TYPES.ROOM ].includes(type));
                 })
                 .catch(error => {
-                    dispatch(setCalleeInfoVisible(false));
+                    if (getState()['features/invite'].calleeInfoVisible) {
+                        dispatch(setCalleeInfoVisible(false));
+                    }
+
                     logger.error('Error inviting people:', error);
                 });
 
@@ -177,20 +180,30 @@ export function invite(
         const sipEndpoints
             = invitesLeftToSend.filter(({ type }) => type === INVITE_TYPES.SIP);
 
-        conference && inviteSipEndpoints(
-            sipEndpoints,
+        if (conference && sipEndpoints.length) {
+            const sipInvitePromise = inviteSipEndpoints(
+                sipEndpoints,
 
-            // @ts-ignore
-            locationURL,
-            sipInviteUrl,
-            jwt,
-            conference.options.name,
-            password,
-            displayName
-        );
+                // @ts-ignore
+                locationURL,
+                sipInviteUrl,
+                jwt,
+                conference.options.name,
+                password,
+                displayName
+            )
+            .then(() => {
+                invitesLeftToSend
+                    = invitesLeftToSend.filter(({ type }) => type !== INVITE_TYPES.SIP);
+            })
+            .catch((error: Error) =>
+                logger.error('Error inviting SIP endpoints:', error));
 
-        invitesLeftToSend
-            = invitesLeftToSend.filter(({ type }) => type !== INVITE_TYPES.SIP);
+            allInvitePromises.push(sipInvitePromise);
+        } else {
+            invitesLeftToSend
+                = invitesLeftToSend.filter(({ type }) => type !== INVITE_TYPES.SIP);
+        }
 
         return (
             Promise.all(allInvitePromises)

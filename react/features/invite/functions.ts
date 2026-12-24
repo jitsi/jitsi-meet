@@ -464,7 +464,13 @@ export function invitePeopleAndChatRooms(
             method: 'POST',
             headers
         }
-    );
+    ).then(res => {
+        if (!res.ok) {
+            throw new Error(`Invite request failed with status ${res.status}`);
+        }
+
+        return res;
+    });
 }
 
 /**
@@ -1002,5 +1008,11 @@ export function inviteSipEndpoints( // eslint-disable-line max-params
                 'Content-Type': 'application/json'
             }
         }
-    );
+    ).then(res => {
+        if (!res.ok) {
+            throw new Error(`SIP invite request failed with status ${res.status}`);
+        }
+
+        return res;
+    });
 }

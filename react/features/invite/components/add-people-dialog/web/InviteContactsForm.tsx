@@ -248,9 +248,9 @@ class InviteContactsForm extends AbstractAddPeopleDialog<IProps, IState> {
                 if (invitesLeftToSend.length) {
                     const unsentInviteIDs
                         = invitesLeftToSend.map(invitee =>
-                            invitee.id || invitee.user_id || invitee.number);
+                            invitee.id || invitee.user_id || invitee.number || invitee.address);
                     const itemsToSelect = inviteItems.filter(({ item }) =>
-                        unsentInviteIDs.includes(item.id || item.user_id || item.number));
+                        unsentInviteIDs.includes(item.id || item.user_id || item.number || item.address));
 
                     if (this._multiselect) {
                         this._multiselect.setSelectedItems(itemsToSelect);

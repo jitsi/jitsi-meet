@@ -17,6 +17,7 @@ import {
     getShareInfoText,
     hasMultipleNumbers,
     invitePeopleAndChatRooms,
+    inviteSipEndpoints,
     isAddPeopleEnabled,
     isDialInEnabled,
     isDialOutEnabled,
@@ -589,6 +590,62 @@ describe('Invite Functions Unit Tests', () => {
                 },
                 method: 'POST'
             });
+        });
+
+        it('rejects with the status when the invite service answers with an error', async () => {
+            for (const status of [ 403, 500 ]) {
+                vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+                    ok: false,
+                    status
+                }));
+
+                await expect(invitePeopleAndChatRooms(
+                    'https://invite.example.com',
+                    'https://meet.example.com/r',
+                    [ { id: 'u1',
+                        type: 'user' } ],
+                    makeState()
+                )).rejects.toThrow(String(status));
+            }
+        });
+
+        it('rejects on a network error', async () => {
+            vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+            await expect(invitePeopleAndChatRooms(
+                'https://invite.example.com',
+                'https://meet.example.com/r',
+                [ { id: 'u1',
+                    type: 'user' } ],
+                makeState()
+            )).rejects.toThrow('Failed to fetch');
+        });
+    });
+
+    describe('inviteSipEndpoints', () => {
+        const call = () => inviteSipEndpoints(
+            [ { address: 'a@sip.example.com' } ],
+            new URL('https://meet.example.com/room'),
+            'https://sip.example.com/invite',
+            'jwt',
+            'room',
+            'pass',
+            'Me'
+        );
+
+        it('resolves when the service accepts the request', async () => {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+
+            await expect(call()).resolves.toBeDefined();
+        });
+
+        it('rejects with the status when the service answers with an error', async () => {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+                ok: false,
+                status: 401
+            }));
+
+            await expect(call()).rejects.toThrow('401');
         });
     });
 });
