@@ -8,6 +8,7 @@ import {
     CHANGE_VOTE,
     CLEAR_POLLS,
     EDIT_POLL,
+    POLL_FORM_OPEN_CHANGED,
     RECEIVE_ANSWER,
     RECEIVE_POLL,
     RECEIVE_POLL_CLOSED,
@@ -30,6 +31,22 @@ import { IAnswerData, IIncomingAnswerData, IPoll, IPollData, IPollEditDraft } fr
 export const clearPolls = () => {
     return {
         type: CLEAR_POLLS
+    };
+};
+
+/**
+ * Action to signal that the poll form replaced the list of polls, or that it closed.
+ *
+ * @param {boolean} open - Whether the form is shown in place of the list.
+ * @returns {{
+ *     type: POLL_FORM_OPEN_CHANGED,
+ *     open: boolean
+ * }}
+ */
+export const setPollFormOpen = (open: boolean) => {
+    return {
+        type: POLL_FORM_OPEN_CHANGED,
+        open
     };
 };
 
@@ -58,18 +75,21 @@ export const setVoteChanging = (pollId: string, value: boolean) => {
  *
  * @param {IPoll} poll - The incoming Poll object.
  * @param {boolean} notify - Whether to send or not a notification.
+ * @param {boolean} unread - Whether the poll counts as unread, i.e. the Polls pane was not visible when it arrived.
  * @returns {{
  *     type: RECEIVE_POLL,
  *     pollId: string,
  *     poll: IPoll,
- *     notify: boolean
+ *     notify: boolean,
+ *     unread: boolean
  * }}
  */
-export const receivePoll = (poll: IPoll, notify: boolean) => {
+export const receivePoll = (poll: IPoll, notify: boolean, unread: boolean) => {
     return {
         type: RECEIVE_POLL,
         poll,
-        notify
+        notify,
+        unread
     };
 };
 

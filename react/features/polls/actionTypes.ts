@@ -79,6 +79,17 @@ export const REGISTER_VOTE = 'REGISTER_VOTE';
 export const RESTORE_VOTE = 'RESTORE_VOTE';
 
 /**
+ * The type of the action triggered when the form which creates or edits a poll replaces the list of polls, or when
+ * it closes.
+ *
+ * {
+ *     type: POLL_FORM_OPEN_CHANGED,
+ *     open: boolean
+ * }
+ */
+export const POLL_FORM_OPEN_CHANGED = 'POLL_FORM_OPEN_CHANGED';
+
+/**
  * The type of the action which signals that we need to remove poll.
  *
  * {

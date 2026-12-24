@@ -4,6 +4,7 @@ import {
     CHANGE_VOTE,
     CLEAR_POLLS,
     EDIT_POLL,
+    POLL_FORM_OPEN_CHANGED,
     RECEIVE_ANSWER,
     RECEIVE_POLL,
     RECEIVE_POLL_CLOSED,
@@ -25,6 +26,9 @@ const INITIAL_STATE = {
 };
 
 export interface IPollsState {
+
+    // Whether the create or edit form is shown in place of the list of polls.
+    isPollFormOpen?: boolean;
     polls: {
         [pollId: string]: IPollData;
     };
@@ -60,6 +64,13 @@ function _withLocalVoterNames(answers: Array<IAnswerData>, localAnswers: Array<I
 ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action): IPollsState => {
     switch (action.type) {
 
+    case POLL_FORM_OPEN_CHANGED: {
+        return {
+            ...state,
+            isPollFormOpen: action.open
+        };
+    }
+
     case CHANGE_VOTE: {
         const { pollId, value } = action;
 
@@ -91,7 +102,7 @@ ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action
                 ...state.polls,
                 [action.poll.pollId]: action.poll
             },
-            unreadPollsCount: state.unreadPollsCount + 1
+            unreadPollsCount: action.unread ? state.unreadPollsCount + 1 : state.unreadPollsCount
         };
     }
 
@@ -201,6 +212,11 @@ ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action
     }
 
     case RESET_UNREAD_POLLS_COUNT: {
+        // The form hides the list, so the polls which arrived behind it have not been seen.
+        if (state.isPollFormOpen) {
+            return state;
+        }
+
         return {
             ...state,
             unreadPollsCount: 0

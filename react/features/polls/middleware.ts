@@ -5,7 +5,8 @@ import { getParticipantById, getParticipantDisplayName } from '../base/participa
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { playSound } from '../base/sounds/actions';
-import { ChatTabs, INCOMING_MSG_SOUND_ID } from '../chat/constants';
+import { INCOMING_MSG_SOUND_ID } from '../chat/constants';
+import { isPollsTabVisible } from '../chat/functions';
 import { arePollsDisabled } from '../conference/functions.any';
 import { showNotification } from '../notifications/actions';
 import { NOTIFICATION_TIMEOUT_TYPE, NOTIFICATION_TYPE } from '../notifications/constants';
@@ -95,11 +96,8 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             break;
         }
 
-        const isChatOpen: boolean = state['features/chat'].isOpen;
-        const isPollsTabFocused: boolean = state['features/chat'].focusedTab === ChatTabs.POLLS;
-
         // Finally, we notify user they received a new poll if their pane is not opened
-        if (action.notify && (!isChatOpen || !isPollsTabFocused)) {
+        if (action.notify && !isPollsTabVisible(state['features/chat'])) {
             dispatch(playSound(INCOMING_MSG_SOUND_ID));
         }
         break;
@@ -138,7 +136,11 @@ function _handleReceivedPollsData(data: any, dispatch: IStore['dispatch'], getSt
         pollId
     };
 
-    dispatch(receivePoll(poll, !history));
+    // A poll that arrives while the list of polls is on screen has been seen, so it is not unread.
+    const isListVisible = isPollsTabVisible(getState()['features/chat'])
+        && !getState()['features/polls']?.isPollFormOpen;
+
+    dispatch(receivePoll(poll, !history, !isListVisible));
 
     if (!history) {
         dispatch(showNotification({

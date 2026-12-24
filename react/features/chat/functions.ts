@@ -140,6 +140,17 @@ export function isFileSharingTabVisible(chatState: { focusedTab?: ChatTabs; isOp
 }
 
 /**
+ * Whether the side panel is open on the Polls tab. On mobile the chat screen does not set isOpen while the Polls tab
+ * is on screen, so there the Polls pane itself resets the unread polls when it loses focus.
+ *
+ * @param {Object} chatState - The chat state.
+ * @returns {boolean}
+ */
+export function isPollsTabVisible(chatState: { focusedTab?: ChatTabs; isOpen: boolean; }): boolean {
+    return chatState.isOpen && chatState.focusedTab === ChatTabs.POLLS;
+}
+
+/**
  * Reactions, messages sent by the local user, and chat errors are not unread.
  *
  * @param {IMessage} message - The message to test.

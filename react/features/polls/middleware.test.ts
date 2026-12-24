@@ -113,6 +113,7 @@ interface IStateOverrides {
     disablePolls?: boolean;
     focusedTab?: ChatTabs;
     isChatOpen?: boolean;
+    isPollFormOpen?: boolean;
 }
 
 /**
@@ -141,7 +142,8 @@ function createState(overrides: IStateOverrides = {}) {
         conference = createMockConference(),
         disablePolls = false,
         focusedTab = ChatTabs.CHAT,
-        isChatOpen = false
+        isChatOpen = false,
+        isPollFormOpen = false
     } = overrides;
 
     return {
@@ -154,6 +156,9 @@ function createState(overrides: IStateOverrides = {}) {
         'features/chat': {
             focusedTab,
             isOpen: isChatOpen
+        },
+        'features/polls': {
+            isPollFormOpen
         }
     };
 }
@@ -425,7 +430,8 @@ describe('polls middleware', () => {
                     showResults: false,
                     singleAnswer: true
                 },
-                type: RECEIVE_POLL
+                type: RECEIVE_POLL,
+                unread: true
             });
 
             expect(showNotificationMock).toHaveBeenCalledWith({
@@ -524,6 +530,62 @@ describe('polls middleware', () => {
                     singleAnswer: expectedSingleAnswer
                 }),
                 type: RECEIVE_POLL
+            }));
+        });
+    });
+
+    describe('unread count of received polls', () => {
+        /**
+         * Feeds a new poll to the POLL_RECEIVED handler with the chat panel in the given state.
+         *
+         * @param {IStateOverrides} stateOverrides - The chat panel state.
+         * @param {Object} data - Overrides for the received poll data.
+         * @returns {Function} The dispatch mock.
+         */
+        function receiveNewPoll(stateOverrides: IStateOverrides, data: Record<string, unknown> = {}) {
+            const { conference, dispatch } = setupConferenceHandlers(stateOverrides);
+
+            getConferenceHandler(conference, 'conference.pollReceived')({
+                answers: [ { name: 'Yes' }, { name: 'No' } ],
+                pollId: 'poll-1',
+                question: 'Lunch?',
+                senderId: 'remote',
+                ...data
+            });
+
+            return dispatch;
+        }
+
+        it('does not count a poll as unread when it arrives with the Polls pane on screen', () => {
+            const dispatch = receiveNewPoll({ focusedTab: ChatTabs.POLLS, isChatOpen: true });
+
+            expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+                notify: true,
+                type: RECEIVE_POLL,
+                unread: false
+            }));
+        });
+
+        it('counts a poll as unread when the form hides the list on the Polls tab', () => {
+            const dispatch = receiveNewPoll({ focusedTab: ChatTabs.POLLS, isChatOpen: true, isPollFormOpen: true });
+
+            expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: RECEIVE_POLL, unread: true }));
+        });
+
+        it('counts a poll as unread when it arrives on another tab or with the panel closed', () => {
+            expect(receiveNewPoll({ focusedTab: ChatTabs.CHAT, isChatOpen: true })).toHaveBeenCalledWith(
+                expect.objectContaining({ type: RECEIVE_POLL, unread: true }));
+            expect(receiveNewPoll({ focusedTab: ChatTabs.POLLS, isChatOpen: false })).toHaveBeenCalledWith(
+                expect.objectContaining({ type: RECEIVE_POLL, unread: true }));
+        });
+
+        it('keeps counting history polls as unread when the Polls pane is not on screen', () => {
+            const dispatch = receiveNewPoll({ focusedTab: ChatTabs.CHAT, isChatOpen: true }, { history: true });
+
+            expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+                notify: false,
+                type: RECEIVE_POLL,
+                unread: true
             }));
         });
     });

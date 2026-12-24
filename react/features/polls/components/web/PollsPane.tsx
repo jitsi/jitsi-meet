@@ -2,6 +2,7 @@ import React from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import Button from '../../../base/ui/components/web/Button';
+import { usePollFormOpen } from '../../hooks.form';
 import AbstractPollsPane, { AbstractProps } from '../AbstractPollsPane';
 
 import PollCreate from './PollCreate';
@@ -30,6 +31,8 @@ const useStyles = makeStyles()(() => {
 
 const PollsPane = ({ createMode, isCreatePollsDisabled, onCreate, setCreateMode, t }: AbstractProps) => {
     const { classes } = useStyles();
+
+    usePollFormOpen(createMode);
 
     return createMode
         ? <PollCreate setCreateMode = { setCreateMode } />
