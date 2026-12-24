@@ -100,6 +100,16 @@ describe('BaseDialog', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it('submits on a new press of Enter, but not while the key which opened the dialog is held down', () => {
+        render({});
+        press('Enter', { repeat: true });
+        press('Enter', { repeat: true });
+        expect(submit).not.toHaveBeenCalled();
+
+        press('Enter');
+        expect(submit).toHaveBeenCalledTimes(1);
+    });
+
     it('stops submitting on Enter when disableEnter is turned on', () => {
         render({ disableEnter: false });
         render({ disableEnter: true });
