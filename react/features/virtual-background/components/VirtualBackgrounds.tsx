@@ -1,6 +1,6 @@
 import { jitsiLocalStorage } from '@jitsi/js-utils/jitsi-local-storage';
 import { safeJsonParse } from '@jitsi/js-utils/json';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { WithTranslation } from 'react-i18next';
 import { connect } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
@@ -235,7 +235,10 @@ function VirtualBackgrounds({
         removeOldest && setStoredImages(images => images.slice(1));
     }, [ storedImages, dispatch ]);
 
+    const selectionRequestIdRef = useRef(0);
+
     const enableBlur = useCallback(async () => {
+        selectionRequestIdRef.current += 1;
         onOptionsChange({
             backgroundEffectEnabled: true,
             backgroundType: VIRTUAL_BACKGROUND_TYPE.BLUR,
@@ -247,6 +250,7 @@ function VirtualBackgrounds({
     }, []);
 
     const enableSlideBlur = useCallback(async () => {
+        selectionRequestIdRef.current += 1;
         onOptionsChange({
             backgroundEffectEnabled: true,
             backgroundType: VIRTUAL_BACKGROUND_TYPE.BLUR,
@@ -258,6 +262,7 @@ function VirtualBackgrounds({
     }, []);
 
     const removeBackground = useCallback(async () => {
+        selectionRequestIdRef.current += 1;
         onOptionsChange({
             backgroundEffectEnabled: false,
             selectedThumbnail: 'none'
@@ -271,6 +276,7 @@ function VirtualBackgrounds({
         const image = storedImages.find(img => img.id === imageId);
 
         if (image) {
+            selectionRequestIdRef.current += 1;
             onOptionsChange({
                 backgroundEffectEnabled: true,
                 backgroundType: VIRTUAL_BACKGROUND_TYPE.IMAGE,
@@ -286,16 +292,20 @@ function VirtualBackgrounds({
         const image = _images.find(img => img.id === imageId);
 
         if (image) {
+            const requestId = ++selectionRequestIdRef.current;
+
             try {
                 const url = await toDataURL(image.src);
 
-                onOptionsChange({
-                    backgroundEffectEnabled: true,
-                    backgroundType: VIRTUAL_BACKGROUND_TYPE.IMAGE,
-                    selectedThumbnail: image.id,
-                    virtualSource: url
-                });
-                logger.info('Image set for virtual background preview!');
+                if (requestId === selectionRequestIdRef.current) {
+                    onOptionsChange({
+                        backgroundEffectEnabled: true,
+                        backgroundType: VIRTUAL_BACKGROUND_TYPE.IMAGE,
+                        selectedThumbnail: image.id,
+                        virtualSource: url
+                    });
+                    logger.info('Image set for virtual background preview!');
+                }
             } catch (err) {
                 logger.error('Could not fetch virtual background image:', err);
             }
@@ -303,6 +313,11 @@ function VirtualBackgrounds({
             setLoading(false);
         }
     }, []);
+
+    const setUploadedOptions = useCallback(newOptions => {
+        selectionRequestIdRef.current += 1;
+        onOptionsChange(newOptions);
+    }, [ onOptionsChange ]);
 
     const loadedPreviewState = useCallback(async loaded => {
         await setPreviewIsLoaded(loaded);
@@ -352,7 +367,7 @@ function VirtualBackgrounds({
                     {_showUploadButton
                     && <UploadImageButton
                         setLoading = { setLoading }
-                        setOptions = { onOptionsChange }
+                        setOptions = { setUploadedOptions }
                         setStoredImages = { setStoredImages }
                         showLabel = { previewIsLoaded } />}
                     <div
