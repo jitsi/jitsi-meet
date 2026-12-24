@@ -1870,6 +1870,8 @@ var config = {
     // tokenAuthInline: false,
     // An option to send the token to Prosody in a header instead of the URL, so that it does not end up in the
     // access logs of the proxies. Prosody needs a mod_jitsi_session that supports it.
+    // If BOSH is used from another domain, Prosody also needs:
+    // access_control_allow_headers = { "Content-Type", "Authorization" }
     // tokenInHeader: false,
 
     // You can put an array of values to target different entity types in the invite dialog.
