@@ -13,7 +13,8 @@
 --   session.jitsi_web_query_room   -- ?room=   Jitsi conference room name, percent-encoded the way
 --                                  --          the client encodes it in the room JID
 --   session.jitsi_web_query_prefix -- ?prefix= optional tenant prefix (defaults to "")
---   session.auth_token          -- ?token= or Authorization: Bearer <token> header;
+--   session.auth_token          -- ?token=, Authorization: Bearer <token> header or
+--                               --         jwt.<token> WebSocket subprotocol;
 --                               --         populated without validation — downstream
 --                               --         modules (mod_auth_token, etc.) validate it
 --   session.user_region         -- value of the configurable proxy header
@@ -49,6 +50,13 @@ function init_session(event)
     if request.headers["authorization"] then
         -- assumes the header value starts with "Bearer "
         token = request.headers["authorization"]:sub(8,#request.headers["authorization"])
+    end
+
+    -- extract token from the WebSocket subprotocols, e.g. "xmpp, jwt.<token>"
+    -- browsers cannot set the Authorization header on a WebSocket, but they can offer subprotocols
+    local subprotocols = request.headers["sec_websocket_protocol"];
+    if subprotocols then
+        token = (','..subprotocols):match(',%s*jwt%.([^,%s]+)') or token;
     end
 
     if query ~= nil then

@@ -83,6 +83,41 @@ describe('mod_auth_token (HS256 shared secret)', () => {
         assert.ok(c.jid, 'client should have a JID after connecting');
     });
 
+    it('connects successfully with a valid token in the WebSocket subprotocol', async () => {
+        const token = mintToken({ room: 'subprotocolroom' });
+        const c = await createXmppClient({ domain: 'hs256.localhost',
+            subprotocols: [ `jwt.${token}` ] });
+
+        clients.push(c);
+        const info = await getSessionInfo(c.jid);
+
+        assert.equal(info.auth_token, token);
+        assert.equal(info.jitsi_meet_room, 'subprotocolroom');
+    });
+
+    it('rejects connection with wrong secret in the WebSocket subprotocol', async () => {
+        const token = mintToken({}, { secret: 'wrongsecret' });
+
+        await assert.rejects(
+            () => createXmppClient({ domain: 'hs256.localhost',
+                subprotocols: [ `jwt.${token}` ] }),
+            /not-allowed/
+        );
+    });
+
+    it('prefers the token in the query over the one in the WebSocket subprotocol', async () => {
+        const token = mintToken({ room: 'queryroom' });
+        const other = mintToken({ room: 'subprotocolroom' });
+        const c = await createXmppClient({ domain: 'hs256.localhost',
+            params: { token },
+            subprotocols: [ `jwt.${other}` ] });
+
+        clients.push(c);
+        const info = await getSessionInfo(c.jid);
+
+        assert.equal(info.jitsi_meet_room, 'queryroom');
+    });
+
     it('rejects connection with wrong secret', async () => {
         const token = mintToken({}, { secret: 'wrongsecret' });
 
