@@ -68,11 +68,21 @@ describe('refuseLinkDrop', () => {
         expect(event.preventDefault).not.toHaveBeenCalled();
     });
 
-    it.each([
-        [ 'plain text', [ 'text/plain' ] ],
-        [ 'a whiteboard library item', [ 'application/vnd.excalidrawlib+json' ] ]
-    ])('leaves a drag of %s', (_, types) => {
-        const event = dragOver('<div></div>', types);
+    it('refuses plain text, which can be a web address, outside a text field', () => {
+        const event = dragOver('<div></div>', [ 'text/plain' ]);
+
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(event.dataTransfer.dropEffect).toBe('none');
+    });
+
+    it('lets plain text be dropped into a text field', () => {
+        const event = dragOver('<textarea></textarea>', [ 'text/plain' ]);
+
+        expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('leaves a drag of a whiteboard library item', () => {
+        const event = dragOver('<div></div>', [ 'application/vnd.excalidrawlib+json' ]);
 
         expect(event.preventDefault).not.toHaveBeenCalled();
     });
