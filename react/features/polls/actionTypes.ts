@@ -99,6 +99,17 @@ export const REMOVE_POLL = 'REMOVE_POLL';
 export const RESET_UNREAD_POLLS_COUNT = 'RESET_UNREAD_POLLS_COUNT';
 
 /**
+ * The type of the action which keeps the unsaved changes of a poll that is being edited.
+ *
+ * {
+ *     type: SET_POLL_EDIT_DRAFT,
+ *     pollId: string,
+ *     draft: IPollEditDraft
+ * }
+ */
+export const SET_POLL_EDIT_DRAFT = 'SET_POLL_EDIT_DRAFT';
+
+/**
  * The type of the action triggered when the poll is saved.
  *
  * {

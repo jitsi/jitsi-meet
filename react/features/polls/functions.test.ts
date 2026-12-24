@@ -6,6 +6,7 @@ import { MEET_FEATURES } from '../base/jwt/constants';
 import { POLLS_CLOSE_FEATURE } from './constants';
 import {
     canClosePoll,
+    getEditingPoll,
     getPoll,
     getPollAnswersToSend,
     getPollVoterNames,
@@ -144,6 +145,28 @@ describe('Polls Functions Unit Tests', () => {
             const state = makeState({ unreadPollsCount: 4 });
 
             expect(getUnreadPollCount(state)).toBe(4);
+        });
+    });
+
+    describe('getEditingPoll', () => {
+        it('returns the poll that is being edited', () => {
+            const state = makeState({
+                polls: {
+                    'poll-1': { editing: false, question: 'First?' },
+                    'poll-2': { editing: true, question: 'Second?' }
+                }
+            });
+
+            const editingPoll = getEditingPoll(state);
+
+            expect(editingPoll?.[0]).toBe('poll-2');
+            expect(editingPoll?.[1].question).toBe('Second?');
+        });
+
+        it('returns undefined when no poll is being edited', () => {
+            const state = makeState({ polls: { 'poll-1': { editing: false } } });
+
+            expect(getEditingPoll(state)).toBeUndefined();
         });
     });
 

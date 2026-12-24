@@ -66,6 +66,15 @@ export interface IPoll {
 }
 
 /**
+ * The fields of the poll edit form.
+ */
+export interface IPollEditDraft {
+    answers: Array<IAnswerData>;
+    question: string;
+    singleAnswer: boolean;
+}
+
+/**
  * Extension of IPoll with UI only fields.
  */
 export interface IPollData extends IPoll {
@@ -73,6 +82,12 @@ export interface IPollData extends IPoll {
      * Whether the poll vote is being edited/changed. UI only, not stored on the backend.
      */
     changingVote: boolean;
+
+    /**
+     * The changes typed in the edit form and not saved yet, kept while the form is closed so that the edit can be
+     * picked up again. UI only, not stored on the backend.
+     */
+    editDraft?: IPollEditDraft;
 
     /**
      * Whether poll is in edit mode or not?.

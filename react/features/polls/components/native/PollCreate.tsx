@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, SafeAreaView, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
 import { Divider } from 'react-native-paper';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
+import { IReduxState } from '../../../app/types';
 import { useKeyboardVisible } from '../../../base/modal/hooks.native';
 import BaseTheme from '../../../base/ui/components/BaseTheme.native';
 import Button from '../../../base/ui/components/native/Button';
 import Input from '../../../base/ui/components/native/Input';
 import Switch from '../../../base/ui/components/native/Switch';
 import { BUTTON_TYPES } from '../../../base/ui/constants.native';
+import { ChatTabs } from '../../../chat/constants';
 import { editPoll } from '../../actions';
 import { ANSWERS_LIMIT, CHAR_LIMIT } from '../../constants';
 import { isIdenticalToPreviousAnswer } from '../../functions';
@@ -143,10 +145,13 @@ const PollCreate = (props: AbstractProps) => {
         );
     };
 
+    // The chat screen mounts this pane behind the Chat tab too, so take the keyboard only while Polls is on screen.
+    const isPollsTabFocused = useSelector((state: IReduxState) => state['features/chat'].focusedTab === ChatTabs.POLLS);
+
     const renderListHeaderComponent = useMemo(() => (
         <>
             <Input
-                autoFocus = { true }
+                autoFocus = { isPollsTabFocused }
                 blurOnSubmit = { false }
                 customStyles = {{ container: dialogStyles.customContainer }}
                 id = { t('polls.create.pollQuestion') }
@@ -161,7 +166,7 @@ const PollCreate = (props: AbstractProps) => {
                 value = { question } />
             <Divider style = { pollsStyles.fieldSeparator as ViewStyle } />
         </>
-    ), [ question ]);
+    ), [ isPollsTabFocused, question ]);
 
     const singleAnswerLabel = t('polls.create.singleAnswer');
 

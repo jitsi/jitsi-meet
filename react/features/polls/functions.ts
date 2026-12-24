@@ -11,7 +11,7 @@ import {
 import { iAmVisitor } from '../visitors/functions';
 
 import { POLLS_CLOSE_FEATURE } from './constants';
-import { IAnswerData } from './types';
+import { IAnswerData, IPollData } from './types';
 
 /**
  * Selector creator for determining if poll results should be displayed or not.
@@ -100,6 +100,16 @@ export function isIdenticalToPreviousAnswer(answers: Array<IAnswerData>, index: 
     const name = answers[index]?.name.trim();
 
     return Boolean(name) && answers.slice(0, index).some(prevAnswer => prevAnswer.name.trim() === name);
+}
+
+/**
+ * Returns the poll that is being edited, with its id, if there is one.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @returns {[string, IPollData] | undefined}
+ */
+export function getEditingPoll(state: IReduxState): [ string, IPollData ] | undefined {
+    return Object.entries(state['features/polls'].polls ?? {}).find(([ , poll ]) => poll.editing);
 }
 
 /**

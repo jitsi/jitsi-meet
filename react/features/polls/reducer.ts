@@ -11,7 +11,8 @@ import {
     REMOVE_POLL,
     RESET_UNREAD_POLLS_COUNT,
     RESTORE_VOTE,
-    SAVE_POLL
+    SAVE_POLL,
+    SET_POLL_EDIT_DRAFT
 } from './actionTypes';
 import logger from './logger';
 import { IAnswerData, IIncomingAnswerData, IPollData, IVoterData } from './types';
@@ -213,7 +214,29 @@ ReducerRegistry.register<IPollsState>(STORE_NAME, (state = INITIAL_STATE, action
                 ...state.polls,
                 [action.pollId]: {
                     ...state.polls[action.pollId],
+
+                    // A new edit starts from the saved poll and a finished one has nothing left to keep.
+                    editDraft: undefined,
                     editing: action.editing
+                }
+            }
+        };
+    }
+
+    case SET_POLL_EDIT_DRAFT: {
+        const poll = state.polls[action.pollId];
+
+        if (!poll?.editing) {
+            return state;
+        }
+
+        return {
+            ...state,
+            polls: {
+                ...state.polls,
+                [action.pollId]: {
+                    ...poll,
+                    editDraft: action.draft
                 }
             }
         };
