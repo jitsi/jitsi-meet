@@ -1,7 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
+import {
+    TOOLBAR_TIMEOUT,
+    blurToolbarControl,
+    focusToolbarControl,
+    getTabFocusDirection,
+    getToolbarControlFromTarget
+} from '../../../always-on-top/toolbarFocus';
 import { IReduxState } from '../../../app/types';
 import Avatar from '../../../base/avatar/components/Avatar';
 import { getLocalParticipant, getParticipantDisplayName } from '../../../base/participants/functions';
@@ -100,6 +107,10 @@ const useStyles = makeStyles<void, 'controls'>()((theme, _params, classes) => {
                     fill: theme.palette.icon01
                 }
             }
+        },
+        controlsVisible: {
+            opacity: 1,
+            pointerEvents: 'auto'
         }
     };
 });
@@ -111,7 +122,48 @@ const useStyles = makeStyles<void, 'controls'>()((theme, _params, classes) => {
  */
 export function DocumentPiPView() {
     const { classes, cx } = useStyles();
+    const [ keyboardControlsVisible, setKeyboardControlsVisible ] = useState(false);
+    const controlsRef = useRef<HTMLDivElement>(null);
+    const hideTimerRef = useRef<number | undefined>(undefined);
+    const keyboardControlsVisibleRef = useRef(keyboardControlsVisible);
+    const keyboardNavRef = useRef(true);
+    const lastFocusedControlRef = useRef<HTMLElement | null>(null);
+    const videoAreaRef = useRef<HTMLDivElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
+
+    keyboardControlsVisibleRef.current = keyboardControlsVisible;
+
+    const clearHideTimer = useCallback(() => {
+        const ownerWindow = controlsRef.current?.ownerDocument.defaultView ?? window;
+
+        if (hideTimerRef.current !== undefined) {
+            ownerWindow.clearTimeout(hideTimerRef.current);
+            hideTimerRef.current = undefined;
+        }
+    }, []);
+
+    const scheduleControlsHide = useCallback(() => {
+        const controls = controlsRef.current;
+        const ownerWindow = controls?.ownerDocument.defaultView;
+
+        if (!controls || !ownerWindow) {
+            return;
+        }
+
+        clearHideTimer();
+        hideTimerRef.current = ownerWindow.setTimeout(() => {
+            hideTimerRef.current = undefined;
+
+            if (videoAreaRef.current?.matches(':hover')) {
+                scheduleControlsHide();
+
+                return;
+            }
+
+            setKeyboardControlsVisible(false);
+            blurToolbarControl(controls);
+        }, TOOLBAR_TIMEOUT);
+    }, [ clearHideTimer ]);
     const isOnPrejoin = useSelector(isPrejoinPageVisible);
     const localParticipant = useSelector((state: IReduxState) => getLocalParticipant(state));
     const largeVideoParticipant = useSelector(getLargeVideoParticipant);
@@ -141,9 +193,88 @@ export function DocumentPiPView() {
         };
     }, [ videoTrack, shouldShowAvatar ]);
 
+    useEffect(() => {
+        const ownerDoc = controlsRef.current?.ownerDocument;
+        const ownerWindow = ownerDoc?.defaultView;
+
+        if (!ownerDoc || !ownerWindow) {
+            return;
+        }
+
+        const onCaptureKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                keyboardNavRef.current = true;
+            }
+        };
+        const onPointerDown = () => {
+            keyboardNavRef.current = false;
+            clearHideTimer();
+            setKeyboardControlsVisible(false);
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            const isHovered = Boolean(videoAreaRef.current?.matches(':hover'));
+            const isControlsVisible = keyboardControlsVisibleRef.current || isHovered;
+            const focusInsideControls = Boolean(
+                controlsRef.current && ownerDoc.activeElement && controlsRef.current.contains(ownerDoc.activeElement)
+            );
+            const tabDirection = getTabFocusDirection(event, isControlsVisible)
+                ?? (!focusInsideControls && event.key === 'Tab' && event.shiftKey
+                    && !event.altKey && !event.ctrlKey && !event.metaKey
+                    ? 'last'
+                    : null);
+
+            if (tabDirection) {
+                event.preventDefault();
+                setKeyboardControlsVisible(true);
+                focusToolbarControl(controlsRef.current, tabDirection, lastFocusedControlRef.current);
+                scheduleControlsHide();
+            } else if (keyboardControlsVisibleRef.current) {
+                scheduleControlsHide();
+            }
+        };
+        const onWindowBlur = () => {
+            clearHideTimer();
+            setKeyboardControlsVisible(false);
+        };
+
+        ownerDoc.addEventListener('keydown', onCaptureKeyDown, true);
+        ownerDoc.addEventListener('pointerdown', onPointerDown, true);
+        ownerWindow.addEventListener('keydown', onKeyDown);
+        ownerWindow.addEventListener('blur', onWindowBlur);
+
+        return () => {
+            clearHideTimer();
+            ownerDoc.removeEventListener('keydown', onCaptureKeyDown, true);
+            ownerDoc.removeEventListener('pointerdown', onPointerDown, true);
+            ownerWindow.removeEventListener('keydown', onKeyDown);
+            ownerWindow.removeEventListener('blur', onWindowBlur);
+        };
+    }, [ clearHideTimer, scheduleControlsHide ]);
+
+    const onControlsBlur = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+        const ownerNode = (event.currentTarget.ownerDocument.defaultView as { Node?: typeof Node; } | null)?.Node ?? Node;
+
+        if (!(event.relatedTarget instanceof ownerNode) || !event.currentTarget.contains(event.relatedTarget)) {
+            clearHideTimer();
+            setKeyboardControlsVisible(false);
+        }
+    }, [ clearHideTimer ]);
+
+    const onControlsFocus = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+        lastFocusedControlRef.current = getToolbarControlFromTarget(controlsRef.current, event.target)
+            ?? lastFocusedControlRef.current;
+
+        if (keyboardNavRef.current) {
+            setKeyboardControlsVisible(true);
+            scheduleControlsHide();
+        }
+    }, [ scheduleControlsHide ]);
+
     return (
         <div className = { classes.container }>
-            <div className = { classes.videoArea }>
+            <div
+                className = { classes.videoArea }
+                ref = { videoAreaRef }>
                 {shouldShowAvatar ? (
                     <div className = { classes.avatarPlaceholder }>
                         <Avatar
@@ -162,7 +293,15 @@ export function DocumentPiPView() {
                     {participantName && <div className = { classes.participantName }>
                         <DisplayNameBadge name = { participantName } />
                     </div>}
-                    <div className = { cx(classes.controls, 'toolbox-content-items') }>
+                    <div
+                        className = { cx(
+                            classes.controls,
+                            keyboardControlsVisible && classes.controlsVisible,
+                            'toolbox-content-items'
+                        ) }
+                        onBlur = { onControlsBlur }
+                        onFocus = { onControlsFocus }
+                        ref = { controlsRef }>
                         <AudioMuteButton
                             disableTooltip = { true }
                             registerKeyboardShortcut = { false } />

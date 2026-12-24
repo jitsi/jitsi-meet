@@ -36,6 +36,15 @@ interface IProps {
     /** Pointer-enter handler used by toolbar visibility management. */
     onMouseOver: (event?: React.MouseEvent) => void;
 
+    /** Focus-leave handler used by toolbar visibility management. */
+    onToolbarBlur?: (event: React.FocusEvent<HTMLDivElement>) => void;
+
+    /** Focus-enter handler used by toolbar visibility management. */
+    onToolbarFocus?: (event: React.FocusEvent<HTMLDivElement>) => void;
+
+    /** Ref attached to the toolbar root element. */
+    toolbarRef?: React.RefObject<HTMLDivElement>;
+
     /** Whether the shared toolbar is visible. */
     toolbarVisible: boolean;
 }
@@ -54,6 +63,9 @@ export default function AlwaysOnTopView({
     isVideoDisplayed,
     onMouseOut,
     onMouseOver,
+    onToolbarBlur,
+    onToolbarFocus,
+    toolbarRef,
     toolbarVisible
 }: IProps) {
     return (
@@ -61,8 +73,11 @@ export default function AlwaysOnTopView({
             { children }
             <Toolbar
                 className = { toolbarVisible ? 'fadeIn' : 'fadeOut' }
+                onBlur = { onToolbarBlur }
+                onFocus = { onToolbarFocus }
                 onMouseOut = { onMouseOut }
-                onMouseOver = { onMouseOver } />
+                onMouseOver = { onMouseOver }
+                toolbarRef = { toolbarRef } />
             { !isVideoDisplayed && (
                 <div id = 'videoNotAvailableScreen'>
                     <div id = 'avatarContainer'>
