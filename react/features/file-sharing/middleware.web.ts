@@ -92,8 +92,7 @@ StateListenerRegistry.register(
                 dispatch({
                     type: _FILE_LIST_RECEIVED,
                     files,
-                    newRemoteFileIds,
-                    newRemoteFilesCount: newRemoteFileIds.length
+                    newRemoteFileIds
                 });
 
                 // Notify external API about existing files (for participants joining late)

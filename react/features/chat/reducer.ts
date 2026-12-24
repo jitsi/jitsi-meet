@@ -46,7 +46,6 @@ const DEFAULT_STATE = {
     reactions: {},
     unreadMessagesCount: 0,
     unreadFileIds: [],
-    unreadFilesCount: 0,
     privateMessageRecipient: undefined,
     searchQuery: '',
     searchMatchIndex: 0,
@@ -82,11 +81,10 @@ export interface IChatState {
     searchQuery: string;
 
     /**
-     * The ids of the remote files counted in unreadFilesCount, so that a file removed before it was seen stops
-     * counting.
+     * The ids of the remote files which have not been seen yet. Their number is the unread files count, so a file
+     * removed before it was seen stops counting.
      */
     unreadFileIds: string[];
-    unreadFilesCount: number;
     unreadMessagesCount: number;
     width: {
         current: number;
@@ -517,8 +515,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             focusedTab: action.tabId,
             lastReadMessage: action.tabId === ChatTabs.CHAT ? _getLatestMessage(state.messages) : state.lastReadMessage,
             unreadMessagesCount: action.tabId === ChatTabs.CHAT ? 0 : state.unreadMessagesCount,
-            unreadFileIds: action.tabId === ChatTabs.FILE_SHARING ? [] : state.unreadFileIds,
-            unreadFilesCount: action.tabId === ChatTabs.FILE_SHARING ? 0 : state.unreadFilesCount
+            unreadFileIds: action.tabId === ChatTabs.FILE_SHARING ? [] : state.unreadFileIds
         };
 
     case SET_CHAT_WIDTH: {
@@ -556,36 +553,28 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
         };
 
     case ADD_FILE:
-        if (!action.shouldIncrementUnread) {
+        if (!action.shouldIncrementUnread || state.unreadFileIds.includes(action.file.fileId)) {
             return state;
         }
 
         return {
             ...state,
-            unreadFileIds: action.file ? [ ...state.unreadFileIds, action.file.fileId ] : state.unreadFileIds,
-            unreadFilesCount: state.unreadFilesCount + 1
+            unreadFileIds: [ ...state.unreadFileIds, action.file.fileId ]
         };
 
     case _FILE_LIST_RECEIVED: {
         // The file sharing component sends the list on every room join
         // (for example, a breakout room move), when the panel can already
         // be open on Files.
-        const added = isFileSharingTabVisible(state) ? 0 : action.newRemoteFilesCount ?? 0;
+        const added = action.newRemoteFileIds.filter((id: string) => !state.unreadFileIds.includes(id));
 
-        // The list replaces the old one, so a file missing from it has nothing left to see.
-        const gone = action.files ? state.unreadFileIds.filter(id => !(id in action.files)) : [];
-
-        if (!added && !gone.length) {
+        if (isFileSharingTabVisible(state) || !added.length) {
             return state;
         }
 
         return {
             ...state,
-            unreadFileIds: [
-                ...state.unreadFileIds.filter(id => !gone.includes(id)),
-                ...added ? action.newRemoteFileIds ?? [] : []
-            ],
-            unreadFilesCount: Math.max(state.unreadFilesCount - gone.length, 0) + added
+            unreadFileIds: [ ...state.unreadFileIds, ...added ]
         };
     }
 
@@ -619,8 +608,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             messages,
 
             // A file that was removed before it was seen has nothing left to see.
-            unreadFileIds: isUnreadFile ? state.unreadFileIds.filter(id => id !== fileId) : state.unreadFileIds,
-            unreadFilesCount: isUnreadFile ? Math.max(state.unreadFilesCount - 1, 0) : state.unreadFilesCount
+            unreadFileIds: isUnreadFile ? state.unreadFileIds.filter(id => id !== fileId) : state.unreadFileIds
         };
     }
     }
