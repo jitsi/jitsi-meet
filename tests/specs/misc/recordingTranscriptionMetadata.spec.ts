@@ -83,6 +83,13 @@ describe('Recording & Transcription dialog — room metadata', () => {
         await p1.execute(() => {
             APP.store.dispatch({ type: 'SET_LOCAL_RECORDING_RUNNING',
                 running: false });
+
+            // The stubbed invite never brings a transcriber, so it stays pending. Turn the
+            // subtitles off to cancel it, or the next test would not send an invite of its own.
+            APP.store.dispatch({ type: 'SET_REQUESTING_SUBTITLES',
+                displaySubtitles: false,
+                enabled: false,
+                language: null });
             APP.conference._room.getMetadataHandler().setMetadata('recording', {
                 isRecordingRequested: false,
                 isTranscribingEnabled: false
