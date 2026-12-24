@@ -25,6 +25,7 @@ interface IStageParticipant {
 
 interface IState {
     dominant?: string;
+    'features/base/conference': { joining?: object; };
     'features/base/settings': { maxStageParticipants: number; };
     'features/filmstrip': { activeParticipants: IStageParticipant[]; };
     'features/follow-me': { moderator?: string; state?: object; };
@@ -35,7 +36,9 @@ interface IState {
 // small reducer below instead of the real ones. The mocks copy the shape of the real action creators and
 // selectors: a change to that shape has to be made here too, the test won't notice it.
 vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({ default: {} }));
-vi.mock('../base/conference/functions', () => ({ getCurrentConference: () => undefined }));
+vi.mock('../base/conference/functions', () => ({
+    getCurrentConference: (state: IState) => state['features/base/conference'].joining
+}));
 vi.mock('../base/participants/actions', () => ({ pinParticipant: vi.fn() }));
 vi.mock('../base/participants/functions', () => {
     return {
@@ -94,6 +97,7 @@ vi.mock('./subscriber.web', () => ({}));
  */
 const reducer = (state: IState | undefined, action: AnyAction): IState => {
     const current = state ?? {
+        'features/base/conference': {},
         'features/base/settings': { maxStageParticipants: 1 },
         'features/filmstrip': { activeParticipants: [] },
         'features/follow-me': {}
@@ -103,6 +107,8 @@ const reducer = (state: IState | undefined, action: AnyAction): IState => {
     };
 
     switch (action.type) {
+    case CONFERENCE_JOIN_IN_PROGRESS:
+        return { ...current, 'features/base/conference': { joining: action.conference } };
     case 'SET_DOMINANT':
         return { ...current, dominant: action.id };
     case 'SET_MAX_STAGE_PARTICIPANTS':

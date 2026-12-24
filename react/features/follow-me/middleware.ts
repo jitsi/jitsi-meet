@@ -43,22 +43,12 @@ const _FOLLOW_ME_RECEIVED_TIMEOUT = 30;
 
 /**
  * An instance of a timeout used as a workaround when attempting to pin a
- * non-existent particapant, which may be caused by participant join information
+ * non-existent participant, which may be caused by participant join information
  * not being received yet.
  *
  * @type {TimeoutID}
  */
-let nextOnStageTimeout: number;
-
-/**
- * A count of how many seconds the nextOnStageTimeout has ticked while waiting
- * for a participant to be discovered that should be pinned. This variable
- * works in conjunction with {@code _FOLLOW_ME_RECEIVED_TIMEOUT} and
- * {@code nextOnStageTimeout}.
- *
- * @type {number}
- */
-let nextOnStageTimer = 0;
+let nextOnStageTimeout: number | undefined;
 
 /**
  * Represents "Follow Me" feature which enables a moderator to (partially)
@@ -70,9 +60,12 @@ MiddlewareRegistry.register(store => next => action => {
     case CONFERENCE_JOIN_IN_PROGRESS: {
         const { conference } = action;
 
+        _clearNextOnStageTimeout();
         conference.addCommandListener(
             FOLLOW_ME_COMMAND, ({ attributes }: any, id: string) => {
-                _onFollowMeCommand(attributes, id, store);
+                if (getCurrentConference(store.getState()) === conference) {
+                    _onFollowMeCommand(attributes, id, store);
+                }
             });
         break;
     }
@@ -81,15 +74,20 @@ MiddlewareRegistry.register(store => next => action => {
     case CONFERENCE_WILL_LEAVE: {
         const state = store.getState();
         const currentConference = getCurrentConference(state);
+        const isThisConference = !action.conference || !currentConference || action.conference === currentConference;
 
-        if ((isFollowMeActive(state) || state['features/follow-me'].maxStageParticipants !== undefined)
-            && (!action.conference || !currentConference || action.conference === currentConference)) {
-            store.dispatch(setFollowMeModerator());
+        if (isThisConference) {
+            _clearNextOnStageTimeout();
+
+            if (isFollowMeActive(state) || state['features/follow-me'].maxStageParticipants !== undefined) {
+                store.dispatch(setFollowMeModerator());
+            }
         }
         break;
     }
     case PARTICIPANT_LEFT:
         if (store.getState()['features/follow-me'].moderator === action.participant.id) {
+            _clearNextOnStageTimeout();
             store.dispatch(setFollowMeModerator());
         }
         break;
@@ -157,6 +155,7 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
 
     // just a command that follow me was turned off
     if (attributes.off) {
+        _clearNextOnStageTimeout();
         store.dispatch(setFollowMeModerator());
 
         return;
@@ -212,6 +211,11 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
     const pinnedParticipant = getPinnedParticipant(state);
     const idOfParticipantToPin = attributes.nextOnStage;
 
+    // Cancel an outstanding pin whenever the moderator changes or clears the requested target.
+    if (oldState.nextOnStage !== idOfParticipantToPin) {
+        _clearNextOnStageTimeout();
+    }
+
     if (typeof idOfParticipantToPin !== 'undefined'
             && (!pinnedParticipant || idOfParticipantToPin !== pinnedParticipant.id)
             && oldState.nextOnStage !== attributes.nextOnStage) {
@@ -260,30 +264,37 @@ function _onFollowMeCommand(attributes: any = {}, id: string, store: IStore) {
 }
 
 /**
+ * Cancels the pending Follow Me pin retry.
+ *
+ * @returns {void}
+ */
+function _clearNextOnStageTimeout() {
+    clearTimeout(nextOnStageTimeout);
+    nextOnStageTimeout = undefined;
+}
+
+/**
  * Pins the video thumbnail given by clickId.
  *
  * @param {Object} store - The redux store.
  * @param {string} clickId - The identifier of the participant to pin.
+ * @param {number} retries - The number of remaining attempts to discover the participant.
  * @private
  * @returns {void}
  */
-function _pinVideoThumbnailById(store: IStore, clickId: string) {
+function _pinVideoThumbnailById(store: IStore, clickId: string, retries = _FOLLOW_ME_RECEIVED_TIMEOUT) {
+    _clearNextOnStageTimeout();
+
     if (getParticipantById(store.getState(), clickId)) {
-        clearTimeout(nextOnStageTimeout);
-        nextOnStageTimer = 0;
-
         store.dispatch(pinParticipant(clickId));
-    } else {
+    } else if (retries > 0) {
         nextOnStageTimeout = window.setTimeout(() => {
-            if (nextOnStageTimer > _FOLLOW_ME_RECEIVED_TIMEOUT) {
-                nextOnStageTimer = 0;
+            nextOnStageTimeout = undefined;
+            const state = store.getState();
 
-                return;
+            if (isFollowMeActive(state) && state['features/follow-me'].state?.nextOnStage === clickId) {
+                _pinVideoThumbnailById(store, clickId, retries - 1);
             }
-
-            nextOnStageTimer++;
-
-            _pinVideoThumbnailById(store, clickId);
         }, 1000);
     }
 }
