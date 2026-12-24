@@ -437,7 +437,7 @@ describe('RoomList', () => {
         expect(rendered.menuRoom).toBeUndefined();
     });
 
-    it('toggles the open menu with the object it was opened with, so a second click closes it', () => {
+    it('passes the object the menu was opened with to toggleMenu, not a newer copy of its room', () => {
         const openedWith = { ...INITIAL_STATE['features/breakout-rooms'].rooms.room1 };
 
         contextMenu.raiseContext = { entity: openedWith };
