@@ -10,8 +10,7 @@ import BackgroundFrameProcessor from '../BackgroundFrameProcessor';
  * frames directly from the camera regardless of tab visibility.
  */
 export default class InsertableStreamsPipeline {
-    _isLoopStarted = false;
-    _isRunning = false;
+    _loop: Promise<void> = Promise.resolve();
     _outputCanvasElement: HTMLCanvasElement;
     _processor: BackgroundFrameProcessor | null = null;
     _trackGenerator: (MediaStreamTrack & { writable: WritableStream<VideoFrame>; }) | null = null;
@@ -46,7 +45,6 @@ export default class InsertableStreamsPipeline {
      * @returns {MediaStream} Processed output stream via MediaStreamTrackGenerator.
      */
     start(inputStream: MediaStream, processor: BackgroundFrameProcessor): MediaStream {
-        this._isRunning = true;
         this._processor = processor;
 
         const firstVideoTrack = inputStream.getVideoTracks()[0];
@@ -90,7 +88,7 @@ export default class InsertableStreamsPipeline {
 
         // Start the async frame loop. The loop processes frames immediately
         // once the processor signals readiness via processFrame returning non-null.
-        this._runLoop();
+        this._loop = this._runLoop(this._loop);
 
         return new MediaStream([ this._trackGenerator as MediaStreamTrack ]);
     }
@@ -101,7 +99,6 @@ export default class InsertableStreamsPipeline {
      * @returns {Promise<void>}
      */
     async stop(): Promise<void> {
-        this._isRunning = false;
         this._processor = null;
 
         // Cancel the reader immediately so any VideoFrames buffered in the processor's
@@ -116,13 +113,10 @@ export default class InsertableStreamsPipeline {
      * Drives the frame processing loop via the readable stream from the track processor.
      *
      * @private
+     * @param {Promise<void>} previousLoop - The loop of the previous run, which can still have a frame in flight.
      * @returns {Promise<void>}
      */
-    async _runLoop(): Promise<void> {
-        if (this._isLoopStarted) {
-            return;
-        }
-
+    async _runLoop(previousLoop: Promise<void>): Promise<void> {
         const processor = this._trackProcessor;
         const generator = this._trackGenerator;
 
@@ -130,8 +124,8 @@ export default class InsertableStreamsPipeline {
             return;
         }
 
-        this._isLoopStarted = true;
-
+        // The pipeline can be stopped, and started again for another track, while this loop awaits.
+        const isRunning = () => this._trackGenerator === generator;
         const reader = processor.readable.getReader();
 
         // Expose the reader so stop() can cancel it immediately, causing the pending
@@ -157,7 +151,10 @@ export default class InsertableStreamsPipeline {
         };
 
         try {
-            while (this._isRunning) {
+            // The processor handles one frame at a time.
+            await previousLoop;
+
+            while (isRunning()) {
                 const { value: frame, done } = await reader.read();
 
                 if (done || !frame) {
@@ -184,7 +181,7 @@ export default class InsertableStreamsPipeline {
 
                 // Stopped while the frame was in flight. A disposed processor returns no result for it, so
                 // writing it would pass the raw camera frame through.
-                if (!this._isRunning) {
+                if (!isRunning()) {
                     frame.close();
                     break;
                 }
@@ -216,12 +213,13 @@ export default class InsertableStreamsPipeline {
             }
         } catch (err) {
             // When stop() cancels the reader, reader.read() rejects — that is expected.
-            if (this._isRunning) {
+            if (isRunning()) {
                 logger.error('[InsertableStreamsPipeline] Loop error', err);
             }
         } finally {
-            this._trackReader = null;
-            this._isLoopStarted = false;
+            if (this._trackReader === reader) {
+                this._trackReader = null;
+            }
 
             // Cancel reader to flush any VideoFrames still buffered in the processor's queue.
             try {
