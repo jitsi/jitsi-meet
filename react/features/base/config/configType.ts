@@ -804,6 +804,11 @@ export interface IConfig {
          */
         backgroundColor?: string;
         initialTimeout?: number;
+        /**
+         * Whether the toolbar can be moved around the screen by the user.
+         * Defaults to true.
+         */
+        movable?: boolean;
         timeout?: number;
     };
     /**

@@ -1073,6 +1073,8 @@ var config = {
     //     autoHideWhileChatIsOpen: false,
     //     // Default background color for the main toolbar. Accepts any valid CSS color.
     //     // backgroundColor: '#ffffff',
+    //     // Whether the toolbar can be moved around the screen. Set to false to disable dragging.
+    //     movable: true,
     // },
 
     // Overrides the buttons displayed in the main toolbar. Depending on the screen size the number of displayed
