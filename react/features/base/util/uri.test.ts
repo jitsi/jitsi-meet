@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { getDecodedURI } from './uri';
+import { parseURLParams } from './parseURLParams';
+import { getDecodedURI, urlObjectToString } from './uri';
 
 describe('getDecodedURI', () => {
     it('strips protocol and decodes valid percent-encoded characters', () => {
@@ -17,3 +18,55 @@ describe('getDecodedURI', () => {
     });
 });
 
+
+describe('urlObjectToString', () => {
+    const jwt = 'header.payload-_.signature';
+
+    it('puts the jwt only in the hash', () => {
+        const url = new URL(urlObjectToString({
+            jwt,
+            roomName: 'room',
+            url: 'https://meet.jit.si/#jitsi_meet_external_api_id=0'
+        }) ?? '');
+
+        expect(url.pathname).toBe('/room');
+        expect(url.search).toBe('');
+        expect(parseURLParams(url).jwt).toBe(jwt);
+        expect(parseURLParams(url).jitsi_meet_external_api_id).toBe(0);
+    });
+
+    it('puts the jwt in the hash when the url has no hash', () => {
+        const url = new URL(urlObjectToString({
+            jwt,
+            room: 'room',
+            serverURL: 'https://meet.jit.si'
+        }) ?? '');
+
+        expect(url.search).toBe('');
+        expect(parseURLParams(url).jwt).toBe(jwt);
+    });
+
+    it('keeps lang and release in the query', () => {
+        const url = new URL(urlObjectToString({
+            configOverwrite: { startWithAudioMuted: true },
+            jwt,
+            lang: 'de',
+            release: 'release-1234',
+            roomName: 'room',
+            url: 'https://meet.jit.si/'
+        }) ?? '');
+
+        expect(url.search).toBe('?lang=de&release=release-1234');
+        expect(parseURLParams(url)).toEqual({
+            'config.startWithAudioMuted': true,
+            jwt
+        });
+    });
+
+    it('adds no jwt when there is none', () => {
+        expect(urlObjectToString({
+            roomName: 'room',
+            url: 'https://meet.jit.si/'
+        })).toBe('https://meet.jit.si/room');
+    });
+});
