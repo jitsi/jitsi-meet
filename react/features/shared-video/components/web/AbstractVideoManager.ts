@@ -160,7 +160,7 @@ class AbstractVideoManager extends PureComponent<IProps> {
      */
     override componentDidMount() {
         if (this.props.follower) {
-            this.syncFollower();
+            this.startFromSharedState();
         } else {
             this.props._dockToolbox(true);
             this.processUpdatedProps();
@@ -243,21 +243,23 @@ class AbstractVideoManager extends PureComponent<IProps> {
     }
 
     /**
-     * Starts a follower player in sync with the meeting's shared state. A
-     * follower must not start playing a video the meeting has paused: doing so
-     * desyncs silently, because a paused video sends no further status updates
-     * and nothing would ever correct it. Everything else (seeking to the shared
-     * position, staying muted) is left to processUpdatedProps.
+     * Starts a player which does not control the shared video (a follower or
+     * the player of any participant but the owner) in sync with the meeting's
+     * shared state. It must not start playing a video the meeting has paused,
+     * e.g. for a participant who joins meanwhile: doing so desyncs silently,
+     * because a paused video sends no further status updates and nothing would
+     * ever correct it. Everything else (seeking to the shared position, the
+     * muted state) is left to processUpdatedProps.
      *
      * Called both on mount and, for players created asynchronously (the YouTube
      * iframe API), once the player is ready; it is safe to run twice.
      *
      * @returns {void}
      */
-    syncFollower() {
+    startFromSharedState() {
         // Not PLAYING vs. PAUSED: a video that was just shared is in the
         // "start" state, which processUpdatedProps does not act on, and a
-        // follower opened at that moment should play.
+        // player opened at that moment should play.
         if (this.props._status !== PLAYBACK_STATUSES.PAUSED) {
             this.play();
         }
