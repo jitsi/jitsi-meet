@@ -23,6 +23,7 @@
 module:set_global();
 
 local formdecode = require "util.http".formdecode;
+local urldecode = require "util.http".urldecode;
 local region_header_name = module:get_option_string('region_header_name', 'x_proxy_region');
 
 -- Percent-encodes a room name like the client does for the room JID (encodeURIComponent with
@@ -58,6 +59,9 @@ function init_session(event)
     if subprotocols then
         token = (','..subprotocols):match(',%s*jwt%.([^,%s]+)') or token;
     end
+
+    -- the client percent-encodes the base64 padding, because "=" is not allowed in a subprotocol
+    token = urldecode(token);
 
     if query ~= nil then
         local params = formdecode(query);

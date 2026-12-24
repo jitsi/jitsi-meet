@@ -1,7 +1,7 @@
 import assert from 'assert';
 import http from 'http';
 
-import { mintAsapToken, mintToken } from './helpers/jwt.js';
+import { mintAsapToken, mintPaddedToken, mintToken } from './helpers/jwt.js';
 import { prosodyShell } from './helpers/prosody_shell.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
@@ -93,6 +93,17 @@ describe('mod_auth_token (HS256 shared secret)', () => {
 
         assert.equal(info.auth_token, token);
         assert.equal(info.jitsi_meet_room, 'subprotocolroom');
+    });
+
+    it('decodes a percent-encoded token in the WebSocket subprotocol', async () => {
+        const token = mintPaddedToken({ room: '*' });
+        const c = await createXmppClient({ domain: 'hs256.localhost',
+            subprotocols: [ `jwt.${token.replace(/=/g, '%3D')}` ] });
+
+        clients.push(c);
+        const info = await getSessionInfo(c.jid);
+
+        assert.equal(info.auth_token, token);
     });
 
     it('rejects connection with wrong secret in the WebSocket subprotocol', async () => {
