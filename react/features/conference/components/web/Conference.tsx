@@ -1,7 +1,7 @@
 import { throttle } from 'lodash-es';
-import React, { useCallback, useState } from 'react';
+import React from 'react';
 import { WithTranslation } from 'react-i18next';
-import { connect as reactReduxConnect, useDispatch, useSelector, useStore } from 'react-redux';
+import { connect as reactReduxConnect } from 'react-redux';
 
 // @ts-expect-error
 import VideoLayout from '../../../../../modules/UI/videolayout/VideoLayout';
@@ -12,12 +12,8 @@ import { isMobileBrowser } from '../../../base/environment/utils.web';
 import { translate } from '../../../base/i18n/functions';
 import AudioTracksContainer from '../../../base/media/components/web/AudioTracksContainer';
 import { setColorAlpha } from '../../../base/util/helpers';
-import { openChatTab } from '../../../chat/actions.web';
 import Chat from '../../../chat/components/web/Chat';
-import { ChatTabs } from '../../../chat/constants';
 import CustomPanel from '../../../custom-panel/components/web/CustomPanel';
-import { isFileDrag, isFileUploadingEnabled, processFiles } from '../../../file-sharing/functions.any';
-import { refuseLinkDrop } from '../../../file-sharing/functions.web';
 import MainFilmstrip from '../../../filmstrip/components/web/MainFilmstrip';
 import ScreenshareFilmstrip from '../../../filmstrip/components/web/ScreenshareFilmstrip';
 import StageFilmstrip from '../../../filmstrip/components/web/StageFilmstrip';
@@ -48,6 +44,7 @@ import {
     abstractMapStateToProps
 } from '../AbstractConference';
 
+import ConferenceDragZone from './ConferenceDragZone';
 import ConferenceInfo from './ConferenceInfo';
 import { default as Notice } from './Notice';
 
@@ -490,84 +487,9 @@ function _mapStateToProps(state: IReduxState) {
     };
 }
 
-export default reactReduxConnect(_mapStateToProps)(translate(props => {
-    const dispatch = useDispatch();
-    const store = useStore();
-
-    const [ isDragging, setIsDragging ] = useState(false);
-
-    const isFileUploadEnabled = useSelector(isFileUploadingEnabled);
-    const isOnPrejoin = useSelector(isPrejoinPageVisible);
-
-    // Text or a link dragged over the meeting is not an upload, so it does not open the Files tab. It can still be
-    // dropped into the chat input, but a link dropped elsewhere is refused.
-    const handleDragEnter = useCallback((e: React.DragEvent) => {
-        if (!isFileDrag(e.dataTransfer)) {
-            return;
-        }
-
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(true);
-    }, []);
-
-    const handleDragLeave = useCallback((e: React.DragEvent) => {
-        if (!isFileDrag(e.dataTransfer)) {
-            return;
-        }
-
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-    }, []);
-
-    const handleDragOver = useCallback((e: React.DragEvent) => {
-        if (!isFileDrag(e.dataTransfer)) {
-            refuseLinkDrop(e);
-
-            return;
-        }
-
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (!isFileUploadEnabled || isOnPrejoin) {
-            return;
-        }
-
-        // Open Files directly. Focusing Chat first would mark every unread chat message as read.
-        if (isDragging) {
-            dispatch(openChatTab(ChatTabs.FILE_SHARING));
-        }
-    }, [ dispatch, isDragging, isFileUploadEnabled, isOnPrejoin ]);
-
-    const handleDrop = useCallback((e: React.DragEvent) => {
-        if (!isFileDrag(e.dataTransfer)) {
-            return;
-        }
-
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-
-        if (!isFileUploadEnabled) {
-            return;
-        }
-
-        if (e.dataTransfer.files?.length > 0) {
-            processFiles(e.dataTransfer.files, store);
-        }
-    }, [ isFileUploadEnabled, processFiles ]);
-
-    return (
-        <div
-            data-testid = 'conference-drag-zone'
-            onDragEnter = { handleDragEnter }
-            onDragLeave = { handleDragLeave }
-            onDragOver = { handleDragOver }
-            onDrop = { handleDrop }>
-            {/* @ts-ignore */}
-            <Conference { ...props } />
-        </div>
-    );
-}));
+export default reactReduxConnect(_mapStateToProps)(translate(props => (
+    <ConferenceDragZone>
+        {/* @ts-ignore */}
+        <Conference { ...props } />
+    </ConferenceDragZone>
+)));
