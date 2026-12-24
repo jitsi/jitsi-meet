@@ -41,9 +41,10 @@ export function addLinkToCalendarEntry(
                     throw new CalendarEventNotFoundError();
                 }
 
+                const existingText = Platform.OS === 'ios' ? event.notes : event.description;
                 const updateText
-                    = event.description
-                        ? `${event.description}\n\n${shareInfoText}`
+                    = existingText
+                        ? `${existingText}\n\n${shareInfoText}`
                         : shareInfoText;
                 const updateObject = {
                     id: event.id,
