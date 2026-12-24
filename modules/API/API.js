@@ -131,14 +131,12 @@ import {
     showPiP
 } from '../../react/features/pip/actions';
 import {
-    setStartRecordingIntent,
-    setStopRecordingIntent,
     startLocalVideoRecording,
+    startRecording,
     stopLocalVideoRecording,
-    updateRecordingMetadata
+    stopRecording
 } from '../../react/features/recording/actions.any';
 import { grantRecordingConsent, grantRecordingConsentAndUnmute } from '../../react/features/recording/actions.web';
-import { RECORDING_TYPES } from '../../react/features/recording/constants';
 import { getActiveSession, supportsLocalRecording } from '../../react/features/recording/functions';
 import { startAudioScreenShareFlow, startScreenShareFlow } from '../../react/features/screen-share/actions';
 import { isScreenAudioSupported, isScreenVideoShared } from '../../react/features/screen-share/functions';
@@ -887,6 +885,7 @@ function initCommands() {
          * For local recording, recording `mode` should be `local` and optionally `onlySelf` could be passed on.
          * No other params should be passed.
          *
+         * @param { Object } arg - The recording options.
          * @param { string } arg.mode - Recording mode, either `local`, `file` or `stream`.
          * @param { string } arg.dropboxToken - Dropbox oauth2 token.
          * @param { boolean } arg.onlySelf - Whether to only record the local streams.
@@ -900,40 +899,24 @@ function initCommands() {
          * @param { boolean } arg.transcription - Whether a transcription should be started or not.
          * @returns {void}
          */
-        'start-recording': ({
-            mode,
-            dropboxToken,
-            onlySelf,
-            shouldShare,
-            rtmpStreamKey,
-            rtmpBroadcastID,
-            youtubeStreamKey,
-            youtubeBroadcastID,
-            extraMetadata = {},
-            transcription
-        }) => {
-            const state = APP.store.getState();
-            const conference = getCurrentConference(state);
-
-            if (!conference) {
-                logger.error('Conference is not defined');
-
-                return;
-            }
-
-            if (dropboxToken && !isDropboxEnabled(state)) {
-                logger.error('Failed starting recording: dropbox is not enabled on this deployment');
-
-                return;
-            }
-
-            if (mode === JitsiRecordingConstants.mode.STREAM && !(youtubeStreamKey || rtmpStreamKey)) {
-                logger.error('Failed starting recording: missing youtube or RTMP stream key');
-
-                return;
-            }
+        'start-recording': arg => {
+            const { mode, dropboxToken, onlySelf } = arg;
 
             if (mode === 'local') {
+                const state = APP.store.getState();
+
+                if (!getCurrentConference(state)) {
+                    logger.error('Conference is not defined');
+
+                    return;
+                }
+
+                if (dropboxToken && !isDropboxEnabled(state)) {
+                    logger.error('Failed starting recording: dropbox is not enabled on this deployment');
+
+                    return;
+                }
+
                 const { localRecording } = state['features/base/config'];
 
                 if (!localRecording?.disable && supportsLocalRecording()) {
@@ -945,83 +928,11 @@ function initCommands() {
                 return;
             }
 
-            let recordingConfig;
-
-            if (mode === JitsiRecordingConstants.mode.FILE) {
-                const { recordingService } = state['features/base/config'];
-
-                if (!recordingService.enabled && !dropboxToken) {
-                    logger.error('Failed starting recording: the recording service is not enabled');
-
-                    return;
+            APP.store.dispatch(startRecording(arg, () => {
+                if (isScreenshotCaptureEnabled(APP.store.getState(), true, false)) {
+                    APP.store.dispatch(toggleScreenshotCaptureSummary(true));
                 }
-                if (dropboxToken) {
-                    recordingConfig = {
-                        mode: JitsiRecordingConstants.mode.FILE,
-                        appData: JSON.stringify({
-                            'file_recording_metadata': {
-                                ...extraMetadata,
-                                'upload_credentials': {
-                                    'service_name': RECORDING_TYPES.DROPBOX,
-                                    'token': dropboxToken
-                                }
-                            }
-                        })
-                    };
-                } else {
-                    recordingConfig = {
-                        mode: JitsiRecordingConstants.mode.FILE,
-                        appData: JSON.stringify({
-                            'file_recording_metadata': {
-                                ...extraMetadata,
-                                'share': shouldShare
-                            }
-                        })
-                    };
-                }
-            } else if (mode === JitsiRecordingConstants.mode.STREAM) {
-                recordingConfig = {
-                    broadcastId: youtubeBroadcastID || rtmpBroadcastID,
-                    mode: JitsiRecordingConstants.mode.STREAM,
-                    streamId: youtubeStreamKey || rtmpStreamKey
-                };
-            }
-
-            if (isScreenshotCaptureEnabled(state, true, false)) {
-                APP.store.dispatch(toggleScreenshotCaptureSummary(true));
-            }
-
-            const wantsRecording = mode === JitsiRecordingConstants.mode.FILE;
-            const recordingRequested = wantsRecording
-                || Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
-            const wantsTranscription = Boolean(transcription);
-
-            // Seed startRecordingIntent so maybeNotifyRecordingStart can coordinate
-            // the start sound/notification once recording (and transcription, if
-            // requested) resolve. Without this, notifyRecordingLinkAvailable is
-            // never emitted for iFrame-initiated recordings.
-            if (wantsRecording || wantsTranscription) {
-                APP.store.dispatch(setStartRecordingIntent({
-                    recording: wantsRecording,
-                    transcription: wantsTranscription
-                }));
-            }
-
-            // Start audio / video recording, if requested.
-            if (typeof recordingConfig !== 'undefined') {
-                conference.startRecording(recordingConfig);
-            }
-
-            // Update room metadata so remote participants see the combined
-            // recording/transcription intent. When transcription is requested,
-            // setRequestingSubtitles routes through the subtitles middleware
-            // which writes both metadata fields atomically; otherwise we write
-            // the recording-only metadata directly, mirroring the start dialog.
-            if (wantsTranscription) {
-                APP.store.dispatch(setRequestingSubtitles(true, false, null, true, recordingRequested));
-            } else if (wantsRecording) {
-                APP.store.dispatch(updateRecordingMetadata({ isRecordingRequested: true }));
-            }
+            }));
         },
 
         /**
@@ -1032,16 +943,13 @@ function initCommands() {
          * @returns {void}
          */
         'stop-recording': (mode, transcription) => {
-            const state = APP.store.getState();
-            const conference = getCurrentConference(state);
-
-            if (!conference) {
-                logger.error('Conference is not defined');
-
-                return;
-            }
-
             if (mode === 'local') {
+                if (!getCurrentConference(APP.store.getState())) {
+                    logger.error('Conference is not defined');
+
+                    return;
+                }
+
                 if (transcription) {
                     APP.store.dispatch(setRequestingSubtitles(false, false, null, true));
                 }
@@ -1050,41 +958,8 @@ function initCommands() {
                 return;
             }
 
-            if (![ JitsiRecordingConstants.mode.FILE, JitsiRecordingConstants.mode.STREAM ].includes(mode)) {
-                logger.error('Invalid recording mode provided!');
-
-                return;
-            }
-
-            const activeSession = getActiveSession(state, mode);
-            const wantsStopRecording = mode === JitsiRecordingConstants.mode.FILE && Boolean(activeSession);
-            const wantsStopTranscription = Boolean(transcription);
-
-            // Seed stopRecordingIntent so maybeNotifyRecordingStop can coordinate
-            // the off sound/notification across recording and transcription stops.
-            if (wantsStopRecording || wantsStopTranscription) {
-                APP.store.dispatch(setStopRecordingIntent({
-                    recording: wantsStopRecording,
-                    transcription: wantsStopTranscription
-                }));
-            }
-
-            const recordingKeepsRunning = wantsStopTranscription && !wantsStopRecording
-                && Boolean(getActiveSession(state, JitsiRecordingConstants.mode.FILE));
-
-            if (wantsStopTranscription) {
-                APP.store.dispatch(setRequestingSubtitles(false, false, null, true, false, recordingKeepsRunning));
-            }
-
-            if (wantsStopRecording || recordingKeepsRunning) {
-                APP.store.dispatch(updateRecordingMetadata({
-                    ...wantsStopRecording && { isRecordingRequested: false },
-                    ...wantsStopTranscription && { isTranscribingEnabled: false }
-                }));
-            }
-
-            APP.store.dispatch(toggleScreenshotCaptureSummary(false));
-            conference.stopRecording(activeSession?.id);
+            APP.store.dispatch(stopRecording(mode, transcription,
+                () => APP.store.dispatch(toggleScreenshotCaptureSummary(false))));
         },
         'initiate-private-chat': participantId => {
             const state = APP.store.getState();
