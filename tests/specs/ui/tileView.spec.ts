@@ -55,4 +55,11 @@ describe('Tile view', () => {
         });
         await p1.driver.$(FILMSTRIP_VIEW_LOCAL_VIDEO_CSS_SELECTOR).waitForDisplayed({ timeout: 3000 });
     });
+    it('toggle tile view with w shortcut', async () => {
+        await p1.pressShortcut('w');
+        await p1.waitForTileViewDisplayed();
+
+        await p1.pressShortcut('w');
+        await p1.waitForTileViewDisplayed(true);
+    });
 });

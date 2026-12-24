@@ -1275,6 +1275,17 @@ export class Participant {
     }
 
     /**
+     * Presses a keyboard shortcut key after focusing the page body.
+     *
+     * @param {string} key - The shortcut key to press.
+     * @returns {Promise<void>}
+     */
+    async pressShortcut(key: string): Promise<void> {
+        await this.driver.$('body').click();
+        await this.driver.keys([ key ]);
+    }
+
+    /**
      * Gets avatar SRC attribute for the one displayed on local video thumbnail.
      */
     async getLocalVideoAvatar() {

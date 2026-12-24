@@ -1,5 +1,5 @@
 import { setTestProperties } from '../../helpers/TestProperties';
-import { ensureOneParticipant } from '../../helpers/participants';
+import { ensureOneParticipant, hangupAllParticipants } from '../../helpers/participants';
 import { CANCEL_BUTTON, CLOSE_BUTTON, OK_BUTTON } from '../../pageobjects/BaseDialog';
 
 setTestProperties(__filename, {
@@ -36,5 +36,38 @@ describe('Settings dialog focus order', () => {
         expect(order.slice(-3).map(stop => stop.name)).toEqual([ CANCEL_BUTTON, OK_BUTTON, CLOSE_BUTTON ]);
 
         await settings.clickCloseButton();
+    });
+
+    it('opens and closes the shortcuts tab with ? shortcut', async () => {
+        const { p1 } = ctx;
+
+        await p1.driver.$('.settings-pane').waitForExist({ reverse: true });
+        await p1.pressShortcut('?');
+
+        const settings = p1.getSettingsDialog();
+
+        await settings.waitForDisplay();
+        expect(await settings.getShortcutKeyLabels()).toContain('M');
+        await settings.clickCloseButton();
+        await p1.driver.$('[role="dialog"]').waitForDisplayed({
+            reverse: true,
+            timeout: 3000
+        });
+    });
+
+    it('ignores shortcuts when disableShortcuts is true', async () => {
+        await hangupAllParticipants();
+        await ensureOneParticipant({
+            configOverwrite: {
+                disableShortcuts: true
+            }
+        });
+
+        const { p1 } = ctx;
+
+        expect(await p1.execute(() => APP.store.getState()['features/keyboard-shortcuts'].enabled)).toBe(false);
+
+        await p1.pressShortcut('?');
+        expect(await p1.driver.$('[role="dialog"]').isExisting()).toBe(false);
     });
 });

@@ -14,6 +14,17 @@ describe('Stop video', () => {
 
     it('start video and check', () => unmuteVideoAndCheckMedia(ctx.p1, ctx.p2));
 
+    it('stop and start video with v shortcut', async () => {
+        const { p1, p2 } = ctx;
+
+        await p1.pressShortcut('v');
+        await p2.getParticipantsPane().assertVideoMuteIconIsDisplayed(p1);
+
+        await p1.pressShortcut('v');
+        await p2.getParticipantsPane().assertVideoMuteIconIsDisplayed(p1, true);
+        await p2.waitForRemoteVideoDecoding(await p1.getEndpointId());
+    });
+
     it('start video and check stream', async () => {
         await muteVideoAndCheck(ctx.p1, ctx.p2);
 
