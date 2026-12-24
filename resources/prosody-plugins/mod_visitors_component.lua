@@ -425,21 +425,20 @@ local function stanza_handler(event)
     return processed;
 end
 
+-- Sends the answer of a moderator to the visitor that requested promotion
+-- @param room the main room
+-- @param id the jid of the visitor on the vnode
+-- @param approved boolean, whether the moderator accepted the request
 local function process_promotion_response(room, id, approved)
-    if not approved then
-        module:log('debug', 'promotion not approved %s, %s', room.jid, id);
-        return;
-    end
-
     if DEBUG then
         module:log('debug', 'Processing promotion response for room %s, id %s, approved %s',
-            room.jid, id, approved);
+            room.jid, id, tostring(approved));
     end
 
     -- lets reply to participant that requested promotion
     local req_from = visitors_promotion_requests[room.jid][id].from;
     local req_jid = id;
-    local username = allow_promoted_visitor(room, req_from, req_jid);
+    local username = approved and allow_promoted_visitor(room, req_from, req_jid) or nil;
 
     local focus_occupant = get_focus_occupant(room);
     local focus_jid = focus_occupant and focus_occupant.bare_jid or nil;
@@ -459,7 +458,7 @@ local function process_promotion_response(room, id, approved)
             xmlns='jitsi:visitors',
             jid = req_jid,
             username = username,
-            allow = approved }):up());
+            allow = approved and 'true' or 'false' }):up());
 end
 
 -- if room metadata does not have visitors.live set to `true` and there are no occupants in the meeting
@@ -707,11 +706,11 @@ process_host_module(muc_domain_prefix..'.'..muc_domain_base, function(host_modul
             end
         else
             if data.id then
-                process_promotion_response(room, data.id, data.approved and 'true' or 'false');
+                process_promotion_response(room, data.id, data.approved == true);
             else
                 -- we are in the case with admit all, we need to read data.ids
                 for _,value in pairs(data.ids) do
-                    process_promotion_response(room, value, data.approved and 'true' or 'false');
+                    process_promotion_response(room, value, data.approved == true);
                 end
             end
         end
