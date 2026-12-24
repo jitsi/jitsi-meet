@@ -235,6 +235,39 @@ describe('Conference Reducer Unit Tests', () => {
         expect(leftState.password).toBeUndefined();
     });
 
+    it('resets dataChannelOpen when the current conference is left', () => {
+        const mockConference = { id: 'conf-123' } as unknown as IJitsiConference;
+        const initialState = {
+            dataChannelOpen: true,
+            leaving: mockConference
+        } as Partial<IConferenceState> as IConferenceState;
+
+        const leftState = reducer(initialState, {
+            conference: mockConference,
+            type: CONFERENCE_LEFT
+        });
+
+        expect(leftState.dataChannelOpen).toBeUndefined();
+    });
+
+    it('keeps dataChannelOpen when an old conference is left after a new one was joined', () => {
+        const oldConference = { id: 'old' } as unknown as IJitsiConference;
+        const newConference = { id: 'new' } as unknown as IJitsiConference;
+        const initialState = {
+            conference: newConference,
+            dataChannelOpen: true,
+            leaving: oldConference
+        } as Partial<IConferenceState> as IConferenceState;
+
+        const leftState = reducer(initialState, {
+            conference: oldConference,
+            type: CONFERENCE_LEFT
+        });
+
+        expect(leftState.conference).toBe(newConference);
+        expect(leftState.dataChannelOpen).toBe(true);
+    });
+
     describe('CONFERENCE_FAILED', () => {
         const mockConference = { id: 'conf-123' } as unknown as IJitsiConference;
 

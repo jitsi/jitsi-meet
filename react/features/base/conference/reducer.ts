@@ -161,6 +161,7 @@ export interface IJitsiConference {
     getLocalParticipantProperty: Function;
     getLocalTracks: Function;
     getMediaConnectivity: Function;
+    getMediaSessions: () => { isP2P: boolean; }[];
     getMeetingUniqueId: Function;
     getMetadataHandler: Function;
     getName: Function;
@@ -603,6 +604,10 @@ function _conferenceLeftOrWillLeave(state: IConferenceState, { conference, type 
                 break;
             }
         }
+    }
+
+    if (type === CONFERENCE_LEFT && !nextState.conference && !nextState.joining) {
+        nextState.dataChannelOpen = undefined;
     }
 
     if (type === CONFERENCE_WILL_LEAVE) {
