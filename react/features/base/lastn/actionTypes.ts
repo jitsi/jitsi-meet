@@ -3,7 +3,8 @@
  *
  * {
  *     type: SET_LAST_N,
- *     lastN: number
- * }
+ *     lastN: number,
+ *     userSelected: boolean
+ * }.
  */
 export const SET_LAST_N = 'SET_LAST_N';
