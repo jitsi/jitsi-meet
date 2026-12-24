@@ -152,18 +152,18 @@ ReducerRegistry.register<ILobbyState>('features/lobby', (state = DEFAULT_STATE, 
  * @returns {Object}
  */
 function _knockingParticipantArrivedOrUpdated(participant: IKnockingParticipant, state: ILobbyState) {
-    let existingParticipant = state.knockingParticipants.find(p => p.id === participant.id);
+    const { knockingParticipants } = state;
+    const isUpdate = knockingParticipants.some(p => p.id === participant.id);
 
-    existingParticipant = {
-        ...existingParticipant,
-        ...participant
-    };
-
+    // An update (e.g. the email or the loaded avatar) keeps the participant's place, so the list does not change under
+    // the moderator's pointer.
     return {
         ...state,
-        knockingParticipants: [
-            ...state.knockingParticipants.filter(p => p.id !== participant.id),
-            existingParticipant
-        ]
+        knockingParticipants: isUpdate
+            ? knockingParticipants.map(p => p.id === participant.id ? {
+                ...p,
+                ...participant
+            } : p)
+            : [ ...knockingParticipants, participant ]
     };
 }
