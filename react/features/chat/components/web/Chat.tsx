@@ -9,6 +9,7 @@ import { IconInfo, IconMessage, IconShareDoc, IconSubtitles } from '../../../bas
 import { getLocalParticipant, getRemoteParticipants, isPrivateChatEnabledSelf } from '../../../base/participants/functions';
 import Select from '../../../base/ui/components/web/Select';
 import Tabs from '../../../base/ui/components/web/Tabs';
+import { isComposingKeyEvent } from '../../../base/ui/functions.web';
 import usePanelResize from '../../../base/ui/hooks/usePanelResize.web';
 import { arePollsDisabled } from '../../../conference/functions.any';
 import FileSharing from '../../../file-sharing/components/web/FileSharing';
@@ -381,6 +382,10 @@ const Chat = ({
      * @returns {void}
      */
     const onEscClick = useCallback((event: React.KeyboardEvent) => {
+        if (isComposingKeyEvent(event)) {
+            return;
+        }
+
         if (event.key === 'Escape' && _isOpen) {
             event.preventDefault();
             event.stopPropagation();

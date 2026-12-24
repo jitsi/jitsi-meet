@@ -12,7 +12,7 @@ import {
     IconSearch
 } from '../../../base/icons/svg';
 import Input from '../../../base/ui/components/web/Input';
-import { onActivationKey } from '../../../base/ui/functions.web';
+import { isComposingKeyEvent, onActivationKey } from '../../../base/ui/functions.web';
 import { isFileSharingEnabled } from '../../../file-sharing/functions.any';
 import {
     clearChatSearch,
@@ -192,6 +192,10 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
     }, [ dispatch, hasMatches, matchIndex, matches.length ]);
 
     const onSearchKeyDown = useCallback((e: React.KeyboardEvent) => {
+        if (isComposingKeyEvent(e)) {
+            return;
+        }
+
         if (e.key === 'Enter' && (e.target as HTMLElement).id === 'chat-search-input') {
             e.preventDefault();
             e.shiftKey ? onPrev() : onNext();

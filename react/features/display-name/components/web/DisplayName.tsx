@@ -10,6 +10,7 @@ import {
 } from '../../../base/participants/functions';
 import { updateSettings } from '../../../base/settings/actions';
 import Tooltip from '../../../base/tooltip/components/Tooltip';
+import { isComposingKeyEvent } from '../../../base/ui/functions.web';
 import { getIndicatorsTooltipPosition } from '../../../filmstrip/functions.web';
 import { appendSuffix } from '../../functions';
 
@@ -151,7 +152,7 @@ const DisplayName = ({
     }, [ editDisplayNameValue, nameInputRef ]);
 
     const onKeyDown = useCallback((e: React.KeyboardEvent) => {
-        if (e.repeat) {
+        if (e.repeat || isComposingKeyEvent(e)) {
             return;
         }
 

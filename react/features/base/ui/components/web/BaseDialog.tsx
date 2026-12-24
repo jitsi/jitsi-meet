@@ -5,7 +5,7 @@ import { keyframes } from 'tss-react';
 import { makeStyles } from 'tss-react/mui';
 
 import { getPopoverTrigger } from '../../../popover/functions.web';
-import { isElementInTheViewport } from '../../functions.web';
+import { isComposingKeyEvent, isElementInTheViewport } from '../../functions.web';
 
 import { DialogTransitionContext } from './DialogTransition';
 
@@ -193,6 +193,10 @@ const BaseDialog = ({
     }, [ disableBackdropClose, onClose ]);
 
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
+        if (isComposingKeyEvent(e)) {
+            return;
+        }
+
         if (e.key === 'Escape' && !disableEscape) {
             onClose?.();
         }

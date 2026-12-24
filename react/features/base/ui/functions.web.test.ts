@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 
-import { operatesWithEnterKey } from './functions.web';
+import { isComposingKeyEvent, operatesWithEnterKey } from './functions.web';
 
 const element = (html: string) => {
     const host = document.createElement('div');
@@ -10,6 +10,16 @@ const element = (html: string) => {
 
     return host.firstElementChild as Element;
 };
+
+describe('isComposingKeyEvent', () => {
+    it.each([
+        [ { isComposing: true }, true ],
+        [ { keyCode: 229 }, true ],
+        [ { keyCode: 13 }, false ]
+    ])('checks a native event with %o', (init, expected) => {
+        expect(isComposingKeyEvent(new KeyboardEvent('keydown', { ...init, key: 'Enter' }))).toBe(expected);
+    });
+});
 
 describe('operatesWithEnterKey', () => {
     it('reports the elements that act on Enter themselves', () => {
