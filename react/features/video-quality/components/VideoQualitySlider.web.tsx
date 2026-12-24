@@ -358,7 +358,7 @@ class VideoQualitySlider extends Component<IProps> {
         const lastN = getLastNForQualityLevel(qualityLevel, _channelLastN);
 
         // Set the lastN for the conference.
-        this.props.dispatch(setLastN(lastN));
+        this.props.dispatch(setLastN(lastN, /* userSelected */ true));
     }
 }
 
