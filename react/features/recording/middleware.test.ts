@@ -578,6 +578,12 @@ describe('Recording Middleware Unit Tests', () => {
             it('withdraws a failed recording request after Jibri joined', () => {
                 const { listener } = setup({ recording: true, recordingStarted: true, transcription: true });
 
+                vi.mocked(getActiveSession).mockReturnValue({
+                    error: 'service-unavailable' as unknown as Error,
+                    id: 's1',
+                    mode: 'file',
+                    status: 'on'
+                });
                 listener?.(failedSession('service-unavailable', 'file', 's1'));
 
                 expect(setStartRecordingIntent).toHaveBeenCalledWith({
@@ -587,6 +593,17 @@ describe('Recording Middleware Unit Tests', () => {
                     transcription: true
                 });
                 expect(updateRecordingMetadata).toHaveBeenCalledWith({ isRecordingRequested: false });
+            });
+
+            it('preserves the active recording request when another start is rate limited', () => {
+                const { listener, updateRecordingRequest } = setup({ recording: true, transcription: false });
+
+                vi.mocked(getActiveSession).mockReturnValue({ id: 's1', mode: 'file', status: 'on' });
+                updateRecordingRequest(true);
+
+                listener?.(failedSession('policy-violation'));
+
+                expect(updateRecordingMetadata).not.toHaveBeenCalled();
             });
 
             it('withdraws a request rejected without a session id without announcing a stop', () => {

@@ -808,8 +808,9 @@ function _showRecordingErrorNotification(session: any, dispatch: IStore['dispatc
         const requestedLocally = intent?.recording
             ? !intent.remote
             : localParticipantId && getResourceId(session.getInitiator()) === localParticipantId;
+        const activeSession = getActiveSession(state, JitsiRecordingConstants.mode.FILE);
 
-        if (requestedLocally) {
+        if (requestedLocally && !(activeSession && !activeSession.error)) {
             const { conference } = state['features/base/conference'];
             const { stopRecordingIntent } = state['features/recording'];
             const { _hasError, _requestingSubtitles } = state['features/subtitles'];
