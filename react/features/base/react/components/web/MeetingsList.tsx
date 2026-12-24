@@ -186,20 +186,24 @@ class MeetingsList extends Component<IProps> {
     }
 
     /**
-     * Returns a function that is used on the onDelete keypress callback.
+     * Returns a function that is used on the onDelete keydown callback.
      *
      * @param {Object} item - The item to be deleted.
      * @private
      * @returns {Function}
      */
-    _onDeleteKeyPress(item: Object) {
+    _onDeleteKeyDown(item: Object) {
         const { onItemDelete } = this.props;
 
         return (e: React.KeyboardEvent) => {
             if (onItemDelete && (e.key === ' ' || e.key === 'Enter')) {
                 e.preventDefault();
                 e.stopPropagation();
-                onItemDelete(item);
+
+                // Focus moves on to the next meeting after a delete, so a held key would delete that one too.
+                if (!e.repeat) {
+                    onItemDelete(item);
+                }
             }
         };
     }
@@ -268,7 +272,7 @@ class MeetingsList extends Component<IProps> {
                         ariaLabel = { t('welcomepage.recentListDelete') }
                         className = 'delete-meeting'
                         onClick = { this._onDelete(meeting) }
-                        onKeyPress = { this._onDeleteKeyPress(meeting) }
+                        onKeyDown = { this._onDeleteKeyDown(meeting) }
                         role = 'button'
                         src = { IconTrash }
                         tabIndex = { 0 } />}

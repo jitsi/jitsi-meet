@@ -169,4 +169,51 @@ describe('MeetingsList', () => {
         });
         expect(onPress).not.toHaveBeenCalled();
     });
+
+    it.each([ [ 'Enter', 13 ], [ ' ', 32 ] ])('deletes one meeting per press of "%s", even when it is held', (key, keyCode) => {
+        let meetings = [ 'one', 'two', 'three' ].map(title => {
+            return { ...meeting, title };
+        });
+        const onPress = vi.fn();
+        const deleted: string[] = [];
+        const onItemDelete = vi.fn((item: any) => {
+            deleted.push(item.title);
+            meetings = meetings.filter(m => m !== item);
+        });
+        const render = () => renderList(
+            <MeetingsList
+                disabled = { false }
+                listEmptyComponent = { <div /> }
+                meetings = { meetings }
+                onItemDelete = { onItemDelete }
+                onPress = { onPress } />
+        );
+
+        // Like browsers, sends keypress to the focused element only if keydown was not prevented.
+        const press = (repeat: boolean) => {
+            const init = { bubbles: true, cancelable: true, key, keyCode, repeat };
+            const target = document.activeElement as HTMLElement;
+
+            act(() => {
+                if (target.dispatchEvent(new KeyboardEvent('keydown', init))) {
+                    const keyPress = new KeyboardEvent('keypress', init);
+
+                    // React ignores a keypress without a character code.
+                    Object.defineProperty(keyPress, 'charCode', { value: keyCode });
+                    target.dispatchEvent(keyPress);
+                }
+            });
+            render();
+        };
+
+        (render().querySelector('.delete-meeting') as HTMLElement).focus();
+
+        press(false);
+        press(true);
+        press(true);
+        expect(deleted).toEqual([ 'one' ]);
+
+        press(false);
+        expect(deleted).toEqual([ 'one', 'two' ]);
+    });
 });
