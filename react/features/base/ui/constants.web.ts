@@ -130,6 +130,10 @@ export const commonStyles = (theme: Theme) => {
         },
 
         '.prejoin-dialog': {
+            '.prejoin-dialog-content': {
+                overflowY: 'auto' as const
+            },
+
             '.prejoin-dialog-label': {
                 fontSize: '1rem',
                 lineHeight: '1.5rem'

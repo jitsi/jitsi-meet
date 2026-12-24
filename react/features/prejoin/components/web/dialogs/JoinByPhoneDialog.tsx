@@ -222,7 +222,9 @@ class JoinByPhoneDialog extends PureComponent<IProps, State> {
                 disableBackdropClose = { true }
                 onClose = { onClose }
                 titleKey = { titleKey }>
-                <div ref = { this._contentRef }>
+                <div
+                    className = 'prejoin-dialog-content'
+                    ref = { this._contentRef }>
                     {showDialOut && (
                         <DialOutDialog
                             onClose = { onClose }

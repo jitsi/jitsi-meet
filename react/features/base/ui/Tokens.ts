@@ -154,7 +154,6 @@ export const colorMap = {
     // Pre-meeting/Prejoin
     preMeetingBackground: 'surface02',  // Pre-meeting screen container background
     preMeetingPreview: 'ui01',          // Video preview in pre-meeting
-    prejoinDialogBackground: 'uiBackground', // Prejoin dialog background
     prejoinPreviewBackground: 'uiBackground', // Prejoin video preview background (#040404)
     prejoinDialogDelimiter: 'ui03',     // Prejoin dialog delimiter line
     prejoinDialogDelimiterText: 'text01', // Prejoin dialog delimiter text
