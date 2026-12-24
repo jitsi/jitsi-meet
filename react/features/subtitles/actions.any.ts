@@ -5,6 +5,7 @@ import {
     REMOVE_TRANSCRIPT_MESSAGE,
     SET_REQUESTING_SUBTITLES,
     SET_SUBTITLES_ERROR,
+    SET_TRANSCRIPTION_START_PENDING,
     STORE_SUBTITLE,
     TOGGLE_REQUESTING_SUBTITLES,
     UPDATE_TRANSCRIPT_MESSAGE
@@ -146,5 +147,21 @@ export function setSubtitlesError(hasError: boolean) {
     return {
         type: SET_SUBTITLES_ERROR,
         hasError
+    };
+}
+
+/**
+ * Signals whether a transcriber invited by the local participant is still expected to join.
+ *
+ * @param {boolean} pending - Whether the start is pending.
+ * @returns {{
+ *    type: SET_TRANSCRIPTION_START_PENDING,
+ *    pending: boolean
+ * }}
+ */
+export function setTranscriptionStartPending(pending: boolean) {
+    return {
+        type: SET_TRANSCRIPTION_START_PENDING,
+        pending
     };
 }

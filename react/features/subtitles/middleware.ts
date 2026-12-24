@@ -15,7 +15,7 @@ import { NOTIFICATION_TIMEOUT_TYPE } from '../notifications/constants';
 import { RECORDING_METADATA_ID } from '../recording/constants';
 import { isFileRecordingRequested } from '../recording/functions';
 import { maybeNotifyRecordingStart } from '../recording/middleware';
-import { TRANSCRIBER_JOINED } from '../transcribing/actionTypes';
+import { TRANSCRIBER_JOINED, TRANSCRIBER_LEFT } from '../transcribing/actionTypes';
 
 import {
     SET_REQUESTING_SUBTITLES,
@@ -26,6 +26,7 @@ import {
     removeTranscriptMessage,
     setRequestingSubtitles,
     setSubtitlesError,
+    setTranscriptionStartPending,
     storeSubtitle,
     updateTranscriptMessage
 } from './actions.any';
@@ -75,6 +76,35 @@ const REMOVE_AFTER_MS = 3000;
 const STABLE_TRANSCRIPTION_FACTOR = 0.85;
 
 /**
+ * How long to wait for the transcriber to join after inviting it. Jicofo tries up to 3 jigasi instances and waits 15
+ * seconds for each by default, so it can take 45 seconds to report a failure. The rest is for the transcriber to join.
+ */
+const TRANSCRIPTION_START_TIMEOUT_MS = 60000;
+
+/**
+ * An invite sent to the transcriber which has neither succeeded nor failed yet.
+ */
+interface ITranscriptionStart {
+
+    /**
+     * Whether the local participant turned the subtitles off meanwhile. Such an invite is only kept to clean up the
+     * room metadata if it fails.
+     */
+    cancelled: boolean;
+    timeout?: ReturnType<typeof setTimeout>;
+
+    /**
+     * Whether isTranscribingEnabled was written to the room metadata for this invite.
+     */
+    transcribingEnabledWritten: boolean;
+}
+
+/**
+ * The latest unresolved invite. A callback or a timer of any other invite is stale and must be ignored.
+ */
+let transcriptionStart: ITranscriptionStart | undefined;
+
+/**
  * Middleware that catches actions related to transcript messages to be rendered
  * in {@link Captions}.
  *
@@ -107,8 +137,15 @@ MiddlewareRegistry.register(store => next => action => {
                 true, undefined, undefined, undefined, undefined, true));
         }
 
-        break;
+        const result = next(action);
+
+        _clearTranscriptionStart(store);
+
+        return result;
     }
+    case TRANSCRIBER_LEFT:
+        _clearTranscriptionStart(store);
+        break;
     case SET_REQUESTING_SUBTITLES:
         if (action.enabled && _refusedUnderE2EE(store)) {
             return;
@@ -424,6 +461,108 @@ function _isConflictError(error?: { getElementsByTagName?: (name: string) => Arr
 }
 
 /**
+ * Forgets the unresolved transcriber invite, if any, so that its callbacks and timer have no effect anymore.
+ *
+ * @param {Store} store - The redux store.
+ * @returns {void}
+ */
+function _clearTranscriptionStart({ dispatch, getState }: IStore) {
+    clearTimeout(transcriptionStart?.timeout);
+    transcriptionStart = undefined;
+
+    if (getState()['features/subtitles']._isStartPending) {
+        dispatch(setTranscriptionStartPending(false));
+    }
+}
+
+/**
+ * Invites the transcriber to the conference and waits a limited time for it to join.
+ *
+ * @param {Store} store - The redux store.
+ * @param {IJitsiConference} conference - The conference.
+ * @returns {void}
+ */
+function _inviteTranscriber(store: IStore, conference: IJitsiConference) {
+    const { dispatch, getState } = store;
+    const start: ITranscriptionStart = {
+        cancelled: false,
+
+        // This invite replaces a cancelled one, so it takes over the clean up of the room metadata.
+        transcribingEnabledWritten: Boolean(transcriptionStart?.transcribingEnabledWritten)
+    };
+
+    _clearTranscriptionStart(store);
+    transcriptionStart = start;
+    start.timeout = setTimeout(() => {
+        logger.error('Timed out waiting for the transcriber to join');
+        _transcriptionStartFailed(store, conference, start);
+    }, TRANSCRIPTION_START_TIMEOUT_MS);
+    dispatch(setTranscriptionStartPending(true));
+
+    conference.dial(TRANSCRIBER_DIAL_NUMBER)
+        .catch((e: any) => {
+            if (start !== transcriptionStart) {
+                logger.warn('Ignoring the error of a stale transcriber invite', e);
+
+                return;
+            }
+
+            if (_isConflictError(e)) {
+                logger.warn('Transcriber already in room, ignoring conflict error', e);
+                _clearTranscriptionStart(store);
+
+                if (getState()['features/recording'].startRecordingIntent) {
+                    maybeNotifyRecordingStart(dispatch, getState);
+                }
+
+                return;
+            }
+
+            logger.error('Error dialing', e);
+            _transcriptionStartFailed(store, conference, start);
+        });
+}
+
+/**
+ * Restores the state after the transcriber could not be invited or did not join in time.
+ *
+ * @param {Store} store - The redux store.
+ * @param {IJitsiConference} conference - The conference.
+ * @param {ITranscriptionStart} start - The invite which failed.
+ * @returns {void}
+ */
+function _transcriptionStartFailed(store: IStore, conference: IJitsiConference, start: ITranscriptionStart) {
+    const { dispatch, getState } = store;
+
+    _clearTranscriptionStart(store);
+
+    if (!start.cancelled) {
+        // let's back to the correct state
+        dispatch(setRequestingSubtitles(false, false, null));
+    }
+
+    // Clear the transcription flag written for this request: remote participants would otherwise keep waiting for a
+    // transcription that is not coming before notifying about the recording.
+    if (start.transcribingEnabledWritten) {
+        _clearTranscribingEnabled(conference, getState);
+    }
+
+    if (!start.cancelled) {
+        dispatch(showErrorNotification({
+            titleKey: 'transcribing.failed'
+        }));
+    }
+    dispatch(setSubtitlesError(true));
+
+    // Transcription failed — re-evaluate. _hasError is now true,
+    // so maybeNotifyRecordingStart will see transcription as resolved-failed
+    // and play recording-only sound if recording succeeded.
+    if (getState()['features/recording'].startRecordingIntent) {
+        maybeNotifyRecordingStart(dispatch, getState);
+    }
+}
+
+/**
  * Toggle the local property 'requestingTranscription'. This will cause Jicofo
  * and Jigasi to decide whether the transcriber needs to be in the room.
  *
@@ -441,12 +580,13 @@ function _isConflictError(error?: { getElementsByTagName?: (name: string) => Arr
  * @returns {void}
  */
 function _requestingSubtitlesChange(
-        { dispatch, getState }: IStore,
+        store: IStore,
         enabled: boolean,
         language?: string | null,
         forceBackendRecordingOn: boolean = false,
         isRecordingRequested: boolean = false,
         skipMetadataUpdate: boolean = false) {
+    const { dispatch, getState } = store;
     const state = getState();
     const { conference } = state['features/base/conference'];
     const backendRecordingOn = conference?.getMetadataHandler()?.getMetadata()?.asyncTranscription;
@@ -455,51 +595,21 @@ function _requestingSubtitlesChange(
         P_NAME_REQUESTING_TRANSCRIPTION,
         enabled);
 
+    if (!enabled && transcriptionStart) {
+        if (transcriptionStart.transcribingEnabledWritten) {
+            transcriptionStart.cancelled = true;
+            dispatch(setTranscriptionStartPending(false));
+        } else {
+            _clearTranscriptionStart(store);
+        }
+    }
+
     if (enabled && conference?.getTranscriptionStatus() === JitsiMeetJS.constants.transcriptionStatus.OFF
         && isJwtFeatureEnabled(getState(), MEET_FEATURES.TRANSCRIPTION, false)) {
 
-        // Whether this request wrote isTranscribingEnabled to the room metadata (below).
-        let transcribingEnabledWritten = false;
-
-        if (!backendRecordingOn) {
-            conference?.dial(TRANSCRIBER_DIAL_NUMBER)
-                .catch((e: any) => {
-                    if (_isConflictError(e)) {
-                        logger.warn('Transcriber already in room, ignoring conflict error', e);
-
-                        if (getState()['features/recording'].startRecordingIntent) {
-                            maybeNotifyRecordingStart(dispatch, getState);
-                        }
-
-                        return;
-                    }
-
-                    logger.error('Error dialing', e);
-
-                    // let's back to the correct state
-                    dispatch(setRequestingSubtitles(false, false, null));
-
-                    // Clear the transcription flag written below for this request: remote
-                    // participants would otherwise keep waiting for a transcription that is not
-                    // coming before notifying about the recording.
-                    if (conference && transcribingEnabledWritten) {
-                        _clearTranscribingEnabled(conference, getState);
-                    }
-
-                    dispatch(showErrorNotification({
-                        titleKey: 'transcribing.failed'
-                    }));
-                    dispatch(setSubtitlesError(true));
-
-                    // Transcription failed — re-evaluate. _hasError is now true,
-                    // so maybeNotifyRecordingStart will see transcription as resolved-failed
-                    // and play recording-only sound if recording succeeded.
-                    const intent = getState()['features/recording'].startRecordingIntent;
-
-                    if (intent) {
-                        maybeNotifyRecordingStart(dispatch, getState);
-                    }
-                });
+        // While an invite is pending the transcriber is already on its way.
+        if (conference && !backendRecordingOn && (!transcriptionStart || transcriptionStart.cancelled)) {
+            _inviteTranscriber(store, conference);
         }
 
         if (!skipMetadataUpdate && (backendRecordingOn || forceBackendRecordingOn)) {
@@ -507,7 +617,10 @@ function _requestingSubtitlesChange(
                 isTranscribingEnabled: true,
                 ...(isRecordingRequested && { isRecordingRequested: true })
             });
-            transcribingEnabledWritten = true;
+
+            if (transcriptionStart) {
+                transcriptionStart.transcribingEnabledWritten = true;
+            }
         }
     }
 
@@ -585,3 +698,10 @@ StateListenerRegistry.register(
             dispatch(showNotification({ titleKey: 'transcribing.stoppedForE2EE' }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM));
         }
     });
+
+/**
+ * The conference was left or replaced (e.g. by a breakout room): the transcriber invited there is not coming here.
+ */
+StateListenerRegistry.register(
+    state => state['features/base/conference'].conference,
+    (_conference, store) => _clearTranscriptionStart(store));

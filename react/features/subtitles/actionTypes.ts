@@ -70,3 +70,14 @@ export const STORE_SUBTITLE = 'STORE_SUBTITLE';
  * }
  */
 export const SET_SUBTITLES_ERROR = 'SET_SUBTITLES_ERROR';
+
+/**
+ * The type of (redux) action which indicates whether a transcriber invited by the local participant is still expected
+ * to join.
+ *
+ * {
+ *      type: SET_TRANSCRIPTION_START_PENDING,
+ *      pending: boolean
+ * }
+ */
+export const SET_TRANSCRIPTION_START_PENDING = 'SET_TRANSCRIPTION_START_PENDING';
