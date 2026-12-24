@@ -51,6 +51,11 @@ interface IProps extends WithTranslation {
     dispatch: IStore['dispatch'];
 
     /**
+     * Whether the local video is mirrored.
+     */
+    localFlipX: boolean;
+
+    /**
      * Options change handler.
      */
     onOptionsChange: Function;
@@ -193,6 +198,7 @@ function VirtualBackgrounds({
     _blurSupported,
     _images,
     _showUploadButton,
+    localFlipX,
     onOptionsChange,
     options,
     selectedVideoInputId,
@@ -334,6 +340,7 @@ function VirtualBackgrounds({
         <>
             <VirtualBackgroundPreview
                 loadedPreview = { loadedPreviewState }
+                localFlipX = { localFlipX }
                 options = { options }
                 selectedVideoInputId = { selectedVideoInputId } />
             {loading ? (

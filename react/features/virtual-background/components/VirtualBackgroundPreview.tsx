@@ -35,6 +35,11 @@ export interface IProps extends WithTranslation {
     loadedPreview: Function;
 
     /**
+     * Whether the local video is mirrored.
+     */
+    localFlipX: boolean;
+
+    /**
      * Represents the virtual background set options.
      */
     options: IVirtualBackground;
@@ -262,7 +267,7 @@ class VirtualBackgroundPreview extends PureComponent<IProps, IState> {
 
         return (
             <Video
-                className = { cx(classes.previewVideo, 'flipVideoX') }
+                className = { cx(classes.previewVideo, this.props.localFlipX && 'flipVideoX') }
                 id = 'virtual_background_preview'
                 playsinline = { true }
                 videoTrack = {{ jitsiTrack: data }} />

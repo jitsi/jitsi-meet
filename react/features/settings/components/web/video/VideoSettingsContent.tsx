@@ -332,7 +332,7 @@ const VideoSettingsContent = ({
                 ) }
                 { jitsiTrack && (
                     <Video
-                        className = { cx(classes.previewVideo, 'flipVideoX') }
+                        className = { cx(classes.previewVideo, localFlipX && 'flipVideoX') }
                         id = { `video_settings_preview-${index}` }
                         playsinline = { true }
                         videoTrack = {{ jitsiTrack }} />

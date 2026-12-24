@@ -154,6 +154,7 @@ export function getVirtualBackgroundTabProps(stateful: IStateful, isDisplayedOnW
     }
 
     return {
+        localFlipX: Boolean(settings.localFlipX),
         options: state['features/virtual-background'],
         selectedVideoInputId
     };
