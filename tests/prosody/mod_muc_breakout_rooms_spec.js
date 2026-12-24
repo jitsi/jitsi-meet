@@ -776,6 +776,149 @@ describe('mod_muc_breakout_rooms', () => {
     });
 
     // -------------------------------------------------------------------------
+    // the password of the main room and the participants who return from a breakout room
+    // -------------------------------------------------------------------------
+    describe('password of the main room', () => {
+        const PASSWORD = 'secret';
+
+        /** Leaves a room the way the client does it when it moves to another room of the conference. */
+        const switchFrom = (client, jid) => client.leaveRoom(jid, undefined, { status: 'switch_room' });
+
+        /**
+         * Creates a room with a moderator, a guest and a breakout room that the focus already joined.
+         */
+        async function setup() {
+            const name = nextRoomName();
+            const mainJid = roomJid(name);
+            const { focus, moderator } = await createRoom(name);
+            const guest = await createXmppClient({ params: { room: name } });
+
+            clients.push(focus, moderator, guest);
+            assert.notEqual((await guest.joinRoom(mainJid)).attrs.type, 'error', 'the guest must join the main room');
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_ADD, { subject: 'Group 1' });
+
+            const created = await waitForBreakoutUpdate(moderator);
+            const breakoutJid = Object.values(created.rooms).find(r => !r.isMainRoom)?.jid;
+
+            await focus.joinRoom(breakoutJid, 'focus');
+
+            return {
+                breakoutJid,
+                focus,
+                guest,
+                mainJid,
+                moderator
+            };
+        }
+
+        /** Moves a client from the main room to the breakout room. */
+        async function moveToBreakoutRoom(client, { breakoutJid, mainJid }) {
+            await switchFrom(client, mainJid);
+            assert.notEqual((await client.joinRoom(breakoutJid)).attrs.type, 'error',
+                'the participant must join the breakout room');
+        }
+
+        /** Checks that the room refuses the join because of the password. */
+        function assertPasswordRequired(presence) {
+            assert.strictEqual(presence.attrs.type, 'error', 'the join must be refused');
+            assert.ok(presence.getChild('error')?.getChild('not-authorized'), 'the room must ask for the password');
+        }
+
+        it('a guest who was in the meeting when it was locked can return', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await moveToBreakoutRoom(ctx.guest, ctx);
+            await switchFrom(ctx.guest, ctx.breakoutJid);
+
+            assert.notEqual((await ctx.guest.joinRoom(ctx.mainJid)).attrs.type, 'error',
+                'the guest must return without the password');
+        });
+
+        it('a guest who is in a breakout room when the meeting is locked can return', async () => {
+            const ctx = await setup();
+
+            await moveToBreakoutRoom(ctx.guest, ctx);
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await switchFrom(ctx.guest, ctx.breakoutJid);
+
+            assert.notEqual((await ctx.guest.joinRoom(ctx.mainJid)).attrs.type, 'error',
+                'the guest must return without the password');
+        });
+
+        it('the moderator who locked the meeting can return', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await moveToBreakoutRoom(ctx.moderator, ctx);
+            await switchFrom(ctx.moderator, ctx.breakoutJid);
+
+            assert.notEqual((await ctx.moderator.joinRoom(ctx.mainJid)).attrs.type, 'error',
+                'the moderator must return without the password');
+        });
+
+        it('a guest can return when the breakout room is removed', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await moveToBreakoutRoom(ctx.guest, ctx);
+            await ctx.moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_REMOVE, { breakoutRoomJid: ctx.breakoutJid });
+            await ctx.guest.waitForPresenceFrom(`${ctx.breakoutJid}/${ctx.guest.nick}`, { type: 'unavailable' });
+
+            assert.notEqual((await ctx.guest.joinRoom(ctx.mainJid)).attrs.type, 'error',
+                'the guest must return without the password');
+        });
+
+        it('a guest who left the meeting from a breakout room needs the password', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await moveToBreakoutRoom(ctx.guest, ctx);
+            await ctx.guest.leaveRoom(ctx.breakoutJid);
+
+            assertPasswordRequired(await ctx.guest.joinRoom(ctx.mainJid));
+        });
+
+        it('a guest who was kicked cannot return through a breakout room', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await ctx.moderator.sendMucAdmin(ctx.mainJid, { nick: ctx.guest.nick,
+                role: 'none' });
+            await ctx.guest.waitForPresenceFrom(`${ctx.mainJid}/${ctx.guest.nick}`, { type: 'unavailable' });
+
+            await ctx.guest.joinRoom(ctx.breakoutJid);
+            await switchFrom(ctx.guest, ctx.breakoutJid);
+
+            assertPasswordRequired(await ctx.guest.joinRoom(ctx.mainJid));
+        });
+
+        it('a guest who was kicked from a breakout room needs the password', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await moveToBreakoutRoom(ctx.guest, ctx);
+            await ctx.focus.sendMucAdmin(ctx.breakoutJid, { nick: ctx.guest.nick,
+                role: 'none' });
+            await ctx.guest.waitForPresenceFrom(`${ctx.breakoutJid}/${ctx.guest.nick}`, { type: 'unavailable' });
+
+            assertPasswordRequired(await ctx.guest.joinRoom(ctx.mainJid));
+        });
+
+        it('a guest who returned and then left the meeting needs the password', async () => {
+            const ctx = await setup();
+
+            await ctx.moderator.setRoomPassword(ctx.mainJid, PASSWORD);
+            await moveToBreakoutRoom(ctx.guest, ctx);
+            await switchFrom(ctx.guest, ctx.breakoutJid);
+            assert.notEqual((await ctx.guest.joinRoom(ctx.mainJid)).attrs.type, 'error', 'the guest must return');
+            await ctx.guest.leaveRoom(ctx.mainJid);
+
+            assertPasswordRequired(await ctx.guest.joinRoom(ctx.mainJid));
+        });
+    });
+
+    // -------------------------------------------------------------------------
     // joining breakout rooms restricted to moderators and the moves they request
     // -------------------------------------------------------------------------
     describe('breakoutRoomJoinRestricted', () => {
