@@ -1,5 +1,6 @@
 import { IReduxState, IStore } from '../app/types';
 import { getParticipantById, getVirtualScreenshareParticipantOwnerId } from '../base/participants/functions';
+import { equals } from '../base/redux/functions';
 
 import { setRemoteParticipants } from './actions';
 import { isFilmstripScrollVisible } from './functions';
@@ -89,7 +90,6 @@ export function updateRemoteParticipants(store: IStore, force?: boolean, partici
         });
     }
 
-    // Always update the order of the thumbnails.
     reorderedParticipants = [
         ...participantsWithScreenShare,
         ...sharedVideos,
@@ -97,7 +97,13 @@ export function updateRemoteParticipants(store: IStore, force?: boolean, partici
         ...Array.from(remoteParticipants.keys())
     ];
 
-    store.dispatch(setRemoteParticipants(Array.from(new Set(reorderedParticipants))));
+    const participants = Array.from(new Set(reorderedParticipants));
+
+    // Skip the update when the order is unchanged, to avoid re-rendering the filmstrip and recomputing the
+    // receiver video constraints for an identical list.
+    if (!equals(participants, state['features/filmstrip'].remoteParticipants)) {
+        store.dispatch(setRemoteParticipants(participants));
+    }
 }
 
 /**
