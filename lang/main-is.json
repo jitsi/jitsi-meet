@@ -706,7 +706,6 @@
     },
     "me": "ég",
     "notify": {
-        "OldElectronAPPTitle": "Öryggisveikleiki!",
         "allowedUnmute": "Þú getur afþaggað hljóðnemann þinn, ræst myndavélina þína eða deilt skjánum þínum.",
         "audioUnmuteBlockedDescription": "Lokað hefur verið tímabundið fyrirá afþöggun hljóðnema vegna takmarkana í kerfinu.",
         "audioUnmuteBlockedTitle": "Lokað á afþöggun hljóðnema1",
@@ -764,9 +763,6 @@
         "noiseSuppressionDesktopAudioDescription": "Ekki var hægt að gera truflanasíun virka á meðan deiling fór fram á hljóði, gerðu deilinguna óvirka og reyndu síðan aftur.",
         "noiseSuppressionFailedTitle": "Mistókst að ræsa truflanasíun",
         "noiseSuppressionStereoDescription": "Truflanasíun í víðómi er ekki studd ennþá.",
-        "oldElectronClientDescription1": "Þú virðist vera að nota gamla útgáfu af Jitsi Meet forritinu sem vitað er að sé með öryggisveilur. Gakktu úr skugga um að þú uppfærir í ",
-        "oldElectronClientDescription2": "nýjustu byggingarútgáfuna okkar",
-        "oldElectronClientDescription3": " núna!",
         "participantWantsToJoin": "Vill taka þátt í fundinum",
         "participantsWantToJoin": "Vilja taka þátt í fundinum",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) fjarlægt af öðrum þátttakanda",

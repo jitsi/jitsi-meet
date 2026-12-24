@@ -1060,7 +1060,6 @@
         "whiteboardTitle": "Lavagna"
     },
     "notify": {
-        "OldElectronAPPTitle": "Falla di sicurezza!",
         "allowAll": "Consenti tutto",
         "allowAudio": "Consenti l'audio",
         "allowDesktop": "Consenti la condivisione dello schermo",
@@ -1155,9 +1154,6 @@
         "noiseSuppressionDesktopAudioDescription": "La cancellazione del rumore non può essere attivata durante la condivisione dell'audio del desktop, disabilitala e riprova.",
         "noiseSuppressionFailedTitle": "Avvio della cancellazione del rumore non riuscito",
         "noiseSuppressionStereoDescription": "La cancellazione del rumore con l'audio stereo non è attualmente supportata.",
-        "oldElectronClientDescription1": "Sembra che tu stia usando una versione obsoleta del client Jitsi Meet, che ha vulnerabilità note. Assicurati di aggiornarlo alla nostra ",
-        "oldElectronClientDescription2": "ultima versione",
-        "oldElectronClientDescription3": " ora!",
         "openChat": "Apri chat",
         "participantWantsToJoin": "Vuole unirsi alla riunione",
         "participantsWantToJoin": "Vogliono unirsi alla riunione",

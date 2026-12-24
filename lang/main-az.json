@@ -985,7 +985,6 @@
         "whiteboardTitle": "Lövhə"
     },
     "notify": {
-        "OldElectronAPPTitle": "Təhlükəsizlik zəifliyi!",
         "allowAll": "Hamısına İcazə Ver",
         "allowAudio": "Səsə İcazə Ver",
         "allowDesktop": "Ekran paylaşımına icazə ver",
@@ -1080,9 +1079,6 @@
         "noiseSuppressionDesktopAudioDescription": "Masaüstü səsini paylaşarkən əlavə küyün batırılması aktivləşdirilə bilməz, zəhmət olmasa onu söndürün və yenidən cəhd edin.",
         "noiseSuppressionFailedTitle": "Əlavə küyün batırılmasını başlatmaq mümkün olmadı",
         "noiseSuppressionStereoDescription": "Əlavə küyün batırılması hazırda stereo səs ilə dəstəklənmir.",
-        "oldElectronClientDescription1": "Məlum təhlükəsizlik zəiflikləri olan Jitsi Meet tətbiqinin köhnə versiyasından istifadə etdiyiniz görünür. Zəhmət olmasa bizim ",
-        "oldElectronClientDescription2": "ən son versiyamıza",
-        "oldElectronClientDescription3": " yenilədiyinizdən əmin olun!",
         "openChat": "Söhbəti aç",
         "participantWantsToJoin": "Görüşə qoşulmaq istəyir",
         "participantsWantToJoin": "Görüşə qoşulmaq istəyirlər",

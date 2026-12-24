@@ -706,7 +706,6 @@
     },
     "me": "eu",
     "notify": {
-        "OldElectronAPPTitle": "Vulnerabilidade de segurança!",
         "allowedUnmute": "Você pode religar seu microfone, ativar sua câmera ou compartilhar sua tela.",
         "audioUnmuteBlockedDescription": "A liberação do microfone foi temporariamente bloqueada devido a limites do sistema.",
         "audioUnmuteBlockedTitle": "Microfone bloqueado!",
@@ -764,9 +763,6 @@
         "noiseSuppressionDesktopAudioDescription": "A supressão de ruído não pode ser habilitada enquanto compartilha o áudio da área de trabalho. Por favor desabilite e tente novamente.",
         "noiseSuppressionFailedTitle": "Falha ao iniciar a supressão de ruído",
         "noiseSuppressionStereoDescription": "Supressão de ruído de áudio estéreo não é suportado no momento.",
-        "oldElectronClientDescription1": "Você está usando um versão antiga do cliente Jitsi Meet que possui uma conhecida vulnerabilidade de segurança. Por favor tenha certeza de atulizar para a nossa ",
-        "oldElectronClientDescription2": "última versão",
-        "oldElectronClientDescription3": " agora!",
         "participantWantsToJoin": "Deseja entrar na reunião",
         "participantsWantToJoin": "Desejam entrar na reunião",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) removido por outro participante",

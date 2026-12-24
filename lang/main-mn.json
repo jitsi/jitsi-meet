@@ -802,7 +802,6 @@
     },
     "me": "Надад",
     "notify": {
-        "OldElectronAPPTitle": "Аюулгүй байдал эмзэг байна!",
         "allowAll": "Бүгдийг зөвшөөрөх",
         "allowAudio": "Дуу зөвшөөрөх",
         "allowDesktop": "Дэлгэц хуваалцахыг зөвшөөрөх",
@@ -874,9 +873,6 @@
         "noiseSuppressionDesktopAudioDescription": "Десктопны дууг хуваалцах үед чимээ намсгах боломжгүй, хаагаад дахин оролдоно уу.",
         "noiseSuppressionFailedTitle": "Чимээ намсгах амжилтгүй",
         "noiseSuppressionStereoDescription": "Одоогоор стерео дууны чимээг намсгах боломжгүй.",
-        "oldElectronClientDescription1": "Та Jitsi Meet-ийг хуучин хувибарыг ашиглаж байгаа тул аюулгүй байдлаа бүрэн хангаагүй байх эрсдэлтэй. Шинэ хувилбарыг татсан эсэхээ шалгаарай ",
-        "oldElectronClientDescription2": "сүүлийн хувилбар",
-        "oldElectronClientDescription3": " яг одоо!",
         "openChat": "Зурвасыг нээх",
         "participantWantsToJoin": "Уулзалтанд орохыг хүсч байна",
         "participantsWantToJoin": "Уулзалтанд орохыг хүсч байна",

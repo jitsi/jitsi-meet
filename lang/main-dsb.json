@@ -631,7 +631,6 @@
     },
     "me": "ja",
     "notify": {
-        "OldElectronAPPTitle": "problem z wěstosću!",
         "allowedUnmute": "Wy móžośo wuśišenje anulěrowaś, kameru zašaltowaś abo Waš monitor drugim sobu źěliś.",
         "audioUnmuteBlockedDescription": "Wuśišenje njamóžo se anulěrowaś dla tšachoty pśeśěženja.",
         "audioUnmuteBlockedTitle": "Wuśišenje njamóžo se anulěrowaś!",
@@ -686,9 +685,6 @@
         "noiseSuppressionDesktopAudioDescription": "Pódušenje šumjenja njamóžo se nałožowaś, gaž computerowy sound se drugim sobu źěli. Nejpjerwjej to deaktiwěrujśo a wopytajśo hyšći raz.",
         "noiseSuppressionFailedTitle": "Pódušenje šumjenja njejo mógło se startowaś.",
         "noiseSuppressionStereoDescription": "Funkcija pódušenja šumjenja njepódpěra tuchylu žeden stereo-zuk.",
-        "oldElectronClientDescription1": "Zda se, až wužywaśo staru wersiju jitsi-meet-clienta. Wóna ga ma znate słabosći. Togodla aktualizěrujśo ju na našu ",
-        "oldElectronClientDescription2": "aktuelnu wersiju",
-        "oldElectronClientDescription3": "!",
         "participantWantsToJoin": "co se wobźěliś na konferency",
         "participantsWantToJoin": "kśě se wobźěliś na konferency",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) jo wót drugego wobźělnika wótpórane",

@@ -1060,7 +1060,6 @@
         "whiteboardTitle": "Tableau blanc"
     },
     "notify": {
-        "OldElectronAPPTitle": "Faille de sécurité !",
         "allowAll": "Tout autoriser",
         "allowAudio": "Autoriser l'audio",
         "allowDesktop": "Autoriser le partage d'écran",
@@ -1155,9 +1154,6 @@
         "noiseSuppressionDesktopAudioDescription": "La suppression de bruit ne peut pas être activée en même temps que la partage audio du système, veuillez le désactiver et réessayer.",
         "noiseSuppressionFailedTitle": "Échec du démarrage de la suppression de bruit",
         "noiseSuppressionStereoDescription": "La suppression de bruit d’une source stéréo n’est pas encore supportée.",
-        "oldElectronClientDescription1": "Vous semblez utiliser une ancienne version du client Jitsi Meet qui présente des failles de sécurité connues. Veuillez vous assurer de mettre à jour vers notre ",
-        "oldElectronClientDescription2": "dernière build",
-        "oldElectronClientDescription3": " rapidement !",
         "openChat": "Ouvrir le chat",
         "participantWantsToJoin": "souhaite rejoindre la réunion",
         "participantsWantToJoin": "souhaitent rejoindre la réunion",

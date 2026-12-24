@@ -517,7 +517,6 @@
     },
     "me": "ni",
     "notify": {
-        "OldElectronAPPTitle": "Zaharkitutako aplikazioa",
         "connectedOneMember": "{{name}} bilerara sartu da",
         "connectedThreePlusMembers": "{{name}} eta beste hainbat bilerara batu dira",
         "connectedTwoMembers": "{{first}} eta {{second}} bilerara sartu dira",
@@ -538,9 +537,6 @@
         "newDeviceAction": "Erabilera",
         "newDeviceAudioTitle": "Audio-gailu berria hauteman da",
         "newDeviceCameraTitle": "Kamera berria hauteman da",
-        "oldElectronClientDescription1": "Segurtasun arazoak dituen Jitsi Meet aplikazioa erabiltzen arai zara. Eguneratu ezazu",
-        "oldElectronClientDescription2": "bertsio berriagora",
-        "oldElectronClientDescription3": "ORAIN!",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) beste erabiltzaile batek kendu du",
         "passwordSetRemotely": "$t(lockRoomPasswordUppercase) beste erabiltzaile batek ezarri du",
         "raisedHand": "Parte hartu nahiko luke.",

@@ -791,7 +791,6 @@
     },
     "me": "мен",
     "notify": {
-        "OldElectronAPPTitle": "Қауіпсіздік осалдығы!",
         "allowAll": "Барлығына рұқсат ету",
         "allowAudio": "Аудиоға рұқсат ету",
         "allowDesktop": "Экран бөлісуге рұқсат ету",
@@ -863,9 +862,6 @@
         "noiseSuppressionDesktopAudioDescription": "Жұмыс үстелінің аудиосын бөлісу кезінде қосымша шуды басуды қосу мүмкін емес, оны өшіріп, қайталап көріңіз.",
         "noiseSuppressionFailedTitle": "Қосымша шуды басуды бастау сәтсіз аяқталды",
         "noiseSuppressionStereoDescription": "Қосымша шуды басу қазіргі уақытта стерео аудиомен қолдау көрсетілмейді.",
-        "oldElectronClientDescription1": "Сіз белгілі қауіпсіздік осалдықтары бар Jitsi Meet клиентінің ескі нұсқасын пайдаланып тұрған сияқтысыз. Біздің ",
-        "oldElectronClientDescription2": "соңғы нұсқаға",
-        "oldElectronClientDescription3": " қазір жаңартыңыз!",
         "openChat": "Чатты ашу",
         "participantWantsToJoin": "Жиналысқа қосылғысы келеді",
         "participantsWantToJoin": "Жиналысқа қосылғысы келеді",

@@ -719,7 +719,6 @@
     },
     "me": "나",
     "notify": {
-        "OldElectronAPPTitle": "보안 취약성!",
         "allowedUnmute": "마이크 음소거 해제, 카메라 시작 또는 화면 공유를 할 수 있습니다.",
         "audioUnmuteBlockedDescription": "시스템 제한으로 인해 마이크 음소거 해제 작업이 일시적으로 차단되었습니다.",
         "audioUnmuteBlockedTitle": "마이크 음소거 해제 차단됨!",
@@ -784,9 +783,6 @@
         "noiseSuppressionDesktopAudioDescription": "추가 노이즈 억제는 데스크톱 오디오 공유 중에는 활성화할 수 없습니다. 비활성화하고 다시 시도하십시오.",
         "noiseSuppressionFailedTitle": "추가 노이즈 억제를 시작하지 못했습니다",
         "noiseSuppressionStereoDescription": "추가 노이즈 억제는 현재 스테레오 오디오와 함께 지원되지 않습니다.",
-        "oldElectronClientDescription1": "보안 취약성이 있는 오래된 Jitsi Meet 클라이언트를 사용하고 있는 것 같습니다. 최신 빌드로 업데이트하세요",
-        "oldElectronClientDescription2": "최신 빌드",
-        "oldElectronClientDescription3": "지금!",
         "participantWantsToJoin": "회의에 참여하려고 합니다",
         "participantsWantToJoin": "회의에 참여하려고 합니다",
         "passwordRemovedRemotely": "다른 참가자가 $t(lockRoomPasswordUppercase)를 제거했습니다.",

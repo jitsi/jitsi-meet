@@ -648,7 +648,6 @@
     },
     "me": "to ja",
     "notify": {
-        "OldElectronAPPTitle": "Luka bezpieczeństwa!",
         "allowedUnmute": "Możesz wyłączyć wyciszenie mikrofonu, uruchomić aparat lub udostępnić ekran.",
         "audioUnmuteBlockedDescription": "Operacja wyłączania wyciszenia mikrofonu została tymczasowo zablokowana z powodu ograniczeń systemu.",
         "audioUnmuteBlockedTitle": "Zablokowano wyciszenie mikrofonu!",
@@ -706,9 +705,6 @@
         "noiseSuppressionDesktopAudioDescription": "Nie można włączyć tłumienia szumów podczas udostępniania dźwięku pulpitu, wyłącz tę funkcję i spróbuj ponownie.",
         "noiseSuppressionFailedTitle": "Nie udało się uruchomić tłumienia szumów",
         "noiseSuppressionStereoDescription": "Tłumienie szumów dźwięku stereo nie jest obecnie obsługiwane.",
-        "oldElectronClientDescription1": "Najprawdopodobniej używasz starej wersji klienta Jitsi Meet, który jest podatny na luki bezpieczeństwa. Proszę zaktualizować do ",
-        "oldElectronClientDescription2": "najnowszej wersji",
-        "oldElectronClientDescription3": " teraz!",
         "participantWantsToJoin": "Chce dołączyć do spotkania",
         "participantsWantToJoin": "Chcesz dołączyć do spotkania",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) usunięte przez innego uczestnika",

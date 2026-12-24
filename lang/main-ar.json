@@ -622,7 +622,6 @@
     },
     "me": "أنا",
     "notify": {
-        "OldElectronAPPTitle": "ثغرة أمنية!",
         "allowedUnmute": "يمكنك إعادة صوت الميكروفون و بدء تشغيل الكاميرا أو مشاركة شاشتك.",
         "audioUnmuteBlockedDescription": "تم حظر عملية إلغاء كتم صوت الميكروفون مؤقتًا بسبب قيود النظام.",
         "audioUnmuteBlockedTitle": "تم حظر إعادة صوت الميكروفون!",
@@ -675,9 +674,6 @@
         "noiseSuppressionDesktopAudioDescription": "لا يمكن تمكين منع الضوضاء أثناء مشاركة صوت سطح المكتب ، يرجى تعطيله والمحاولة مرة أخرى.",
         "noiseSuppressionFailedTitle": "فشل في بدء قمع الضوضاء",
         "noiseSuppressionStereoDescription": "قمع ضوضاء صوت الاستريو غير مدعوم حاليًا.",
-        "oldElectronClientDescription1": "يبدو أنَّك تستعمل إصدارًا قديمًا من جيتسي يحوي ثغرة أمنية. تأكد رجاءً من أنَّك حدَّثته إلى ",
-        "oldElectronClientDescription2": "أحدث إصدار",
-        "oldElectronClientDescription3": " الآن!",
         "participantWantsToJoin": "يريد الانضمام إلى المُلتقى",
         "participantsWantToJoin": "يريد الانضمام إلى المُلتقى",
         "passwordRemovedRemotely": "أزال مشارك آخر $t(lockRoomPasswordUppercase)",
