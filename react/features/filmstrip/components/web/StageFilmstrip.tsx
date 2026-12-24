@@ -10,11 +10,16 @@ import {
     FILMSTRIP_TYPE,
     TOOLBAR_HEIGHT_MOBILE
 } from '../../constants';
-import { getActiveParticipantsIds, isFilmstripResizable, isStageFilmstripTopPanel } from '../../functions.web';
+import { isFilmstripResizable, isStageFilmstripTopPanel } from '../../functions.web';
 
 import Filmstrip from './Filmstrip';
 
 interface IProps {
+
+    /**
+     * The participants currently on stage.
+     */
+    _activeParticipants: IReduxState['features/filmstrip']['activeParticipants'];
 
     /**
      * The number of columns in tile view.
@@ -40,11 +45,6 @@ interface IProps {
      * Whether or not the current layout is vertical filmstrip.
      */
     _isVerticalFilmstrip: boolean;
-
-    /**
-     * The participants in the call.
-     */
-    _remoteParticipants: Array<Object>;
 
     /**
      * The length of the remote participants array.
@@ -88,11 +88,12 @@ interface IProps {
 }
 
 // eslint-disable-next-line no-confusing-arrow
-const StageFilmstrip = (props: IProps) =>
+const StageFilmstrip = ({ _activeParticipants, ...props }: IProps) =>
     props._currentLayout === LAYOUTS.STAGE_FILMSTRIP_VIEW ? (
         <span className = { LAYOUT_CLASSNAMES[LAYOUTS.TILE_VIEW] }>
             <Filmstrip
                 { ...props }
+                _remoteParticipants = { _activeParticipants.map(p => p.participantId) }
                 filmstripType = { FILMSTRIP_TYPE.STAGE } />
         </span>
     ) : null
@@ -108,7 +109,6 @@ const StageFilmstrip = (props: IProps) =>
  */
 function _mapStateToProps(state: IReduxState, _ownProps: any) {
     const { toolbarButtons } = state['features/toolbox'];
-    const activeParticipants = getActiveParticipantsIds(state);
     const reduceHeight = state['features/toolbox'].visible && toolbarButtons?.length;
     const {
         gridDimensions: dimensions = { columns: undefined,
@@ -142,11 +142,11 @@ function _mapStateToProps(state: IReduxState, _ownProps: any) {
     const _topPanelFilmstrip = isStageFilmstripTopPanel(state);
 
     return {
+        _activeParticipants: state['features/filmstrip'].activeParticipants,
         _columns: gridDimensions.columns ?? 1,
         _currentLayout: getCurrentLayout(state),
         _filmstripHeight: remoteFilmstripHeight,
         _filmstripWidth: filmstripWidth,
-        _remoteParticipants: activeParticipants,
         _resizableFilmstrip: isFilmstripResizable(state) && _topPanelFilmstrip,
         _rows: gridDimensions.rows ?? 1,
         _thumbnailWidth: thumbnailSize?.width,
