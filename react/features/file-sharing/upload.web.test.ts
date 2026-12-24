@@ -88,6 +88,7 @@ function setUp(getShortTermCredentials: () => Promise<string>) {
     const conference = {
         getFileSharing: () => fileSharing,
         getMeetingUniqueId: () => 'session',
+        getName: () => 'room',
         getShortTermCredentials
     };
     const sent: AnyAction[] = [];
