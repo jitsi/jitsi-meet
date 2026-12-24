@@ -20,9 +20,9 @@ interface IProps {
     localFlipX: boolean;
 
     /**
-     * The JitsiLocalTrack to display.
+     * The JitsiLocalTrack to display, or null while there is none.
      */
-    track: Object;
+    track: Object | null;
 }
 
 const useStyles = makeStyles()(theme => {
@@ -32,6 +32,9 @@ const useStyles = makeStyles()(theme => {
             borderRadius: '3px',
             overflow: 'hidden',
             marginBottom: theme.spacing(4),
+
+            // The default height of a video element. Keeps the error visible while there is no video.
+            minHeight: '150px',
             backgroundColor: theme.palette.deviceSelectorVideoPreview
         },
 
@@ -57,11 +60,13 @@ const VideoInputPreview = ({ error, localFlipX, track }: IProps) => {
 
     return (
         <div className = { classes.container }>
-            <Video
-                className = { cx(classes.video, localFlipX && 'flipVideoX') }
-                id = 'settings_video_input_preview'
-                playsinline = { true }
-                videoTrack = {{ jitsiTrack: track }} />
+            {track && (
+                <Video
+                    className = { cx(classes.video, localFlipX && 'flipVideoX') }
+                    id = 'settings_video_input_preview'
+                    playsinline = { true }
+                    videoTrack = {{ jitsiTrack: track }} />
+            )}
             {error && (
                 <div className = { classes.errorText }>
                     {error}
