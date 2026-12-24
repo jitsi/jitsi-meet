@@ -255,7 +255,7 @@ export function moveToRoom(roomId?: string) {
             try {
                 // all places we fire notifyConferenceLeft we pass the room name from APP.conference
                 await APP.conference.leaveRoom(false /* doDisconnect */, CONFERENCE_LEAVE_REASONS.SWITCH_ROOM).then(
-                    () => APP.API.notifyConferenceLeft(APP.conference.roomName));
+                    () => APP.API.notifyConferenceLeft(APP.conference.roomName, true));
             } catch (error) {
                 logger.warn('APP.conference.leaveRoom() rejected with:', error);
             }

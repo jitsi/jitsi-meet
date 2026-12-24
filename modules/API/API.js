@@ -1506,7 +1506,9 @@ function sanitizeMouseEvent(event) {
  * Jitsi Meet.
  */
 class API {
+    _breakoutRoom = false;
     _enabled;
+    _visitor = false;
 
     /**
      * Initializes the API. Setups message event listeners that will receive
@@ -2108,6 +2110,10 @@ class API {
      * @returns {void}
      */
     notifyConferenceJoined(roomName, id, props) {
+        // Conference state can already be cleared when the leave event is sent.
+        this._breakoutRoom = props.breakoutRoom;
+        this._visitor = props.visitor;
+
         this._sendEvent({
             name: 'video-conference-joined',
             roomName,
@@ -2119,13 +2125,17 @@ class API {
     /**
      * Notify external application (if API is enabled) that local user has left the conference.
      *
-     * @param {string} roomName - User id.
+     * @param {string} roomName - The room name.
+     * @param {boolean} willRejoin - Whether the client intends to join again.
      * @returns {void}
      */
-    notifyConferenceLeft(roomName) {
+    notifyConferenceLeft(roomName, willRejoin = false) {
         this._sendEvent({
             name: 'video-conference-left',
-            roomName
+            roomName,
+            breakoutRoom: this._breakoutRoom,
+            visitor: this._visitor,
+            willRejoin
         });
     }
 

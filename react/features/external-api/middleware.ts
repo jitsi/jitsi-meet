@@ -3,6 +3,7 @@ import { getJitsiMeetTransport } from '../../../modules/transport';
 import {
     CONFERENCE_FAILED,
     CONFERENCE_JOINED,
+    CONFERENCE_WILL_LEAVE,
     DATA_CHANNEL_CLOSED,
     DATA_CHANNEL_OPENED,
     KICKED_OUT
@@ -67,6 +68,16 @@ MiddlewareRegistry.register(store => next => action => {
         }
 
         break;
+    }
+    case CONFERENCE_WILL_LEAVE: {
+        const { conference } = store.getState()['features/base/conference'];
+        const result = next(action);
+
+        if (action.isRedirect && conference && conference === action.conference) {
+            APP.API.notifyConferenceLeft(APP.conference.roomName, true);
+        }
+
+        return result;
     }
     case PARTICIPANT_LEFT: {
         const { id } = action.participant;
