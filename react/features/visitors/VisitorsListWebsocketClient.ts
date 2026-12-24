@@ -46,15 +46,23 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             deltaCallback: (updates: Array<{ n: string; r: string; s: string; }>) => void,
             token: string | undefined,
             connectCallback?: () => void) {
-        this.stompClient = new Client({
+        // The previous client is detached synchronously, so there is no need to wait for it to close.
+        this.disconnect();
+        this.retriesCount = 0;
+
+        const client = new Client({
             brokerURL: queueServiceURL,
             forceBinaryWSFrames: true,
             appendMissingNULLonIncoming: true
         });
 
         const errorConnecting = (error: any) => {
+            if (this.stompClient !== client) {
+                return;
+            }
+
             if (this.retriesCount > 3) {
-                this.stompClient?.deactivate();
+                client.deactivate();
                 this.stompClient = undefined;
 
                 return;
@@ -65,23 +73,25 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             logger.error(`Error connecting to ${queueServiceURL} ${JSON.stringify(error)}`);
         };
 
-        this.stompClient.onWebSocketError = errorConnecting;
+        client.onWebSocketError = errorConnecting;
 
-        this.stompClient.onStompError = frame => {
+        client.onStompError = frame => {
             logger.error('STOMP error received', frame);
             errorConnecting(frame.headers.message);
         };
 
         if (token) {
-            this.stompClient.connectHeaders = {
+            client.connectHeaders = {
                 Authorization: `Bearer ${token}`
             };
         }
 
-        this.stompClient.onConnect = () => {
-            if (!this.stompClient) {
+        client.onConnect = () => {
+            if (this.stompClient !== client) {
                 return;
             }
+
+            this.retriesCount = 0;
 
             logger.debug('Connected to visitors list websocket');
             connectCallback?.();
@@ -90,7 +100,7 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             const cachedDeltas: Array<{ n: string; r: string; s: string; }> = [];
 
             // Subscribe first for deltas so we don't miss any while waiting for the initial list
-            this._topicSubscription = this.stompClient.subscribe(topicEndpoint, deltaMessage => {
+            this._topicSubscription = client.subscribe(topicEndpoint, deltaMessage => {
                 try {
                     const updates: Array<{ n: string; r: string; s: string; }> = JSON.parse(deltaMessage.body);
 
@@ -105,7 +115,7 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             });
 
             // Subscribe for the initial list after topic subscription is active
-            this._queueSubscription = this.stompClient.subscribe(queueEndpoint, message => {
+            this._queueSubscription = client.subscribe(queueEndpoint, message => {
                 try {
                     const visitors: Array<{ n: string; r: string; }> = JSON.parse(message.body);
 
@@ -129,7 +139,8 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             });
         };
 
-        this.stompClient.activate();
+        this.stompClient = client;
+        client.activate();
     }
 
     /**
@@ -149,27 +160,5 @@ export class VisitorsListWebsocketClient extends WebsocketClient {
             logger.debug('Unsubscribed from visitors list queue');
             this._queueSubscription = undefined;
         }
-    }
-
-    /**
-     * Disconnects the current stomp client instance and clears it.
-     * Unsubscribes from any active subscriptions first.
-     *
-     * @returns {Promise}
-     */
-    override disconnect(): Promise<any> {
-        if (!this.stompClient) {
-            return Promise.resolve();
-        }
-
-        const url = this.stompClient.brokerURL;
-
-        // Unsubscribe first (synchronous), then disconnect
-        this.unsubscribe();
-
-        return this.stompClient.deactivate().then(() => {
-            logger.debug(`disconnected from: ${url}`);
-            this.stompClient = undefined;
-        });
     }
 }

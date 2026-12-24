@@ -60,15 +60,23 @@ export class WebsocketClient {
             callback: (response: StateResponse | VisitorResponse) => void,
             token: string | undefined,
             connectCallback?: () => void): void {
-        this.stompClient = new Client({
+        // The previous client is detached synchronously, so there is no need to wait for it to close.
+        this.disconnect();
+        this.retriesCount = 0;
+
+        const client = new Client({
             brokerURL: queueServiceURL,
             forceBinaryWSFrames: true,
             appendMissingNULLonIncoming: true
         });
 
         const errorConnecting = (error: any) => {
+            if (this.stompClient !== client) {
+                return;
+            }
+
             if (this.retriesCount > 3) {
-                this.stompClient?.deactivate();
+                client.deactivate();
                 this.stompClient = undefined;
 
                 return;
@@ -79,20 +87,20 @@ export class WebsocketClient {
             logger.error(`Error connecting to ${queueServiceURL} ${JSON.stringify(error)}`);
         };
 
-        this.stompClient.onWebSocketError = errorConnecting;
+        client.onWebSocketError = errorConnecting;
 
-        this.stompClient.onStompError = frame => {
+        client.onStompError = frame => {
             errorConnecting(frame.headers.message);
         };
 
         if (token) {
-            this.stompClient.connectHeaders = {
+            client.connectHeaders = {
                 Authorization: `Bearer ${token}`
             };
         }
 
-        this.stompClient.onConnect = () => {
-            if (!this.stompClient) {
+        client.onConnect = () => {
+            if (this.stompClient !== client) {
                 return;
             }
 
@@ -102,7 +110,7 @@ export class WebsocketClient {
             this._connectCount++;
             connectCallback?.();
 
-            this._subscription = this.stompClient.subscribe(endpoint, message => {
+            this._subscription = client.subscribe(endpoint, message => {
                 try {
                     callback(JSON.parse(message.body));
                 } catch (e) {
@@ -111,7 +119,8 @@ export class WebsocketClient {
             });
         };
 
-        this.stompClient.activate();
+        this.stompClient = client;
+        client.activate();
     }
 
     /**
@@ -134,18 +143,18 @@ export class WebsocketClient {
      * @returns {Promise}
      */
     disconnect(): Promise<any> {
-        if (!this.stompClient) {
+        const client = this.stompClient;
+
+        if (!client) {
             return Promise.resolve();
         }
 
-        const url = this.stompClient.brokerURL;
-
-        // Unsubscribe first (synchronous), then disconnect
+        // Allow a new subscription while the old socket finishes closing.
         this.unsubscribe();
+        this.stompClient = undefined;
 
-        return this.stompClient.deactivate().then(() => {
-            logger.debug(`disconnected from: ${url}`);
-            this.stompClient = undefined;
+        return client.deactivate().then(() => {
+            logger.debug(`disconnected from: ${client.brokerURL}`);
         });
     }
 
