@@ -197,6 +197,25 @@ describe('Chat Functions Unit Tests', () => {
         it('preserves URLs intact', () => {
             expect(replaceNonUnicodeEmojis('Visit https://meet.jit.si')).toBe('Visit https://meet.jit.si');
         });
+
+        it.each([
+            'https://en.wikipedia.org/wiki/File:Dog.jpg',
+            'https://example.com/a:/b',
+            '@peter:server.org',
+            'docker pull nginx:stable',
+            'std::string',
+            '2a02:238:f030:100::/56'
+        ])('does not replace an emoticon inside "%s"', text => {
+            expect(replaceNonUnicodeEmojis(text)).toBe(text);
+        });
+
+        it('replaces the whole of a longer emoticon', () => {
+            expect(replaceNonUnicodeEmojis(':-/')).toBe('😕');
+        });
+
+        it('replaces emoticons next to each other and keeps the whitespace', () => {
+            expect(replaceNonUnicodeEmojis('ok  :)<3\n:smile:')).toBe('ok  😃❤️\n😄');
+        });
     });
 
     describe('getUnreadCount', () => {
