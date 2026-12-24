@@ -393,6 +393,11 @@ function uploadFile(file: File, store: IStore, token: string): void {
         }
 
         if (xhr.status >= 200 && xhr.status < 300) {
+            // The user may have left or switched rooms during the upload.
+            if (getCurrentConference(store.getState()) !== conference) {
+                return;
+            }
+
             store.dispatch(updateFileProgress(fileId, 100));
 
             const fileSharingHandler = conference?.getFileSharing();
