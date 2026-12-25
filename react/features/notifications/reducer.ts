@@ -22,6 +22,7 @@ interface INotification {
     component: Object;
     props: {
         appearance?: string;
+        customActionNameKey?: string[];
         descriptionArguments?: Object;
         descriptionKey?: string;
         titleKey: string;

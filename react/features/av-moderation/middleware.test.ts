@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const {
     capturedMiddleware,
     capturedListener,
+    capturedListeners,
     mockMuteLocal,
     mockShowNotification,
     mockHideNotification,
@@ -13,6 +14,7 @@ const {
     mockIsAudioMuted,
     mockIsVideoMuted,
     mockIsScreenshareMuted,
+    mockIsSharingScreen,
     mockGetLocalParticipant,
     mockHasRaisedHand
 } = vi.hoisted(() => ({
@@ -23,6 +25,10 @@ const {
             selector: (state: unknown) => unknown;
         }
     },
+    capturedListeners: [] as Array<{
+        listener: (selection: unknown, store: unknown, previousSelection: unknown) => void;
+        selector: (state: unknown) => unknown;
+    }>,
     mockMuteLocal: vi.fn((muted: boolean, mediaType: string) => ({ type: 'MUTE_LOCAL', muted, mediaType })),
     mockShowNotification: vi.fn((props: unknown, timeout: unknown) => ({ type: 'SHOW_NOTIFICATION', props, timeout })),
     mockHideNotification: vi.fn((uid: string) => ({ type: 'HIDE_NOTIFICATION', uid })),
@@ -33,6 +39,7 @@ const {
     mockIsAudioMuted: vi.fn(() => false),
     mockIsVideoMuted: vi.fn(() => false),
     mockIsScreenshareMuted: vi.fn(() => false),
+    mockIsSharingScreen: vi.fn(() => false),
     mockGetLocalParticipant: vi.fn(() => ({ id: 'local-1' })),
     mockHasRaisedHand: vi.fn(() => false)
 }));
@@ -52,6 +59,7 @@ vi.mock('../base/redux/StateListenerRegistry', () => ({
                 listener: (conference: unknown, store: unknown, previousConference: unknown) => void
         ) => {
             capturedListener.current = { selector, listener };
+            capturedListeners.push(capturedListener.current);
         }
     }
 }));
@@ -75,6 +83,10 @@ vi.mock('../base/media/functions', () => ({
     isAudioMuted: mockIsAudioMuted,
     isVideoMuted: mockIsVideoMuted,
     isScreenshareMuted: mockIsScreenshareMuted
+}));
+
+vi.mock('../base/tracks/functions', () => ({
+    isLocalVideoTrackDesktop: mockIsSharingScreen
 }));
 
 vi.mock('../base/participants/actions', () => ({
@@ -166,11 +178,15 @@ describe('av-moderation middleware', () => {
                 audioUnmuteApproved: false,
                 videoUnmuteApproved: false,
                 desktopUnmuteApproved: false
+            },
+            'features/notifications': {
+                notifications: []
             }
         };
         mockIsAudioMuted.mockReturnValue(false);
         mockIsVideoMuted.mockReturnValue(false);
         mockIsScreenshareMuted.mockReturnValue(false);
+        mockIsSharingScreen.mockReturnValue(false);
         mockGetLocalParticipant.mockReturnValue({ id: 'local-1' });
         mockHasRaisedHand.mockReturnValue(false);
     });
@@ -465,6 +481,84 @@ describe('av-moderation middleware', () => {
             } else {
                 expect(dispatch).not.toHaveBeenCalledWith(mockRaiseHand(false));
             }
+        });
+
+        describe('the asked to unmute notification', () => {
+            const showAskedToUnmute = (...customActionNameKey: string[]) => {
+                state['features/notifications'] = {
+                    notifications: [ {
+                        props: { customActionNameKey },
+                        uid: ASKED_TO_UNMUTE_NOTIFICATION_ID
+                    } ]
+                };
+            };
+
+            /**
+             * Calls the state listeners whose selection the given change affects, like the registry does.
+             *
+             * @param {Function} change - Changes the state.
+             * @returns {void}
+             */
+            const changeState = (change: () => void) => {
+                const previous = capturedListeners.map(({ selector }) => selector(state));
+
+                change();
+                capturedListeners.forEach(({ listener, selector }, index) => {
+                    const selection = selector(state);
+
+                    selection === previous[index] || listener(selection, {
+                        dispatch,
+                        getState: () => state
+                    }, previous[index]);
+                });
+            };
+
+            const muteAll = () => {
+                mockIsAudioMuted.mockReturnValue(true);
+                mockIsVideoMuted.mockReturnValue(true);
+            };
+
+            it.each([
+                [ 'the microphone', 'notify.unmute', () => mockIsAudioMuted.mockReturnValue(false) ],
+                [ 'the camera', 'notify.unmuteVideo', () => mockIsVideoMuted.mockReturnValue(false) ],
+                [ 'the screen share', 'notify.unmuteScreen', () => mockIsSharingScreen.mockReturnValue(true) ]
+            ])('is hidden when %s is turned on without it', (_name, actionKey, unmute) => {
+                muteAll();
+                showAskedToUnmute(actionKey);
+
+                changeState(unmute);
+
+                expect(mockHideNotification).toHaveBeenCalledWith(ASKED_TO_UNMUTE_NOTIFICATION_ID);
+            });
+
+            it('stays when a media type it does not offer is unmuted', () => {
+                muteAll();
+                showAskedToUnmute('notify.unmute');
+
+                changeState(() => mockIsVideoMuted.mockReturnValue(false));
+
+                expect(mockHideNotification).not.toHaveBeenCalled();
+            });
+
+            it('stays when the microphone is muted', () => {
+                showAskedToUnmute('notify.unmute');
+
+                changeState(muteAll);
+
+                expect(mockHideNotification).not.toHaveBeenCalled();
+            });
+
+            it('is hidden when the moderator withdraws the permission it offers', () => {
+                const handlers = registerConferenceListeners();
+
+                showAskedToUnmute('notify.unmute');
+
+                handlers[JitsiConferenceEvents.AV_MODERATION_REJECTED]({ mediaType: MEDIA_TYPE.VIDEO });
+                expect(mockHideNotification).not.toHaveBeenCalled();
+
+                handlers[JitsiConferenceEvents.AV_MODERATION_REJECTED]({ mediaType: MEDIA_TYPE.AUDIO });
+                expect(mockHideNotification).toHaveBeenCalledWith(ASKED_TO_UNMUTE_NOTIFICATION_ID);
+            });
         });
 
         it('handles AV_MODERATION_REJECTED, AV_MODERATION_CHANGED, and participant events across media types', () => {
