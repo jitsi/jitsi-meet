@@ -185,8 +185,9 @@ const DialogWithTabs = ({
     const [ userSelected, setUserSelected ] = useState(false);
     // Keyed by tab name: the tab list can change while the dialog is open (for example the moderator tab appears
     // when the local participant is granted moderator), so a tab's position is not a stable key for its state.
-    const [ tabStates, setTabStates ] = useState<Record<string, IObject | undefined>>(
-        () => Object.fromEntries(tabs.map(tab => [ tab.name, tab.props ])));
+    // Only the values the user changed are kept, the others follow the props: they can change while the dialog is
+    // open (for example another moderator mutes the reaction sounds) and submitting an old value would revert that.
+    const [ tabChanges, setTabChanges ] = useState<Record<string, IObject>>({});
     // The dialog is a modal over the whole viewport and its styles switch on a viewport media query, so the
     // layout decision must follow the viewport too. The video space shrinks when a side panel is open, which
     // would put the dialog in mobile mode under the desktop styles.
@@ -291,13 +292,13 @@ const DialogWithTabs = ({
     }, [ classes.contentContainer ]);
 
     /**
-     * Returns the state of a tab. A tab added after the dialog opened starts from its props, like the tabs that were
-     * there from the start.
+     * Returns the state of a tab: its current props with the changes of the user on top.
      *
      * @param {IDialogTab} tab - The tab.
      * @returns {IObject|undefined}
      */
-    const getTabState = (tab: IDialogTab<any>) => (tab.name in tabStates ? tabStates[tab.name] : tab.props);
+    const getTabState = (tab: IDialogTab<any>): IObject | undefined =>
+        tabChanges[tab.name] ? { ...tab.props, ...tabChanges[tab.name] } : tab.props;
 
     const getTabProps = (tabId: number) => {
         const tabConfiguration = tabs[tabId];
@@ -314,26 +315,34 @@ const DialogWithTabs = ({
     };
 
     const onTabStateChange = useCallback((tabId: number, state: IObject) => {
-        const tabName = tabs[tabId]?.name;
+        const tab = tabs[tabId];
 
-        if (tabName === undefined) {
+        if (!tab) {
             return;
         }
 
-        setTabStates(prevTabStates => {
+        // The tabs pass all of their props back, so pick the values which are different from the shown ones.
+        const shownState = getTabState(tab) ?? {};
+        const changes = Object.fromEntries(
+            Object.entries(state).filter(([ key, value ]) => key in shownState && value !== shownState[key]));
+
+        setTabChanges(prevTabChanges => {
             return {
-                ...prevTabStates,
-                [tabName]: state
+                ...prevTabChanges,
+                [tab.name]: {
+                    ...prevTabChanges[tab.name],
+                    ...changes
+                }
             };
         });
-    }, [ tabs ]);
+    }, [ tabChanges, tabs ]);
 
     const onSubmit = useCallback(() => {
         tabs.forEach(tab => {
             tab.submit?.(getTabState(tab));
         });
         onClose(false);
-    }, [ onClose, tabs, tabStates ]);
+    }, [ onClose, tabChanges, tabs ]);
 
     const selectedTabIndex = useMemo(() => {
         if (selectedTab) {
@@ -362,7 +371,7 @@ const DialogWithTabs = ({
         }
 
         return null;
-    }, [ selectedTabIndex, tabStates, tabs ]);
+    }, [ selectedTabIndex, tabChanges, tabs ]);
 
     const closeIcon = useMemo(() => (
         <ClickableIcon
