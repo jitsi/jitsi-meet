@@ -133,6 +133,23 @@ describe('toggleBackgroundEffect', () => {
         expect(effect.dispose).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps the running effect when the same background is applied again', async () => {
+        const store = makeStore({ ...A, backgroundEffectEnabled: true });
+        const camera = makeTrack({ ...A, backgroundEffectEnabled: true });
+        const running = camera._streamEffect;
+
+        mocks.createVirtualBackgroundEffect.mockImplementation(vb => Promise.resolve(effectFor(vb)));
+
+        await store.dispatch(toggleBackgroundEffect({ ...A, backgroundEffectEnabled: true }, camera));
+
+        expect(mocks.createVirtualBackgroundEffect).not.toHaveBeenCalled();
+        expect(camera._streamEffect).toBe(running);
+
+        await store.dispatch(toggleBackgroundEffect({ ...B, backgroundEffectEnabled: true }, camera));
+
+        expect(camera._streamEffect.virtualBackground).toEqual(expect.objectContaining(B));
+    });
+
     it('rejects a background this browser cannot draw without touching the state or the track', async () => {
         mocks.isBackgroundTypeSupported.mockReturnValue(false);
         const store = makeStore();
