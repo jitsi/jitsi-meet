@@ -943,6 +943,24 @@ describe('Chat Reducer Unit Tests', () => {
             expect(state.privateMessageRecipient).toBe(recipient);
         });
 
+        it('remembers that the private recipient left until the user picks where to send', () => {
+            const recipient = Object.freeze({ id: 'p2', name: 'Bob' }) as IParticipant;
+            const left = reducer(
+                createState({ privateMessageRecipient: recipient }),
+                { recipientLeft: true, type: SET_PRIVATE_MESSAGE_RECIPIENT });
+
+            expect(left.privateMessageRecipient).toBeUndefined();
+            expect(left.privateMessageRecipientLeft).toBe(true);
+
+            [
+                { type: SET_PRIVATE_MESSAGE_RECIPIENT },
+                { participant: recipient, type: SET_PRIVATE_MESSAGE_RECIPIENT },
+                { type: CLOSE_CHAT },
+                { open: true, participant: recipient, type: SET_LOBBY_CHAT_RECIPIENT },
+                { payload: true, type: SET_LOBBY_CHAT_ACTIVE_STATE }
+            ].forEach(action => expect(reducer(left, action).privateMessageRecipientLeft).toBe(false));
+        });
+
         it('closes chat and marks last message as read on web on CLOSE_CHAT', () => {
             const msg1 = createMessage({ messageId: 'msg-1' });
             const msg2 = createMessage({ messageId: 'msg-2' });

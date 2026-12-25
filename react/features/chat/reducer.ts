@@ -47,6 +47,7 @@ const DEFAULT_STATE = {
     unreadMessagesCount: 0,
     unreadFilesCount: 0,
     privateMessageRecipient: undefined,
+    privateMessageRecipientLeft: false,
     searchQuery: '',
     searchMatchIndex: 0,
     lobbyMessageRecipient: undefined,
@@ -77,6 +78,11 @@ export interface IChatState {
     pendingModerations: IPendingModerationsMap;
     privateChatWithPermissions: boolean;
     privateMessageRecipient?: IParticipant | IVisitorChatParticipant;
+
+    /**
+     * Whether the recipient of the private messages left, and the user has not picked where to send since then.
+     */
+    privateMessageRecipientLeft: boolean;
     searchMatchIndex: number;
     searchQuery: string;
     unreadFilesCount: number;
@@ -420,7 +426,8 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
     case SET_PRIVATE_MESSAGE_RECIPIENT:
         return {
             ...state,
-            privateMessageRecipient: action.participant
+            privateMessageRecipient: action.participant,
+            privateMessageRecipientLeft: Boolean(action.recipientLeft)
         };
 
     case OPEN_CHAT:
@@ -443,6 +450,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             isOpen: false,
             lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
             privateMessageRecipient: action.participant,
+            privateMessageRecipientLeft: false,
             isLobbyChatActive: false,
             searchQuery: '',
             searchMatchIndex: 0,
@@ -458,6 +466,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             isLobbyChatActive: true,
             lobbyMessageRecipient: action.participant,
             privateMessageRecipient: undefined,
+            privateMessageRecipientLeft: false,
             isOpen: action.open,
             lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
             unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
@@ -472,6 +481,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             isLobbyChatActive: action.payload,
             isOpen,
             privateMessageRecipient: undefined,
+            privateMessageRecipientLeft: false,
             lastReadMessage: markMessagesRead ? _getLatestMessage(state.messages) : state.lastReadMessage,
             unreadMessagesCount: markMessagesRead ? 0 : state.unreadMessagesCount
         };

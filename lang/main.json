@@ -610,6 +610,8 @@
         "searchResultsError": "Something went wrong while retrieving data.",
         "searchResultsNotFound": "No search results found.",
         "searchResultsTryAgain": "Try using alternative keywords.",
+        "sendGroupMessage": "The person you were writing to privately has left. Do you want to send your message to the group instead?",
+        "sendGroupMessageTitle": "Send to the group?",
         "sendPrivateMessage": "You recently received a private message. Did you intend to reply to that privately, or you want to send your message to the group?",
         "sendPrivateMessageCancel": "Send to the group",
         "sendPrivateMessageOk": "Send privately",

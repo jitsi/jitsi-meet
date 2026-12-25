@@ -64,7 +64,7 @@ import {
     setMessageModerationSupported,
     setPrivateMessageRecipient
 } from './actions';
-import { ChatPrivacyDialog } from './components';
+import { ChatPrivacyDialog, ChatRecipientLeftDialog } from './components';
 import {
     CHAR_LIMIT,
     ChatTabs,
@@ -361,7 +361,7 @@ MiddlewareRegistry.register(store => next => action => {
             const { privateMessageRecipient } = store.getState()['features/chat'];
 
             if (action.participant?.id === privateMessageRecipient?.id) {
-                store.dispatch(setPrivateMessageRecipient());
+                store.dispatch(setPrivateMessageRecipient(undefined, true));
             }
         }
         if (_shouldNotifyPrivateRecipientsChanged(store, action)) {
@@ -399,10 +399,23 @@ MiddlewareRegistry.register(store => next => action => {
                 }
             }
 
+            const { privateMessageRecipient, privateMessageRecipientLeft, isLobbyChatActive, lobbyMessageRecipient }
+                = state['features/chat'];
+
+            // The message may have been written for a recipient who left in the meantime, and it would go to everyone.
+            if (privateMessageRecipientLeft && !privateMessageRecipient && !isLobbyChatActive && !action.ignorePrivacy) {
+                // Ask only once.
+                dispatch(setPrivateMessageRecipient());
+                dispatch(openDialog('ChatRecipientLeftDialog', ChatRecipientLeftDialog, {
+                    message: action.message
+                }));
+
+                // the dialog will take care of sending the message after user confirmation
+                break;
+            }
+
             // Sending the message if privacy notice doesn't need to be shown.
 
-            const { privateMessageRecipient, isLobbyChatActive, lobbyMessageRecipient }
-                = state['features/chat'];
 
             if (typeof APP !== 'undefined') {
                 APP.API.notifySendingChatMessage(action.message, Boolean(privateMessageRecipient));
