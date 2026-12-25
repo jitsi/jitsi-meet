@@ -215,6 +215,7 @@ function _mapStateToProps(state: IReduxState, ownProps: any) {
 
                 return {
                     ...newProps,
+                    localFlipX: videoTabState?.localFlipX ?? newProps.localFlipX,
                     selectedVideoInputId: videoTabState?.selectedVideoInputId || newProps.selectedVideoInputId,
                     options: tabState.options
                 };
