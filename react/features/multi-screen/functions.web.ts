@@ -20,7 +20,16 @@ import { isWhiteboardPresent } from '../whiteboard/functions';
 import { removeSecondScreen, setSecondScreenWindow } from './actions.web';
 import { UI_SECOND_SCREEN_ID_PREFIX } from './constants';
 import logger from './logger';
+import {
+    computeFeatures,
+    getExternalScreenIndices,
+    getGalleryGridDimensions,
+    mintSecondScreenId,
+    placeSecondScreenWindow
+} from './screenGeometry.web';
 import { ISecondScreenEntry, ISecondScreenSource } from './types';
+
+export { getGalleryGridDimensions };
 
 // The Window Management API typings (Window.getScreenDetails, ScreenDetails, ScreenDetailed) come
 // from the `@types/webscreens-window-placement` devDependency.
@@ -263,27 +272,6 @@ export function getSecondScreenSignature(state: IReduxState): string {
 }
 
 /**
- * Computes the tile-grid dimensions (columns and rows) for a number of
- * participants, using a Jitsi-style heuristic:
- * {@code columns = min(ceil(sqrt(n)), maxColumns, n)}. Pure, so it is easy to
- * unit-test in isolation.
- *
- * @param {number} count - The number of participants to lay out.
- * @param {number} maxColumns - The maximum number of columns allowed.
- * @returns {Object} The grid dimensions as { columns, rows }.
- */
-export function getGalleryGridDimensions(count: number, maxColumns: number): { columns: number; rows: number; } {
-    if (count <= 0) {
-        return { columns: 1, rows: 1 };
-    }
-
-    const columns = Math.min(Math.ceil(Math.sqrt(count)), maxColumns, count);
-    const rows = Math.ceil(count / columns);
-
-    return { columns, rows };
-}
-
-/**
  * Builds the URL of the static shell page a second-screen window loads
  * ({@code static/secondScreen.html}). Derived from the canonical meeting
  * location the same way the whiteboard page URL is, so tenant paths keep
@@ -371,23 +359,6 @@ export function preloadScreenDetails() {
     navigator.permissions?.query({ name: 'window-management' as PermissionName })
         .then(status => (status.state === 'granted' ? loadScreenDetails() : undefined))
         .catch(e => logger.debug('Could not pre-load the screen details', e));
-}
-
-/**
- * The indices of the screens the meeting window is not on, in the order the
- * Window Management API reports them.
- *
- * @param {ScreenDetails} details - The screen details.
- * @returns {number[]}
- */
-function getExternalScreenIndices(details: ScreenDetails): number[] {
-    const { currentScreen } = details;
-
-    return details.screens
-        .map((screen, index) => ({ screen,
-            index }))
-        .filter(({ screen }) => screen.left !== currentScreen.left || screen.top !== currentScreen.top)
-        .map(({ index }) => index);
 }
 
 /**
@@ -488,27 +459,6 @@ function getOccupiedScreens(
     });
 
     return occupied;
-}
-
-/**
- * An id no second-screen window is using. Deliberately carries no screen index:
- * occupancy is positional now, and an id that encodes a screen is a second,
- * conflicting answer to "which window is on that screen" that goes stale the
- * moment a display is undocked. It only has to be unique, or a "nothing is on
- * that screen, open one" decision hands back the id of a window that exists and
- * re-sources it instead, leaving the screen empty.
- *
- * @param {Object} screens - The second-screen entries.
- * @returns {string}
- */
-function mintSecondScreenId(screens: { [id: string]: ISecondScreenEntry; }): string {
-    let n = 0;
-
-    while (screens[`${UI_SECOND_SCREEN_ID_PREFIX}${n}`]) {
-        n++;
-    }
-
-    return `${UI_SECOND_SCREEN_ID_PREFIX}${n}`;
 }
 
 /**
@@ -646,55 +596,6 @@ function isSecondScreenSourceGone(state: IReduxState, source: ISecondScreenSourc
     // when the share stops; anything else names a real participant, removed when
     // they leave.
     return Boolean(source.participant) && !getParticipantById(state, source.participant ?? '');
-}
-
-/**
- * The screen a second-screen window should end up on: the one it named, else the
- * first screen the meeting window is not on, else the meeting's own screen when
- * that is all there is.
- *
- * @param {ScreenDetails} details - The screen details.
- * @param {number} screenId - Optional target screen index.
- * @returns {ScreenDetailed}
- */
-function getTargetScreen(details: ScreenDetails, screenId?: number): ScreenDetailed {
-    return (typeof screenId === 'number' && details.screens[screenId])
-        || details.screens.find(s => s.left !== details.currentScreen.left || s.top !== details.currentScreen.top)
-        || details.currentScreen;
-}
-
-/**
- * Computes the {@code window.open} features string, placing the window on a
- * physical screen via the Window Management API.
- *
- * @param {ScreenDetails} details - The screen details.
- * @param {number} screenId - Optional target screen index.
- * @returns {string}
- */
-function computeFeatures(details: ScreenDetails, screenId?: number): string {
-    const target = getTargetScreen(details, screenId);
-
-    // No avail* offsets: the window is auto-fullscreened, so the full screen bounds are what matter.
-    return `popup,left=${target.left},top=${target.top},width=${target.width},height=${target.height}`;
-}
-
-/**
- * Moves an already-open second-screen window onto its target screen, for the
- * open that could not place it at {@code window.open} time (see
- * {@link openSecondScreenWindow}). Placing a window on another screen needs the
- * window-management permission, which is exactly what the caller has just
- * awaited.
- *
- * @param {Window} win - The window to place.
- * @param {ScreenDetails} details - The screen details.
- * @param {number} screenId - Optional target screen index.
- * @returns {void}
- */
-function placeSecondScreenWindow(win: Window, details: ScreenDetails, screenId?: number) {
-    const target = getTargetScreen(details, screenId);
-
-    win.moveTo(target.left, target.top);
-    win.resizeTo(target.width, target.height);
 }
 
 /**
