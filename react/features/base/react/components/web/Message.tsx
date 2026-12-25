@@ -7,6 +7,7 @@ import GifMessage from '../../../../chat/components/web/GifMessage';
 import { extractGifURL, isGifEnabled, isGifMessage } from '../../../../gifs/functions.web';
 
 import Linkify from './Linkify';
+import { getHighlightRanges, sliceHighlightRanges } from './highlightRanges';
 
 interface IProps {
 
@@ -60,17 +61,19 @@ export class Message extends Component<IProps> {
 
         // Tokenize the text in order to avoid emoji substitution for URLs
         const tokens = text ? text.split(' ') : [];
-        const segments: Array<{ isLinkOrMention?: boolean; value: any; }> = [];
+        const segments: Array<{ isLinkOrMention?: boolean; start: number; value: ReactNode; }> = [];
         const { gifEnabled } = this.props;
+        let offset = 0;
 
         // Merge consecutive plain-text tokens and spaces so multi-word highlight queries can match across words.
-        const appendPlainText = (str: string) => {
+        const appendPlainText = (str: string, start: number) => {
             const last = segments[segments.length - 1];
 
             if (last && typeof last.value === 'string' && !last.isLinkOrMention) {
                 last.value += str;
             } else {
-                segments.push({ value: str });
+                segments.push({ start,
+                    value: str });
             }
         };
 
@@ -79,6 +82,7 @@ export class Message extends Component<IProps> {
             const url = extractGifURL(text);
 
             segments.push({
+                start: 0,
                 value: <GifMessage
                     key = { url }
                     url = { url } />
@@ -91,33 +95,38 @@ export class Message extends Component<IProps> {
                     // Bypass the emojification when urls or matrix ids are involved
                     segments.push({
                         isLinkOrMention: true,
+                        start: offset,
                         value: token
                     });
                 } else {
                     const emojified = [ ...toArray(token, { className: 'smiley' }) ];
 
                     if (emojified.some(item => typeof item === 'string')) {
-                        appendPlainText(token);
+                        appendPlainText(token, offset);
                     } else {
                         for (const item of emojified) {
-                            segments.push({ value: item });
+                            segments.push({ start: offset,
+                                value: item });
                         }
                     }
                 }
 
-                appendPlainText(' ');
+                appendPlainText(' ', offset + token.length);
+                offset += token.length + 1;
             }
         }
 
         const trimmedQuery = highlightQuery?.trim();
+        const ranges = trimmedQuery ? getHighlightRanges(text, trimmedQuery) : [];
 
-        segments.forEach(({ isLinkOrMention, value }, index) => {
+        segments.forEach(({ isLinkOrMention, start, value }, index) => {
             if (typeof value === 'string' && value.trim() !== '') {
                 const isMention = isLinkOrMention && value.startsWith('@');
 
                 message.push(
                     <Linkify
                         highlightQuery = { isMention ? undefined : trimmedQuery }
+                        highlightRanges = { sliceHighlightRanges(ranges, start, start + value.length) }
                         key = { `${value}-${index}` }>
                         { value }
                     </Linkify>
