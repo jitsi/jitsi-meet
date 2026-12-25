@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { getCurrentConference } from '../base/conference/functions';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { JitsiRecordingConstants } from '../base/lib-jitsi-meet';
@@ -12,12 +13,14 @@ import { isEnabled as isDropboxEnabled } from '../dropbox/functions';
 import { isE2EEOnInMeeting } from '../e2ee/functions';
 import { isVpaasMeeting } from '../jaas/functions';
 import { canAddTranscriber, isRecorderTranscriptionsRunning, isTranscribing } from '../transcribing/functions';
+import { iAmVisitor } from '../visitors/functions';
 
 import LocalRecordingManager from './components/Recording/LocalRecordingManager';
 import { RECORDING_TYPES } from './constants';
 import {
     canStopRecording,
     getActiveSession,
+    getConsentToAskAgain,
     getRecordButtonProps,
     getRecordingDialogModel,
     getRecordingDurationEstimation,
@@ -43,6 +46,9 @@ vi.mock('i18next', () => ({
     default: {
         language: 'en'
     }
+}));
+vi.mock('../base/conference/functions', () => ({
+    getCurrentConference: vi.fn()
 }));
 vi.mock('../base/jwt/functions', () => ({
     isJwtFeatureEnabled: vi.fn(() => false)
@@ -626,6 +632,43 @@ describe('Recording Functions Unit Tests', () => {
 
             expect(bothRunning.footer.showStartBoth).toBe(false);
             expect(bothRunning.footer.showStopBoth).toBe(true);
+        });
+    });
+
+    describe('getConsentToAskAgain', () => {
+        const pendingConsent = { audioWasMuted: false, videoWasMuted: true };
+        const createConsentState = (component?: unknown) => ({
+            ...createState({ 'features/recording': { pendingConsent } }),
+            'features/base/dialog': { component }
+        }) as unknown as IReduxState;
+
+        beforeEach(() => {
+            vi.mocked(getCurrentConference).mockReset().mockReturnValue({} as never);
+            vi.mocked(iAmVisitor).mockReset().mockReturnValue(false);
+        });
+
+        it('returns the unanswered request when no dialog is open', () => {
+            expect(getConsentToAskAgain(createConsentState())).toBe(pendingConsent);
+        });
+
+        it('waits while any dialog is open', () => {
+            expect(getConsentToAskAgain(createConsentState('SpeakerStats'))).toBeUndefined();
+        });
+
+        it('returns nothing without an unanswered request', () => {
+            expect(getConsentToAskAgain({
+                ...createState(),
+                'features/base/dialog': {}
+            } as unknown as IReduxState)).toBeUndefined();
+        });
+
+        it('returns nothing without a conference or for a visitor', () => {
+            vi.mocked(iAmVisitor).mockReturnValue(true);
+            expect(getConsentToAskAgain(createConsentState())).toBeUndefined();
+
+            vi.mocked(iAmVisitor).mockReturnValue(false);
+            vi.mocked(getCurrentConference).mockReturnValue(undefined);
+            expect(getConsentToAskAgain(createConsentState())).toBeUndefined();
         });
     });
 });

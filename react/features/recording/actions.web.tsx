@@ -10,7 +10,7 @@ import {
 } from '../base/media/actions';
 import { VIDEO_MUTISM_AUTHORITY } from '../base/media/constants';
 
-import { showStartRecordingNotificationWithCallback } from './actions.any';
+import { setPendingConsent, showStartRecordingNotificationWithCallback } from './actions.any';
 import { RecordingTranscriptionDialog } from './components/Recording';
 
 export * from './actions.any';
@@ -23,6 +23,7 @@ export * from './actions.any';
 export function grantRecordingConsent() {
     return (dispatch: IStore['dispatch']) => {
         batch(() => {
+            dispatch(setPendingConsent());
             dispatch(setAudioUnmutePermissions(false, true));
             dispatch(setVideoUnmutePermissions(false, true));
             dispatch(hideDialog());
@@ -45,6 +46,7 @@ export function grantRecordingConsentAndUnmute() {
         const videoMuted = dialogProps?.videoWasMuted ?? false;
 
         batch(() => {
+            dispatch(setPendingConsent());
             dispatch(setAudioUnmutePermissions(false, true));
             dispatch(setVideoUnmutePermissions(false, true));
 

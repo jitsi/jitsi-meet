@@ -10,6 +10,7 @@ import {
     RECORDING_SESSION_UPDATED,
     SET_LOCAL_RECORDING_RUNNING,
     SET_MEETING_HIGHLIGHT_BUTTON_STATE,
+    SET_PENDING_CONSENT,
     SET_PENDING_RECORDING_NOTIFICATION_UID,
     SET_SELECTED_RECORDING_SERVICE,
     SET_START_RECORDING_INTENT,
@@ -91,6 +92,16 @@ describe('Recording Reducer Unit Tests', () => {
 
             expect(nextState.consentRequested).toEqual(new Set([ 's1', 's2' ]));
             expect(state.consentRequested).toEqual(new Set([ 's1' ]));
+        });
+    });
+
+    describe('SET_PENDING_CONSENT', () => {
+        it('stores the unanswered consent request and clears it', () => {
+            const pendingConsent = { audioWasMuted: false, videoWasMuted: true };
+            const pendingState = reducer(createState(), { pendingConsent, type: SET_PENDING_CONSENT });
+
+            expect(pendingState.pendingConsent).toEqual(pendingConsent);
+            expect(reducer(pendingState, { type: SET_PENDING_CONSENT }).pendingConsent).toBeUndefined();
         });
     });
 

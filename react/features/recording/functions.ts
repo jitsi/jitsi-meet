@@ -1,6 +1,8 @@
 import i18next from 'i18next';
 
 import { IReduxState, IStore } from '../app/types';
+import { getCurrentConference } from '../base/conference/functions';
+import { isAnyDialogOpen } from '../base/dialog/functions';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { JitsiRecordingConstants } from '../base/lib-jitsi-meet';
@@ -31,6 +33,7 @@ import {
     TRANSCRIPTION_ON_SOUND_ID
 } from './constants';
 import logger from './logger';
+import { IRecordingConsentDialogProps } from './reducer';
 import {
     LIVE_STREAMING_OFF_SOUND_FILE,
     LIVE_STREAMING_ON_SOUND_FILE,
@@ -601,6 +604,21 @@ export function shouldRequireRecordingConsent(recorderSession: any, state: IRedu
     }
 
     return initiatorId !== getLocalParticipant(state)?.id;
+}
+
+/**
+ * The recording consent request to show again now, if any: one the user has not answered, whose dialog was closed by
+ * something else (e.g. another dialog replaced it, or the user moved to a breakout room).
+ *
+ * @param {IReduxState} state - The Redux state.
+ * @returns {IRecordingConsentDialogProps|undefined}
+ */
+export function getConsentToAskAgain(state: IReduxState): IRecordingConsentDialogProps | undefined {
+    if (!getCurrentConference(state) || iAmVisitor(state) || isAnyDialogOpen(state)) {
+        return undefined;
+    }
+
+    return state['features/recording'].pendingConsent;
 }
 
 /**

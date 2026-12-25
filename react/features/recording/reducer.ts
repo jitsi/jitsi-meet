@@ -6,6 +6,7 @@ import {
     RECORDING_SESSION_UPDATED,
     SET_LOCAL_RECORDING_RUNNING,
     SET_MEETING_HIGHLIGHT_BUTTON_STATE,
+    SET_PENDING_CONSENT,
     SET_PENDING_RECORDING_NOTIFICATION_UID,
     SET_SELECTED_RECORDING_SERVICE,
     SET_START_RECORDING_INTENT,
@@ -62,6 +63,12 @@ export interface IRecordingState {
     consentRequested: Set<any>;
     disableHighlightMeetingMoment: boolean;
     localRecordingRunning?: boolean;
+
+    /**
+     * The props of the consent dialog the user has not answered yet. They stay muted, without a way to unmute, until
+     * they do.
+     */
+    pendingConsent?: IRecordingConsentDialogProps;
     pendingNotificationUids: {
         [key: string]: string | undefined;
     };
@@ -108,6 +115,12 @@ ReducerRegistry.register<IRecordingState>(STORE_NAME,
                     ...state.consentRequested,
                     action.sessionId
                 ])
+            };
+
+        case SET_PENDING_CONSENT:
+            return {
+                ...state,
+                pendingConsent: action.pendingConsent
             };
 
         case RECORDING_SESSION_UPDATED:
