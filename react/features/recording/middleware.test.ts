@@ -32,6 +32,7 @@ import {
     hidePendingRecordingNotification,
     markConsentRequested,
     setLocalRecordingRunning,
+    setPendingConsent,
     setStartRecordingIntent,
     setStopRecordingIntent,
     showPendingRecordingNotification,
@@ -52,6 +53,7 @@ import {
 } from './constants';
 import {
     getActiveSession,
+    getConsentToAskAgain,
     getResourceId,
     getSessionById,
     registerRecordingAudioFiles,
@@ -133,6 +135,7 @@ vi.mock('./actions', () => ({
     hidePendingRecordingNotification: vi.fn(),
     markConsentRequested: vi.fn(),
     setLocalRecordingRunning: vi.fn(),
+    setPendingConsent: vi.fn(),
     setStartRecordingIntent: vi.fn(),
     setStopRecordingIntent: vi.fn(),
     showPendingRecordingNotification: vi.fn(),
@@ -158,6 +161,7 @@ vi.mock('./components/Recording/LocalRecordingManager', () => ({
 }));
 vi.mock('./functions', () => ({
     getActiveSession: vi.fn(),
+    getConsentToAskAgain: vi.fn(),
     getResourceId: vi.fn(),
     getSessionById: vi.fn(),
     registerRecordingAudioFiles: vi.fn(),
@@ -248,6 +252,8 @@ describe('Recording Middleware Unit Tests', () => {
         vi.mocked(showPendingRecordingNotification).mockReturnValue({ type: 'SHOW_PENDING' } as never);
         vi.mocked(markConsentRequested).mockImplementation((sessionId: string) => ({ sessionId, type: 'MARK_CONSENT' }) as never);
         vi.mocked(setLocalRecordingRunning).mockImplementation((running: boolean) => ({ running, type: 'SET_LOCAL_RUNNING' }) as never);
+        vi.mocked(setPendingConsent).mockImplementation((pendingConsent: unknown) =>
+            ({ pendingConsent, type: 'SET_PENDING_CONSENT' }) as never);
         vi.mocked(setStartRecordingIntent).mockImplementation((intent: unknown) => ({ intent, type: 'SET_START_INTENT' }) as never);
         vi.mocked(setStopRecordingIntent).mockImplementation((intent: unknown) => ({ intent, type: 'SET_STOP_INTENT' }) as never);
         vi.mocked(showRecordingError).mockImplementation((props: Object) => ({ props, type: 'SHOW_RECORDING_ERROR' }) as never);
@@ -430,12 +436,12 @@ describe('Recording Middleware Unit Tests', () => {
     });
 
     describe('CONFERENCE_JOIN_IN_PROGRESS', () => {
-        const setupConferenceListener = () => {
+        const setupConferenceListener = (initialState: Partial<IReduxState> = {}) => {
             const listeners = new Map<string, (session: unknown) => void>();
             const conference = {
                 on: vi.fn((event: string, cb: (session: unknown) => void) => listeners.set(event, cb))
             };
-            const { store } = createTestStore();
+            const { store } = createTestStore(initialState);
 
             store.dispatch({ conference, type: CONFERENCE_JOIN_IN_PROGRESS });
 
@@ -492,6 +498,44 @@ describe('Recording Middleware Unit Tests', () => {
                 { audioWasMuted: false, videoWasMuted: false }
             );
             expect(markConsentRequested).toHaveBeenCalledWith('s1');
+            expect(setPendingConsent).toHaveBeenCalledWith({ audioWasMuted: false, videoWasMuted: false });
+        });
+
+        it('keeps the mute state from before the first request when a second session needs consent', () => {
+            vi.mocked(shouldRequireRecordingConsent).mockReturnValue(true);
+            const pendingConsent = { audioWasMuted: false, videoWasMuted: false };
+            const listener = setupConferenceListener({
+                'features/base/media': {
+                    audio: { muted: true },
+                    video: { muted: 4 }
+                } as unknown as IReduxState['features/base/media'],
+                'features/recording': { pendingConsent } as unknown as IReduxState['features/recording']
+            });
+
+            listener?.({
+                getError: () => undefined,
+                getID: () => 's2',
+                getMode: () => 'stream'
+            });
+
+            expect(openDialog).toHaveBeenCalledWith(
+                'RecordingConsentDialog', 'RecordingConsentDialog', pendingConsent);
+        });
+    });
+
+    describe('unanswered recording consent', () => {
+        it('opens RecordingConsentDialog again once the consent has to be asked again', () => {
+            const pendingConsent = { audioWasMuted: false, videoWasMuted: true };
+            const { updateState } = createTestStore({}, true);
+
+            updateState({});
+            expect(openDialog).not.toHaveBeenCalled();
+
+            vi.mocked(getConsentToAskAgain).mockReturnValue(pendingConsent);
+            updateState({});
+
+            expect(openDialog).toHaveBeenCalledExactlyOnceWith(
+                'RecordingConsentDialog', 'RecordingConsentDialog', pendingConsent);
         });
     });
 

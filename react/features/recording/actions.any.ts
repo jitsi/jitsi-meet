@@ -24,6 +24,7 @@ import {
     RECORDING_SESSION_UPDATED,
     SET_LOCAL_RECORDING_RUNNING,
     SET_MEETING_HIGHLIGHT_BUTTON_STATE,
+    SET_PENDING_CONSENT,
     SET_PENDING_RECORDING_NOTIFICATION_UID,
     SET_SELECTED_RECORDING_SERVICE,
     SET_START_RECORDING_INTENT,
@@ -45,7 +46,7 @@ import {
     shouldAutoTranscribeOnRecord
 } from './functions';
 import logger from './logger';
-import { IStartRecordingIntent, IStopRecordingIntent } from './reducer';
+import { IRecordingConsentDialogProps, IStartRecordingIntent, IStopRecordingIntent } from './reducer';
 
 
 /**
@@ -567,6 +568,19 @@ export function markConsentRequested(sessionId: string) {
     return {
         type: MARK_CONSENT_REQUESTED,
         sessionId
+    };
+}
+
+/**
+ * Stores the recording consent request the user has not answered yet, or clears it once it's answered.
+ *
+ * @param {IRecordingConsentDialogProps} [pendingConsent] - The props of the consent dialog.
+ * @returns {Object}
+ */
+export function setPendingConsent(pendingConsent?: IRecordingConsentDialogProps) {
+    return {
+        type: SET_PENDING_CONSENT,
+        pendingConsent
     };
 }
 

@@ -47,6 +47,7 @@ import {
     hidePendingRecordingNotification,
     markConsentRequested,
     setLocalRecordingRunning,
+    setPendingConsent,
     setStartRecordingIntent,
     setStopRecordingIntent,
     showPendingRecordingNotification,
@@ -72,6 +73,7 @@ import {
 } from './constants';
 import {
     getActiveSession,
+    getConsentToAskAgain,
     getResourceId,
     getSessionById,
     registerRecordingAudioFiles,
@@ -317,6 +319,17 @@ StateListenerRegistry.register(
         if (!conference) {
             dispatch(clearRecordingSessions());
         }
+    }
+);
+
+/**
+ * Asks for the recording consent again when its dialog was closed without an answer, as the user can't unmute until
+ * they give one.
+ */
+StateListenerRegistry.register(
+    /* selector */ state => getConsentToAskAgain(state),
+    /* listener */ (pendingConsent, { dispatch }) => {
+        pendingConsent && dispatch(openDialog('RecordingConsentDialog', RecordingConsentDialog, pendingConsent));
     }
 );
 
@@ -781,8 +794,12 @@ function _showExplicitConsentDialog(recorderSession: any, dispatch: IStore['disp
     // Capture the current mute state BEFORE forcing mute for consent
     // This preserves the user's intentional mute choices from prejoin or initial settings
     const state = getState();
-    const audioWasMuted = state['features/base/media'].audio.muted;
-    const videoWasMuted = state['features/base/media'].video.muted;
+
+    // Another session may need consent while the first request is still unanswered: the user was already muted by it.
+    const consentProps = state['features/recording'].pendingConsent ?? {
+        audioWasMuted: state['features/base/media'].audio.muted,
+        videoWasMuted: Boolean(state['features/base/media'].video.muted)
+    };
 
     batch(() => {
         dispatch(markConsentRequested(recorderSession.getID()));
@@ -790,9 +807,7 @@ function _showExplicitConsentDialog(recorderSession: any, dispatch: IStore['disp
         dispatch(setVideoUnmutePermissions(true, true));
         dispatch(setAudioMuted(true));
         dispatch(setVideoMuted(true));
-        dispatch(openDialog('RecordingConsentDialog', RecordingConsentDialog, {
-            audioWasMuted,
-            videoWasMuted
-        }));
+        dispatch(openDialog('RecordingConsentDialog', RecordingConsentDialog, consentProps));
+        dispatch(setPendingConsent(consentProps));
     });
 }
