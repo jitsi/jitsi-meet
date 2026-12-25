@@ -1249,13 +1249,15 @@ export async function createXmppClient({ host = 'localhost', port = 5280, domain
          * @param {string} roomJid   e.g. 'room@conference.localhost'
          * @param {string} [nick]    defaults to the nick used by joinRoom
          * @param {object} [opts]
+         * @param {string} [opts.status]    text of the <status> element, e.g. 'switch_room'
          * @param {number} [opts.timeout=5000]
          */
-        async leaveRoom(roomJid, nick, { timeout = 5000 } = {}) {
+        async leaveRoom(roomJid, nick, { status, timeout = 5000 } = {}) {
             const n = nick ?? this.nick;
 
             await xmpp.send(xml('presence', { to: `${roomJid}/${n}`,
-                type: 'unavailable' }));
+                type: 'unavailable' },
+            ...status ? [ xml('status', {}, status) ] : []));
 
             return this.waitForPresenceFrom(`${roomJid}/${n}`, { type: 'unavailable',
                 timeout });

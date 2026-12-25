@@ -43,6 +43,7 @@ local get_occupant_by_real_jid = util.get_occupant_by_real_jid;
 local presence_check_status = util.presence_check_status;
 
 local DISCO_INFO_NS = 'http://jabber.org/protocol/disco#info';
+local MUC_NS = 'http://jabber.org/protocol/muc';
 local MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
 local BREAKOUT_ROOMS_IDENTITY_TYPE = 'breakout_rooms';
 -- Available breakout room functionality
@@ -533,7 +534,8 @@ function on_occupant_pre_leave(event)
 end
 
 function on_occupant_left(event)
-    local room_jid = event.room.jid;
+    local room, occupant, stanza = event.room, event.occupant, event.stanza;
+    local room_jid = room.jid;
 
     if is_healthcheck_room(room_jid) then
         return;
@@ -545,7 +547,19 @@ function on_occupant_left(event)
         return;
     end
 
-    if main_room._data.breakout_rooms_active and not is_admin(event.occupant.bare_jid) then
+    -- Remember who left the main room to go to a breakout room (see on_main_room_pre_join). Kept on the room object, not
+    -- in _data, so it is not saved. Leaving any of the rooms in another way, like a kick, means leaving the meeting. When
+    -- a breakout room is removed, the participants in it go back to the main room.
+    main_room.switching_participants = main_room.switching_participants or {};
+    if stanza and stanza:get_child_text('status') == 'switch_room' then
+        if room == main_room then
+            main_room.switching_participants[occupant.jid] = true;
+        end
+    elseif not room.destroying then
+        main_room.switching_participants[occupant.jid] = nil;
+    end
+
+    if main_room._data.breakout_rooms_active and not is_admin(occupant.bare_jid) then
         broadcast_breakout_rooms(main_room_jid);
     end
 
@@ -743,6 +757,26 @@ function on_breakout_room_pre_join(e)
     if main_room and is_breakout_room_join_blocked(main_room, room, stanza.attr.from) then
         origin.send(st.error_reply(stanza, 'cancel', 'not-allowed', 'Joining breakout rooms not allowed'));
         return true;
+    end
+end
+
+-- A participant who returns from a breakout room is already in the meeting, so they must not be asked for the password of
+-- the main room. They may not know it, when the meeting was locked after they joined. Adds the password to their join.
+function on_main_room_pre_join(event)
+    local room, stanza = event.room, event.stanza;
+    local password = room:get_password();
+
+    if not password or not room.switching_participants or not room.switching_participants[stanza.attr.from] then
+        return;
+    end
+
+    local join = stanza:get_child('x', MUC_NS);
+
+    if join then
+        join:maptags(function(tag)
+            return tag.name ~= 'password' and tag or nil;
+        end);
+        join:text_tag('password', password, { xmlns = MUC_NS });
     end
 end
 
@@ -973,6 +1007,8 @@ function process_main_muc_loaded(main_muc, host_module)
 
     host_module:hook('muc-occupant-pre-join', on_occupant_pre_join_or_change);
     host_module:hook('muc-occupant-pre-change', on_occupant_pre_join_or_change);
+    -- after the lobby (-4) and members-only (-5) checks, before the password check (-20)
+    host_module:hook('muc-occupant-pre-join', on_main_room_pre_join, -10);
 
     -- The main room sends status 104 when any of its settings change, both when a moderator enables or disables the
     -- lobby and when a module does it.
