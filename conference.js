@@ -2101,7 +2101,12 @@ export default {
 
         // When the local audio is muted and a preferred device is connected, update the settings and remove the track
         // from the conference. A new track will be created and replaced when the user unmutes their mic.
-        if (requestedInput.audio && this.isLocalAudioMuted()) {
+        // While the user shares screen audio, the muted mic track also carries that audio, see AudioMixerEffect, so the
+        // track is replaced with a muted one below instead.
+        const { desktopAudioTrack } = state['features/screen-share'];
+        const isMicSendingDesktopAudio = Boolean(localAudio && desktopAudioTrack);
+
+        if (requestedInput.audio && this.isLocalAudioMuted() && !isMicSendingDesktopAudio) {
             APP.store.dispatch(updateSettings({
                 micDeviceId: newDevices.audioinput
             }));
@@ -2115,7 +2120,7 @@ export default {
             }
         }
 
-        // Create the tracks and replace them only if the user is unmuted.
+        // Create the tracks and replace them only if the user is unmuted, or their mic track sends the screen audio.
         if (requestedInput.audio || requestedInput.video) {
             let tracks = [];
             const realAudioDeviceId = hasDefaultMicChanged
@@ -2154,8 +2159,13 @@ export default {
 
             for (const track of tracks) {
                 if (track.isAudioTrack()) {
+                    // The app takes its mute state from the new track, so mute it first to keep the user muted.
+                    const muted = isMicSendingDesktopAudio && this.isLocalAudioMuted()
+                        ? track.mute() : Promise.resolve();
+
                     promises.push(
-                        this.useAudioStream(track)
+                        muted
+                            .then(() => this.useAudioStream(track))
                             .then(() => {
                                 hasDefaultMicChanged && (track._realDeviceId = track.deviceId = 'default');
                             })
