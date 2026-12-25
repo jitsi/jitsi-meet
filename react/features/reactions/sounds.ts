@@ -13,6 +13,14 @@ export const LAUGH_SOUND_FILES = new Array(3).fill('reactions-laughter.mp3');
 export const CLAP_SOUND_FILES = new Array(3).fill('reactions-applause.mp3');
 
 /**
+ * The name of the bundled audio file which will be played for the celebration reaction sound.
+ *
+ * @type {Array<string>}
+ */
+export const CELEBRATION_SOUND_FILES = CLAP_SOUND_FILES;
+
+
+/**
  * The name of the bundled audio file which will be played for the like reaction sound.
  *
  * @type {Array<string>}
