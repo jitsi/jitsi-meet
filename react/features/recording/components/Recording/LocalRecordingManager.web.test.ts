@@ -740,6 +740,27 @@ describe('LocalRecordingManager', () => {
         expect(getAudible()).toEqual([ 'microphone' ]);
     });
 
+    it('is no longer an only self recording as soon as it is stopped', async () => {
+        await start(true, [ createLocalTrack(microphone), createLocalTrack(camera) ]);
+        expect(LocalRecordingManager.selfRecording).toEqual({ on: true, withVideo: true });
+
+        // As in a browser, the stop event comes later than the call.
+        const recorder = LocalRecordingManager.recorder as unknown as FakeMediaRecorder;
+
+        recorder.stop = () => {
+            recorder.state = 'inactive';
+            queueMicrotask(() => recorder.emit('stop', {}));
+        };
+        LocalRecordingManager.stopLocalRecording();
+
+        // Otherwise turning off the camera right after it would ask to stop the recording again.
+        expect(LocalRecordingManager.selfRecording).toEqual({ on: false, withVideo: false });
+
+        await flushMicrotasks();
+        expect(LocalRecordingManager.isRecordingLocally()).toBe(false);
+        expect(writableStream.close).toHaveBeenCalledOnce();
+    });
+
     it('does not start an only self recording without a local track', async () => {
         await expect(start(true, [])).rejects.toThrow('NoLocalStreams');
     });
