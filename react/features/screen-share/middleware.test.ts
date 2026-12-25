@@ -24,6 +24,11 @@ vi.mock('../base/redux/MiddlewareRegistry', () => ({
         register: (middleware: Function) => registered.middlewares.push(middleware)
     }
 }));
+vi.mock('../base/redux/PersistenceRegistry', () => ({
+    default: {
+        register: vi.fn()
+    }
+}));
 vi.mock('../base/redux/ReducerRegistry', () => ({
     default: {
         register: (name: string, reducer: Function) => {
@@ -31,10 +36,19 @@ vi.mock('../base/redux/ReducerRegistry', () => ({
         }
     }
 }));
+vi.mock('../noise-suppression/actions', () => ({
+    setNoiseSuppressionEnabledState: (enabled: boolean) => ({
+        type: 'SET_NOISE_SUPPRESSION_ENABLED',
+        enabled
+    })
+}));
 vi.mock('./actions', async () => {
     const types = await vi.importActual<typeof import('./actionTypes')>('./actionTypes');
 
     return {
+        setNsEnabledBeforeShare: (nsEnabledBeforeShare: boolean) => {
+            return { type: types.SET_NS_ENABLED_BEFORE_SHARE, nsEnabledBeforeShare };
+        },
         setScreenAudioShareState: (isSharingAudio: boolean) => {
             return { type: types.SET_SCREEN_AUDIO_SHARE_STATE, isSharingAudio };
         },
@@ -48,9 +62,11 @@ vi.mock('./functions', () => ({
 }));
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }));
 
+import { APP_WILL_MOUNT } from '../base/app/actionTypes';
+import { CONNECTION_DISCONNECTED } from '../base/connection/actionTypes';
 import { SCREENSHARE_MUTISM_AUTHORITY } from '../base/media/constants';
 
-import { SET_SCREENSHARE_TRACKS, SET_SCREEN_AUDIO_SHARE_STATE } from './actionTypes';
+import { SET_NS_ENABLED_BEFORE_SHARE, SET_SCREENSHARE_TRACKS, SET_SCREEN_AUDIO_SHARE_STATE } from './actionTypes';
 import logger from './logger';
 import './middleware';
 import './reducer';
@@ -75,16 +91,25 @@ function createTrack(dispose = vi.fn(() => Promise.resolve())) {
  * @returns {Object}
  */
 function createStore(options: {
-    authRequired?: any; desktopAudioTrack?: any; error?: any; isSharingAudio?: boolean; screenshareMuted?: number;
-    videoShared?: boolean;
+    authRequired?: any; desktopAudioTrack?: any; error?: any; isSharingAudio?: boolean;
+    largeVideoParticipantId?: string; nsEnabledBeforeShare?: boolean; screenshareMuted?: number; videoShared?: boolean;
 } = {}) {
-    const { authRequired, desktopAudioTrack, error, isSharingAudio, videoShared = false } = options;
+    const {
+        authRequired,
+        desktopAudioTrack,
+        error,
+        isSharingAudio,
+        largeVideoParticipantId = 'local',
+        nsEnabledBeforeShare,
+        videoShared = false
+    } = options;
     const { screenshareMuted = videoShared ? 0 : SCREENSHARE_MUTISM_AUTHORITY.USER } = options;
     let state: any = {
         'features/base/conference': { authRequired, error },
         'features/base/media': { screenshare: { muted: screenshareMuted } },
-        'features/large-video': { participantId: 'local' },
-        'features/screen-share': { desktopAudioTrack, isSharingAudio },
+        'features/base/participants': { local: { id: 'local' } },
+        'features/large-video': { participantId: largeVideoParticipantId },
+        'features/screen-share': { desktopAudioTrack, isSharingAudio, nsEnabledBeforeShare },
         testVideoShared: videoShared
     };
     const dispatch = vi.fn((action: any) => {
@@ -295,5 +320,58 @@ describe('screen-share conference cleanup', () => {
 
         expect(store.getState()['features/screen-share']).toEqual({ desktopAudioTrack: null, isSharingAudio: false });
         expect(logger.warn).toHaveBeenCalledWith('Failed to dispose of the desktop audio track', expect.any(Error));
+    });
+
+    it('reports the local participant ID even when large-video has another participant or is unset', () => {
+        for (const largeVideoParticipantId of [ 'remote-user', undefined ]) {
+            const store = createStore({ largeVideoParticipantId });
+            const dispatch = registered.middlewares[0](store)((action: any) => {
+                const state = store.getState();
+
+                state['features/screen-share'] = reducers['features/screen-share'](
+                    state['features/screen-share'], action);
+
+                return action;
+            });
+
+            dispatch({ type: SET_SCREEN_AUDIO_SHARE_STATE, isSharingAudio: true });
+            dispatch({ type: SET_SCREEN_AUDIO_SHARE_STATE, isSharingAudio: false });
+
+            expect(API.notifyAudioOrVideoSharingToggled).toHaveBeenNthCalledWith(1, 'audio', 'playing', 'local');
+            expect(API.notifyAudioOrVideoSharingToggled).toHaveBeenNthCalledWith(2, 'audio', 'stop', 'local');
+            API.notifyAudioOrVideoSharingToggled.mockClear();
+        }
+    });
+
+    it('restores noise suppression when leaving a conference mid-share', () => {
+        const store = createStore({ desktopAudioTrack: createTrack(), isSharingAudio: true, nsEnabledBeforeShare: true });
+
+        listener(undefined, store, MAIN);
+
+        expect(store.dispatch).toHaveBeenCalledWith({ type: 'SET_NOISE_SUPPRESSION_ENABLED', enabled: true });
+        expect(store.dispatch).toHaveBeenCalledWith({ type: SET_NS_ENABLED_BEFORE_SHARE, nsEnabledBeforeShare: false });
+    });
+
+    it('restores noise suppression on CONNECTION_DISCONNECTED and APP_WILL_MOUNT', () => {
+        const track = createTrack();
+        const store = createStore({ desktopAudioTrack: track, isSharingAudio: true, nsEnabledBeforeShare: true });
+        const dispatch = registered.middlewares[0](store)((action: any) => store.dispatch(action));
+
+        dispatch({ type: CONNECTION_DISCONNECTED });
+
+        expect(store.dispatch).toHaveBeenCalledWith({ type: 'SET_NOISE_SUPPRESSION_ENABLED', enabled: true });
+        expect(store.dispatch).toHaveBeenCalledWith({ type: SET_NS_ENABLED_BEFORE_SHARE, nsEnabledBeforeShare: false });
+        expect(track.dispose).toHaveBeenCalledTimes(1);
+
+        const crashStore = createStore({ nsEnabledBeforeShare: true });
+        const crashDispatch = registered.middlewares[0](crashStore)((action: any) => crashStore.dispatch(action));
+
+        crashDispatch({ type: APP_WILL_MOUNT });
+
+        expect(crashStore.dispatch).toHaveBeenCalledWith({ type: 'SET_NOISE_SUPPRESSION_ENABLED', enabled: true });
+        expect(crashStore.dispatch).toHaveBeenCalledWith({
+            type: SET_NS_ENABLED_BEFORE_SHARE,
+            nsEnabledBeforeShare: false
+        });
     });
 });
