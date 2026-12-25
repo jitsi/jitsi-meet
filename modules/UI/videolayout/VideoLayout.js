@@ -159,6 +159,12 @@ const VideoLayout = {
             return;
         }
         const currentContainer = largeVideo.getCurrentContainer();
+
+        // Keep the shared document open. The video is updated once the document is closed.
+        if (currentContainer.stayOnStage()) {
+            return;
+        }
+
         const currentContainerType = largeVideo.getCurrentContainerType();
         const isOnLarge = this.isCurrentlyOnLarge(id);
         const state = APP.store.getState();

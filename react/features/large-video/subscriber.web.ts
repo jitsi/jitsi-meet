@@ -36,3 +36,15 @@ StateListenerRegistry.register(
         deepEquals: true
     }
 );
+
+/**
+ * Applies the video updates that were skipped while the shared document was open.
+ */
+StateListenerRegistry.register(
+    /* selector */ state => state['features/etherpad'].editing,
+    /* listener */ (editing, { getState }, wasEditing) => {
+        if (wasEditing && !editing) {
+            VideoLayout.updateLargeVideo(getState()['features/large-video'].participantId, true);
+        }
+    }
+);
