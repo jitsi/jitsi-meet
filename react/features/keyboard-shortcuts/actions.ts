@@ -190,6 +190,11 @@ export function initKeyboardShortcuts() {
         // element may have taken the focus while the space bar was held.
         let pttActive = false;
 
+        // The shortcut of every key which is held down, taken when the key was pressed. The shortcuts run on release,
+        // but by then the modifiers may be released already (Ctrl+C would become C), and the key may have been pressed
+        // in another tab or application.
+        const pressedShortcuts = new Map<string, string>();
+
         const releasePushToTalk = () => {
             clearTimeout(pttTimeout);
             pttTimeout = undefined;
@@ -206,6 +211,11 @@ export function initKeyboardShortcuts() {
         };
 
         keyUpHandler = (e: KeyboardEvent) => {
+            const pressedKey = e.code || e.key;
+            const shortcut = pressedShortcuts.get(pressedKey);
+
+            pressedShortcuts.delete(pressedKey);
+
             // Don't use getKeyboardKey(), it adds a prefix when Ctrl or Alt is held. Some devices and tools send no usable
             // code for the space bar, so accept the key as well.
             if (pttActive && (e.code === 'Space' || e.key === ' ')) {
@@ -221,10 +231,8 @@ export function initKeyboardShortcuts() {
                 return;
             }
 
-            const key = getKeyboardKey(e).toUpperCase();
-
-            if (shortcuts.has(key)) {
-                shortcuts.get(key)?.handler(e);
+            if (shortcut) {
+                shortcuts.get(shortcut)?.handler(e);
             }
         };
 
@@ -232,14 +240,24 @@ export function initKeyboardShortcuts() {
             const state = getState();
             const enabled = areKeyboardShortcutsEnabled(state);
 
-            if (!enabled || iAmVisitor(state)) {
+            if (!enabled) {
                 return;
             }
 
             const focusedElement = getPriorityFocusedElement();
+            const hasPriorityElement = Boolean(focusedElement) || isPriorityElement(e.target);
             const key = getKeyboardKey(e).toUpperCase();
 
-            if (key === ' ' && !focusedElement && !isPriorityElement(e.target)) {
+            // No shortcut uses the Meta key (Windows or Command), those combinations belong to the system.
+            if (!e.repeat && !e.metaKey && !hasPriorityElement) {
+                pressedShortcuts.set(e.code || e.key, key);
+            }
+
+            if (iAmVisitor(state)) {
+                return;
+            }
+
+            if (key === ' ' && !hasPriorityElement) {
                 clearTimeout(pttTimeout);
 
                 if (e.repeat) {
@@ -258,7 +276,10 @@ export function initKeyboardShortcuts() {
 
         // The window gets no keyup for a key released after it lost the focus (switching to another application or
         // tab, or clicking into an iframe), which would leave the microphone open, so end push to talk right away.
-        blurHandler = releasePushToTalk;
+        blurHandler = () => {
+            pressedShortcuts.clear();
+            releasePushToTalk();
+        };
 
         window.addEventListener('keyup', keyUpHandler);
         window.addEventListener('keydown', keyDownHandler);
