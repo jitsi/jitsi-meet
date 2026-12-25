@@ -38,14 +38,16 @@ vi.mock('tss-react/mui', () => ({
 }));
 
 vi.mock('../../../base/icons/components/Icon', () => ({
-    default: ({ ariaLabel, onClick, role, tabIndex }: {
+    default: ({ ariaLabel, containerId, onClick, role, tabIndex }: {
         ariaLabel?: string;
+        containerId?: string;
         onClick?: () => void;
         role?: string;
         tabIndex?: number;
     }) => (
         <button
             aria-label = { ariaLabel }
+            id = { containerId }
             onClick = { onClick }
             role = { role }
             tabIndex = { tabIndex } />
@@ -220,6 +222,16 @@ describe('ChatHeader search keyboard handling', () => {
 
         expect(dispatch).toHaveBeenCalledWith({ type: 'clear' });
         expect(container.contains(input)).toBe(false);
+    });
+
+    it('returns the focus to the search toggle after Escape', () => {
+        input.focus();
+        press('Escape');
+
+        const toggle = container.querySelector('[aria-label="chat.search.open"]');
+
+        expect(toggle).not.toBeNull();
+        expect(document.activeElement).toBe(toggle);
     });
 
     it('ignores other keys', () => {

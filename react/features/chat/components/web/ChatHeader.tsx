@@ -52,6 +52,8 @@ interface IProps {
     onCancel: Function;
 }
 
+const SEARCH_TOGGLE_ID = 'chat-search-toggle';
+
 const useStyles = makeStyles()(theme => {
     return {
         searchContainer: {
@@ -135,6 +137,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
     // Redux dispatch (which drives the expensive getChatSearchMatches filter) is debounced.
     const [ inputValue, setInputValue ] = useState(query);
     const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+    const restoreFocusRef = useRef(false);
     const clearPendingSearch = useCallback(() => {
         if (debounceRef.current !== undefined) {
             clearTimeout(debounceRef.current);
@@ -202,9 +205,20 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
         } else if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
+            restoreFocusRef.current = true;
             onSearchClose();
         }
     }, [ onNext, onPrev, onSearchClose ]);
+
+    // The search toggle is only mounted while the search is closed, so once Escape has closed the
+    // search, give it the focus the removed input had. Otherwise focus falls back to the page and
+    // the next Escape never reaches the chat panel.
+    useEffect(() => {
+        if (!isSearchOpen && restoreFocusRef.current) {
+            restoreFocusRef.current = false;
+            document.getElementById(SEARCH_TOGGLE_ID)?.focus();
+        }
+    }, [ isSearchOpen ]);
 
     // Clear any pending debounced dispatch on unmount so it doesn't fire after teardown.
     useEffect(() => {
@@ -310,6 +324,7 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                 {!isSearchOpen && showSearchToggle && (
                     <Icon
                         ariaLabel = { t('chat.search.open') }
+                        containerId = { SEARCH_TOGGLE_ID }
                         onClick = { onSearchToggle }
                         role = 'button'
                         src = { IconSearch }
