@@ -1,10 +1,13 @@
+import i18n from 'i18next';
 import { AnyAction, Reducer, createStore } from 'redux';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import main from '../../../../lang/main.json';
 import { IReduxState } from '../../app/types';
 import { UPDATE_BREAKOUT_ROOMS } from '../../breakout-rooms/actionTypes';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 import ReducerRegistry from '../redux/ReducerRegistry';
+import StateListenerRegistry from '../redux/StateListenerRegistry';
 
 import { OVERWRITE_PARTICIPANT_NAME, PARTICIPANT_UPDATED } from './actionTypes';
 import { raiseHand, raiseHandUpdateQueue } from './actions';
@@ -37,23 +40,41 @@ vi.mock('../../av-moderation/functions', () => ({}));
 vi.mock('../../breakout-rooms/functions', () => ({ getBreakoutRooms: () => rooms }));
 vi.mock('../../e2ee/actions', () => ({}));
 vi.mock('../../e2ee/constants', () => ({}));
-vi.mock('../../notifications/actions', () => ({}));
-vi.mock('../../notifications/constants', () => ({}));
+vi.mock('../../notifications/actions', () => ({
+    showNotification: (props: Object) => ({ props, type: 'SHOW_NOTIFICATION' })
+}));
+vi.mock('../../notifications/constants', () => ({
+    NOTIFICATION_TIMEOUT_TYPE: {},
+    RAISE_HAND_NOTIFICATION_ID: 'RAISE_HAND_NOTIFICATION'
+}));
 vi.mock('../../participants-pane/actions', () => ({}));
 vi.mock('../../presence-status/constants', () => ({}));
-vi.mock('../../reactions/constants', () => ({}));
+vi.mock('../../reactions/constants', () => ({ RAISE_HAND_SOUND_ID: 'RAISE_HAND_SOUND' }));
 vi.mock('../../recording/constants', () => ({}));
 vi.mock('../../visitors/functions', () => ({ iAmVisitor: () => false }));
-vi.mock('../conference/functions', () => ({}));
+vi.mock('../conference/functions', () => ({
+    forEachConference: () => false,
+    getCurrentConference: (state: IReduxState) => state['features/base/conference'].conference
+}));
 vi.mock('../config/functions.any', () => ({}));
-vi.mock('../lib-jitsi-meet', () => ({ JitsiConferenceEvents: {} }));
-vi.mock('../sounds/actions', () => ({}));
+vi.mock('../lib-jitsi-meet', () => ({
+    JitsiConferenceEvents: {
+        PARTICIPANT_PROPERTY_CHANGED: 'propertyChanged',
+        PERMISSIONS_RECEIVED: 'permissionsReceived'
+    }
+}));
+vi.mock('../sounds/actions', () => ({ playSound: () => ({ type: 'PLAY_SOUND' }) }));
 vi.mock('../util/uri', () => ({}));
 vi.mock('./functions', () => ({
     getLocalParticipant: (state: IReduxState) => state['features/base/participants'].local,
     getNormalizedDisplayName: (name: string) => name,
+    getParticipantById: (state: IReduxState, id: string) => state['features/base/participants'].remote.get(id),
+    getParticipantDisplayName: (state: IReduxState, id: string) =>
+        state['features/base/participants'].remote.get(id)?.name,
     getRaiseHandsQueue: (state: IReduxState) => state['features/base/participants'].raisedHandsQueue,
+    getRemoteParticipants: (state: IReduxState) => state['features/base/participants'].remote,
     hasRaisedHand: (participant?: IParticipant) => Boolean(participant?.raisedHandTimestamp),
+    isLocalParticipantModerator: () => false,
     isParticipantModerator: (participant?: IParticipant) => participant?.role === 'moderator'
 }));
 vi.mock('./logger', () => ({ default: {} }));
@@ -102,6 +123,54 @@ const createParticipantsStore = (participants: Partial<IReduxState['features/bas
 };
 
 describe('participants middleware', () => {
+    describe('raised hand notification', () => {
+        beforeAll(() => i18n.init({
+            lng: 'en',
+            resources: { en: { translation: main } }
+        }));
+
+        it('counts the other raised hands', () => {
+            const names = [ 'Asha', 'Bilal', 'Chen' ];
+            const titles: string[] = [];
+            const handlers: { [event: string]: Function; } = {};
+            const conference = {
+                getParticipants: () => [],
+                on: (event: string, handler: Function) => {
+                    handlers[event] = handler;
+                }
+            };
+            const reducer: Reducer<IReduxState['features/base/participants']>
+                = ReducerRegistry._elements['features/base/participants'];
+            const initialState = {
+                'features/base/conference': {} as { conference?: Object; },
+                'features/base/config': {},
+                'features/base/participants': {
+                    ...reducer(undefined, { type: '@@INIT' }),
+                    remote: new Map(names.map(name => [ name, { conference, id: name, name } ])) as any
+                }
+            };
+            const store = createStore((state: typeof initialState = initialState, action: AnyAction) => {
+                action.type === 'SHOW_NOTIFICATION' && titles.push(action.props.title);
+
+                return {
+                    ...state,
+                    'features/base/conference': action.type === 'JOINED'
+                        ? { conference } : state['features/base/conference'],
+                    'features/base/participants': reducer(state['features/base/participants'], action)
+                };
+            }, MiddlewareRegistry.applyMiddleware());
+
+            vi.stubGlobal('APP', { API: { notifyRaiseHandUpdated: vi.fn() } });
+            StateListenerRegistry.subscribe(store);
+            store.dispatch({ type: 'JOINED' });
+            names.forEach((name, index) =>
+                handlers.propertyChanged({ getId: () => name }, 'raisedHand', undefined, `${index + 1}`));
+            vi.unstubAllGlobals();
+
+            expect(titles).toEqual([ 'Asha', 'Bilal and 1 more person', 'Chen and 2 more people' ]);
+        });
+    });
+
     describe('raise hand', () => {
         it('keeps an already raised local hand in its original queue position', () => {
             const { conference, store } = createParticipantsStore({
