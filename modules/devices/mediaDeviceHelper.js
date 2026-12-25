@@ -85,7 +85,7 @@ function getNewAudioInputDevice(newDevices, localAudio, newLabel) {
     } else if (selectedAudioInputDevice
         && selectedAudioInputDeviceId !== localAudioDeviceId) {
 
-        if (newLabel) {
+        if (newLabel && localAudioDevice) {
             // If a Firefox user with manual permission prompt chose a different
             // device from what we have stored as the preferred device we accept
             // and store that as the new preferred device.
@@ -137,7 +137,7 @@ function getNewVideoInputDevice(newDevices, localVideo, newLabel) {
     } else if (selectedVideoInputDevice
             && selectedVideoInputDeviceId !== localVideoDeviceId) {
 
-        if (newLabel) {
+        if (newLabel && localVideoDevice) {
             // If a Firefox user with manual permission prompt chose a different
             // device from what we have stored as the preferred device we accept
             // and store that as the new preferred device.
@@ -189,21 +189,23 @@ export default {
     newDeviceListAddedLabelsOnly(oldDevices, newDevices) {
         const oldDevicesFlattend = flattenAvailableDevices(oldDevices);
 
-        if (oldDevicesFlattend.length !== newDevices.length) {
+        if (oldDevicesFlattend.length === 0 || oldDevicesFlattend.length !== newDevices.length) {
             return false;
         }
-        oldDevicesFlattend.forEach(oldDevice => {
+
+        return oldDevicesFlattend.every(oldDevice => {
             if (oldDevice.label !== '') {
                 return false;
             }
-            const newDevice = newDevices.find(nd => nd.deviceId === oldDevice.deviceId);
+            const newDevice = newDevices.find(
+                nd => nd.deviceId === oldDevice.deviceId && nd.kind === oldDevice.kind);
 
             if (!newDevice || newDevice.label === '') {
                 return false;
             }
-        });
 
-        return true;
+            return true;
+        });
     },
 
     /**
