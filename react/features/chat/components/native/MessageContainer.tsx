@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
-import { FlatList, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { FlatList, NativeScrollEvent, NativeSyntheticEvent, Text, TextStyle, View, ViewStyle,
+    ViewToken } from 'react-native';
 import { connect } from 'react-redux';
 
 import { IReduxState, IStore } from '../../../app/types';
@@ -12,6 +13,8 @@ import { IMessage, IMessageAnchor, IMessageMenuProps } from '../../types';
 
 import ChatMessage from './ChatMessage';
 import MessageMenu from './MessageMenu';
+import NewMessagesButton from './NewMessagesButton';
+import { getFirstIncomingMessageId } from './newMessages';
 import styles from './styles';
 
 /**
@@ -36,6 +39,9 @@ interface IProps {
 
 interface IState {
 
+    /** The first message received while reading older messages. */
+    firstUnreadMessageId?: string;
+
     /**
      * Height of the spacer at the visual bottom of the list. Lifts the rows while the message menu is open,
      * so the sheet does not cover the long-pressed message.
@@ -53,6 +59,15 @@ class MessageContainer extends Component<IProps, IState> {
     };
 
     _flatListRef: React.RefObject<FlatList<any>>;
+
+    /** Whether the visual bottom of the inverted list is in view. */
+    _atBottom = true;
+
+    /** IDs currently reported as visible by the list. */
+    _visibleMessageIds = new Set<string>();
+
+    /** Viewability settings must remain stable for FlatList. */
+    _viewabilityConfig = { itemVisiblePercentThreshold: 50 };
 
     /**
      * The props of the open message menu, to send it a new row frame.
@@ -78,6 +93,9 @@ class MessageContainer extends Component<IProps, IState> {
         this._onRemeasure = this._onRemeasure.bind(this);
         this._onMessageLongPress = this._onMessageLongPress.bind(this);
         this._onScrollToIndexFailed = this._onScrollToIndexFailed.bind(this);
+        this._onScroll = this._onScroll.bind(this);
+        this._onViewableItemsChanged = this._onViewableItemsChanged.bind(this);
+        this._onGoToUnread = this._onGoToUnread.bind(this);
     }
 
     /**
@@ -130,6 +148,31 @@ class MessageContainer extends Component<IProps, IState> {
     override componentDidUpdate(prevProps: IProps) {
         const { _activeMatch, _menuMessageId } = this.props;
 
+        if (this.props.messages !== prevProps.messages) {
+            const previousIds = new Set(prevProps.messages.map(message => message.messageId));
+            const localMessage = this.props.messages.some(message => message.messageType === MESSAGE_TYPE_LOCAL
+                && !previousIds.has(message.messageId));
+
+            if (localMessage && !this._atBottom) {
+                this._flatListRef.current?.scrollToOffset({ animated: false, offset: 0 });
+                // eslint-disable-next-line react/no-did-update-set-state
+                this.setState({ firstUnreadMessageId: undefined });
+            } else if (!this._atBottom && !this.state.firstUnreadMessageId) {
+                const firstIncoming = getFirstIncomingMessageId(prevProps.messages, this.props.messages);
+
+                if (firstIncoming && !this._visibleMessageIds.has(firstIncoming)) {
+                    // eslint-disable-next-line react/no-did-update-set-state
+                    this.setState({ firstUnreadMessageId: firstIncoming });
+                }
+            }
+        }
+
+        if (this.state.firstUnreadMessageId
+                && !this.props.messages.some(message => message.messageId === this.state.firstUnreadMessageId)) {
+            // eslint-disable-next-line react/no-did-update-set-state
+            this.setState({ firstUnreadMessageId: undefined });
+        }
+
         if (_activeMatch && _activeMatch.messageId !== prevProps._activeMatch?.messageId) {
             this._scrollToActiveMatch();
         }
@@ -138,6 +181,46 @@ class MessageContainer extends Component<IProps, IState> {
         if (!_menuMessageId) {
             this._menuProps = undefined;
             this.state.lift && this.setState({ lift: 0 });
+        }
+    }
+
+    /**
+     * Tracks the visual bottom of the inverted list.
+     *
+     * @param {NativeSyntheticEvent<NativeScrollEvent>} event - The scroll event.
+     * @returns {void}
+     */
+    _onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+        this._atBottom = event.nativeEvent.contentOffset.y <= 32;
+        if (this._atBottom && this.state.firstUnreadMessageId) {
+            this.setState({ firstUnreadMessageId: undefined });
+        }
+    }
+
+    /**
+     * Dismisses the button once the first unread message is visible.
+     *
+     * @param {Object} info - The currently viewable rows.
+     * @returns {void}
+     */
+    _onViewableItemsChanged({ viewableItems }: { viewableItems: ViewToken<IMessageRow>[]; }) {
+        this._visibleMessageIds = new Set(viewableItems.map(row => row.item.message.messageId));
+        if (this.state.firstUnreadMessageId && this._visibleMessageIds.has(this.state.firstUnreadMessageId)) {
+            this.setState({ firstUnreadMessageId: undefined });
+        }
+    }
+
+    /**
+     * Scrolls to the first unread message.
+     *
+     * @returns {void}
+     */
+    _onGoToUnread() {
+        const index = this._getMessageRows()
+            .findIndex(row => row.message.messageId === this.state.firstUnreadMessageId);
+
+        if (index >= 0) {
+            this._flatListRef.current?.scrollToIndex({ animated: true, index, viewPosition: 0.5 });
         }
     }
 
@@ -202,26 +285,38 @@ class MessageContainer extends Component<IProps, IState> {
         const { lift } = this.state;
 
         return (
-            <FlatList
-                ListEmptyComponent = { this._renderListEmptyComponent }
+            <View style = { styles.messageListArea as ViewStyle }>
+                <FlatList
+                    ListEmptyComponent = { this._renderListEmptyComponent }
 
-                // The list is inverted, so the header is the visual bottom.
-                ListHeaderComponent = { lift ? <View style = {{ height: lift }} /> : null }
-                bounces = { false }
+                    // The list is inverted, so the header is the visual bottom.
+                    ListHeaderComponent = { lift ? <View style = {{ height: lift }} /> : null }
+                    bounces = { false }
 
-                // @ts-ignore
-                contentContainerStyle = { noMessages && styles.emptyListContentContainer }
-                data = { data }
-                extraData = { this.props._menuMessageId }
-                // Workaround for RN bug:
-                // https://github.com/facebook/react-native/issues/21196
-                inverted = { Boolean(data.length) }
-                keyExtractor = { this._keyExtractor }
-                keyboardShouldPersistTaps = 'handled'
-                onScrollToIndexFailed = { this._onScrollToIndexFailed }
-                ref = { this._flatListRef }
-                renderItem = { this._renderMessage }
-                style = { noMessages && styles.emptyListStyle } />
+                    // @ts-ignore
+                    contentContainerStyle = { noMessages && styles.emptyListContentContainer }
+                    data = { data }
+                    extraData = { this.props._menuMessageId }
+                    // Workaround for RN bug:
+                    // https://github.com/facebook/react-native/issues/21196
+                    inverted = { Boolean(data.length) }
+                    keyExtractor = { this._keyExtractor }
+                    keyboardShouldPersistTaps = 'handled'
+                    maintainVisibleContentPosition = {{ autoscrollToTopThreshold: 32, minIndexForVisible: 0 }}
+                    onScroll = { this._onScroll }
+                    onScrollToIndexFailed = { this._onScrollToIndexFailed }
+                    onViewableItemsChanged = { this._onViewableItemsChanged }
+                    ref = { this._flatListRef }
+                    renderItem = { this._renderMessage }
+                    scrollEventThrottle = { 16 }
+                    style = { noMessages && styles.emptyListStyle }
+                    viewabilityConfig = { this._viewabilityConfig } />
+                { this.state.firstUnreadMessageId && (
+                    <NewMessagesButton
+                        onPress = { this._onGoToUnread }
+                        text = { this.props.t('chat.newMessages') } />
+                ) }
+            </View>
         );
     }
 
