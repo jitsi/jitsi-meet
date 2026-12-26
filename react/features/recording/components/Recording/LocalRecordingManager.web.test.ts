@@ -5,11 +5,30 @@ import { IReduxState, IStore } from '../../../app/types';
 import LocalRecordingManager from './LocalRecordingManager.web';
 
 const mocks = vi.hoisted(() => ({
-    ebmlMakeMetadataSeekable: vi.fn((_metadatas: unknown, duration: number) => new Uint8Array([ duration & 0xff ]).buffer),
+    ebml: {
+        Decoder: class {
+            decode() {
+                return [ {} ];
+            }
+        },
+        Reader: class {
+            drop_default_duration = false;
+            logging = false;
+            metadataSize = 1;
+            metadatas = [];
+            read() {} // eslint-disable-line @typescript-eslint/no-empty-function
+            stop() {} // eslint-disable-line @typescript-eslint/no-empty-function
+        },
+        tools: {
+            makeMetadataSeekable: vi.fn((_metadatas: unknown, duration: number) =>
+                new Uint8Array([ duration & 0xff ]).buffer)
+        }
+    },
     getRoomName: vi.fn(() => 'test-room'),
     isEmbedded: vi.fn(() => false),
     isMobileBrowser: vi.fn(() => false),
     loggerError: vi.fn(),
+    loggerWarn: vi.fn(),
     showErrorNotification: vi.fn((props: unknown) => ({
         type: 'SHOW_ERROR_NOTIFICATION',
         props
@@ -19,24 +38,7 @@ const mocks = vi.hoisted(() => ({
     }))
 }));
 
-vi.mock('ts-ebml/dist/EBML.min.js', () => ({
-    Decoder: class {
-        decode() {
-            return [ {} ];
-        }
-    },
-    Reader: class {
-        drop_default_duration = false;
-        logging = false;
-        metadataSize = 1;
-        metadatas = [];
-        read() {} // eslint-disable-line @typescript-eslint/no-empty-function
-        stop() {} // eslint-disable-line @typescript-eslint/no-empty-function
-    },
-    tools: {
-        makeMetadataSeekable: mocks.ebmlMakeMetadataSeekable
-    }
-}));
+vi.mock('ts-ebml/dist/EBML.min.js', () => mocks.ebml);
 
 vi.mock('uuid', () => ({
     v4: () => 'test-tab-id'
@@ -86,7 +88,8 @@ vi.mock('../../actions.any', () => ({
 
 vi.mock('../../logger', () => ({
     default: {
-        error: mocks.loggerError
+        error: mocks.loggerError,
+        warn: mocks.loggerWarn
     }
 }));
 
@@ -497,6 +500,7 @@ describe('LocalRecordingManager', () => {
         writableStream.close.mockRejectedValueOnce(new Error('close failed'));
 
         await LocalRecordingManager.startLocalRecording(store, false);
+        await vi.dynamicImportSettled();
         const recorder = FakeMediaRecorder.instances[0];
         const chunk = new Blob([ new Uint8Array([ 1, 2, 3, 4 ]) ], { type: 'video/webm' });
 
@@ -519,6 +523,7 @@ describe('LocalRecordingManager', () => {
 
     it('rejects a second start while recording is in progress without disrupting the active recording', async () => {
         await LocalRecordingManager.startLocalRecording(store, false);
+        await vi.dynamicImportSettled();
         const activeRecorder = FakeMediaRecorder.instances[0];
         const activeStream = LocalRecordingManager.stream as unknown as FakeMediaStream;
         const activeTracks = activeStream.getTracks();
@@ -566,6 +571,7 @@ describe('LocalRecordingManager', () => {
 
         // Start and stop first recording (its close() remains pending).
         await LocalRecordingManager.startLocalRecording(store, false);
+        await vi.dynamicImportSettled();
         const firstRecorder = FakeMediaRecorder.instances[0];
         const chunk1 = new Blob([ new Uint8Array([ 1, 2, 3 ]) ], { type: 'video/webm' });
 
@@ -577,6 +583,7 @@ describe('LocalRecordingManager', () => {
 
         // Start second recording before firstWritable.close() resolves.
         await LocalRecordingManager.startLocalRecording(store, false);
+        await vi.dynamicImportSettled();
         const secondRecorder = FakeMediaRecorder.instances[1];
         const chunk2 = new Blob([ new Uint8Array([ 4, 5, 6 ]) ], { type: 'video/webm' });
 
@@ -791,5 +798,108 @@ describe('LocalRecordingManager', () => {
 
     it('isSupported returns true when all required browser APIs are available', () => {
         expect(LocalRecordingManager.isSupported()).toBe(true);
+    });
+
+    describe.each([
+        { mode: 'only self', onlySelf: true },
+        { mode: 'whole meeting', onlySelf: false }
+    ])('$mode, when ts-ebml is not loaded in time', ({ onlySelf }) => {
+        const chunks = [ new Blob([ 'first' ]), new Blob([ 'second' ]) ];
+        let library: ReturnType<typeof createDeferred<void>>;
+        let manager: typeof LocalRecordingManager;
+
+        const record = async () => {
+            await manager.startLocalRecording({
+                dispatch,
+                getState: () => createState([ createLocalTrack(microphone) ])
+            } as unknown as IStore, onlySelf);
+
+            return manager.recorder as unknown as FakeMediaRecorder;
+        };
+
+        beforeEach(async () => {
+            library = createDeferred();
+            vi.resetModules();
+            vi.doMock('ts-ebml/dist/EBML.min.js', () => library.promise.then(() => mocks.ebml));
+            manager = (await import('./LocalRecordingManager.web')).default;
+        });
+
+        afterEach(async () => {
+            library.resolve();
+            await vi.dynamicImportSettled();
+
+            // Not doUnmock, which would leave the other tests with the real library.
+            vi.doMock('ts-ebml/dist/EBML.min.js', () => mocks.ebml);
+            vi.resetModules();
+        });
+
+        it.each([
+            { outcome: 'fails to load', fails: true },
+            { outcome: 'loads after the first chunk', fails: false }
+        ])('saves the recording as it is when the library $outcome', async ({ fails }) => {
+            const recorder = await record();
+
+            // The chunk is written without waiting for the library.
+            recorder.emit('dataavailable', { data: chunks[0] });
+            await flushMicrotasks();
+            expect(writableStream.write).toHaveBeenCalledTimes(1);
+
+            if (fails) {
+                library.reject(new Error('Loading failed'));
+            } else {
+                library.resolve();
+            }
+            await vi.dynamicImportSettled();
+            recorder.emit('dataavailable', { data: chunks[1] });
+            manager.stopLocalRecording();
+            await flushMicrotasks();
+
+            expect(writableStream.write.mock.calls.map(([ data ]) => data)).toEqual(chunks);
+            expect(writableStream.seek).not.toHaveBeenCalled();
+            expect(writableStream.close).toHaveBeenCalledTimes(1);
+            expect(mocks.showErrorNotification).not.toHaveBeenCalled();
+        });
+
+        it('saves a short recording while the library is still loading', async () => {
+            const recorder = await record();
+
+            // The only chunk comes when the recording is stopped.
+            recorder.emit('dataavailable', { data: chunks[0] });
+            manager.stopLocalRecording();
+            await flushMicrotasks();
+
+            expect(writableStream.write.mock.calls).toEqual([ [ chunks[0] ] ]);
+            expect(writableStream.seek).not.toHaveBeenCalled();
+            expect(writableStream.close).toHaveBeenCalledTimes(1);
+            expect(mocks.loggerWarn).toHaveBeenCalledExactlyOnceWith(
+                'ts-ebml is not loaded, the local recording will have no duration');
+        });
+
+        it('writes the duration of the next recording once the library is loaded', async () => {
+            const first = await record();
+
+            first.emit('dataavailable', { data: chunks[0] });
+            manager.stopLocalRecording();
+            await flushMicrotasks();
+            library.resolve();
+            await vi.dynamicImportSettled();
+            expect(mocks.ebml.tools.makeMetadataSeekable).not.toHaveBeenCalled();
+
+            const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+            const second = await record();
+
+            await vi.dynamicImportSettled();
+            second.emit('dataavailable', { data: chunks[1] });
+            now.mockReturnValue(8000);
+            manager.stopLocalRecording();
+            now.mockRestore();
+            await vi.waitFor(() => expect(writableStream.close).toHaveBeenCalledTimes(2));
+
+            // The reserved duration, and then the real one.
+            expect(mocks.ebml.tools.makeMetadataSeekable.mock.calls.map(([ , duration ]) => duration))
+                .toEqual([ 864000000, 7000 ]);
+            expect(writableStream.seek).toHaveBeenCalledExactlyOnceWith(0);
+            expect(mocks.loggerWarn).toHaveBeenCalledTimes(1);
+        });
     });
 });

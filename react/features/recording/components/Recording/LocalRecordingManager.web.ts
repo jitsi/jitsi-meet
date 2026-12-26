@@ -1,5 +1,3 @@
-// @ts-ignore
-import * as ebml from 'ts-ebml/dist/EBML.min.js';
 import { v4 as uuidV4 } from 'uuid';
 
 import { IReduxState, IStore } from '../../../app/types';
@@ -213,6 +211,17 @@ const LocalRecordingManager: ILocalRecordingManager = {
         let writableStream: FileSystemWritableFileStream | undefined;
         let firstChunk: Blob | undefined;
 
+        // The ts-ebml library, or false if it was not loaded in time for the first chunk. Settled from then on: the header
+        // is written twice in the same place, so both have to be fixed, or none.
+        let ebml: any;
+
+        // @ts-ignore
+        import(/* webpackChunkName: "ts-ebml" */ 'ts-ebml/dist/EBML.min.js').then(lib => {
+            ebml ??= lib;
+        }).catch(err => {
+            logger.error('Failed to load ts-ebml', err);
+        });
+
         try {
             // Get a handle to the file we are going to write.
             const options = {
@@ -334,7 +343,13 @@ const LocalRecordingManager: ILocalRecordingManager = {
                         let data = chunk;
 
                         if (!firstChunk) {
-                            firstChunk = data = await fixDuration(chunk, 864000000); // Reserve 24h.
+                            ebml ??= false;
+                            if (ebml) {
+                                data = await fixDuration(ebml, chunk, 864000000); // Reserve 24h.
+                            } else {
+                                logger.warn('ts-ebml is not loaded, the local recording will have no duration');
+                            }
+                            firstChunk = data;
                         }
 
                         await writableStream?.write(data);
@@ -373,9 +388,9 @@ const LocalRecordingManager: ILocalRecordingManager = {
                         if (writeFailed) {
                             await writableStream.abort();
                         } else {
-                            if (firstChunk) {
+                            if (firstChunk && ebml) {
                                 await writableStream.seek(0);
-                                await writableStream.write(await fixDuration(firstChunk, duration));
+                                await writableStream.write(await fixDuration(ebml, firstChunk, duration));
                             }
                             await writableStream.close();
                         }
@@ -468,11 +483,12 @@ function cleanupMediaResources(manager: ILocalRecordingManager, gdmStream?: Medi
  * Fixes the duration in the WebM container metadata.
  * Note: cues are omitted.
  *
+ * @param {Object} ebml - The ts-ebml library.
  * @param {Blob} data - The first Blob of WebM data.
  * @param {number} duration - Actual duration of the video in milliseconds.
  * @returns {Promise<Blob>}
  */
-async function fixDuration(data: Blob, duration: number): Promise<Blob> {
+async function fixDuration(ebml: any, data: Blob, duration: number): Promise<Blob> {
     const decoder = new ebml.Decoder();
     const reader = new ebml.Reader();
 
