@@ -407,6 +407,15 @@ export function setLobbyMessageListener() {
         }
 
         conference?.addLobbyMessageListener((message: any, participantId: string) => {
+            // Only moderators start or end a lobby chat, a waiting participant can only send chat messages. Do not
+            // use the ids in the message for this check, they are set by the sender.
+            if (message.type !== LOBBY_CHAT_MESSAGE
+                    && getKnockingParticipants(getState()).some(p => p.id === participantId)) {
+                logger.warn(`Ignoring ${message.type} from a waiting participant: ${participantId}`);
+
+                return;
+            }
+
             if (message.type === LOBBY_CHAT_MESSAGE) {
                 return dispatch(handleLobbyMessageReceived(message.message, participantId, message.messageId));
             }

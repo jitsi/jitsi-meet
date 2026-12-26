@@ -1025,4 +1025,185 @@ describe('mod_muc_lobby_rooms', () => {
             await join(waiting, r, 'Waiting');
         });
     });
+
+    // -------------------------------------------------------------------------
+    // messages between the moderators and the participants in the lobby
+    // -------------------------------------------------------------------------
+    describe('lobby messages', () => {
+
+        /**
+         * Builds a private lobby message.
+         * @param {string} to            Occupant JID of the recipient.
+         * @param {Array<string>} texts  The text of each json-message element.
+         * @returns {Element}
+         */
+        const lobbyMessage = (to, ...texts) => xml('message', { to,
+            type: 'chat' },
+            ...texts.map(text => xml('json-message', { xmlns: LOBBY_NS }, text)));
+
+        const getJson = s => s.getChildText('json-message', LOBBY_NS);
+
+        /**
+         * Waits for a message with JSON from a participant in the lobby. The moderator also gets messages with JSON
+         * from the server components.
+         * @param {object} c          The client that waits.
+         * @param {string} from       Occupant JID of the sender.
+         * @param {number} [timeout]
+         * @returns {Promise<Element>}
+         */
+        const waitForJson = (c, from, timeout) => c.waitForMessage(
+            s => s.attrs.from === from && Boolean(s.getChild('json-message')), timeout);
+
+        /**
+         * Sends a chat message after the ones that a test expects to be dropped and checks that it is the first
+         * message with JSON that the recipient gets from the sender.
+         * @param {object} from
+         * @param {object} to
+         * @param {string} lobbyJid
+         * @returns {Promise<void>}
+         */
+        async function expectOnlyNextMessage(from, to, lobbyJid) {
+            await from.sendRaw(lobbyMessage(`${lobbyJid}/${to.nick}`,
+                JSON.stringify({ type: 'LOBBY_CHAT_MESSAGE',
+                    message: 'last' })));
+
+            const received = await waitForJson(to, `${lobbyJid}/${from.nick}`);
+
+            assert.equal(JSON.parse(getJson(received)).message, 'last', 'the earlier messages must be dropped');
+        }
+
+        /**
+         * Joins a moderator and two waiting participants to the lobby of a new room.
+         * @returns {Promise<{ guest: object, host: object, lobbyJid: string, otherGuest: object }>}
+         */
+        async function lobbyWithHostAndGuests() {
+            const r = room();
+
+            await focusJoin(r);
+            const host = await connect();
+
+            await host.joinRoom(r, undefined, { displayName: 'Host' });
+            await setAffiliation(r, host.jid.split('/')[0], 'owner');
+
+            const lobbyJid = await enableLobby(r);
+            const guest = await connect();
+            const otherGuest = await connect();
+
+            for (const [ c, displayName ] of [ [ host, 'Host' ], [ guest, 'Guest' ], [ otherGuest, 'Other' ] ]) {
+                const presence = await c.joinRoom(lobbyJid, undefined, { displayName });
+
+                assert.notEqual(presence.attrs.type, 'error', `${displayName} must join the lobby`);
+            }
+
+            return { guest,
+                host,
+                lobbyJid,
+                otherGuest };
+        }
+
+        it('delivers a chat message from a participant to a moderator', async () => {
+            const { guest, host, lobbyJid } = await lobbyWithHostAndGuests();
+            const message = 'a "quoted" <text> & more &quot;text&quot; é';
+
+            await guest.sendRaw(lobbyMessage(`${lobbyJid}/${host.nick}`,
+                JSON.stringify({ type: 'LOBBY_CHAT_MESSAGE',
+                    message,
+                    messageId: 'id-1',
+                    other: 'value' })));
+
+            const received = await waitForJson(host, `${lobbyJid}/${guest.nick}`);
+
+            assert.deepEqual(JSON.parse(getJson(received)), { type: 'LOBBY_CHAT_MESSAGE',
+                message,
+                messageId: 'id-1' });
+        });
+
+        it('delivers a chat message without HTML entities in the JSON', async () => {
+            const { guest, host, lobbyJid } = await lobbyWithHostAndGuests();
+            const message = 'x&quot;,&quot;type&quot;:&quot;LOBBY_CHAT_INITIALIZED';
+
+            await guest.sendRaw(lobbyMessage(`${lobbyJid}/${host.nick}`,
+                JSON.stringify({ type: 'LOBBY_CHAT_MESSAGE',
+                    message })));
+
+            const text = getJson(await waitForJson(host, `${lobbyJid}/${guest.nick}`));
+
+            assert.ok(!text.includes('&'), 'the JSON must not contain an entity that a client can decode');
+            assert.deepEqual(JSON.parse(text), { type: 'LOBBY_CHAT_MESSAGE',
+                message });
+        });
+
+        it('delivers a retraction from a participant to a moderator', async () => {
+            const { guest, host, lobbyJid } = await lobbyWithHostAndGuests();
+            const isRetraction = s => Boolean(s.getChild('retract', 'urn:xmpp:message-retract:1'));
+
+            await guest.sendRaw(xml('message', { to: `${lobbyJid}/${host.nick}`,
+                type: 'chat' },
+                xml('retract', { id: 'id-1',
+                    xmlns: 'urn:xmpp:message-retract:1' })));
+
+            const received = await host.waitForMessage(isRetraction);
+
+            assert.equal(received.getChild('retract').attrs.id, 'id-1');
+        });
+
+        for (const type of [ 'LOBBY_CHAT_INITIALIZED', 'MODERATOR_IN_CHAT_WITH_LEFT' ]) {
+            it(`drops ${type} from a participant`, async () => {
+                const { guest, host, lobbyJid } = await lobbyWithHostAndGuests();
+                const json = JSON.stringify({ type,
+                    attendee: { id: guest.nick },
+                    moderator: { id: host.nick },
+                    moderatorId: host.nick });
+
+                await guest.sendRaw(lobbyMessage(`${lobbyJid}/${host.nick}`, json));
+                await guest.sendRaw(xml('message', { to: lobbyJid,
+                    type: 'groupchat' },
+                    xml('json-message', { xmlns: LOBBY_NS }, json)));
+
+                await expectOnlyNextMessage(guest, host, lobbyJid);
+            });
+        }
+
+        it('drops malformed messages from a participant', async () => {
+            const { guest, host, lobbyJid } = await lobbyWithHostAndGuests();
+            const to = `${lobbyJid}/${host.nick}`;
+            const chat = JSON.stringify({ type: 'LOBBY_CHAT_MESSAGE',
+                message: 'first' });
+
+            await guest.sendRaw(lobbyMessage(to, '{not json'));
+            await guest.sendRaw(lobbyMessage(to, '"text"'));
+            await guest.sendRaw(lobbyMessage(to, JSON.stringify({ type: 'LOBBY_CHAT_MESSAGE',
+                message: { text: 'object' } })));
+            await guest.sendRaw(lobbyMessage(to, chat, chat));
+
+            await expectOnlyNextMessage(guest, host, lobbyJid);
+        });
+
+        it('delivers LOBBY_CHAT_INITIALIZED from a moderator to a participant unchanged', async () => {
+            const { guest, host, lobbyJid } = await lobbyWithHostAndGuests();
+            const json = JSON.stringify({ type: 'LOBBY_CHAT_INITIALIZED',
+                attendee: { id: guest.nick },
+                moderator: { id: host.nick,
+                    name: 'Moderator' } });
+
+            await host.sendRaw(lobbyMessage(`${lobbyJid}/${guest.nick}`, json));
+
+            const received = await waitForJson(guest, `${lobbyJid}/${host.nick}`);
+
+            assert.equal(getJson(received), json);
+        });
+
+        it('does not deliver a chat message to another participant', async () => {
+            const { guest, lobbyJid, otherGuest } = await lobbyWithHostAndGuests();
+
+            await guest.sendRaw(lobbyMessage(`${lobbyJid}/${otherGuest.nick}`,
+                JSON.stringify({ type: 'LOBBY_CHAT_MESSAGE',
+                    message: 'hi' })));
+
+            const delivered = await waitForJson(otherGuest, `${lobbyJid}/${guest.nick}`, 1000)
+                .then(() => true, () => false);
+
+            assert.strictEqual(delivered, false);
+        });
+    });
 });
