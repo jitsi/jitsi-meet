@@ -793,6 +793,7 @@ export interface IConfig {
     tokenAuthInline?: boolean;
     tokenAuthUrl?: string;
     tokenGetUserInfoOutOfContext?: boolean;
+    tokenInHeader?: boolean;
     tokenLogoutUrl?: string;
     tokenRespectTenant?: boolean;
     toolbarButtons?: Array<ToolbarButton>;

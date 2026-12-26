@@ -1,3 +1,5 @@
+import { Buffer } from 'buffer';
+import crypto from 'crypto';
 import fs from 'fs';
 import jwt from 'jsonwebtoken';
 import path from 'path';
@@ -142,4 +144,26 @@ export function mintSystemToken(overrides = {}, {
         { algorithm: 'RS256',
             keyid: kid }
     );
+}
+
+/**
+ * Mints an HS256 JWT that keeps the base64 padding, as some token generators do. The JWT standard does not allow the
+ * padding, but Prosody accepts it.
+ *
+ * @param {object} [overrides]  Fields to merge / override in the payload.
+ * @returns {string} The token. It has padding at least in the header and in the signature.
+ */
+export function mintPaddedToken(overrides = {}) {
+    const toBase64Url = data => Buffer.from(data).toString('base64')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_');
+
+    // The space at the end makes the length of the header need padding.
+    const header = toBase64Url('{"alg":"HS256","typ":"JWT"} ');
+    const payload = toBase64Url(JSON.stringify(buildPayload(overrides)));
+    const signature = crypto.createHmac('sha256', DEFAULT_SECRET)
+        .update(`${header}.${payload}`)
+        .digest();
+
+    return `${header}.${payload}.${toBase64Url(signature)}`;
 }

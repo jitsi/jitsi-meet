@@ -1,7 +1,7 @@
 import assert from 'assert';
 import http from 'http';
 
-import { mintAsapToken, mintToken } from './helpers/jwt.js';
+import { mintAsapToken, mintPaddedToken, mintToken } from './helpers/jwt.js';
 import { prosodyShell } from './helpers/prosody_shell.js';
 import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
 
@@ -81,6 +81,52 @@ describe('mod_auth_token (HS256 shared secret)', () => {
 
         clients.push(c);
         assert.ok(c.jid, 'client should have a JID after connecting');
+    });
+
+    it('connects successfully with a valid token in the WebSocket subprotocol', async () => {
+        const token = mintToken({ room: 'subprotocolroom' });
+        const c = await createXmppClient({ domain: 'hs256.localhost',
+            subprotocols: [ `jwt.${token}` ] });
+
+        clients.push(c);
+        const info = await getSessionInfo(c.jid);
+
+        assert.equal(info.auth_token, token);
+        assert.equal(info.jitsi_meet_room, 'subprotocolroom');
+    });
+
+    it('decodes a percent-encoded token in the WebSocket subprotocol', async () => {
+        const token = mintPaddedToken({ room: '*' });
+        const c = await createXmppClient({ domain: 'hs256.localhost',
+            subprotocols: [ `jwt.${token.replace(/=/g, '%3D')}` ] });
+
+        clients.push(c);
+        const info = await getSessionInfo(c.jid);
+
+        assert.equal(info.auth_token, token);
+    });
+
+    it('rejects connection with wrong secret in the WebSocket subprotocol', async () => {
+        const token = mintToken({}, { secret: 'wrongsecret' });
+
+        await assert.rejects(
+            () => createXmppClient({ domain: 'hs256.localhost',
+                subprotocols: [ `jwt.${token}` ] }),
+            /not-allowed/
+        );
+    });
+
+    it('prefers the token in the query over the one in the WebSocket subprotocol', async () => {
+        const token = mintToken({ room: 'queryroom' });
+        const other = mintToken({ room: 'subprotocolroom' });
+        const c = await createXmppClient({ domain: 'hs256.localhost',
+            params: { token },
+            subprotocols: [ `jwt.${other}` ] });
+
+        clients.push(c);
+        const info = await getSessionInfo(c.jid);
+
+        assert.equal(info.jitsi_meet_room, 'queryroom');
     });
 
     it('rejects connection with wrong secret', async () => {
