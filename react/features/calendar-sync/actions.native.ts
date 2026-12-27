@@ -35,7 +35,7 @@ export function openUpdateCalendarEventDialog(eventId: string) {
  */
 export function updateCalendarEvent(eventId: string) {
     return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const defaultUrl = getDefaultURL(getState);
+        const defaultUrl = getDefaultURL(getState).replace(/\/$/, '');
         const roomName = generateRoomWithoutSeparator();
 
         return addLinkToCalendarEntry(getState(), eventId, `${defaultUrl}/${roomName}`)
