@@ -4,7 +4,8 @@ import assert from 'assert';
 import { mintAsapToken } from './helpers/jwt.js';
 import { prosodyShell } from './helpers/prosody_shell.js';
 import { getServerFeatures } from './helpers/server_features.js';
-import { createXmppClient, joinWithFocus } from './helpers/xmpp_client.js';
+import { getRoomState } from './helpers/test_observer.js';
+import { createXmppClient, joinWithFocus, joinWithJibri, joinWithTranscriber } from './helpers/xmpp_client.js';
 
 const CONFERENCE = 'conference.localhost';
 const BREAKOUT_MUC = 'breakout.conference.localhost';
@@ -1027,6 +1028,91 @@ describe('mod_muc_breakout_rooms', () => {
             const presence = await moderator.joinRoom(room1);
 
             assert.notEqual(presence.attrs.type, 'error', 'a moderator must keep joining breakout rooms');
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // closing the conference when everyone left
+    // -------------------------------------------------------------------------
+    describe('close the conference when all participants left', () => {
+        // ROOMS_TTL_IF_ALL_LEFT is 5 seconds in mod_muc_breakout_rooms.lua.
+        const CLOSE_TIMEOUT_MS = 7000;
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        /**
+         * Creates a conference with one breakout room.
+         *
+         * @returns {Promise<{breakoutJid: string, jid: string, moderator: object}>}
+         */
+        async function setup() {
+            const name = nextRoomName();
+            const { focus, moderator } = await createRoom(name);
+
+            clients.push(focus, moderator);
+            await moderator.sendBreakoutRoomsMessage(BREAKOUT_MUC, OP_ADD, { subject: 'Group 1' });
+
+            const { rooms } = await waitForBreakoutUpdate(moderator);
+            const breakoutJid = Object.values(rooms).find(r => !r.isMainRoom).jid;
+
+            await focus.joinRoom(breakoutJid, 'focus');
+
+            return { breakoutJid,
+                jid: roomJid(name),
+                moderator };
+        }
+
+        it('closes when only focus remains', async () => {
+            const { jid, moderator } = await setup();
+
+            await moderator.disconnect();
+            await sleep(CLOSE_TIMEOUT_MS);
+
+            assert.equal(await getRoomState(jid), null, 'the main room should be destroyed');
+        });
+
+        /**
+         * Leaves only focus and a backend service in the main room and checks that the conference closes.
+         *
+         * @param {Function} join  Joins the backend service to the main room.
+         * @returns {Promise<void>}
+         */
+        async function checkClosesWithService(join) {
+            const { jid, moderator } = await setup();
+
+            clients.push(await join(jid));
+            await moderator.disconnect();
+            await sleep(CLOSE_TIMEOUT_MS);
+
+            assert.equal(await getRoomState(jid), null, 'the main room should be destroyed');
+        }
+
+        it('closes when only a jibri remains in the main room', () => checkClosesWithService(joinWithJibri));
+
+        it('closes when only a transcriber remains in the main room',
+            () => checkClosesWithService(joinWithTranscriber));
+
+        it('closes when the last participant leaves from a breakout room and a jibri remains', async () => {
+            const { breakoutJid, jid, moderator } = await setup();
+
+            clients.push(await joinWithJibri(jid));
+            await moderator.joinRoom(breakoutJid);
+            await moderator.disconnect();
+            await sleep(CLOSE_TIMEOUT_MS);
+
+            assert.equal(await getRoomState(jid), null, 'the main room should be destroyed');
+        });
+
+        it('stays open when a jibri is in the main room and a participant is in a breakout room', async () => {
+            const { breakoutJid, jid, moderator } = await setup();
+            const participant = await createXmppClient({ params: { room: jid.split('@')[0] } });
+
+            clients.push(participant, await joinWithJibri(jid));
+            await participant.joinRoom(jid);
+            await participant.joinRoom(breakoutJid);
+            await moderator.disconnect();
+            await sleep(CLOSE_TIMEOUT_MS);
+
+            assert.ok(await getRoomState(jid), 'the main room should still exist');
         });
     });
 });
