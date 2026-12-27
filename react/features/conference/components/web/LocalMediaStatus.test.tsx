@@ -12,6 +12,7 @@ const { act } = React as unknown as { act: (callback: () => void) => void; };
 
 const state = {
     'features/base/conference': { conference: true },
+    'features/base/config': { disableInitialGUM: false },
     'features/base/media': {
         audio: { gumPending: IGUMPendingState.NONE, muted: true },
         video: { gumPending: IGUMPendingState.NONE, muted: true }
@@ -61,6 +62,7 @@ describe.each([
     beforeEach(() => {
         vi.useFakeTimers();
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+        state['features/base/config'].disableInitialGUM = false;
         state.lobby = false;
         state.prejoin = false;
         state['features/base/conference'].conference = true;
@@ -92,6 +94,16 @@ describe.each([
         });
         render(true);
         expect(readAnnouncement()).toBe('');
+    });
+
+    it('announces the first on-demand track even when the requested state starts unmuted', () => {
+        state['features/base/config'].disableInitialGUM = true;
+        render(false, false, true);
+        expect(readAnnouncement()).toBe('');
+        render(false, true);
+        expect(readAnnouncement()).toBe('');
+        render(false);
+        expect(readAnnouncement()).toContain(on);
     });
 
     it('ignores late initial tracks and slow device switches', () => {

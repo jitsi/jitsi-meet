@@ -157,9 +157,24 @@ describe.each([
 
         button.dispatchEvent(new PointerEvent('pointerdown', init));
         button.dispatchEvent(new PointerEvent('pointerup', init));
-        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
         expect(document.activeElement).toBe(button);
         expect(dispatch).toHaveBeenCalledTimes(2);
+    });
+
+    it('releases focus for a legacy mouse click only after a complete pointer gesture', () => {
+        const button = render();
+        const init = { bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'mouse' };
+
+        button.focus();
+        button.dispatchEvent(new PointerEvent('pointerdown', init));
+        button.dispatchEvent(new PointerEvent('pointerup', init));
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        expect(document.activeElement).not.toBe(button);
+
+        button.focus();
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        expect(document.activeElement).toBe(button);
     });
 
     it.each([ 'pointercancel', 'outside release', 'keydown', 'blur', 'disable', 'mismatch' ])('clears pointer state on %s', reason => {

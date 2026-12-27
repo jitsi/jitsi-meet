@@ -37,7 +37,10 @@ export default function LocalTrackStatus({ mediaType }: { mediaType: 'audio' | '
     // A missing track can mean a device switch. Wait for the track to match the requested state.
     const muted = Boolean(requestedMute);
     const settled = gumPending === IGUMPendingState.NONE && (trackMuted ?? true) === muted;
-    const announcedMuted = useRef(muted);
+    const skipInitialCapture = useSelector((state: IReduxState) => state['features/base/config'].disableInitialGUM);
+
+    // With on-demand capture, the first missing track is off even when media defaults to unmuted.
+    const announcedMuted = useRef(skipInitialCapture && trackMuted === undefined ? true : muted);
     const [ message, setMessage ] = useState('');
 
     useEffect(() => {

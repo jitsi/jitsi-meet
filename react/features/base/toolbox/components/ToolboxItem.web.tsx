@@ -93,9 +93,17 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
                 reset();
                 onClick(e);
 
-                if (pointer?.released
-                        && 'pointerId' in nativeEvent && nativeEvent.pointerId === pointer.id
-                        && 'pointerType' in nativeEvent && nativeEvent.pointerType === pointer.type) {
+                if (!pointer?.released) {
+                    return;
+                }
+
+                // Older browsers deliver a MouseEvent even after a complete pointer gesture.
+                const matchesPointer = 'pointerId' in nativeEvent
+                    ? nativeEvent.pointerId === pointer.id
+                        && 'pointerType' in nativeEvent && nativeEvent.pointerType === pointer.type
+                    : !('pointerType' in nativeEvent) && nativeEvent.detail > 0 && nativeEvent.button === 0;
+
+                if (matchesPointer) {
                     e.currentTarget.blur();
                 }
             },
