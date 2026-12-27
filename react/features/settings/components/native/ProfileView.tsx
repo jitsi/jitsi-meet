@@ -18,11 +18,7 @@ import Input from '../../../base/ui/components/native/Input';
 import { BUTTON_TYPES } from '../../../base/ui/constants.native';
 import HeaderNavigationButton
     from '../../../mobile/navigation/components/HeaderNavigationButton';
-import {
-    goBack,
-    navigate
-} from '../../../mobile/navigation/components/settings/SettingsNavigationContainerRef';
-import { screen } from '../../../mobile/navigation/routes';
+import { goBack } from '../../../mobile/navigation/components/settings/SettingsNavigationContainerRef';
 
 import FormSection from './FormSection';
 import { AVATAR_SIZE } from './constants';
@@ -62,7 +58,7 @@ const ProfileView = ({ isInWelcomePage }: {
             email
         }));
 
-        navigate(screen.settings.main);
+        goBack();
     },
     [ dispatch, updateSettings, email, displayName ]);
 

@@ -50,6 +50,7 @@ export default {
     displayName: {
         ...BaseTheme.typography.bodyLongRegularLarge,
         color: BaseTheme.palette.text01,
+        flex: 1,
         marginLeft: BaseTheme.spacing[3],
         position: 'relative'
     },
