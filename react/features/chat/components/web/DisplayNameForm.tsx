@@ -74,7 +74,6 @@ class DisplayNameForm extends Component<IProps, IState> {
         // Bind event handlers so they are only bound once for every instance.
         this._onDisplayNameChange = this._onDisplayNameChange.bind(this);
         this._onSubmit = this._onSubmit.bind(this);
-        this._onKeyPress = this._onKeyPress.bind(this);
     }
 
     /**
@@ -161,19 +160,6 @@ class DisplayNameForm extends Component<IProps, IState> {
         this.props.dispatch(updateSettings({
             displayName: this.state.displayName
         }));
-    }
-
-    /**
-     * KeyPress handler for accessibility.
-     *
-     * @param {Object} e - The key event to handle.
-     *
-     * @returns {void}
-     */
-    _onKeyPress(e: React.KeyboardEvent) {
-        if (e.key === ' ' || e.key === 'Enter') {
-            this._onSubmit(e);
-        }
     }
 }
 
