@@ -48,6 +48,7 @@ import {
 } from '../AbstractConference';
 
 import ConferenceInfo from './ConferenceInfo';
+import LocalMediaStatus from './LocalMediaStatus';
 import { default as Notice } from './Notice';
 
 /**
@@ -547,6 +548,7 @@ export default reactReduxConnect(_mapStateToProps)(translate(props => {
             onDrop = { handleDrop }>
             {/* @ts-ignore */}
             <Conference { ...props } />
+            <LocalMediaStatus />
         </div>
     );
 }));

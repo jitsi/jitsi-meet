@@ -53,6 +53,7 @@ interface IProps extends AbstractAudioMuteButtonProps {
  * @augments AbstractAudioMuteButton
  */
 class AudioMuteButton extends AbstractAudioMuteButton<IProps> {
+    protected override blurOnPointerClickOnly = true;
 
     /**
      * Initializes a new {@code AudioMuteButton} instance.
@@ -97,20 +98,16 @@ class AudioMuteButton extends AbstractAudioMuteButton<IProps> {
     }
 
     /**
-     * Gets the current accessibility label, taking the toggled and GUM pending state into account. If no toggled label
-     * is provided, the regular accessibility label will also be used in the toggled state.
+     * Keep the toggle name stable because aria-pressed conveys the muted state.
      *
-     * The accessibility label is not visible in the UI, it is meant to be used by assistive technologies, mainly screen
-     * readers.
-     *
-     * @private
-     * @returns {string}
+     * @returns {string} The accessible name or pending connection message.
      */
     override _getAccessibilityLabel() {
         const { _gumPending } = this.props;
 
         if (_gumPending === IGUMPendingState.NONE) {
-            return super._getAccessibilityLabel();
+            return this.props.contextMenu || this.props.showLabel
+                ? super._getAccessibilityLabel() : this.accessibilityLabel;
         }
 
         return 'toolbar.accessibilityLabel.muteGUMPending';

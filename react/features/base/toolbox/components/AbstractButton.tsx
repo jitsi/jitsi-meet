@@ -130,6 +130,8 @@ export default class AbstractButton<P extends IProps, S = any> extends Component
      */
     backgroundColor?: string;
 
+    protected blurOnPointerClickOnly = false;
+
     /**
      * A succinct description of what the button does. Used by accessibility
      * tools and torture tests.
@@ -401,9 +403,12 @@ export default class AbstractButton<P extends IProps, S = any> extends Component
 
         afterClick?.(e);
 
-        // blur after click to release focus from button to allow PTT.
-        // @ts-ignore
-        e?.currentTarget?.blur?.();
+        // Web media controls release focus for push-to-talk in ToolboxItem after pointer clicks.
+        const target = e?.currentTarget;
+
+        if (!this.blurOnPointerClickOnly && target && typeof target === 'object' && 'blur' in target) {
+            target.blur?.();
+        }
     }
 
     /**
@@ -416,6 +421,7 @@ export default class AbstractButton<P extends IProps, S = any> extends Component
         const props: any = {
             ...this.props,
             accessibilityLabel: this._getAccessibilityLabel(),
+            blurOnPointerClickOnly: this.blurOnPointerClickOnly,
             disabledReason: this._isDisabled() ? this._getDisabledReason() : undefined,
             elementAfter: this._getElementAfter(),
             icon: this._getIcon(),

@@ -7,7 +7,6 @@ const RECORDING = 'Record & Transcribe';
 // moderator's "Record & Transcribe" — see AbstractRecordButton._getAccessibilityLabel().
 const RECORDING_NON_MODERATOR = 'Record';
 const LIVE_STREAMING = 'Start live stream';
-const AUDIO_UNMUTE = 'Unmute microphone';
 const CHAT = 'Open chat';
 const CLOSE_CHAT = 'Close chat';
 const CLOSE_PARTICIPANTS_PANE = 'Close participants pane';
@@ -42,7 +41,6 @@ const EXIT_TILE_VIEW_BUTTON = 'Exit tile view';
 const VIDEO_QUALITY = 'Manage video quality';
 const VIRTUAL_BACKGROUND = 'Select Background';
 const VIDEO_MUTE = 'Stop camera';
-const VIDEO_UNMUTE = 'Start camera';
 
 /**
  * The toolbar elements.
@@ -63,14 +61,14 @@ export default class Toolbar extends BasePageObject {
      * The audio mute button.
      */
     get audioMuteBtn() {
-        return this.getButton(AUDIO_MUTE);
+        return this.participant.driver.$(`[aria-label="${AUDIO_MUTE}"][aria-pressed="false"]`);
     }
 
     /**
      * The audio unmute button.
      */
     get audioUnMuteBtn() {
-        return this.getButton(AUDIO_UNMUTE);
+        return this.participant.driver.$(`[aria-label="${AUDIO_MUTE}"][aria-pressed="true"]`);
     }
 
     /**
@@ -180,14 +178,14 @@ export default class Toolbar extends BasePageObject {
      * The video mute button.
      */
     get videoMuteBtn() {
-        return this.getButton(VIDEO_MUTE);
+        return this.participant.driver.$(`[aria-label="${VIDEO_MUTE}"][aria-pressed="false"]`);
     }
 
     /**
      * The video unmute button.
      */
     get videoUnMuteBtn() {
-        return this.getButton(VIDEO_UNMUTE);
+        return this.participant.driver.$(`[aria-label="${VIDEO_MUTE}"][aria-pressed="true"]`);
     }
 
     /**
