@@ -130,16 +130,8 @@ export const commonStyles = (theme: Theme) => {
         },
 
         '.prejoin-dialog': {
-            backgroundColor: theme.palette.prejoinDialogBackground,
-            boxShadow: '0px 2px 20px rgba(0, 0, 0, 0.5)',
-            borderRadius: theme.shape.borderRadius,
-            color: '#fff',
-            height: '400px',
-            width: '375px',
-
-            '.prejoin-dialog--small': {
-                height: 300,
-                width: 400
+            '.prejoin-dialog-content': {
+                overflowY: 'auto' as const
             },
 
             '.prejoin-dialog-label': {
@@ -156,19 +148,6 @@ export const commonStyles = (theme: Theme) => {
                 height: '24px',
                 marginRight: theme.spacing(2),
                 width: '24px'
-            },
-
-            '.prejoin-dialog-container': {
-                alignItems: 'center',
-                background: 'rgba(0,0,0,0.6)',
-                display: 'flex',
-                height: '100dvh',
-                justifyContent: 'center',
-                left: 0,
-                position: 'absolute' as const,
-                top: 0,
-                width: '100vw',
-                zIndex: 3
             },
 
             '.prejoin-dialog-flag': {
@@ -217,7 +196,7 @@ export const commonStyles = (theme: Theme) => {
             },
 
             '.prejoin-dialog-delimiter-txt': {
-                background: theme.palette.prejoinDialogBackground,
+                background: theme.palette.dialogBackground,
                 color: theme.palette.prejoinDialogDelimiterText,
                 fontSize: '0.75rem',
                 textTransform: 'uppercase' as const,

@@ -153,7 +153,6 @@ export interface IPalette {
     prejoinDeviceStatusOk: string;
     prejoinDeviceStatusText: string;
     prejoinDeviceStatusWarning: string;
-    prejoinDialogBackground: string;
     prejoinDialogDelimiter: string;
     prejoinDialogDelimiterText: string;
     prejoinPreviewBackground: string;
