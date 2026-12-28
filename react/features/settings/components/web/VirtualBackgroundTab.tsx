@@ -20,6 +20,11 @@ export interface IProps extends AbstractDialogTabProps, WithTranslation {
     classes?: Partial<Record<keyof ReturnType<typeof styles>, string>>;
 
     /**
+     * Whether the local video is mirrored.
+     */
+    localFlipX: boolean;
+
+    /**
      * Virtual background options.
      */
     options: IVirtualBackground;
@@ -79,6 +84,7 @@ class VirtualBackgroundTab extends AbstractDialogTab<IProps, any> {
      */
     override render() {
         const {
+            localFlipX,
             options,
             selectedVideoInputId
         } = this.props;
@@ -90,6 +96,7 @@ class VirtualBackgroundTab extends AbstractDialogTab<IProps, any> {
                 id = 'virtual-background-dialog'
                 key = 'virtual-background'>
                 <VirtualBackgrounds
+                    localFlipX = { localFlipX }
                     onOptionsChange = { this._onOptionsChanged }
                     options = { options }
                     selectedThumbnail = { options.selectedThumbnail ?? '' }
