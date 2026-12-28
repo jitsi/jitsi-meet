@@ -38,6 +38,7 @@ import { ENDPOINT_REACTION_NAME, REACTIONS } from '../reactions/constants';
 import { getReactionMessageFromBuffer, isReactionsEnabled } from '../reactions/functions.any';
 import { showToolbox } from '../toolbox/actions';
 import { getDisplayName } from '../visitors/functions';
+import { getVoiceAgentDisplayName, isVoiceAgentMessage } from '../voice-agents/functions';
 
 import {
     ADD_MESSAGE,
@@ -314,7 +315,8 @@ MiddlewareRegistry.register(store => next => action => {
         const conference = getCurrentConference(state);
         const local = getLocalParticipant(state);
 
-        if (conference && action.participant?.id && local?.id) {
+        // A fake participant, a voice agent for example, is no occupant that a message could be sent to.
+        if (conference && action.participant?.id && !action.participant.fakeParticipant && local?.id) {
             const moderatedMessages = state['features/chat'].messages.filter(
                 (m: IMessage) =>
                     m.isModerated
@@ -651,9 +653,11 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
             // Group chat is restricted for this participant, so steer the reply
             // into a private message. Not when private messages are restricted
             // too: that would move them into a chat they cannot send in either.
+            // And not for a voice agent, which gets no private messages.
             if (isSendGroupChatDisabled(store.getState())
                 && !isSendPrivateChatDisabled(store.getState())
-                && participantId) {
+                && participantId
+                && !isVoiceAgentMessage(store.getState(), participantId, source)) {
                 const participant = getParticipantById(store, participantId);
 
                 store.dispatch(setPrivateMessageRecipient(participant));
@@ -967,9 +971,12 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
     } else if (participant) {
         _displayName = getParticipantDisplayName(state, participantId);
     } else {
-        _displayName = getDisplayName(state, displayName);
+        // A live message of a voice agent has no display name.
+        _displayName = getDisplayName(state, displayName || getVoiceAgentDisplayName(state, participantId));
     }
 
+    // An agent writes only to the public chat of the room. In the lobby, anyone can take an id like an agent's.
+    const isFromAgent = !lobbyChat && !privateMessage && isVoiceAgentMessage(state, participantId, source);
     const hasRead = participant?.local || isChatOpen;
     const timestampToDate = timestamp ? new Date(timestamp) : new Date();
     const millisecondsTimestamp = timestampToDate.getTime();
@@ -991,6 +998,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         replyToMessageId,
         isReaction,
         isFromVisitor,
+        isFromAgent,
         isFromGuest: source === 'guest'
     };
 
@@ -1007,7 +1015,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
     // to the display name to notify users that this message can be anything, while the token one is coming
     // from a trusted source (the jwt token, the name can be locked from the backend if the
     // token has the feature 'name-readonly')
-    if (isFromVisitor || (!participant && source === 'guest')) {
+    if (isFromVisitor || isFromAgent || (!participant && source === 'guest')) {
         // @ts-ignore
         notificationDisplayName = `${_displayName} ${getDisplayNameSuffix(newMessage)}`;
     }

@@ -16,6 +16,7 @@ import {
     getVirtualScreenshareParticipantOwnerId,
     isLocalScreenshareParticipant,
     isParticipantModerator,
+    isPrivateChatEnabled,
     isRemoteScreenshareParticipant,
     isScreenShareParticipant,
     isScreenShareParticipantById,
@@ -226,6 +227,18 @@ describe('Participants Functions Unit Tests', () => {
             expect(isScreenShareParticipantById(state, 'remote1-v1')).toBe(true);
             expect(isScreenShareParticipantById(state, 'remote1')).toBe(false);
             expect(isScreenShareParticipantById(state, undefined)).toBe(false);
+        });
+    });
+
+    describe('isPrivateChatEnabled', () => {
+        it('allows private messages to a participant, but not to a voice agent', () => {
+            const state = {
+                'features/base/config': {},
+                'features/chat': {}
+            } as unknown as IReduxState;
+
+            expect(isPrivateChatEnabled({ id: 'remote-1' }, state)).toBe(true);
+            expect(isPrivateChatEnabled({ fakeParticipant: FakeParticipant.Agent, id: 'agent-1' }, state)).toBe(false);
         });
     });
 

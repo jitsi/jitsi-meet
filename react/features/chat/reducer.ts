@@ -95,6 +95,7 @@ ReducerRegistry.register<IChatState>('features/chat', (state = DEFAULT_STATE, ac
             editedAt: action.editedAt,
             error: action.error,
             fileMetadata: action.fileMetadata,
+            isFromAgent: Boolean(action.isFromAgent),
             isFromGuest: Boolean(action.isFromGuest),
             isFromVisitor: Boolean(action.isFromVisitor),
             participantId: action.participantId,

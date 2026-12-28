@@ -62,6 +62,9 @@ export interface IConferenceMetadata {
      */
     agents?: {
         [agentId: string]: {
+
+            /** Set for an agent that reads the public chat. */
+            chat?: boolean;
             displayName?: string;
             kind?: string;
             sourceName?: string;

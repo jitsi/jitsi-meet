@@ -44,6 +44,58 @@ package.preload['util.http'] = function()
         end
     };
 end
+-- util.id and util.time: the id and the time the module stamps a chat message with.
+local next_message_id = 'server-id';
+package.preload['util.id'] = function()
+    return { medium = function() return next_message_id; end };
+end
+local clock = 1797951600.25;
+package.preload['util.time'] = function()
+    return { now = function() return clock; end };
+end
+
+-- util.stanza: enough of a stanza to build one (tag, text, up) and to read one (attr, get_child, get_child_text).
+-- As in Prosody, a child without an xmlns of its own is in its parent's namespace.
+local function new_stanza(name, attr)
+    local stanza = { name = name; attr = attr or {}; children = {} };
+    local open = { stanza };
+    function stanza:tag(child_name, child_attr)
+        local child = { name = child_name; attr = child_attr or {}; children = {} };
+        table.insert(open[#open].children, child);
+        table.insert(open, child);
+        return self;
+    end
+    function stanza:text(text)
+        open[#open].text = (open[#open].text or '') .. text;
+        return self;
+    end
+    function stanza:up()
+        if #open > 1 then table.remove(open); end
+        return self;
+    end
+    function stanza:get_child(child_name, xmlns)
+        for _, child in ipairs(self.children) do
+            if child.name == child_name and child.attr.xmlns == (xmlns or self.attr.xmlns) then
+                return child;
+            end
+        end
+        return nil;
+    end
+    function stanza:get_child_text(child_name, xmlns)
+        local child = self:get_child(child_name, xmlns);
+        return child and (child.text or '') or nil;
+    end
+    return stanza;
+end
+package.preload['util.stanza'] = function()
+    return {
+        message = function(attr, body)
+            local stanza = new_stanza('message', attr);
+            if body then stanza:tag('body'):text(body):up(); end
+            return stanza;
+        end
+    };
+end
 
 -- net.http: captures outbound webhook requests; `http_next_code` is the status the stub reports back.
 local http_requests = {};
@@ -62,12 +114,23 @@ end
 -- cjson.safe: decode returns the per-test `next_decoded` table; encode records every table it is
 -- given so tests can inspect response and webhook payloads without a real JSON parser.
 local next_decoded;
+-- What a given text decodes to instead, when a test sets it; `false` stands for text that is not JSON.
+local decoded_texts = {};
+-- How many texts the module has decoded.
+local decodes = 0;
 local encoded = {};
 package.preload['cjson.safe'] = function()
     return {
         decode = function(s)
+            decodes = decodes + 1;
             if s == nil or s == '' then
                 return nil, 'empty';
+            end
+            if decoded_texts[s] == false then
+                return nil, 'invalid';
+            end
+            if decoded_texts[s] ~= nil then
+                return decoded_texts[s];
             end
             return next_decoded;
         end,
@@ -138,6 +201,13 @@ local util_stub = {
         return mock_room;
     end,
     is_healthcheck_room = function(_) return false; end,
+    -- Control characters and U+FFFE stand in for everything XML 1.0 does not permit.
+    has_invalid_xml_chars = function(s)
+        return type(s) == 'string' and (s:find('[\1-\8\11\12\14-\31]') or s:find('\239\191\190', 1, true)) ~= nil;
+    end,
+    remove_invalid_xml_chars = function(s)
+        return type(s) == 'string' and (s:gsub('[\1-\8\11\12\14-\31]', ''):gsub('\239\191\190', '')) or s;
+    end,
     process_host_module = function(host, cb)
         host_hooks_by_host[host] = host_hooks_by_host[host] or {};
         host_hook_priorities[host] = host_hook_priorities[host] or {};
@@ -325,6 +395,23 @@ local function fresh_room()
                     return occupant.nick, occupant;
                 end
             end;
+        end;
+        get_occupant_by_nick = function(self, nick)
+            for _, occupant in ipairs(self.occupants) do
+                if occupant.nick == nick then return occupant; end
+            end
+            return nil;
+        end;
+        -- The messages the room delivered. As in Prosody, the hooks see a message first, and one that returns a
+        -- value keeps it from the room.
+        broadcasts = {};
+        broadcast_message = function(self, stanza)
+            local hook = host_hooks['muc-broadcast-message'];
+            if hook and hook({ room = self; stanza = stanza }) then
+                return true;
+            end
+            table.insert(self.broadcasts, stanza);
+            return true;
         end;
     };
 end
@@ -514,6 +601,10 @@ describe('mod_voice_agent_component', function()
         fire_event_error = false;
         key_cached = true;
         in_runner = false;
+        decoded_texts = {};
+        decodes = 0;
+        next_message_id = 'server-id';
+        clock = 1797951600.25;
         for i = #encoded, 1, -1 do encoded[i] = nil; end
         -- The module remembers rooms with agents by weak key: collect the previous test's room.
         collectgarbage('collect');
@@ -665,6 +756,13 @@ describe('mod_voice_agent_component', function()
 
         it('returns 404 when the room does not exist', function()
             assert.are.equal(404, invite({ conference = 'missing'; displayName = 'B' }).status_code);
+        end)
+
+        it('returns 400 for a JSON body that is not an object', function()
+            for _, body in ipairs({ 7, true, 'text' }) do
+                assert.are.equal(400, post('POST voice-agent/invite', body).status_code, tostring(body));
+                assert.are.equal(400, post('POST voice-agent/dismiss', body).status_code, tostring(body));
+            end
         end)
 
         it('enforces the per-room agent cap', function()
@@ -1449,6 +1547,23 @@ describe('mod_voice_agent_component', function()
             local received = stream_events(response);
             assert.is_true(received[#received].comment);
         end)
+
+        it('keeps a stream alive that outlives a reload of the module', function()
+            local _, response = events('conference=r');
+            -- What Prosody does on a reload: the instance is unloaded and its timers cancelled, then it loads again.
+            module.unload();
+            timers = {};
+            assert(pcall(dofile, 'mod_voice_agent_component.lua'));
+            assert.are.equal(15, timers[#timers].delay);
+            timers[#timers].fn();
+            local received = stream_events(response);
+            assert.is_true(received[#received].comment);
+        end)
+
+        it('arms no keepalive at load while no stream is open', function()
+            assert(pcall(dofile, 'mod_voice_agent_component.lua'));
+            assert.are.equal(0, #timers);
+        end)
     end)
 
     describe('status route auth (jicofo shared secret)', function()
@@ -1964,6 +2079,25 @@ describe('mod_voice_agent_component', function()
         end)
     end)
 
+    describe('chat for agents, with the deployment switch off (the default)', function()
+        it('registers no chat route and leaves the chat of the rooms unhooked', function()
+            assert.is_nil(routes['GET voice-agent/chat']);
+            assert.is_nil(routes['POST voice-agent/chat']);
+            assert.is_nil(host_hooks['muc-broadcast-message']);
+        end)
+
+        it('refuses an invite that asks for chat, and takes one that does not', function()
+            assert.are.equal(400, invite({ conference = 'r'; displayName = 'Bot'; chat = true }).status_code);
+            assert.are.equal(1, counts.voice_agent_invite_refused);
+            assert.are.same({}, agent_ids(mock_room));
+            assert.are.equal(200,
+                invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; chat = false }).status_code);
+            assert.is_nil(mock_room.jitsiMetadata.agents['agent-support'].chat);
+            dial('conference=r&agentId=agent-support', { token = 'Bearer relay-secret' });
+            assert.is_nil(encoded[#encoded].chat);
+        end)
+    end)
+
     describe('alternate configurations (module reloaded)', function()
         -- Reloads the module with option overrides into the same `routes` table, so the request helpers above
         -- drive the reloaded module; the defaults are restored afterwards.
@@ -1971,6 +2105,7 @@ describe('mod_voice_agent_component', function()
             option_overrides = overrides;
             for k in pairs(routes) do routes[k] = nil; end
             for k in pairs(shared_store) do shared_store[k] = nil; end
+            host_hooks, host_hooks_by_host, host_hook_priorities = {}, {}, {};
             logs = {};
             key_server_calls = {};
             token_key_servers = {};
@@ -2132,6 +2267,1006 @@ describe('mod_voice_agent_component', function()
             invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support' });
             token_valid = false;
             assert.are.equal(200, dial('conference=r&agentId=agent-support', { token = 'Bearer jicofo-secret' }).status_code);
+        end)
+
+        describe('chat for agents (voice_agent_chat_enabled)', function()
+            local RELAY = 'Bearer relay-secret';
+            local CONSENT = 'jitsi_participant_voiceAgentConsent';
+            local SUPPORT = 'conference=r&agentId=agent-support';
+            local real_time = os.time;
+
+            before_each(function()
+                reload_with({ voice_agent_chat_enabled = true });
+            end)
+            after_each(function()
+                os.time = real_time; -- luacheck: ignore 122
+            end)
+
+            -- Sets the clock the module reads with os.time().
+            local function at(seconds)
+                os.time = function() return seconds; end; -- luacheck: ignore 122
+            end
+
+            -- Invites an agent that reads the chat.
+            local function invite_reader(agent_id, display_name)
+                return invite({ conference = 'r'; displayName = display_name or 'Gretchen';
+                    agentId = agent_id or 'support'; chat = true });
+            end
+
+            -- Opens an agent's chat stream as the media relay does; returns the handler's result, or the refusal it
+            -- sent, and the response.
+            local function chat_stream(query, opts)
+                opts = opts or {};
+                local headers = {};
+                if not opts.omitAuth then headers.authorization = opts.token or RELAY; end
+                if opts.lastEventId then headers.last_event_id = opts.lastEventId; end
+                local response = sse_response();
+                table.insert(open_streams, response);
+                local result = routes['GET voice-agent/chat']({
+                    request = { method = opts.method; headers = headers; url = { query = query } };
+                    response = response });
+                if response.sent ~= nil then
+                    return { status_code = response.status_code; body = response.sent }, response;
+                end
+                return result, response;
+            end
+
+            -- Posts what an agent writes, as the media relay does.
+            local function chat_post(payload, opts)
+                opts = opts or {};
+                return post('POST voice-agent/chat', payload, { token = opts.token or RELAY; omitAuth = opts.omitAuth });
+            end
+
+            -- Adds an occupant to the room. `consent` is what its client published as the agents it allowed: a list
+            -- of agent ids, any other value, or `false` for text that is not JSON; nil publishes nothing. `text` is
+            -- the published text itself, for a test of its length.
+            local function participant(id, consent, nick, text)
+                local props = { nick = nick };
+                if consent ~= nil then
+                    props[CONSENT] = text or ('consent of ' .. id);
+                    decoded_texts[props[CONSENT]] = consent;
+                end
+                local member = occupant(props);
+                member.nick = mock_room.jid .. '/' .. id;
+                table.insert(mock_room.occupants, member);
+                return member;
+            end
+
+            -- A chat message as the room broadcasts it: from the occupant JID of its sender.
+            local function message(sender_id, text, id)
+                local stanza = new_stanza('message',
+                    { type = 'groupchat'; from = mock_room.jid .. '/' .. sender_id; id = id or 'm-1' });
+                if text then stanza:tag('body'):text(text):up(); end
+                return stanza;
+            end
+
+            -- Runs the room's broadcast hook for a message, as mod_muc does before it delivers one.
+            local function broadcast(stanza)
+                return host_hooks['muc-broadcast-message']({ room = mock_room; stanza = stanza });
+            end
+
+            -- The chat frames a stream received, in order.
+            local function chat_frames(response)
+                local out = {};
+                for _, received in ipairs(stream_events(response)) do
+                    if received.event == 'chat' then table.insert(out, received); end
+                end
+                return out;
+            end
+
+            -- The name of the last event a stream received.
+            local function last_event(response)
+                local name;
+                for _, received in ipairs(stream_events(response)) do name = received.event or name; end
+                return name;
+            end
+
+            -- The reasons of the `end` events the module encoded for chat streams, in order.
+            local function end_reasons()
+                local out = {};
+                for _, t in ipairs(encoded) do
+                    if type(t) == 'table' and t.reason and next(t, 'reason') == nil and next(t) == 'reason' then
+                        table.insert(out, t.reason);
+                    end
+                end
+                return out;
+            end
+
+            -- The first chunk a stream received, without its chunk framing.
+            local function first_chunk(response)
+                return response.writes[1]:match('^%x+\r\n(.*)\r\n$');
+            end
+
+            -- The messages the module encoded for agents, in order.
+            local function forwarded()
+                local out = {};
+                for _, t in ipairs(encoded) do
+                    if type(t) == 'table' and t.text and t.from then table.insert(out, t); end
+                end
+                return out;
+            end
+
+            describe('setup', function()
+                it('registers both chat routes and hooks the chat of the conference and breakout rooms, after the handlers that can stop a message', function()
+                    assert.is_function(routes['GET voice-agent/chat']);
+                    assert.is_function(routes['POST voice-agent/chat']);
+                    assert.are.equal(-10, host_hook_priorities['conference.localhost']['muc-broadcast-message']);
+                    assert.are.equal(-10, host_hook_priorities['breakout.localhost']['muc-broadcast-message']);
+                end)
+
+                it('keeps the chat option with the agent, for clients and for the media relay', function()
+                    assert.are.equal(200, invite_reader().status_code);
+                    assert.is_true(mock_room.jitsiMetadata.agents['agent-support'].chat);
+                    assert.is_true(mock_room._data.voice_agents['agent-support'].chat);
+                    assert.are.equal(200, dial(SUPPORT, { token = RELAY }).status_code);
+                    assert.is_true(encoded[#encoded].chat);
+                end)
+
+                it('leaves chat off for an agent whose invite does not ask for it', function()
+                    invite({ conference = 'r'; displayName = 'Bot'; agentId = 'quiet' });
+                    assert.is_nil(mock_room.jitsiMetadata.agents['agent-quiet'].chat);
+                    dial('conference=r&agentId=agent-quiet', { token = RELAY });
+                    assert.is_nil(encoded[#encoded].chat);
+                    assert.are.equal(409, chat_stream('conference=r&agentId=agent-quiet').status_code);
+                    assert.are.equal(409,
+                        chat_post({ conference = 'r'; agentId = 'agent-quiet'; text = 'hi' }).status_code);
+                    assert.are.same({}, mock_room.broadcasts);
+                end)
+
+                it('refuses a chat option that is not a boolean', function()
+                    assert.are.equal(400, invite({ conference = 'r'; displayName = 'Bot'; chat = 'yes' }).status_code);
+                end)
+
+                it('counts the chat option when it compares a repeated invite', function()
+                    invite_reader();
+                    assert.are.equal(200, invite_reader().status_code);
+                    assert.are.equal(409,
+                        invite({ conference = 'r'; displayName = 'Gretchen'; agentId = 'support' }).status_code);
+                end)
+            end)
+
+            describe('authorization', function()
+                it('takes the media relay\'s secret only: no ASAP token, and not jicofo\'s secret', function()
+                    invite_reader();
+                    local say = { conference = 'r'; agentId = 'agent-support'; text = 'hi' };
+                    for _, token in ipairs({ 'Bearer asap-token', 'Bearer jicofo-secret' }) do
+                        local refused, response = chat_stream(SUPPORT, { token = token });
+                        assert.are.equal(401, refused.status_code, token);
+                        assert.are.equal(0, #response.writes);
+                        assert.are.equal(401, chat_post(say, { token = token }).status_code, token);
+                    end
+                    assert.are.equal(401, chat_stream(SUPPORT, { omitAuth = true }).status_code);
+                    assert.are.equal(401, chat_post(say, { omitAuth = true }).status_code);
+                    assert.are.same({}, mock_room.broadcasts);
+                    assert.is_nil(mock_room.voice_agent_chat);
+                end)
+
+                it('takes jicofo\'s secret while the relay has none of its own, as the dial route does, and says so at load', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_dial_secret = '' });
+                    assert.is_true(logged('warn', 'voice_agent_dial_secret is not set', 'the chat of rooms'));
+                    invite_reader();
+                    assert.is_true((chat_stream(SUPPORT, { token = 'Bearer jicofo-secret' })));
+                end)
+
+                it('warns at load when neither secret is set, since it then refuses every chat request', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_dial_secret = '';
+                        voice_agent_status_secret = '' });
+                    assert.is_true(logged('warn', 'voice_agent_chat_enabled is set', 'refuse every request'));
+                    invite_reader();
+                    assert.are.equal(401, chat_stream(SUPPORT, { token = 'Bearer ' }).status_code);
+                    assert.are.equal(401, chat_stream(SUPPORT, { omitAuth = true }).status_code);
+                    reload_with({ voice_agent_chat_enabled = true });
+                    assert.is_false(logged('warn', 'voice_agent_chat_enabled is set'));
+                end)
+
+                it('asks for no secret on a dev rig without auth', function()
+                    reload_with({ voice_agent_chat_enabled = true; prosody_password_public_key_repo_url = '';
+                        voice_agent_insecure_skip_auth = true });
+                    invite({ conference = 'r'; displayName = 'Bot'; agentId = 'support'; chat = true }, { omitAuth = true });
+                    assert.is_true((chat_stream(SUPPORT, { omitAuth = true })));
+                end)
+            end)
+
+            describe('stream (GET /voice-agent/chat)', function()
+                it('answers 404 for a room or an agent that is not there', function()
+                    invite_reader();
+                    assert.are.equal(404, chat_stream('conference=missing&agentId=agent-support').status_code);
+                    assert.are.equal(404, chat_stream('conference=r&agentId=agent-nope').status_code);
+                    assert.are.equal(404, chat_stream('conference=r').status_code);
+                end)
+
+                it('opens a chunked text/event-stream with a first chunk at once, so that a proxy passes the headers on', function()
+                    invite_reader();
+                    local result, response = chat_stream('conference=r&agentId=support');
+                    assert.is_true(result);
+                    assert.is_true(response.headers_written);
+                    assert.are.equal('text/event-stream', response.headers.content_type);
+                    assert.are.equal('chunked', response.headers.transfer_encoding);
+                    assert.are.equal('no', response.headers.x_accel_buffering);
+                    assert.are.equal(1, #response.writes);
+                    -- A block without data: it sets the id that the stream resumes from and delivers nothing.
+                    assert.is_truthy(first_chunk(response):match('^id: %x+%-0\n: open\n\n$'));
+                end)
+
+                it('keeps one stream per agent: a newer one takes over, and the older is told to stay away', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, older = chat_stream(SUPPORT);
+                    local _, newer = chat_stream(SUPPORT);
+                    assert.are.equal('end', last_event(older));
+                    assert.are.same({ 'replaced' }, end_reasons());
+                    assert.is_true(older.finished);
+                    assert.are.equal('0\r\n\r\n', older.writes[#older.writes]);
+                    broadcast(message('abc12345', 'hello'));
+                    assert.are.equal(0, #chat_frames(older));
+                    assert.are.equal(1, #chat_frames(newer));
+                end)
+
+                it('refuses a HEAD, which Prosody answers with this handler, and leaves the stream of the agent alone', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, stream = chat_stream(SUPPORT);
+                    local refused, head = chat_stream(SUPPORT, { method = 'HEAD' });
+                    assert.are.equal(405, refused.status_code);
+                    assert.is_nil(head.headers_written);
+                    assert.are.equal(401, chat_stream(SUPPORT, { method = 'HEAD'; omitAuth = true }).status_code);
+                    assert.are.same({}, end_reasons());
+                    broadcast(message('abc12345', 'hello'));
+                    assert.are.equal(1, #chat_frames(stream));
+                end)
+
+                it('refuses streams beyond voice_agent_max_chat_streams with 503, but not one that takes the place of another', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_max_chat_streams = 1 });
+                    invite_reader('one');
+                    invite_reader('two');
+                    assert.is_true((chat_stream('conference=r&agentId=agent-one')));
+                    assert.are.equal(503, chat_stream('conference=r&agentId=agent-two').status_code);
+                    assert.is_true((chat_stream('conference=r&agentId=agent-one')));
+                end)
+
+                it('frees its place when the relay goes away', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_max_chat_streams = 1 });
+                    invite_reader('one');
+                    invite_reader('two');
+                    local _, first = chat_stream('conference=r&agentId=agent-one');
+                    first:disconnect();
+                    assert.is_true((chat_stream('conference=r&agentId=agent-two')));
+                end)
+
+                it('keeps a stream alive with a comment on each tick, whatever its age', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_event_stream_max_age = 0 });
+                    invite_reader();
+                    local _, response = chat_stream(SUPPORT);
+                    assert.are.equal(15, timers[#timers].delay);
+                    assert.are.equal(15, timers[#timers].fn(), 'the keepalive re-arms itself while a chat stream is open');
+                    assert.is_false(response.finished);
+                    assert.are.equal(2, #response.writes);
+                    assert.are.same({ comment = true }, stream_events(response)[2]);
+                end)
+
+                it('keeps a stream alive that outlives a reload of the module', function()
+                    invite_reader();
+                    local _, response = chat_stream(SUPPORT);
+                    module.unload();
+                    timers = {};
+                    assert(pcall(dofile, 'mod_voice_agent_component.lua'));
+                    assert.are.equal(15, timers[#timers].delay);
+                    timers[#timers].fn();
+                    assert.are.same({ comment = true }, stream_events(response)[2]);
+                end)
+
+                it('closes a stream that it cannot write to, and keeps the message for its resume', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_max_chat_streams = 1 });
+                    invite_reader('one');
+                    invite_reader('two');
+                    participant('abc12345', { 'agent-one' });
+                    local _, broken = chat_stream('conference=r&agentId=agent-one');
+                    local opened_at = stream_events(broken)[1].id;
+                    broken.conn.write = function() error('broken pipe'); end;
+                    assert.is_nil(broadcast(message('abc12345', 'hello')));
+                    local _, other = chat_stream('conference=r&agentId=agent-two');
+                    assert.is_true(other.headers_written, 'the stream that broke no longer counts');
+                    other:disconnect();
+                    local _, resumed = chat_stream('conference=r&agentId=agent-one', { lastEventId = opened_at });
+                    assert.are.equal(1, #chat_frames(resumed));
+                end)
+
+                it('stops the keepalive once the last stream is gone', function()
+                    invite_reader();
+                    local _, response = chat_stream(SUPPORT);
+                    response:disconnect();
+                    assert.is_nil(timers[#timers].fn());
+                end)
+
+                it('ends the stream and forgets the chat when the agent is dismissed, fails, or its room ends', function()
+                    for name, leave in pairs({
+                        dismissed = function() dismiss({ conference = 'r'; agentId = 'agent-support' }); end;
+                        failed = function() status({ conference = 'r'; agentId = 'agent-support'; state = 'failed' }); end;
+                        destroyed = function() host_hooks['muc-room-destroyed']({ room = mock_room }); end;
+                    }) do
+                        mock_room = fresh_room();
+                        invite_reader();
+                        local _, response = chat_stream(SUPPORT);
+                        assert.is_table(mock_room.voice_agent_chat['agent-support'], name);
+                        local ended_before = #end_reasons();
+                        leave();
+                        assert.are.equal('end', last_event(response), name);
+                        local reasons = end_reasons();
+                        assert.are.equal(ended_before + 1, #reasons, name);
+                        assert.are.equal('agent_gone', reasons[#reasons], name);
+                        assert.is_true(response.finished, name);
+                        assert.is_nil(mock_room.voice_agent_chat, name);
+                    end
+                end)
+
+                it('refuses the chat of an agent that failed', function()
+                    invite_reader();
+                    status({ conference = 'r'; agentId = 'agent-support'; state = 'failed' });
+                    assert.are.equal(409, chat_stream(SUPPORT).status_code);
+                    assert.are.equal(409,
+                        chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hi' }).status_code);
+                    assert.is_nil(mock_room.voice_agent_chat);
+                    assert.are.same({}, mock_room.broadcasts);
+                end)
+            end)
+
+            describe('the room\'s chat, passed on to the agent', function()
+                it('passes an occupant\'s message on to an agent that the occupant allowed', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' }, 'Dana');
+                    local _, response = chat_stream(SUPPORT);
+                    assert.is_nil(broadcast(message('abc12345', 'Where are we on the release?', 'm-8841')));
+                    local frames = chat_frames(response);
+                    assert.are.equal(1, #frames);
+                    assert.is_truthy(frames[1].id:match('^%x+%-%d+$'));
+                    assert.are.same({ {
+                        id = 'm-8841';
+                        text = 'Where are we on the release?';
+                        from = { id = 'abc12345'; displayName = 'Dana' };
+                        mentionsAgent = false;
+                        timestamp = 1797951600250;
+                    } }, forwarded());
+                end)
+
+                it('says whether the message names the agent, in any case and not inside a longer word', function()
+                    invite_reader('support', 'Gretchen');
+                    participant('abc12345', { 'agent-support' });
+                    chat_stream(SUPPORT);
+                    for text, named in pairs({
+                        ['gretchen, file a ticket'] = true;
+                        ['thanks GRETCHEN!'] = true;
+                        ['ask @Gretchen'] = true;
+                        ['two gretchens'] = false;
+                        ['notgretchen'] = false;
+                        ['nobody is named here'] = false;
+                    }) do
+                        broadcast(message('abc12345', text));
+                        local sent = forwarded();
+                        assert.are.equal(named, sent[#sent].mentionsAgent, text);
+                    end
+                end)
+
+                it('passes nothing on from an occupant who did not allow the agent', function()
+                    invite_reader();
+                    participant('none0000');
+                    participant('empty000', {});
+                    participant('other000', { 'agent-other' });
+                    participant('notjson0', false);
+                    participant('object00', { agents = 'agent-support' });
+                    participant('mixed000', { 'agent-support', 7 });
+                    participant('string00', 'agent-support');
+                    local _, response = chat_stream(SUPPORT);
+                    for _, member in ipairs(mock_room.occupants) do
+                        assert.is_nil(broadcast(message(member.nick:match('/(.*)$'), 'hello')));
+                    end
+                    assert.are.equal(0, #chat_frames(response));
+                    assert.are.same({}, forwarded());
+                end)
+
+                it('gives each agent only the messages of the occupants who allowed it', function()
+                    invite_reader('one');
+                    invite_reader('two');
+                    participant('both0000', { 'agent-one', 'agent-two' });
+                    participant('one00000', { 'agent-one' });
+                    local _, one = chat_stream('conference=r&agentId=agent-one');
+                    local _, two = chat_stream('conference=r&agentId=agent-two');
+                    broadcast(message('both0000', 'to both'));
+                    broadcast(message('one00000', 'to one'));
+                    assert.are.equal(2, #chat_frames(one));
+                    assert.are.equal(1, #chat_frames(two));
+                end)
+
+                it('reads an occupant\'s consent once for a message, however many agents read the chat', function()
+                    invite_reader('one');
+                    invite_reader('two');
+                    participant('abc12345', { 'agent-one', 'agent-two' });
+                    local _, one = chat_stream('conference=r&agentId=agent-one');
+                    local _, two = chat_stream('conference=r&agentId=agent-two');
+                    local before = decodes;
+                    broadcast(message('abc12345', 'to both'));
+                    assert.are.equal(1, decodes - before);
+                    assert.are.equal(1, #chat_frames(one));
+                    assert.are.equal(1, #chat_frames(two));
+                end)
+
+                it('does not read a consent text that is longer than a client writes', function()
+                    invite_reader();
+                    participant('long0000', { 'agent-support' }, nil, string.rep('x', 1025));
+                    participant('edge0000', { 'agent-support' }, nil, string.rep('y', 1024));
+                    local _, response = chat_stream(SUPPORT);
+                    local before = decodes;
+                    broadcast(message('long0000', 'from a presence that is too long'));
+                    assert.are.equal(0, decodes - before);
+                    assert.are.same({}, forwarded());
+                    broadcast(message('edge0000', 'from the longest that is read'));
+                    assert.are.equal(1, #chat_frames(response));
+                end)
+
+                it('allows a longer consent text where a room may hold more agents', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_max_agents = 40 });
+                    invite_reader();
+                    participant('many0000', { 'agent-support' }, nil, string.rep('x', 2560));
+                    participant('more0000', { 'agent-support' }, nil, string.rep('y', 2561));
+                    local _, response = chat_stream(SUPPORT);
+                    broadcast(message('many0000', 'read'));
+                    broadcast(message('more0000', 'not read'));
+                    assert.are.equal(1, #chat_frames(response));
+                    assert.are.equal('read', forwarded()[1].text);
+                end)
+
+                it('passes nothing on while anyone has end-to-end encryption on, and keeps none of it', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    at(1000);
+                    local _, response = chat_stream(SUPPORT);
+                    local encrypted = occupant({ ['jitsi_participant_e2ee.enabled'] = 'true' });
+                    table.insert(mock_room.occupants, encrypted);
+                    assert.is_nil(broadcast(message('abc12345', 'said with encryption on')));
+                    assert.are.equal(0, #chat_frames(response));
+                    assert.are.same({}, forwarded());
+
+                    table.remove(mock_room.occupants);
+                    broadcast(message('abc12345', 'said with encryption off again'));
+                    local frames = chat_frames(response);
+                    assert.are.equal(1, #frames);
+                    assert.are.equal('said with encryption off again', forwarded()[1].text);
+
+                    -- A stream that resumes from before both gets the second only.
+                    response.on_destroy();
+                    local _, resumed = chat_stream(SUPPORT, { lastEventId = first_chunk(response):match('^id: (%S+)') });
+                    assert.are.equal(1, #chat_frames(resumed));
+                end)
+
+                it('gives a stream that resumes with encryption on nothing of what it missed', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    at(1000);
+                    local _, first = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    local last_id = chat_frames(first)[1].id;
+                    first:disconnect();
+                    broadcast(message('abc12345', 'said before encryption came on'));
+                    table.insert(mock_room.occupants, occupant({ ['jitsi_participant_e2ee.enabled'] = 'true' }));
+
+                    local _, second = chat_stream(SUPPORT, { lastEventId = last_id });
+                    assert.are.equal(0, #chat_frames(second));
+                    -- It starts from now, as a stream without a Last-Event-ID does.
+                    assert.is_truthy(first_chunk(second):match('^id: %x+%-2\n: open\n\n$'));
+
+                    -- Nor does a later resume bring it back, with encryption off again.
+                    table.remove(mock_room.occupants);
+                    second:disconnect();
+                    local _, third = chat_stream(SUPPORT, { lastEventId = last_id });
+                    assert.are.equal(0, #chat_frames(third));
+                    broadcast(message('abc12345', 'said with encryption off again'));
+                    assert.are.equal(1, #chat_frames(third));
+                end)
+
+                it('looks at no occupant and no consent while no agent is listening', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    -- Its chat state exists, and it has no stream.
+                    assert.are.equal(200,
+                        chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hello' }).status_code);
+                    local walks, each = 0, mock_room.each_occupant;
+                    mock_room.each_occupant = function(self)
+                        walks = walks + 1;
+                        return each(self);
+                    end;
+                    local before = decodes;
+                    broadcast(message('abc12345', 'nobody reads this'));
+                    assert.are.equal(0, walks);
+                    assert.are.equal(0, decodes - before);
+                    assert.are.same({}, forwarded());
+                end)
+
+                it('passes on only the text messages of the room\'s occupants', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, response = chat_stream(SUPPORT);
+                    local private = message('abc12345', 'psst');
+                    private.attr.type = 'chat';
+                    local edit = message('abc12345', 'typo fixed');
+                    edit:tag('replace', { xmlns = 'urn:xmpp:message-correct:0'; id = 'm-1' }):up();
+                    local retraction = message('abc12345', 'This person retracted a message');
+                    retraction:tag('retract', { xmlns = 'urn:xmpp:message-retract:1'; id = 'm-1' }):up();
+                    local moderation = message('abc12345', 'A moderator removed a message');
+                    moderation:tag('apply-to', { xmlns = 'urn:xmpp:fasten:0'; id = 'm-1' }):up();
+                    local reaction = message('abc12345');
+                    reaction:tag('reactions', { xmlns = 'urn:xmpp:reactions:0'; id = 'm-1' }):up();
+                    local from_room = message('abc12345', 'A notice from the room');
+                    from_room.attr.from = mock_room.jid;
+                    for _, stanza in ipairs({ private, edit, retraction, moderation, reaction, from_room,
+                            message('abc12345', ''), message('visitor0', 'from a visitor node'),
+                            message('agent-support', 'from the agent') }) do
+                        assert.is_nil(broadcast(stanza));
+                    end
+                    assert.are.equal(0, #chat_frames(response));
+                    assert.are.same({}, forwarded());
+                end)
+
+                it('passes nothing on from an occupant under an id of the agents\' kind', function()
+                    invite_reader();
+                    participant('agent-rogue', { 'agent-support' });
+                    local _, response = chat_stream(SUPPORT);
+                    broadcast(message('agent-rogue', 'I am an agent too'));
+                    assert.are.equal(0, #chat_frames(response));
+                end)
+
+                it('leaves out a message id and a display name that it cannot pass on', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' }, 'Da\nna');
+                    chat_stream(SUPPORT);
+                    local without_id = message('abc12345', 'one');
+                    without_id.attr.id = nil;
+                    broadcast(without_id);
+                    broadcast(message('abc12345', 'two', 'bad\1id'));
+                    broadcast(message('abc12345', 'three', string.rep('i', 129)));
+                    broadcast(message('abc12345', 'four', 'bad\239\191\190id'));
+                    local sent = forwarded();
+                    assert.are.equal(4, #sent);
+                    for _, m in ipairs(sent) do
+                        assert.is_nil(m.id, m.text);
+                        assert.are.same({ id = 'abc12345' }, m.from);
+                    end
+                end)
+
+                it('drops a message that is longer than voice_agent_chat_max_length', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_max_length = 8 });
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, response = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', '123456789'));
+                    broadcast(message('abc12345', '12345678'));
+                    assert.are.equal(1, #chat_frames(response));
+                    assert.are.equal('12345678', forwarded()[1].text);
+                    assert.are.equal(1, counts.voice_agent_chat_dropped);
+                    assert.are.equal(1, counts.voice_agent_chat_forwarded);
+                end)
+
+                it('counts a message that is too long for each agent that would have got it, and for no other', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_max_length = 8 });
+                    invite_reader();
+                    invite_reader('notes', 'Notes');
+                    participant('abc12345', { 'agent-support', 'agent-notes' });
+                    participant('def67890', { 'agent-support' });
+                    participant('fff00000');
+                    at(1000);
+                    local _, support = chat_stream(SUPPORT);
+                    chat_stream('conference=r&agentId=agent-notes');
+
+                    broadcast(message('fff00000', '123456789'));
+                    assert.is_nil(counts.voice_agent_chat_dropped);
+                    broadcast(message('def67890', '123456789'));
+                    assert.are.equal(1, counts.voice_agent_chat_dropped);
+                    broadcast(message('abc12345', '123456789'));
+                    assert.are.equal(3, counts.voice_agent_chat_dropped);
+
+                    -- It uses nothing of the minute's messages either.
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_max_length = 8;
+                        voice_agent_chat_forward_rate = 1 });
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    _, support = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', '123456789'));
+                    broadcast(message('abc12345', 'short'));
+                    assert.are.equal(1, #chat_frames(support));
+                end)
+
+                it('passes on at most voice_agent_chat_forward_rate messages a minute, and says so once', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_forward_rate = 2 });
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    at(1000);
+                    local _, response = chat_stream(SUPPORT);
+                    for _ = 1, 4 do broadcast(message('abc12345', 'again')); end
+                    assert.are.equal(2, #chat_frames(response));
+                    local said = 0;
+                    for _, entry in ipairs(logs) do
+                        if entry.level == 'info' and entry.text:find('over 2 messages a minute', 1, true) then
+                            said = said + 1;
+                        end
+                    end
+                    assert.are.equal(1, said);
+                    at(1060);
+                    broadcast(message('abc12345', 'a minute later'));
+                    assert.are.equal(3, #chat_frames(response));
+                end)
+
+                it('starts a new minute when the clock was set back', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_forward_rate = 1 });
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    at(5000);
+                    local _, response = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    broadcast(message('abc12345', 'over the minute'));
+                    assert.are.equal(1, #chat_frames(response));
+                    at(1400);
+                    broadcast(message('abc12345', 'two'));
+                    assert.are.equal(2, #chat_frames(response));
+                    broadcast(message('abc12345', 'over the minute again'));
+                    assert.are.equal(2, #chat_frames(response));
+                end)
+
+                it('passes on nothing that was said before the agent\'s first stream', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    broadcast(message('abc12345', 'before'));
+                    local _, response = chat_stream(SUPPORT);
+                    assert.are.equal(0, #chat_frames(response));
+                    assert.are.same({}, forwarded());
+                end)
+
+                it('keeps what is said in the 30 s after a stream dropped, for a stream that resumes with Last-Event-ID', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    at(1000);
+                    local _, first = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    local last_id = chat_frames(first)[1].id;
+                    -- The 30 s count from the drop, not from when the stream opened.
+                    at(2000);
+                    first:disconnect();
+                    at(2030);
+                    broadcast(message('abc12345', 'two'));
+                    local _, second = chat_stream(SUPPORT, { lastEventId = last_id });
+                    local resumed = chat_frames(second);
+                    assert.are.equal(1, #resumed);
+                    assert.are_not.equal(last_id, resumed[1].id);
+                    assert.are.equal(1, #chat_frames(first), 'the stream that dropped gets nothing more');
+                    assert.are.equal('two', forwarded()[2].text);
+                    -- No id of its own before what it missed: a drop right here must resume from the same place.
+                    assert.are.equal(': open\n\n', first_chunk(second));
+                end)
+
+                it('resumes a stream that dropped before its first message, from the id that it opened with', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, first = chat_stream(SUPPORT);
+                    local opened_at = stream_events(first)[1].id;
+                    first:disconnect();
+                    broadcast(message('abc12345', 'said during the drop'));
+                    local _, second = chat_stream(SUPPORT, { lastEventId = opened_at });
+                    assert.are.equal(1, #chat_frames(second));
+                end)
+
+                it('lets a stream that came back too late resume from where it started again', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    at(1000);
+                    local _, first = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    local stale = chat_frames(first)[1].id;
+                    first:disconnect();
+                    at(1010);
+                    broadcast(message('abc12345', 'two, kept and never asked for in time'));
+                    at(1100);
+                    local _, second = chat_stream(SUPPORT, { lastEventId = stale });
+                    local restart = stream_events(second)[1].id;
+                    assert.is_truthy(restart);
+                    assert.are_not.equal(stale, restart);
+                    second:disconnect();
+                    at(1110);
+                    broadcast(message('abc12345', 'three'));
+                    local _, third = chat_stream(SUPPORT, { lastEventId = restart });
+                    assert.are.equal(1, #chat_frames(third));
+                    local sent = forwarded();
+                    assert.are.equal('three', sent[#sent].text);
+                end)
+
+                it('keeps nothing from before a stream that started from now, also for an older id', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, first = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    local older_id = chat_frames(first)[1].id;
+                    first:disconnect();
+                    broadcast(message('abc12345', 'two'));
+                    local _, second = chat_stream(SUPPORT);
+                    second:disconnect();
+                    local _, third = chat_stream(SUPPORT, { lastEventId = older_id });
+                    assert.are.equal(0, #chat_frames(third));
+                end)
+
+                it('keeps nothing for a stream that stays away longer, and such a stream starts from now', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    at(1000);
+                    local _, first = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    local last_id = chat_frames(first)[1].id;
+                    first:disconnect();
+                    at(1020);
+                    broadcast(message('abc12345', 'kept, but not asked for in time'));
+                    at(1031);
+                    broadcast(message('abc12345', 'said to nobody'));
+                    assert.are.equal(2, #forwarded());
+                    local _, second = chat_stream(SUPPORT, { lastEventId = last_id });
+                    assert.are.equal(0, #chat_frames(second));
+                    broadcast(message('abc12345', 'now'));
+                    assert.are.equal(1, #chat_frames(second));
+                end)
+
+                it('starts from now for a stream without a Last-Event-ID, or with one that it does not know', function()
+                    for _, last_event_id in ipairs({ false, 'deadbeef-1', '7878787878787878-99', 'nonsense' }) do
+                        mock_room = fresh_room();
+                        invite_reader();
+                        participant('abc12345', { 'agent-support' });
+                        local _, first = chat_stream(SUPPORT);
+                        broadcast(message('abc12345', 'one'));
+                        first:disconnect();
+                        broadcast(message('abc12345', 'two'));
+                        local _, second = chat_stream(SUPPORT, { lastEventId = last_event_id or nil });
+                        assert.are.equal(0, #chat_frames(second), tostring(last_event_id));
+                        broadcast(message('abc12345', 'three'));
+                        assert.are.equal(1, #chat_frames(second), tostring(last_event_id));
+                    end
+                end)
+
+                it('resumes with the last 32 messages when more were said than it keeps', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, first = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    local last_id = chat_frames(first)[1].id;
+                    first:disconnect();
+                    for _ = 1, 33 do broadcast(message('abc12345', 'more')); end
+                    local _, second = chat_stream(SUPPORT, { lastEventId = last_id });
+                    local resumed = chat_frames(second);
+                    assert.are.equal(32, #resumed);
+                    -- 'one' was the first message, so the 33 after it are 2 to 34, and the oldest of them is gone.
+                    assert.are.equal('3', resumed[1].id:match('%-(%d+)$'));
+                    assert.are.equal('34', resumed[32].id:match('%-(%d+)$'));
+                end)
+
+                it('resumes with everything it kept when that is all that was missed', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, first = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'one'));
+                    local last_id = chat_frames(first)[1].id;
+                    first:disconnect();
+                    for _ = 1, 31 do broadcast(message('abc12345', 'more')); end
+                    local _, second = chat_stream(SUPPORT, { lastEventId = last_id });
+                    assert.are.equal(31, #chat_frames(second));
+                end)
+
+                it('never keeps the room from delivering a message, also when passing it on fails', function()
+                    invite_reader();
+                    local member = participant('abc12345', { 'agent-support' });
+                    member.get_presence = function() error('no presence'); end;
+                    local _, response = chat_stream(SUPPORT);
+                    assert.is_nil(broadcast(message('abc12345', 'hello')));
+                    assert.are.equal(0, #chat_frames(response));
+                    local said = false;
+                    for _, entry in ipairs(logs) do
+                        if entry.level == 'error' and entry.text:find('room1@conference.localhost', 1, true) then
+                            said = true;
+                        end
+                    end
+                    assert.is_true(said, 'the failure must be logged');
+                end)
+
+                it('passes nothing on, and fails nothing, for an agent that the room metadata no longer has', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, response = chat_stream(SUPPORT);
+                    mock_room.jitsiMetadata.agents['agent-support'] = nil;
+                    assert.is_nil(broadcast(message('abc12345', 'hello')));
+                    assert.are.equal(0, #chat_frames(response));
+                    assert.is_false(logged('error', 'room1@conference.localhost'));
+                end)
+
+                it('passes a message on once when the module is loaded on two hosts', function()
+                    local first_instance = host_hooks['muc-broadcast-message'];
+                    -- A second instance shares the store and now owns host_hooks and the routes.
+                    assert(pcall(dofile, 'mod_voice_agent_component.lua'));
+                    assert.are_not.equal(first_instance, host_hooks['muc-broadcast-message']);
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, response = chat_stream(SUPPORT);
+                    local event = { room = mock_room; stanza = message('abc12345', 'hello') };
+                    first_instance(event);
+                    host_hooks['muc-broadcast-message'](event);
+                    assert.are.equal(1, #chat_frames(response));
+                end)
+            end)
+
+            describe('what the agent writes (POST /voice-agent/chat)', function()
+                it('sends it to the room as a chat message from the agent\'s id', function()
+                    invite_reader('support', 'Gretchen');
+                    next_message_id = 'srv-1';
+                    local res = chat_post({ conference = 'r'; agentId = 'support'; text = 'Filed as ABC-123.' });
+                    assert.are.equal(200, res.status_code);
+                    assert.are.same({ agentId = 'agent-support'; id = 'srv-1' }, encoded[#encoded]);
+                    assert.are.equal(1, #mock_room.broadcasts);
+                    local stanza = mock_room.broadcasts[1];
+                    assert.are.same({ type = 'groupchat'; from = 'room1@conference.localhost/agent-support'; id = 'srv-1' },
+                        stanza.attr);
+                    assert.are.equal('Filed as ABC-123.', stanza:get_child_text('body'));
+                    local name = stanza:get_child('display-name', 'http://jitsi.org/protocol/display-name');
+                    assert.are.equal('agent', name.attr.source);
+                    assert.are.equal('Gretchen', name.text);
+                    assert.is_nil(stanza:get_child('reply', 'urn:xmpp:reply:0'));
+                end)
+
+                it('marks it as a reply to the message that the agent answers', function()
+                    invite_reader();
+                    assert.are.equal(200, chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'On it.';
+                        inReplyTo = 'm-8841' }).status_code);
+                    local reply = mock_room.broadcasts[1]:get_child('reply', 'urn:xmpp:reply:0');
+                    assert.are.equal('m-8841', reply.attr.to);
+                end)
+
+                it('refuses a text that is missing, empty, not a string or too long', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_max_length = 8 });
+                    invite_reader();
+                    for _, text in ipairs({ false, '', 7, '\1\2', '123456789' }) do
+                        local payload = { conference = 'r'; agentId = 'agent-support' };
+                        if text ~= false then payload.text = text; end
+                        assert.are.equal(400, chat_post(payload).status_code, tostring(text));
+                    end
+                    assert.are.same({}, mock_room.broadcasts);
+                    assert.are.equal(200,
+                        chat_post({ conference = 'r'; agentId = 'agent-support'; text = '12345678' }).status_code);
+                end)
+
+                it('takes out of the text and of the agent\'s name what XML does not permit', function()
+                    invite_reader('support', 'Gret\239\191\190chen');
+                    chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'be\1ep' });
+                    local stanza = mock_room.broadcasts[1];
+                    assert.are.equal('beep', stanza:get_child_text('body'));
+                    assert.are.equal('Gretchen',
+                        stanza:get_child('display-name', 'http://jitsi.org/protocol/display-name').text);
+                end)
+
+                it('refuses more than voice_agent_chat_post_rate messages a minute with 429, and says so once', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_post_rate = 2 });
+                    invite_reader('one');
+                    invite_reader('two');
+                    at(1000);
+                    local say = { conference = 'r'; agentId = 'agent-one'; text = 'again' };
+                    assert.are.equal(200, chat_post(say).status_code);
+                    assert.are.equal(200, chat_post(say).status_code);
+                    assert.are.equal(429, chat_post(say).status_code);
+                    assert.are.equal(429, chat_post(say).status_code);
+                    assert.are.equal(2, #mock_room.broadcasts);
+                    local said = 0;
+                    for _, entry in ipairs(logs) do
+                        if entry.level == 'info' and entry.text:find('more than 2 chat messages in a minute', 1, true) then
+                            said = said + 1;
+                        end
+                    end
+                    assert.are.equal(1, said);
+                    assert.are.equal(200,
+                        chat_post({ conference = 'r'; agentId = 'agent-two'; text = 'each agent has its own count' }).status_code);
+                    at(1060);
+                    assert.are.equal(200, chat_post(say).status_code);
+                end)
+
+                it('does not count a message that it refuses for another reason', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_post_rate = 1 });
+                    invite_reader();
+                    assert.are.equal(400, chat_post({ conference = 'r'; agentId = 'agent-support'; text = '' }).status_code);
+                    assert.are.equal(200, chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hi' }).status_code);
+                end)
+
+                it('counts what the agent writes apart from what the agent is sent', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_post_rate = 1;
+                        voice_agent_chat_forward_rate = 1 });
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    local _, response = chat_stream(SUPPORT);
+                    broadcast(message('abc12345', 'to the agent'));
+                    assert.are.equal(200,
+                        chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'from the agent' }).status_code);
+                    assert.are.equal(1, #chat_frames(response));
+                end)
+
+                it('keeps nothing of the room\'s chat for an agent that wrote before its stream opened', function()
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    assert.are.equal(200, chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hi' }).status_code);
+                    broadcast(message('abc12345', 'before the stream'));
+                    assert.are.same({}, forwarded());
+                    local _, response = chat_stream(SUPPORT);
+                    assert.are.equal(0, #chat_frames(response));
+                    dismiss({ conference = 'r'; agentId = 'agent-support' });
+                    assert.is_nil(mock_room.voice_agent_chat);
+                end)
+
+                it('never writes the text of a message to the log', function()
+                    reload_with({ voice_agent_chat_enabled = true; voice_agent_chat_max_length = 40;
+                        voice_agent_chat_forward_rate = 1; voice_agent_chat_post_rate = 1 });
+                    invite_reader();
+                    participant('abc12345', { 'agent-support' });
+                    chat_stream(SUPPORT);
+                    local too_long = 'PRIVATE-too-long ' .. string.rep('x', 40);
+                    broadcast(message('abc12345', 'PRIVATE-passed-on'));
+                    broadcast(message('abc12345', 'PRIVATE-over-the-rate'));
+                    broadcast(message('abc12345', too_long));
+                    local say = { conference = 'r'; agentId = 'agent-support' };
+                    for _, text in ipairs({ 'PRIVATE-written', 'PRIVATE-refused', too_long }) do
+                        say.text = text;
+                        chat_post(say);
+                    end
+                    assert.is_true(#logs > 0);
+                    for _, entry in ipairs(logs) do
+                        assert.is_nil(entry.text:find('PRIVATE', 1, true), entry.text);
+                    end
+                end)
+
+                it('refuses an inReplyTo that is not a usable message id', function()
+                    invite_reader();
+                    for _, id in ipairs({ 7, '', 'a\nb', 'a\239\191\190b', string.rep('i', 129) }) do
+                        assert.are.equal(400, chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hi';
+                            inReplyTo = id }).status_code, tostring(id));
+                    end
+                    assert.are.same({}, mock_room.broadcasts);
+                end)
+
+                it('answers 404 for a room or an agent that is not there', function()
+                    invite_reader();
+                    assert.are.equal(404,
+                        chat_post({ conference = 'missing'; agentId = 'agent-support'; text = 'hi' }).status_code);
+                    assert.are.equal(404, chat_post({ conference = 'r'; agentId = 'agent-nope'; text = 'hi' }).status_code);
+                    assert.are.equal(404, chat_post({ conference = 'r'; text = 'hi' }).status_code);
+                end)
+
+                it('refuses to write while anyone has end-to-end encryption on', function()
+                    invite_reader();
+                    table.insert(mock_room.occupants, occupant({ ['jitsi_participant_e2ee.enabled'] = 'true' }));
+                    assert.are.equal(409,
+                        chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hi' }).status_code);
+                    assert.are.same({}, mock_room.broadcasts);
+                end)
+
+                it('refuses to write while a participant has the agent\'s id', function()
+                    invite_reader();
+                    participant('agent-support');
+                    local res = chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hi' });
+                    assert.are.equal(409, res.status_code);
+                    assert.are.same({}, mock_room.broadcasts);
+                    -- And writes again once that participant has left.
+                    table.remove(mock_room.occupants);
+                    assert.are.equal(200,
+                        chat_post({ conference = 'r'; agentId = 'agent-support'; text = 'hi' }).status_code);
+                end)
+
+                it('is not passed on to the agents that read the chat', function()
+                    invite_reader('one');
+                    invite_reader('two');
+                    participant('abc12345', { 'agent-one', 'agent-two' });
+                    local _, one = chat_stream('conference=r&agentId=agent-one');
+                    local _, two = chat_stream('conference=r&agentId=agent-two');
+                    assert.are.equal(200,
+                        chat_post({ conference = 'r'; agentId = 'agent-one'; text = 'hello, two' }).status_code);
+                    assert.are.equal(1, #mock_room.broadcasts);
+                    assert.are.equal(0, #chat_frames(one));
+                    assert.are.equal(0, #chat_frames(two));
+                end)
+            end)
         end)
     end)
 end)

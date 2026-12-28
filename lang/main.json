@@ -2036,7 +2036,10 @@
     },
     "voiceAgents": {
         "allow": "Allow",
+        "chatIndicator": "(AI agent)",
         "consentDescription": "The agent only hears participants who allow it. If you allow, it will hear you and you will hear its replies.",
+        "consentDescriptionChat": "The agent only hears participants who allow it, and only reads their public chat messages. If you allow, it will hear you and read the messages you send to everyone, and you will hear its replies.",
+        "consentDescriptionChatMuted": "The agent only hears participants who allow it, and only reads their public chat messages. If you allow, it will hear you and read the messages you send to everyone, and you will hear its replies. You are muted until you decide.",
         "consentDescriptionMuted": "The agent only hears participants who allow it. If you allow, it will hear you and you will hear its replies. You are muted until you decide.",
         "consentTitle": "{{name}} joined as an AI agent",
         "e2eeUnsupportedDescription": "AI agents cannot take part in end-to-end encrypted meetings. Turn off end-to-end encryption to let the agent hear and be heard.",

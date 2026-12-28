@@ -530,6 +530,10 @@ describe('Chat Functions Unit Tests', () => {
             expect(getDisplayNameSuffix(createMessage({ isFromVisitor: true }))).toBe(' visitors.chatIndicator');
         });
 
+        it('returns agents indicator suffix for voice agent messages', () => {
+            expect(getDisplayNameSuffix(createMessage({ isFromAgent: true }))).toBe(' voiceAgents.chatIndicator');
+        });
+
         it('returns guests indicator suffix for guest messages', () => {
             expect(getDisplayNameSuffix(createMessage({ isFromGuest: true }))).toBe(' chat.guestsChatIndicator');
         });

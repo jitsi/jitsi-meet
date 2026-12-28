@@ -13,6 +13,7 @@ import { connect } from 'react-redux';
 import { IReduxState } from '../../../app/types';
 import Avatar from '../../../base/avatar/components/Avatar';
 import { translate } from '../../../base/i18n/functions';
+import { VOICE_AGENT_PARTICIPANT_ICON } from '../../../base/participants/constants';
 import Linkify from '../../../base/react/components/native/Linkify';
 import { isGifEnabled, isGifMessage } from '../../../gifs/functions.native';
 import { CHAR_LIMIT, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL } from '../../constants';
@@ -267,7 +268,8 @@ class ChatMessage extends Component<IChatMessageProps> {
                 { this.props.showAvatar && <Avatar
                     displayName = { message.displayName }
                     participantId = { avatarParticipantId }
-                    size = { styles.avatarWrapper.width } />
+                    size = { styles.avatarWrapper.width }
+                    url = { message.isFromAgent ? VOICE_AGENT_PARTICIPANT_ICON : undefined } />
                 }
             </View>
         );

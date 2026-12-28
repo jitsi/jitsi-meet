@@ -13,7 +13,7 @@ import {
     PARTICIPANT_LEFT,
     PARTICIPANT_UPDATED
 } from '../base/participants/actionTypes';
-import { IParticipant } from '../base/participants/types';
+import { FakeParticipant, IParticipant } from '../base/participants/types';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 import StateListenerRegistry from '../base/redux/StateListenerRegistry';
@@ -177,7 +177,8 @@ vi.mock('../base/participants/functions', () => ({
     },
     isLocalParticipantModerator: (stateful: Stateful) =>
         resolveState(stateful)['features/base/participants']?.local?.role === 'moderator',
-    isPrivateChatEnabled: mocks.isPrivateChatEnabled
+    isPrivateChatEnabled: mocks.isPrivateChatEnabled,
+    isVoiceAgentParticipant: (participant?: IParticipant) => participant?.fakeParticipant === FakeParticipant.Agent
 }));
 
 vi.mock('../base/sounds/actions', () => ({
@@ -944,6 +945,31 @@ describe('chat/middleware', () => {
                 }),
                 'json-message'
             );
+        });
+
+        it('replays no moderated message to a voice agent', () => {
+            vi.useFakeTimers();
+            const { conference } = createMockConference();
+            const { store } = createTestStore({
+                'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, role: 'moderator' } as IParticipant,
+                    remote: new Map()
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': {
+                    focusedTab: ChatTabs.CHAT,
+                    messages: [ createMessage({ isModerated: true, messageId: 'msg-1' }) ]
+                } as unknown as IReduxState['features/chat']
+            });
+
+            store.dispatch({ participant: { id: 'p-new' }, type: PARTICIPANT_JOINED });
+            store.dispatch({
+                participant: { fakeParticipant: FakeParticipant.Agent, id: 'agent-support' },
+                type: PARTICIPANT_JOINED
+            });
+            vi.advanceTimersByTime(3000);
+
+            expect(conference.sendPrivateTextMessage.mock.calls.map(([ id ]) => id)).toEqual([ 'p-new' ]);
         });
     });
 
@@ -2026,6 +2052,111 @@ describe('chat/middleware', () => {
                 participantId: 'e5f6a7b8',
                 type: ADD_MESSAGE
             }));
+        });
+    });
+
+    describe('messages from voice agents', () => {
+        const setupAgentChat = (participants: IParticipant[] = [], chat: Partial<IReduxState['features/chat']> = {}) => {
+            const { conference, listeners } = createMockConference();
+            const { passedToNext, store } = createTestStore({
+                'features/base/conference': {
+                    conference,
+                    metadata: { agents: { 'agent-support': { displayName: 'Gretchen', state: 'active' } } }
+                } as unknown as IReduxState['features/base/conference'],
+                'features/base/participants': {
+                    local: { id: 'local-1', local: true, name: 'Local' } as IParticipant,
+                    remote: new Map(participants.map(p => [ p.id, p ]))
+                } as unknown as IReduxState['features/base/participants'],
+                'features/chat': chat as IReduxState['features/chat']
+            });
+
+            store.dispatch({ conference, type: CONFERENCE_JOINED });
+
+            return {
+                listener: listeners.get('conference.messageReceived')!,
+                passedToNext,
+                privateListener: listeners.get('conference.privateMessageReceived')!,
+                store
+            };
+        };
+        const agent = { fakeParticipant: FakeParticipant.Agent, id: 'agent-support', name: 'Gretchen' } as IParticipant;
+
+        it('shows a live message, which has no display name, under the name of an agent that is not on the roster', () => {
+            const { listener, passedToNext } = setupAgentChat();
+
+            listener('agent-support', 'hello', undefined, undefined, false, 'message-1');
+
+            expect(passedToNext).toContainEqual(expect.objectContaining({
+                displayName: 'Gretchen',
+                isFromAgent: true,
+                messageType: MESSAGE_TYPE_REMOTE,
+                participantId: 'agent-support',
+                type: ADD_MESSAGE
+            }));
+            expect(notifyReceivedChatMessage).toHaveBeenCalledWith(expect.objectContaining({
+                from: 'agent-support',
+                nick: expect.stringMatching(/^Gretchen +voiceAgents\.chatIndicator$/)
+            }));
+        });
+
+        it('shows a message of an allowed agent the same way', () => {
+            const { listener, passedToNext } = setupAgentChat([ agent ]);
+
+            listener('agent-support', 'hello', undefined, undefined, false, 'message-1');
+
+            expect(passedToNext).toContainEqual(expect.objectContaining({
+                displayName: 'Gretchen',
+                isFromAgent: true,
+                type: ADD_MESSAGE
+            }));
+        });
+
+        it('shows a message from the history under the name that it was written with', () => {
+            const { listener, passedToNext } = setupAgentChat();
+
+            listener('agent-notes', 'hello', 1000, 'Notes', false, 'message-1', 'agent');
+            listener('agent-support', 'hello', 1000, 'Gretchen the First', false, 'message-2', 'agent');
+
+            expect(passedToNext.filter(a => a.type === ADD_MESSAGE)).toEqual([
+                expect.objectContaining({ displayName: 'Notes', isFromAgent: true }),
+                expect.objectContaining({ displayName: 'Gretchen the First', isFromAgent: true })
+            ]);
+        });
+
+        it('does not mark the message of a participant', () => {
+            const { listener, passedToNext } = setupAgentChat([ { id: 'a1b2c3d4', name: 'Alice' } as IParticipant ]);
+
+            listener('a1b2c3d4', 'hello', undefined, 'Alice', false, 'message-1');
+
+            expect(passedToNext).toContainEqual(expect.objectContaining({ isFromAgent: false, type: ADD_MESSAGE }));
+        });
+
+        it('does not take a lobby or private message from the id of an agent for one of the agent', async () => {
+            const { passedToNext, privateListener, store } = setupAgentChat();
+
+            await handleLobbyMessageReceived('Let me in', 'agent-support', 'message-1')(
+                store.dispatch,
+                store.getState as () => IReduxState
+            );
+            privateListener('agent-support', 'psst', undefined, 'message-2', 'Gretchen', false);
+
+            const added = passedToNext.filter(a => a.type === ADD_MESSAGE);
+
+            expect(added.map(a => a.message)).toEqual([ 'Let me in', 'psst' ]);
+            expect(added.some(a => a.isFromAgent)).toBe(false);
+        });
+
+        it('steers no reply into a private message to the agent when group chat is restricted', () => {
+            const restricted = { groupChatWithPermissions: true, privateChatWithPermissions: false };
+
+            for (const participants of [ [], [ agent ] ]) {
+                const { listener, passedToNext } = setupAgentChat(participants, restricted);
+
+                listener('agent-support', 'hello', undefined, undefined, false, 'message-1');
+
+                expect(passedToNext.some(a => a.type === ADD_MESSAGE)).toBe(true);
+                expect(passedToNext.some(a => a.type === SET_PRIVATE_MESSAGE_RECIPIENT)).toBe(false);
+            }
         });
     });
 });

@@ -802,6 +802,11 @@ export function isPrivateChatEnabled(
         return false;
     }
 
+    // A voice agent is no occupant of the room, so a private message to it would reach nobody.
+    if (!isVisitorChatParticipant(participant) && isVoiceAgentParticipant(participant)) {
+        return false;
+    }
+
     // The moderator restricted private messages for this room and the local
     // participant does not hold the permission that lifts the restriction. The
     // server applies the same check, this only keeps the controls out of the UI.

@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { FakeParticipant, IParticipant } from '../base/participants/types';
 
 import {
     getAllowedAgentIds,
+    getConsentDescriptionKey,
     getConsentedAgentSourceNames,
     getNextVoiceAgentConsentRequest,
     getVoiceAgentAwaitingConsent,
+    getVoiceAgentDisplayName,
+    getVoiceAgentsToAskAgain,
     isSafeAgentId,
     isVoiceAgentBlockedByE2EE,
     isVoiceAgentConsentRequired,
+    isVoiceAgentMessage,
     isVoiceAgentPresent,
     pickPresentAgents,
     sanitizeAgents,
@@ -41,6 +46,11 @@ vi.mock('../base/dialog/functions', () => ({
     isAnyDialogOpen: isAnyDialogOpenMock
 }));
 
+vi.mock('../base/participants/functions', () => ({
+    getParticipantById: (state: IReduxState, id: string) => state['features/base/participants'].remote.get(id),
+    isVoiceAgentParticipant: (participant?: IParticipant) => participant?.fakeParticipant === FakeParticipant.Agent
+}));
+
 vi.mock('../e2ee/functions', () => ({
     isE2EEOnInMeeting: isE2EEOnInMeetingMock
 }));
@@ -50,6 +60,8 @@ vi.mock('../visitors/functions', () => ({
 }));
 
 interface IAgent {
+    chat?: boolean;
+    displayName?: string;
     sourceName?: string;
     state?: VoiceAgentState;
 }
@@ -61,6 +73,8 @@ interface IStateOverrides {
     consent?: Record<string, boolean | undefined>;
     dialogOpen?: boolean;
     isVisitor?: boolean;
+    metadata?: { agents?: Record<string, IAgent>; };
+    participants?: IParticipant[];
 }
 
 function makeState(overrides: IStateOverrides = {}): IReduxState {
@@ -70,7 +84,9 @@ function makeState(overrides: IStateOverrides = {}): IReduxState {
         config = {},
         conference = {},
         isVisitor = false,
-        dialogOpen = false
+        dialogOpen = false,
+        metadata,
+        participants = []
     } = overrides;
 
     return {
@@ -82,7 +98,8 @@ function makeState(overrides: IStateOverrides = {}): IReduxState {
             voiceAgents: config.voiceAgents ?? {},
             iAmRecorder: config.iAmRecorder ?? false
         },
-        'features/base/conference': conference,
+        'features/base/conference': { ...conference, metadata },
+        'features/base/participants': { remote: new Map(participants.map(p => [ p.id, p ])) },
         'features/visitors': { isVisitor },
         'features/base/dialog': { isOpen: dialogOpen }
     } as unknown as IReduxState;
@@ -512,6 +529,104 @@ describe('Voice Agents Functions Unit Tests', () => {
 
             // getNextVoiceAgentConsentRequest should skip agents with false consent
             expect(getNextVoiceAgentConsentRequest(state)).toBeUndefined();
+        });
+    });
+
+    describe('getVoiceAgentsToAskAgain', () => {
+        const config = { voiceAgents: { requireConsent: true } };
+
+        it('returns an agent that was allowed when it did not read the chat', () => {
+            const state = makeState({ agents: { 'agent-1': {} }, config, consent: { 'agent-1': true } });
+
+            expect(getVoiceAgentsToAskAgain(state, { 'agent-1': { chat: true } })).toEqual([ 'agent-1' ]);
+            expect(getVoiceAgentsToAskAgain(state, { 'agent-1': {} })).toEqual([]);
+        });
+
+        it('returns no agent that read the chat already when it was allowed', () => {
+            const state = makeState({ agents: { 'agent-1': { chat: true } }, config, consent: { 'agent-1': true } });
+
+            expect(getVoiceAgentsToAskAgain(state, { 'agent-1': { chat: true } })).toEqual([]);
+        });
+
+        it('returns no agent that was declined, not decided about or not known', () => {
+            const state = makeState({ agents: { 'agent-1': {}, 'agent-2': {} }, config, consent: { 'agent-1': false } });
+
+            expect(getVoiceAgentsToAskAgain(state, {
+                'agent-1': { chat: true },
+                'agent-2': { chat: true },
+                'agent-3': { chat: true }
+            })).toEqual([]);
+        });
+
+        it('returns no agent where participants are not asked', () => {
+            const state = makeState({ agents: { 'agent-1': {} }, consent: { 'agent-1': true } });
+
+            expect(getVoiceAgentsToAskAgain(state, { 'agent-1': { chat: true } })).toEqual([]);
+        });
+    });
+
+    describe('getConsentDescriptionKey', () => {
+        it.each([
+            [ undefined, false, 'voiceAgents.consentDescription' ],
+            [ {}, undefined, 'voiceAgents.consentDescription' ],
+            [ { chat: false }, true, 'voiceAgents.consentDescriptionMuted' ],
+            [ { chat: true }, false, 'voiceAgents.consentDescriptionChat' ],
+            [ { chat: true }, true, 'voiceAgents.consentDescriptionChatMuted' ]
+        ])('for the agent %j, muted: %s, is %s', (agent, forcedMute, key) => {
+            expect(getConsentDescriptionKey(agent, forcedMute)).toBe(key);
+        });
+    });
+
+    describe('getVoiceAgentDisplayName', () => {
+        it('returns the name of an agent in any state', () => {
+            const state = makeState({ metadata: { agents: {
+                'agent-1': { displayName: 'Gretchen', state: 'active' },
+                'agent-2': { displayName: 'Notes', state: 'connecting' }
+            } } });
+
+            expect(getVoiceAgentDisplayName(state, 'agent-1')).toBe('Gretchen');
+            expect(getVoiceAgentDisplayName(state, 'agent-2')).toBe('Notes');
+        });
+
+        it('returns undefined for an id that no agent has', () => {
+            const state = makeState({ metadata: { agents: { 'abc12345': { displayName: 'Not an agent' } } } });
+
+            expect(getVoiceAgentDisplayName(state, 'agent-1')).toBeUndefined();
+            expect(getVoiceAgentDisplayName(state, 'abc12345')).toBeUndefined();
+            expect(getVoiceAgentDisplayName(state, 'constructor')).toBeUndefined();
+            expect(getVoiceAgentDisplayName(state, undefined)).toBeUndefined();
+            expect(getVoiceAgentDisplayName(makeState(), 'agent-1')).toBeUndefined();
+        });
+    });
+
+    describe('isVoiceAgentMessage', () => {
+        const metadata = { agents: { 'agent-1': { displayName: 'Gretchen' } } };
+
+        it('recognizes an agent in the room, allowed or not', () => {
+            const participants = [ { fakeParticipant: FakeParticipant.Agent, id: 'agent-1' } as IParticipant ];
+
+            expect(isVoiceAgentMessage(makeState({ metadata }), 'agent-1')).toBe(true);
+            expect(isVoiceAgentMessage(makeState({ metadata, participants }), 'agent-1')).toBe(true);
+        });
+
+        it('goes by what the server says about the author of a message from the history', () => {
+            // The agent has left.
+            expect(isVoiceAgentMessage(makeState(), 'agent-1', 'agent')).toBe(true);
+
+            // Someone else had the id before the agent did.
+            expect(isVoiceAgentMessage(makeState({ metadata }), 'agent-1', 'guest')).toBe(false);
+        });
+
+        it('does not take a participant for an agent', () => {
+            const participants = [ { id: 'agent-1' } as IParticipant ];
+
+            expect(isVoiceAgentMessage(makeState({ metadata, participants }), 'agent-1', 'agent')).toBe(false);
+            expect(isVoiceAgentMessage(makeState({ metadata }), 'abc12345', 'agent')).toBe(false);
+        });
+
+        it('takes no message without a sender, or from an id nobody has, for one of an agent', () => {
+            expect(isVoiceAgentMessage(makeState({ metadata }), undefined, 'agent')).toBe(false);
+            expect(isVoiceAgentMessage(makeState({ metadata }), 'agent-2')).toBe(false);
         });
     });
 });
