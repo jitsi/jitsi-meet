@@ -557,11 +557,6 @@ export function urlObjectToString(o: { [key: string]: any; }): string | undefine
 
     const search = new URLSearchParams(url.search);
 
-    // TODO: once all available versions are updated to support the jwt in the hash, remove this
-    if (jwt) {
-        search.set('jwt', jwt);
-    }
-
     const { defaultLanguage } = o.configOverwrite || {};
 
     if (lang || defaultLanguage) {
@@ -582,6 +577,7 @@ export function urlObjectToString(o: { [key: string]: any; }): string | undefine
 
     let { hash } = url;
 
+    // The jwt goes only in the hash, so that the browser does not send it to the web server with the page request.
     if (jwt) {
         if (hash.length) {
             hash = `${hash}&jwt=${JSON.stringify(jwt)}`;
