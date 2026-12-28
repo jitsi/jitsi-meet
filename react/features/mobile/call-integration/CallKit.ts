@@ -19,7 +19,7 @@ import { getName } from '../../app/functions.native';
  * - performSetMutedCallAction: The call muted state should change. The
  *   ancillary `data` object contains a `muted` attribute.
  * - providerDidReset: The system has reset, all calls should be terminated.
- *   This event gets no associated data.
+ *   This event gets no associated data and is handled by _onProviderDidReset.
  *
  * All events get a `data` object with a `callUUID` property, unless stated
  * otherwise.
@@ -49,11 +49,10 @@ if (RNCallKit) {
                     context),
 
                 // According to CallKit's documentation, when the system resets
-                // we should terminate all calls. Hence, providerDidReset is
-                // the same to us as performEndCallAction.
+                // we should terminate all calls.
                 eventEmitter.addListener(
                     'providerDidReset',
-                    delegate._onPerformEndCallAction,
+                    delegate._onProviderDidReset,
                     context)
             ];
         }
