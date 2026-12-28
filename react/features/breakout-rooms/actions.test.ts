@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { applyMiddleware, createStore } from 'redux';
+import thunk from 'redux-thunk';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { autoAssignToBreakoutRooms } from './actions';
+import { IStore } from '../app/types';
+import { setVideoMuted } from '../base/media/actions';
+import { VIDEO_MUTISM_AUTHORITY } from '../base/media/constants';
+import '../base/media/reducer';
+import ReducerRegistry from '../base/redux/ReducerRegistry';
+import { createDesiredLocalTracks } from '../base/tracks/actions';
+
+import { autoAssignToBreakoutRooms, moveToRoom } from './actions';
 
 // Keep the participants in the order given, so that each run assigns them the same way.
 vi.mock('lodash-es', async importOriginal => {
@@ -12,23 +21,66 @@ vi.mock('lodash-es', async importOriginal => {
 
 // Keep the import graph away from lib-jitsi-meet and i18n, which need the globals of the app.
 vi.mock('../analytics/functions', () => ({ sendAnalytics: () => undefined }));
-vi.mock('../base/conference/actions', () => ({}));
+vi.mock('../av-moderation/actions', () => ({}));
+vi.mock('../av-moderation/functions', () => ({ shouldShowModeratedNotification: () => false }));
+vi.mock('../base/conference/actions', () => ({
+    conferenceWillLeave: () => ({ type: 'CONFERENCE_WILL_LEAVE' }),
+    createConference: () => ({ type: 'CREATE_CONFERENCE' })
+}));
 vi.mock('../base/conference/functions', () => {
     return {
         getCurrentConference: (getState: () => any) => getState()['features/base/conference'].conference
     };
 });
-vi.mock('../base/media/actions', () => ({}));
 vi.mock('../base/participants/functions', () => {
     return {
         getRemoteParticipants: (getState: () => any) => getState()['features/base/participants'].remote
     };
 });
-vi.mock('../base/tracks/actions', () => ({}));
+vi.mock('../base/tracks/actions', () => ({
+    createDesiredLocalTracks: vi.fn(() => ({ type: 'CREATE_DESIRED_LOCAL_TRACKS' }))
+}));
 vi.mock('../base/tracks/functions', () => ({}));
-vi.mock('../notifications/actions', () => ({}));
+vi.mock('../notifications/actions', () => ({
+    clearNotifications: () => ({ type: 'CLEAR_NOTIFICATIONS' }),
+    showNotification: () => ({ type: 'SHOW_NOTIFICATION' })
+}));
+vi.mock('../notifications/functions', () => ({}));
 
 const MAIN_ROOM_JID = 'room@conference.example.com';
+
+describe('moveToRoom on native', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.clearAllMocks();
+    });
+
+    it.each([
+        [ 'on', 0 ],
+        [ 'off', VIDEO_MUTISM_AUTHORITY.USER ]
+    ] as const)('keeps the camera %s after returning to the foreground', async (_, muted) => {
+        vi.stubGlobal('navigator', { product: 'ReactNative' });
+
+        const conference = { leave: vi.fn() };
+        const reducer = ReducerRegistry.combineReducers({
+            'features/base/conference': () => ({ conference }),
+            'features/breakout-rooms': () => ({ rooms: { side: { id: 'side' } } })
+        });
+        const store = createStore(reducer, applyMiddleware(thunk)) as unknown as IStore;
+
+        store.dispatch(setVideoMuted(Boolean(muted)));
+        store.dispatch(setVideoMuted(true, VIDEO_MUTISM_AUTHORITY.BACKGROUND));
+        const backgroundMute = store.getState()['features/base/media'].video.muted;
+
+        await store.dispatch(moveToRoom('side'));
+
+        expect(createDesiredLocalTracks).toHaveBeenCalledOnce();
+        expect(store.getState()['features/base/media'].video.muted).toBe(backgroundMute);
+
+        store.dispatch(setVideoMuted(false, VIDEO_MUTISM_AUTHORITY.BACKGROUND));
+        expect(store.getState()['features/base/media'].video.muted).toBe(muted);
+    });
+});
 
 interface IParticipant {
     fakeParticipant?: string;

@@ -12,7 +12,7 @@ import {
 } from '../base/conference/actions';
 import { CONFERENCE_LEAVE_REASONS } from '../base/conference/constants';
 import { getCurrentConference } from '../base/conference/functions';
-import { setAudioMuted, setVideoMuted } from '../base/media/actions';
+import { setAudioMuted } from '../base/media/actions';
 import { MEDIA_TYPE } from '../base/media/constants';
 import { getRemoteParticipants } from '../base/participants/functions';
 import { createDesiredLocalTracks } from '../base/tracks/actions';
@@ -226,7 +226,7 @@ export function moveToRoom(roomId?: string) {
 
         if (navigator.product === 'ReactNative') {
             const conference = getCurrentConference(getState);
-            const { audio, video } = getState()['features/base/media'];
+            const { audio } = getState()['features/base/media'];
 
             dispatch(conferenceWillLeave(conference));
 
@@ -244,7 +244,9 @@ export function moveToRoom(roomId?: string) {
             dispatch(clearNotifications());
             dispatch(createConference(_roomId));
             dispatch(setAudioMuted(audio.muted));
-            dispatch(setVideoMuted(Boolean(video.muted)));
+
+            // createDesiredLocalTracks reads the video mute flags from base/media. Reapplying the
+            // mute as a boolean would turn a temporary background mute into a user mute.
             dispatch(createDesiredLocalTracks());
         } else {
             const conference = getCurrentConference(getState);
