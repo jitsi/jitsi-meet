@@ -36,74 +36,41 @@ import {
 import { IMessage, IPendingMap } from './types';
 
 /**
- * An ASCII emoticon regexp array to find and replace old-style ASCII
- * emoticons (such as :O) with the new Unicode representation, so that
- * devices and browsers that support them can render these natively
- * without a 3rd party component.
+ * Maps the text of every emoticon (such as :O) and emoji alias (such as :smiley:) to its unicode emoji, so that
+ * devices that support them can render these natively without a 3rd party component.
  *
  * NOTE: this is currently only used on mobile, but it can be used
  * on web too once we drop support for browsers that don't support
  * unicode emoji rendering.
  */
-const ASCII_EMOTICON_REGEXP_ARRAY: Array<[RegExp, string]> = [];
+const EMOJI_BY_TEXT = new Map<string, string>();
 
-/**
- * An emoji regexp array to find and replace alias emoticons
- * (such as :smiley:) with the new Unicode representation, so that
- * devices and browsers that support them can render these natively
- * without a 3rd party component.
- *
- * NOTE: this is currently only used on mobile, but it can be used
- * on web too once we drop support for browsers that don't support
- * unicode emoji rendering.
- */
-const SLACK_EMOJI_REGEXP_ARRAY: Array<[RegExp, string]> = [];
-
-(function() {
-    for (const [ key, value ] of Object.entries(aliases)) {
-
-        // Add ASCII emoticons
-        const asciiEmoticons = emojiAsciiAliases[key];
-
-        if (asciiEmoticons) {
-            const asciiEscapedValues = asciiEmoticons.map((v: string) => escapeRegexp(v));
-
-            const asciiRegexp = `(${asciiEscapedValues.join('|')})`;
-
-            // Escape urls
-            const formattedAsciiRegexp = key === 'confused'
-                ? `(?=(${asciiRegexp}))(:(?!//).)`
-                : asciiRegexp;
-
-            ASCII_EMOTICON_REGEXP_ARRAY.push([ new RegExp(formattedAsciiRegexp, 'g'), value as string ]);
-        }
-
-        // Add slack-type emojis
-        const emojiRegexp = `\\B(${escapeRegexp(`:${key}:`)})\\B`;
-
-        SLACK_EMOJI_REGEXP_ARRAY.push([ new RegExp(emojiRegexp, 'g'), value as string ]);
+for (const [ key, value ] of Object.entries(aliases)) {
+    for (const text of [ `:${key}:`, ...emojiAsciiAliases[key] ?? [] ]) {
+        EMOJI_BY_TEXT.set(text, value as string);
     }
-})();
+}
+
+// Longest first, so that a short emoticon never matches the beginning of a longer one.
+const EMOJI_TEXT_PATTERN = Array.from(EMOJI_BY_TEXT.keys())
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegexp)
+    .join('|');
+const EMOJI_TEXT_REGEXP = new RegExp(EMOJI_TEXT_PATTERN, 'g');
+const EMOJI_ONLY_WORD_REGEXP = new RegExp(`^(?:${EMOJI_TEXT_PATTERN})+$`);
 
 /**
  * Replaces ASCII and other non-unicode emoticons with unicode emojis to let the emojis be rendered
- * by the platform native renderer.
+ * by the platform native renderer. Only words made up entirely of emoticons are replaced, the same as on web, so
+ * links and text such as "nginx:stable" stay as they were typed.
  *
  * @param {string} message - The message to parse and replace.
  * @returns {string}
  */
 export function replaceNonUnicodeEmojis(message: string): string {
-    let replacedMessage = message;
-
-    for (const [ regexp, replaceValue ] of SLACK_EMOJI_REGEXP_ARRAY) {
-        replacedMessage = replacedMessage.replace(regexp, replaceValue);
-    }
-
-    for (const [ regexp, replaceValue ] of ASCII_EMOTICON_REGEXP_ARRAY) {
-        replacedMessage = replacedMessage.replace(regexp, replaceValue);
-    }
-
-    return replacedMessage;
+    return message.replace(/\S+/g, word => EMOJI_ONLY_WORD_REGEXP.test(word)
+        ? word.replace(EMOJI_TEXT_REGEXP, text => EMOJI_BY_TEXT.get(text) ?? text)
+        : word);
 }
 
 /**
