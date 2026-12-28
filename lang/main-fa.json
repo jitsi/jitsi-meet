@@ -880,7 +880,6 @@
         "whiteboardTitle": "تخته‌سفید"
     },
     "notify": {
-        "OldElectronAPPTitle": "آسیب‌پذیری امنیتی!",
         "allowAll": "اجازه به همه",
         "allowAudio": "اجازه صدا",
         "allowDesktop": "اجازه اشتراک‌گذاری صفحه",
@@ -958,9 +957,6 @@
         "noiseSuppressionDesktopAudioDescription": "هنگام اشتراک‌گذاری صدای میزکار، امکان نویز‌زدایی را نمی‌توان فعال کرد. لطفاً آن را غیرفعال کنید و دوباره تلاش کنید.",
         "noiseSuppressionFailedTitle": "شروع نویز‌زدایی ناموفق بود",
         "noiseSuppressionStereoDescription": "درحال حاضر نویز‌زدایی برای صدای چندآوا پشتیبانی نمی‌شود.",
-        "oldElectronClientDescription1": "به‌نظر می‌رسد شما از یک نگارش قدیمی کارخواه برنامه استفاده می‌کنید که آسیب‌پذیری‌های امنیتی شناخته‌شده‌ای دارد. لطفاً مطمئن شوید که به‌روزرسانی می‌کنید ",
-        "oldElectronClientDescription2": "آخرین ساخت",
-        "oldElectronClientDescription3": " الان!",
         "openChat": "باز کردن گپ",
         "participantWantsToJoin": "می‌خواهد به جلسه بپیوندد",
         "participantsWantToJoin": "می‌خواهد به جلسه بپیوندد",

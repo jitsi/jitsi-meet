@@ -642,7 +642,6 @@
     },
     "me": "Εγώ",
     "notify": {
-        "OldElectronAPPTitle": "Πρόβλημα ασφαλείας!",
         "allowedUnmute": "Μπορείτε να καταργήσετε την σίγηση στο μικρόφωνο, να ξεκινήστε τη κάμερα σας ή να μοιραστείτε την οθόνη σας.",
         "audioUnmuteBlockedDescription": "Οι λειτουργίες κατάργησης της σίγησης μικροφώνου έχουν προσωρινά αποκλειστεί λόγων ορίων του συστήματος.",
         "audioUnmuteBlockedTitle": "Αποκλεισμός κατάργησης σίγησης!",
@@ -695,9 +694,6 @@
         "noiseSuppressionDesktopAudioDescription": "Η εξάλειψη του θορύβου δε μπορεί να ενεργοποιηθεί ενώ μοιράζεστε τον ήχο του συστήματος, παρακαλώ απενεργοποιήστε το και δοκιμάστε ξανά.",
         "noiseSuppressionFailedTitle": "Αποτυχία στην ενεργοποίηση της εξάλειψης θορύβου",
         "noiseSuppressionStereoDescription": "Δεν υποστηρίζεται ακόμα η καταστολή θορύβου για στερεοφωνικό ήχο.",
-        "oldElectronClientDescription1": "Φαίνεται να χρησιμοποιείτε μια παλιά έκδοση του Jitsi Meet με γνωστά θέματα ευπάθειας ασφαλείας. Παρακαλώ βεβαιωθείτε ότι έχετε την ενημερωμένη έκδοση για ",
-        "oldElectronClientDescription2": "τελευταία έκδοση",
-        "oldElectronClientDescription3": " τώρα!",
         "participantWantsToJoin": "Θέλει να συμμετέχει στη σύσκεψη",
         "participantsWantToJoin": "Θέλουν να συμμετέχουν στη σύσκεψη",
         "passwordRemovedRemotely": "Το $t(lockRoomPasswordUppercase) αφαιρέθηκε από έναν άλλον συμμετέχοντα",

@@ -501,7 +501,6 @@
     },
     "me": "నేను",
     "notify": {
-        "OldElectronAPPTitle": "భద్రతా బలహీనత!",
         "connectedOneMember": "{{name}} సమావేశంలో చేరారు",
         "connectedThreePlusMembers": "{{name}} మరియు మరెందరో సమావేశంలో చేరారు",
         "connectedTwoMembers": "{{first}}, {{second}} సమావేశంలో చేరారు",
@@ -521,9 +520,6 @@
         "newDeviceAction": "వాడు",
         "newDeviceAudioTitle": "కొత్త ఆడియో పరికరం కనుగొనబడింది",
         "newDeviceCameraTitle": "కొత్త కేమెరా కనుగొనబడింది",
-        "oldElectronClientDescription1": "You appear to be using an old version of the Jitsi Meet client which has known security vulnerabilities. Please make sure you update to our ",
-        "oldElectronClientDescription2": "సరికొత్త బిల్డు",
-        "oldElectronClientDescription3": " ఇప్పుడే!",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) removed by another participant",
         "passwordSetRemotely": "$t(lockRoomPasswordUppercase) set by another participant",
         "raisedHand": "పాల్గొనాలనుకుంటున్నారు.",

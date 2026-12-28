@@ -646,7 +646,6 @@
     },
     "me": "я",
     "notify": {
-        "OldElectronAPPTitle": "Вразливість в системі безпеки!",
         "allowedUnmute": "Ви можете ввімкнути ваш мікрофон, камеру або спільний перегляд вашого екрана.",
         "audioUnmuteBlockedDescription": "Операцію ввімкнення мікрофона тимчасово заблоковано через системні обмеження.",
         "audioUnmuteBlockedTitle": "Увімкнення мікрофона заблоковано!",
@@ -703,9 +702,6 @@
         "noiseSuppressionDesktopAudioDescription": "Придушення шуму не можна ввімкнути під час обміну аудіо. Вимкніть його та повторіть спробу.",
         "noiseSuppressionFailedTitle": "Не вдалося ввімкнути придушення шуму",
         "noiseSuppressionStereoDescription": "Придушення шуму у форматі стерео наразі не підтримується.",
-        "oldElectronClientDescription1": "Ви використовуєте стару версію клієнта Jitsi Meet, яка має відомі вразливості безпеки. Переконайтеся, що ви оновили до нашої ",
-        "oldElectronClientDescription2": "останньої версії",
-        "oldElectronClientDescription3": " на поточний час!",
         "participantWantsToJoin": "Хоче приєднатися до зустрічі",
         "participantsWantToJoin": "Хочуть приєднатися до зустрічі",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) вилучений іншим учасником",

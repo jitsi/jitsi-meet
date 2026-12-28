@@ -873,7 +873,6 @@
         "whiteboardTitle": "Tāfele"
     },
     "notify": {
-        "OldElectronAPPTitle": "Drošības ievainojamība!",
         "allowAll": "Atļaut visu",
         "allowAudio": "Atļaut audio",
         "allowDesktop": "Atļaut ekrāna kopīgošanu",
@@ -951,9 +950,6 @@
         "noiseSuppressionDesktopAudioDescription": "Darbvirsmas audio koplietošanas laikā nevar iespējot trokšņu slāpēšanu. Lūdzu, atspējojiet to un mēģiniet vēlreiz.",
         "noiseSuppressionFailedTitle": "Neizdevās sākt trokšņu slāpēšanu",
         "noiseSuppressionStereoDescription": "Stereo audio trokšņu slāpēšana pašlaik netiek atbalstīta.",
-        "oldElectronClientDescription1": "Izskatās, ka jūs izmantojat vecu Jitsi Meet klienta versiju, kurai ir zināmas drošības ievainojamības. Lūdzu, atjauniniet uz ",
-        "oldElectronClientDescription2": "jaunākā versija",
-        "oldElectronClientDescription3": "tagad!",
         "openChat": "Atvērt tērzētavu",
         "participantWantsToJoin": "Vēlas pievienoties sapulcei",
         "participantsWantToJoin": "Vēlas pievienoties sapulcei",

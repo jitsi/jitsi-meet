@@ -1063,7 +1063,6 @@
         "whiteboardTitle": "Whiteboard"
     },
     "notify": {
-        "OldElectronAPPTitle": "Beveiligingskwetsbaarheid!",
         "allowAll": "Alles toestaan",
         "allowAudio": "Audio toestaan",
         "allowDesktop": "Schermdeling toestaan",
@@ -1158,9 +1157,6 @@
         "noiseSuppressionDesktopAudioDescription": "Extra ruisonderdrukking kan niet worden ingeschakeld tijdens het delen van desktopaudio. Schakel dit uit en probeer het opnieuw.",
         "noiseSuppressionFailedTitle": "Kan geen extra ruisonderdrukking starten",
         "noiseSuppressionStereoDescription": "Extra ruisonderdrukking wordt momenteel niet ondersteund met stereo-audio.",
-        "oldElectronClientDescription1": "Het lijkt erop dat u een oude versie van Jitsi Meet gebruikt, waarvan beveiligingskwetsbaarheden bekend zijn. Zorg ervoor dat u nu bijwerkt naar de ",
-        "oldElectronClientDescription2": "nieuwste versie",
-        "oldElectronClientDescription3": "!",
         "openChat": "Chat openen",
         "participantWantsToJoin": "Wil deelnemen aan de vergadering",
         "participantsWantToJoin": "Willen deelnemen aan de vergadering",

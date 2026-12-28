@@ -31,7 +31,6 @@
         "react/features/no-audio-signal",
         "react/features/pip",
         "react/features/noise-suppression",
-        "react/features/old-client-notification",
         "react/features/remote-control",
         "react/features/screen-share",
         "react/features/screenshot-capture",

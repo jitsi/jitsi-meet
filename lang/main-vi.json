@@ -712,7 +712,6 @@
     },
     "me": "Tôi",
     "notify": {
-        "OldElectronAPPTitle": "Lỗ hổng bảo mật!",
         "allowedUnmute": "Bạn có thể bật âm thanh, bật camera hoặc chia sẻ màn hình của mình.",
         "audioUnmuteBlockedDescription": "Hoạt động bật âm thanh đã bị tạm thời chặn do giới hạn hệ thống.",
         "audioUnmuteBlockedTitle": "Chặn việc bật âm thanh!",
@@ -770,9 +769,6 @@
         "noiseSuppressionDesktopAudioDescription": "Không thể kích hoạt chế độ chống ồn khi chia sẻ âm thanh máy tính, vui lòng tắt chế độ này và thử lại.",
         "noiseSuppressionFailedTitle": "Không thể bắt đầu chế độ chống ồn",
         "noiseSuppressionStereoDescription": "Hiện không hỗ trợ chế độ chống ồn âm thanh stereo.",
-        "oldElectronClientDescription1": "Bạn dường như đang sử dụng một phiên bản cũ của ứng dụng Jitsi Meet có lỗ hổng bảo mật đã biết. Vui lòng đảm bảo bạn cập nhật lên ",
-        "oldElectronClientDescription2": "bản mới nhất",
-        "oldElectronClientDescription3": " ngay!",
         "participantWantsToJoin": "Muốn tham gia cuộc họp",
         "participantsWantToJoin": "Muốn tham gia cuộc họp",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) đã bị xóa bởi một người tham gia khác",

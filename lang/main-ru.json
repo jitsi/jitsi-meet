@@ -747,7 +747,6 @@
     },
     "me": "я",
     "notify": {
-        "OldElectronAPPTitle": "Уязвимость в системе безопасности!",
         "allowAll": "Разрешить всё",
         "allowAudio": "Разрешить микрофон",
         "allowDesktop": "Разрешить демонстрацию экрана",
@@ -817,9 +816,6 @@
         "noiseSuppressionDesktopAudioDescription": "Шумоподавление не может быть включено при совместном использовании звука рабочего стола, пожалуйста, отключите его и повторите попытку.",
         "noiseSuppressionFailedTitle": "Не удалось запустить шумоподавление",
         "noiseSuppressionStereoDescription": "Шумоподавление стереозвука в настоящее время не поддерживается.",
-        "oldElectronClientDescription1": "Похоже, вы используете устаревшую версию клиента Jitsi Meet с известными уязвимостями безопасности. Обязательно обновитесь до нашей ",
-        "oldElectronClientDescription2": "последней версии",
-        "oldElectronClientDescription3": " сейчас!",
         "openChat": "Открыть чат",
         "participantWantsToJoin": "Хочет присоединиться к встрече",
         "participantsWantToJoin": "Хотят присоединиться к встрече",

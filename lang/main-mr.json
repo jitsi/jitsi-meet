@@ -413,7 +413,6 @@
     },
     "me": "मी",
     "notify": {
-        "OldElectronAPPTitle": "सुरक्षा असुरक्षा!",
         "connectedOneMember": "{{name}} बैठकीत सामील झाले",
         "connectedThreePlusMembers": "{{name}} आणि इतर अनेक जण मीटिंगमध्ये सामील झाले",
         "connectedTwoMembers": "{{first}} आणि {{second}} बैठकीत सामील झाले",
@@ -433,9 +432,6 @@
         "newDeviceAction": "वापरा",
         "newDeviceAudioTitle": "नवीन ऑडिओ डिव्हाइस आढळले",
         "newDeviceCameraTitle": "नवीन कॅमेरा आढळला",
-        "oldElectronClientDescription1": "आपण सुरक्षा असुरक्षा ज्ञात असलेल्या जितसी मीट क्लायंटची जुनी आवृत्ती वापरत असल्याचे दिसून येत आहे. कृपया आमच्याकडे आपण अद्यतनित असल्याची खात्री करा",
-        "oldElectronClientDescription2": "नवीनतम बिल्ड",
-        "oldElectronClientDescription3": " आता!",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) दुसर्‍या सहभागीने काढले",
         "passwordSetRemotely": "$t(lockRoomPasswordUppercase) दुसर्‍या सहभागीने सेट केलेले",
         "raisedHand": "सहभागी होऊ इच्छितात.",

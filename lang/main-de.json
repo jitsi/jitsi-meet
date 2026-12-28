@@ -1054,7 +1054,6 @@
         "whiteboardTitle": "Whiteboard"
     },
     "notify": {
-        "OldElectronAPPTitle": "Sicherheitslücke!",
         "allowAll": "Alles einschalten",
         "allowAudio": "Mikrofon einschalten",
         "allowDesktop": "Bildschirmfreigabe einschalten",
@@ -1149,9 +1148,6 @@
         "noiseSuppressionDesktopAudioDescription": "Die Rauschunterdrückung kann nicht genutzt werden, wenn der Computersound geteilt wird, bitte zuerst deaktivieren und dann nochmals versuchen.",
         "noiseSuppressionFailedTitle": "Rauschunterdrückung konnte nicht gestartet werden",
         "noiseSuppressionStereoDescription": "Rauschunterdrückung unterstützt aktuell keinen Stereoton.",
-        "oldElectronClientDescription1": "Sie scheinen eine alte Version des Jitsi-Meet-Clients zu nutzen. Diese hat bekannte Schwachstellen. Bitte aktualisieren Sie auf unsere ",
-        "oldElectronClientDescription2": "aktuelle Version",
-        "oldElectronClientDescription3": " jetzt!",
         "openChat": "Chat öffnen",
         "participantWantsToJoin": "Möchte an der Konferenz teilnehmen",
         "participantsWantToJoin": "Möchten an der Konferenz teilnehmen",

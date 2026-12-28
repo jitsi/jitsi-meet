@@ -720,7 +720,6 @@
     },
     "me": "ieu",
     "notify": {
-        "OldElectronAPPTitle": "Problèma de seguretat !",
         "allowedUnmute": "Vos podètz restablir lo son del microfòn, aviar la camèra e partejar l’ecran.",
         "audioUnmuteBlockedDescription": "Las operacion de restabliment del son microfòn son estadas blocadas pel moment a causa de limitas sistèma.",
         "audioUnmuteBlockedTitle": "Restabliment del son del microfòn blocat !",
@@ -785,9 +784,6 @@
         "noiseSuppressionDesktopAudioDescription": "La supression del bruch se pòt pas activat a l'encòp que lo partiment de l'àudio del sistèma, volgatz lo desactivar e tornar ensajar.",
         "noiseSuppressionFailedTitle": "Fracàs de l'aviada de la supression del bruch",
         "noiseSuppressionStereoDescription": "La supression del bruch d'una font estereo es pas encara suportada.",
-        "oldElectronClientDescription1": "Sembla qu’utilizatz una version anciana del client Jitsi Meet qu’es conegut per conténer de problèmas de seguretat. Mercés de vos assegurar de metre a jorn ",
-        "oldElectronClientDescription2": "darrièra compilacion",
-        "oldElectronClientDescription3": " ara !",
         "participantWantsToJoin": "Vòl rejónher la reünion",
         "participantsWantToJoin": "Vòlon rejónher la reünion",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) tirat per un autre participant",

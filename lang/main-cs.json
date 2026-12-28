@@ -720,7 +720,6 @@
     },
     "me": "já",
     "notify": {
-        "OldElectronAPPTitle": "Bezpečnostní zranitelnost!",
         "allowedUnmute": "Můžete zapnout mikrofon, spustit kameru nebo sdílet obrazovku.",
         "audioUnmuteBlockedDescription": "Operace zapnutí mikrofonu byla dočasně zablokována z důvodu omezení systému.",
         "audioUnmuteBlockedTitle": "Odtlumení mikrofonu bylo zablokováno!",
@@ -785,9 +784,6 @@
         "noiseSuppressionDesktopAudioDescription": "Extra potlačení šumu nelze povolit při sdílení zvuku na ploše. Vypněte jej a zkuste to znovu.",
         "noiseSuppressionFailedTitle": "Nepodařilo se spustit dodatečné potlačení hluku",
         "noiseSuppressionStereoDescription": "Extra potlačení šumu není aktuálně podporováno u stereo zvuku.",
-        "oldElectronClientDescription1": "Zdá se, že používáte zastaralou verzi klienta Jitsi Meet, který má známé bezpečnostní zranitelnosti. Aktualizujte prosím na ",
-        "oldElectronClientDescription2": "nejnovější sestavení",
-        "oldElectronClientDescription3": " ihned!",
         "participantWantsToJoin": "Chce se připojit k setkání",
         "participantsWantToJoin": "Chce se připojit k setkání",
         "passwordRemovedRemotely": "Jiný účastník odebral $t(lockRoomPassword)",

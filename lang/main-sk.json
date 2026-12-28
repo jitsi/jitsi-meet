@@ -476,7 +476,6 @@
     },
     "me": "ja",
     "notify": {
-        "OldElectronAPPTitle": "Bezpečnostná hrozba!",
         "connectedOneMember": "{{name}} sa pripojil",
         "connectedThreePlusMembers": "{{name}} a mnohí ďalší sa pripojili k stretnutiu",
         "connectedTwoMembers": "{{first}} a {{second}} sa pripojili",
@@ -496,9 +495,6 @@
         "newDeviceAction": "Použiť",
         "newDeviceAudioTitle": "Bolo zistené nové audio zariadenie",
         "newDeviceCameraTitle": "Bola zistená nová kamera",
-        "oldElectronClientDescription1": "Používate starú verziu klienta Jitsi Meet, ktorá má známe zraniteľnosti. Aktualizujte na ",
-        "oldElectronClientDescription2": "najnovšiu verziu",
-        "oldElectronClientDescription3": " teraz!",
         "passwordRemovedRemotely": "Iný účastník odstránil $t(lockRoomPassword)",
         "passwordSetRemotely": "Iný účastník nastavil $t(lockRoomPassword)",
         "raisedHand": "Chce sa zapojiť do diskusie.",

@@ -791,7 +791,6 @@
     },
     "me": "mig",
     "notify": {
-        "OldElectronAPPTitle": "Sikkerhedssårbarhed!",
         "allowAll": "Tillad alle",
         "allowAudio": "Tillad lyd",
         "allowDesktop": "Tillad skærmdeling",
@@ -863,9 +862,6 @@
         "noiseSuppressionDesktopAudioDescription": "Støjdæmpning kan ikke aktiveres, mens du deler desktop lyd, skal du deaktivere den og prøve igen.",
         "noiseSuppressionFailedTitle": "Kunne ikke starte støjdæmpning",
         "noiseSuppressionStereoDescription": "Stereo-lydstøjdæmpning understøttes i øjeblikket ikke.",
-        "oldElectronClientDescription1": "Du ser ud til at bruge en gammel version af Jitsi Meet klienten, som har kendt sikkerhedssårbarheder. Sørg for at opdatere til vores",
-        "oldElectronClientDescription2": "Seneste build",
-        "oldElectronClientDescription3": "nu!",
         "openChat": "Åben chatten",
         "participantWantsToJoin": "Ønsker at deltage i mødet",
         "participantsWantToJoin": "Ønsker at deltage i mødet",

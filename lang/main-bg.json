@@ -777,7 +777,6 @@
     },
     "me": "аз",
     "notify": {
-        "OldElectronAPPTitle": "Уязвимост в сигурността!",
         "allowAll": "Разреши всичко",
         "allowAudio": "Разреши звук",
         "allowDesktop": "Разреши споделяне на екран",
@@ -849,9 +848,6 @@
         "noiseSuppressionDesktopAudioDescription": "Допълнителното заглушаване на шум не може да бъде включено докато споделяте аудио от настолния компютър, моля изключете го и опитайте отново.",
         "noiseSuppressionFailedTitle": "Неуспешно стартиране на допълнителното заглушаване на шум",
         "noiseSuppressionStereoDescription": "Допълнителното заглушаване на шум в момента не се поддържа със стерео аудио.",
-        "oldElectronClientDescription1": "Изглежда използвате стара версия на Jitsi Meet клиента, която има известни уязвимости в сигурността. Моля, уверете се, че актуализирате до нашата ",
-        "oldElectronClientDescription2": "най-нова версия",
-        "oldElectronClientDescription3": " сега!",
         "openChat": "Отвори съобщенията",
         "participantWantsToJoin": "Иска да се присъедини към срещата",
         "participantsWantToJoin": "Искат да се присъединят към срещата",

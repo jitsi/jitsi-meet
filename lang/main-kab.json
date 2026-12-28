@@ -553,7 +553,6 @@
     },
     "me": "nek",
     "notify": {
-        "OldElectronAPPTitle": "Ur teǧhid ara tɣellist!",
         "allowedUnmute": "Tzemreḍ ad tekkseḍ asgugem i usawaḍ-ik·im, ad tesnekreḍ takamiṛat neɣ ad tebḍuḍ agdil.",
         "connectedOneMember": "{{name}} yerna ɣer temlilit",
         "connectedThreePlusMembers": "{{name}} d waṭas n wiyaḍ kecmen ɣer temlilit",
@@ -587,9 +586,6 @@
         "newDeviceAction": "Seqdec",
         "newDeviceAudioTitle": "Ibenk amaynut n umeslaw yettwaf-d",
         "newDeviceCameraTitle": "Tettwaf-d tkamiṛat tamaynut",
-        "oldElectronClientDescription1": "Akka i nettwali tesseqdaceḍ lqem aqbur n umsaɣ Jitsi Meet i yesɛan uguren n tɣellist yettwassnen. Ma ulac aɣilif ḍmen ad tleqqmeḍ ",
-        "oldElectronClientDescription2": "lqem akk aneggaru",
-        "oldElectronClientDescription3": " tura!",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) yettwakkes sɣur yimttekki-nniḍen",
         "passwordSetRemotely": "$t(lockRoomPasswordUppercase) yettusbadu sɣur yimttekki-nniḍen",
         "raiseHandAction": "Rfed afus",

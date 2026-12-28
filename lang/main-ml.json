@@ -477,7 +477,6 @@
     },
     "me": "ഞാൻ",
     "notify": {
-        "OldElectronAPPTitle": "സുരക്ഷാ ദുർബലത!",
         "connectedOneMember": "{{name}} മീറ്റിംഗിൽ ചേർന്നു",
         "connectedThreePlusMembers": "{{name}} എന്നയാളും മറ്റു പലരും മീറ്റിംഗിൽ ചേർന്നു",
         "connectedTwoMembers": "{{first}},{{second}} എന്നിവർ മീറ്റിംഗിൽ ചേർന്നു",
@@ -497,9 +496,6 @@
         "newDeviceAction": "ഉപയോഗം",
         "newDeviceAudioTitle": "പുതിയ ഓഡിയോ ഉപകരണം കണ്ടെത്തി",
         "newDeviceCameraTitle": "പുതിയ ക്യാമറ കണ്ടെത്തി",
-        "oldElectronClientDescription1": "സുരക്ഷാ കേടുപാടുകൾ അടങ്ങുന്ന  ജിറ്റ്‌സി മീറ്റ് ക്ലയന്റിന്റെ പഴയ പതിപ്പ് നിങ്ങൾ ഉപയോഗിക്കുന്നതായി തോന്നുന്നു.",
-        "oldElectronClientDescription2": "ഞങ്ങളുടെ ഏറ്റവും പുതിയ ബിൽഡിലേക്ക് നിങ്ങൾ ഇപ്പോൾ അപ്‌ഡേറ്റ് ചെയ്യുന്നുവെന്ന്",
-        "oldElectronClientDescription3": " ഉറപ്പാക്കുക!",
         "passwordRemovedRemotely": "$t(lockRoomPasswordUppercase) എന്നയാളെ  മറ്റൊരു പങ്കാളി നീക്കംചെയ്‌തു",
         "passwordSetRemotely": "$t(lockRoomPasswordUppercase) set by another participant",
         "raisedHand": "പങ്കെടുക്കാൻ ആഗ്രഹിക്കുന്നു.",

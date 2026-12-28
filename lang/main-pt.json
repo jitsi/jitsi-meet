@@ -836,7 +836,6 @@
         "whiteboardTitle": "Quadro branco"
     },
     "notify": {
-        "OldElectronAPPTitle": "Vulnerabilidade de segurança!",
         "allowAll": "Permitir tudo",
         "allowAudio": "Permitir áudio",
         "allowDesktop": "Permitir partilha de ecrã",
@@ -914,9 +913,6 @@
         "noiseSuppressionDesktopAudioDescription": "A supressão de ruído extra não pode ser ativada enquanto estiver a partilhar o áudio do ambiente de trabalho. Desative-a e tente novamente.",
         "noiseSuppressionFailedTitle": "Falha ao iniciar a supressão de ruído extra",
         "noiseSuppressionStereoDescription": "Atualmente, a supressão extra de ruído não é suportada com áudio estéreo.",
-        "oldElectronClientDescription1": "Parece estar a utilizar uma versão antiga do cliente Jitsi Meet que tem vulnerabilidades de segurança conhecidas. Por favor, certifique-se de que actualiza a nossa ",
-        "oldElectronClientDescription2": "compilação mais recente",
-        "oldElectronClientDescription3": " agora!",
         "openChat": "Abrir chat",
         "participantWantsToJoin": "Deseja juntar-se à reunião",
         "participantsWantToJoin": "Desejam juntar-se à reunião",
