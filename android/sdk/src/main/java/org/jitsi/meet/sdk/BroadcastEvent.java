@@ -4,10 +4,13 @@ import android.content.Intent;
 import android.os.Bundle;
 
 import com.facebook.react.bridge.ReadableMap;
+import com.google.gson.Gson;
 
 import org.jitsi.meet.sdk.log.JitsiMeetLogger;
 
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Wraps the name and extra data for the events that occur on the JS side and are
@@ -44,7 +47,13 @@ public class BroadcastEvent {
 
             for (String key : this.data.keySet()) {
                 try {
-                    intent.putExtra(key, this.data.get(key).toString());
+                    Object value = this.data.get(key);
+
+                    if (value instanceof Map || value instanceof Collection) {
+                        intent.putExtra(key, new Gson().toJson(value));
+                    } else {
+                        intent.putExtra(key, value.toString());
+                    }
                 } catch (Exception e) {
                     JitsiMeetLogger.w(TAG + " invalid extra data in event", e);
                 }
