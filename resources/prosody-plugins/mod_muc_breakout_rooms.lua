@@ -39,6 +39,8 @@ local internal_room_jid_match_rewrite = util.internal_room_jid_match_rewrite;
 local is_healthcheck_room = util.is_healthcheck_room;
 local process_host_module = util.process_host_module;
 local is_admin = util.is_admin;
+local is_jibri = util.is_jibri;
+local is_transcriber = util.is_transcriber;
 local get_occupant_by_real_jid = util.get_occupant_by_real_jid;
 local presence_check_status = util.presence_check_status;
 
@@ -490,12 +492,14 @@ function on_occupant_joined(event)
     end
 end
 
+-- Returns true when there is a participant in the room. Focus and the backend services (jibri, transcriber) do not
+-- count, they must not keep the conference open after all the participants left.
 function exist_occupants_in_room(room)
     if not room then
         return false;
     end
     for _, occupant in room:each_occupant() do
-        if not is_admin(occupant.bare_jid) then
+        if not is_admin(occupant.bare_jid) and not is_jibri(occupant.jid) and not is_transcriber(occupant.jid) then
             return true;
         end
     end
