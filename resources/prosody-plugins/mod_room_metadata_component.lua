@@ -60,6 +60,7 @@ local array = require 'util.array';
 local filters = require 'util.filters';
 local jid_node = require 'util.jid'.node;
 local json = require 'util.json';
+local set = require 'util.set';
 local st = require 'util.stanza';
 local jid = require 'util.jid';
 
@@ -106,7 +107,7 @@ local extdisco_occpuant_check = module:get_option_boolean('extdisco_occpuant_che
 -- Keys that clients (including moderators) are not allowed to set via the
 -- metadata message API. These are either server-controlled fields or keys whose
 -- values are assembled and injected by the server at broadcast time.
-local blocked_metadata_keys = module:get_option_set('room_metadata_blocked_keys', {
+local blocked_metadata_keys = set.new({
     'agents',
     'allownersEnabled',
     'asyncTranscription',
@@ -125,6 +126,9 @@ local blocked_metadata_keys = module:get_option_set('room_metadata_blocked_keys'
     'translation',
     'visitorsEnabled',
 });
+
+-- Keys blocked by the deployment, on top of the ones above.
+blocked_metadata_keys:include(module:get_option_set('room_metadata_blocked_keys', {}));
 
 -- Keys blocked by other modules, on top of the ones above. The table is shared
 -- across all hosts, so a module on any host can add to it no matter the load
