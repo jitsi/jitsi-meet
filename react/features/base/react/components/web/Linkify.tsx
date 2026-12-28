@@ -3,6 +3,8 @@ import ReactLinkify, { Props as ReactLinkifyProps } from 'react-linkify';
 
 import { formatURLText } from '../../functions';
 
+import { IHighlightRange, getHighlightRanges, sliceHighlightRanges } from './highlightRanges';
+
 // react-linkify 1.0.0-alpha exposes this matcher through defaultProps, although it is not
 // part of the public type definition. Keep highlighting safe if a future version removes it.
 const matchLinks = (ReactLinkify as typeof ReactLinkify & {
@@ -10,51 +12,21 @@ const matchLinks = (ReactLinkify as typeof ReactLinkify & {
 }).defaultProps?.matchDecorator ?? (() => null);
 
 /**
- * Wraps case-insensitive matches of query inside text in <mark>.
+ * Wraps matching ranges inside text in <mark>.
  *
- * @param {string} token - The text to search within.
- * @param {string} query - The search query.
+ * @param {string} token - The text to highlight.
+ * @param {IHighlightRange[]} ranges - The ranges to highlight.
  * @returns {ReactNode[]}
  */
-function highlightMatches(token: string, query: string): ReactNode[] {
-    const lowerToken = token.toLowerCase();
-    const lowerQuery = query.toLowerCase();
-
-    if (!lowerQuery || !lowerToken.includes(lowerQuery)) {
-        return [ token ];
-    }
-
-    // Search uses the lowercased message, but marks must slice the original text.
-    // For example, İ occupies one UTF-16 code unit and lowercases to two.
-    const originalOffsets: number[] = [];
-
-    if (lowerToken.length !== token.length) {
-        let offset = 0;
-
-        for (const character of token) {
-            const lowerLength = character.toLowerCase().length;
-
-            for (let i = 0; i < lowerLength; i++) {
-                originalOffsets.push(offset + Math.min(i, character.length - 1));
-            }
-            offset += character.length;
-        }
-    }
-
+function highlightMatches(token: string, ranges: IHighlightRange[]): ReactNode[] {
     const parts: ReactNode[] = [];
     let previousEnd = 0;
-    let index = lowerToken.indexOf(lowerQuery);
 
-    while (index !== -1) {
-        const lastIndex = index + lowerQuery.length - 1;
-        const start = originalOffsets[index] ?? index;
-        const end = (originalOffsets[lastIndex] ?? lastIndex) + 1;
-
+    for (const { start, end } of ranges) {
         parts.push(token.slice(previousEnd, start),
-            <mark key = { index }>{ token.slice(start, end) }</mark>);
+            <mark key = { start }>{ token.slice(start, end) }</mark>);
 
         previousEnd = end;
-        index = lowerToken.indexOf(lowerQuery, lastIndex + 1);
     }
     parts.push(token.slice(previousEnd));
 
@@ -72,6 +44,9 @@ interface IProps {
      * The search query to highlight in text and link labels.
      */
     highlightQuery?: string;
+
+    /** Ranges in the original children, when a match crosses rendered segments. */
+    highlightRanges?: IHighlightRange[];
 }
 
 /**
@@ -84,24 +59,28 @@ export default class Linkify extends Component<IProps> {
      * @inheritdoc
      */
     override render() {
-        const { children, highlightQuery } = this.props;
+        const { children, highlightQuery, highlightRanges } = this.props;
 
         if (typeof children === 'string' && highlightQuery) {
             const content: ReactNode[] = [];
+            const ranges = highlightRanges ?? getHighlightRanges(children, highlightQuery);
             let lastIndex = 0;
 
             // Match the original text before adding markup that could split a URL.
             for (const link of matchLinks(children) ?? []) {
                 content.push(
                     <Fragment key = { `text-${lastIndex}` }>
-                        { highlightMatches(children.slice(lastIndex, link.index), highlightQuery) }
+                        { highlightMatches(children.slice(lastIndex, link.index),
+                        sliceHighlightRanges(ranges, lastIndex, link.index)) }
                     </Fragment>,
-                    this._componentDecorator(link.url, link.text, link.index)
+                    this._renderLink(link.url, link.text, link.index,
+                        sliceHighlightRanges(ranges, link.index, link.lastIndex))
                 );
                 lastIndex = link.lastIndex;
             }
 
-            return <>{ content }{ highlightMatches(children.slice(lastIndex), highlightQuery) }</>;
+            return (<>{ content }{ highlightMatches(children.slice(lastIndex),
+            sliceHighlightRanges(ranges, lastIndex, children.length)) }</>);
         }
 
         return (
@@ -124,14 +103,34 @@ export default class Linkify extends Component<IProps> {
         const { highlightQuery } = this.props;
         const label = formatURLText(decoratedText);
 
+        return this._renderLink(decoratedHref, decoratedText, key,
+            highlightQuery ? getHighlightRanges(label, highlightQuery) : []);
+    };
+
+    /**
+     * Renders a link with highlights in its displayed label.
+     *
+     * @param {string} href - The link destination.
+     * @param {string} text - The original link text.
+     * @param {number} key - The component key.
+     * @param {IHighlightRange[]} ranges - Ranges in the original link text.
+     * @returns {React.ReactElement}
+     */
+    _renderLink(href: string, text: string, key: number, ranges: IHighlightRange[]) {
+        const label = formatURLText(text);
+        const { highlightQuery } = this.props;
+        // Formatting can change the displayed URL. Preserve existing highlighting for matches within it.
+        const labelRanges = label.startsWith(text) ? ranges
+            : highlightQuery ? getHighlightRanges(label, highlightQuery) : [];
+
         return (
             <a
-                href = { decoratedHref }
+                href = { href }
                 key = { key }
                 rel = 'noopener noreferrer'
                 target = '_blank'>
-                { highlightQuery ? highlightMatches(label, highlightQuery) : label }
+                { highlightMatches(label, labelRanges) }
             </a>
         );
-    };
+    }
 }

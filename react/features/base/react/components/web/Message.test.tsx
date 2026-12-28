@@ -85,6 +85,27 @@ describe('Message', () => {
         expect(html).toContain('<mark>hello world</mark>');
     });
 
+    it('highlights a phrase spanning text and a clickable link', () => {
+        const html = renderMessage('hello https://example.com', 'hello https://example.com');
+
+        expect(html).toContain('<mark>hello </mark>');
+        expect(html).toContain(
+            '<a href="https://example.com" rel="noopener noreferrer" target="_blank">'
+            + '<mark>https://example.com</mark>/</a>'
+        );
+    });
+
+    it('highlights only the matching portions across a link boundary', () => {
+        const html = renderMessage('hello https://example.com/docs and hello', 'lo https://example.com');
+
+        expect(html).toContain('hel<mark>lo </mark>');
+        expect(html).toContain(
+            '<a href="https://example.com/docs" rel="noopener noreferrer" target="_blank">'
+            + '<mark>https://example.com</mark>/docs</a>'
+        );
+        expect(html).toContain(' and hello');
+    });
+
     it('preserves @mentions without highlighting them while still highlighting surrounding multi-word text', () => {
         const html = renderMessage('ping @alice hello world', 'hello world');
 
