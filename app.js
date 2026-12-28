@@ -1,3 +1,5 @@
+/* global __DEV__ */
+
 /* Jitsi Meet app main entrypoint. */
 
 // Re-export jQuery
@@ -52,6 +54,12 @@ if (window.Olm) {
         console.error('Failed to initialize Olm, E2EE will be disabled', e);
         delete window.Olm;
     });
+}
+
+// In development, rebuild the stylesheet when an SCSS file changes and swap it in without reloading the page.
+// The production build links the css/all.css made by "make deploy-css" and drops this branch.
+if (__DEV__) {
+    require('./css/main.scss');
 }
 
 window.APP = {
