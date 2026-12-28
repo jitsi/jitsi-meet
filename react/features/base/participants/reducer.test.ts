@@ -496,4 +496,87 @@ describe('Participants Reducer Unit Tests', () => {
             expect(updatedState.sortedRemoteVirtualScreenshareParticipants.get('part1-screenshare')).toBe('New Screenshare Name');
         });
     });
+
+    describe('sortedRemoteParticipants', () => {
+        /**
+         * Reduces the joins of the passed remote participants.
+         *
+         * @param {Array} participants - The id and name of each participant, in the order they join.
+         * @returns {IParticipantsState} The state after the joins.
+         */
+        function join(...participants: Array<[string, string | undefined]>) {
+            return participants.reduce((state, [ id, name ]) => reducer(state, {
+                participant: {
+                    conference: mockConference,
+                    id,
+                    name
+                },
+                type: PARTICIPANT_JOINED
+            }), getInitialState());
+        }
+
+        /**
+         * Reduces an update of a participant.
+         *
+         * @param {IParticipantsState} state - The current state.
+         * @param {Object} participant - The changed participant properties.
+         * @returns {IParticipantsState} The state after the update.
+         */
+        function update(state: IParticipantsState, participant: Partial<IParticipant>) {
+            return reducer(state, {
+                participant,
+                type: PARTICIPANT_UPDATED
+            });
+        }
+
+        it('moves a renamed participant to its new alphabetical place', () => {
+            const state = update(
+                join([ 'a', 'Alice' ], [ 'b', 'Bob' ], [ 'c', 'Charlie' ]),
+                { id: 'a', name: 'Zoe' });
+
+            expect([ ...state.sortedRemoteParticipants ]).toEqual([
+                [ 'b', 'Bob' ], [ 'c', 'Charlie' ], [ 'a', 'Zoe' ]
+            ]);
+        });
+
+        it('sorts a participant that sets a name after joining without one', () => {
+            const state = update(
+                join([ 'guest', undefined ], [ 'b', 'Bob' ], [ 'c', 'Charlie' ]),
+                { id: 'guest', name: 'Alice' });
+
+            expect([ ...state.sortedRemoteParticipants.keys() ]).toEqual([ 'guest', 'b', 'c' ]);
+        });
+
+        it('sorts a participant that removes its name by the default name', () => {
+            const state = update(
+                join([ 'a', 'Alice' ], [ 'b', 'Bob' ], [ 'z', 'Zoe' ]),
+                { id: 'a', name: undefined });
+
+            expect([ ...state.sortedRemoteParticipants.keys() ]).toEqual([ 'b', 'a', 'z' ]);
+        });
+
+        it('keeps the same list when an update does not change the name', () => {
+            const joined = join([ 'b', 'Bob' ], [ 'a', 'Alice' ]);
+            const { sortedRemoteParticipants } = joined;
+            const state = update(update(joined, { id: 'a', region: 'eu' }), { id: 'b', name: 'Bob' });
+
+            expect(state.sortedRemoteParticipants).toBe(sortedRemoteParticipants);
+        });
+
+        it('does not add the local participant or one that already left', () => {
+            let state = reducer(join([ 'a', 'Alice' ], [ 'b', 'Bob' ]), {
+                participant: { id: 'me', local: true, name: 'Me' },
+                type: PARTICIPANT_JOINED
+            });
+
+            state = reducer(state, {
+                participant: { conference: mockConference, id: 'a' },
+                type: PARTICIPANT_LEFT
+            });
+            state = update(state, { id: 'a', name: 'Late' });
+            state = update(state, { id: 'me', local: true, name: 'Renamed' });
+
+            expect([ ...state.sortedRemoteParticipants.keys() ]).toEqual([ 'b' ]);
+        });
+    });
 });

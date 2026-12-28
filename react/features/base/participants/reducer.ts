@@ -223,6 +223,12 @@ ReducerRegistry.register<IParticipantsState>('features/base/participants',
             if (newParticipant.fakeParticipant && state.fakeParticipants.has(id)) {
                 state.fakeParticipants.set(id, newParticipant);
             }
+
+            // Most of the updates do not change the name, so sort again only when the one used for the order changes.
+            if (state.sortedRemoteParticipants.has(id)
+                    && state.sortedRemoteParticipants.get(id) !== _getDisplayName(state, newParticipant.name)) {
+                state.sortedRemoteParticipants = _sortRemoteParticipant(state, id, newParticipant.name);
+            }
         } else if (id === state.local?.id) {
             newParticipant = state.local = _participant(state.local, action);
         }
@@ -340,14 +346,7 @@ ReducerRegistry.register<IParticipantsState>('features/base/participants',
         }
 
         // Insert the new participant.
-        const displayName = _getDisplayName(state, name);
-        const sortedRemoteParticipants = Array.from(state.sortedRemoteParticipants);
-
-        sortedRemoteParticipants.push([ id, displayName ]);
-        sortedRemoteParticipants.sort((a, b) => a[1].localeCompare(b[1]));
-
-        // The sort order of participants is preserved since Map remembers the original insertion order of the keys.
-        state.sortedRemoteParticipants = new Map(sortedRemoteParticipants);
+        state.sortedRemoteParticipants = _sortRemoteParticipant(state, id, name);
 
         if (isRemoteScreenshareParticipant(participant)) {
             const sortedRemoteVirtualScreenshareParticipants = [ ...state.sortedRemoteVirtualScreenshareParticipants ];
@@ -553,6 +552,23 @@ function _getDisplayName(state: Object, name?: string): string {
     const config = state['features/base/config'];
 
     return typeof name === 'string' ? name : config?.defaultRemoteDisplayName || 'Fellow Jitster';
+}
+
+/**
+ * Adds a remote participant to the ones sorted by display name, or moves it to its new place after a name change.
+ *
+ * @param {IParticipantsState} state - The local participant redux state.
+ * @param {string} id - The ID of the participant.
+ * @param {string} name - The display name of the participant.
+ * @returns {Map<string, string>} The new sorted participants.
+ */
+function _sortRemoteParticipant(state: IParticipantsState, id: string, name?: string) {
+    const sortedRemoteParticipants = new Map(state.sortedRemoteParticipants);
+
+    sortedRemoteParticipants.set(id, _getDisplayName(state, name));
+
+    // The sort order of participants is preserved since Map remembers the original insertion order of the keys.
+    return new Map(Array.from(sortedRemoteParticipants).sort((a, b) => a[1].localeCompare(b[1])));
 }
 
 /**
