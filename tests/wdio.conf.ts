@@ -214,6 +214,10 @@ const keepAlive: Array<any> = [];
 // reporters never got the chance to flush their results.
 const failedTestTitles: Array<string> = [];
 
+// Set by the `before` hook. @wdio/runner also calls the `after` hook, with 1 as the result, when it
+// could not create the browser sessions. No test or hook of the spec file ran in that case.
+let sessionStarted = false;
+
 // Tracks browser-session lifecycle events written by each worker's
 // beforeSession/afterSession hooks. The launcher's onComplete reads it to
 // compute the peak number of concurrent browser sessions during the run.
@@ -225,7 +229,8 @@ const CONCURRENCY_LOG_PATH = path.join(TEST_RESULTS_DIR, 'concurrency.jsonl');
  * Written by the framework `after` hook (which @wdio/mocha-framework runs after every test and
  * hook, and before the runner deletes the sessions) and read by the launcher's `onWorkerEnd`: a
  * worker that exits non-zero *with* this file present got through its whole spec file, so whatever
- * killed it happened while tearing the session(s) down.
+ * killed it happened while tearing the session(s) down. The one exception is a worker that could
+ * not create its browser sessions: it ran nothing, and the file says so (`sessionStarted: false`).
  *
  * This has to be a file rather than something parsed out of the worker log. The worker's debug
  * output goes to stdout, which the launcher forwards to the console; WDIO_LOG_PATH only ever
@@ -286,16 +291,18 @@ function traceBidi(instance: string, browser: WebdriverIO.Browser) {
  * Reads a worker's completion sentinel, if it wrote one.
  *
  * @param cid - The worker (capability) id.
- * @returns The failed test titles and mocha failure count the worker recorded, or undefined when
- * it never reached its `after` hook.
+ * @returns The failed test titles and mocha failure count the worker recorded and whether it had
+ * browser sessions, or undefined when it never reached its `after` hook.
  */
-function readWorkerCompletion(cid: string): { failed: Array<string>; failures: number; } | undefined {
+function readWorkerCompletion(cid: string):
+        { failed: Array<string>; failures: number; sessionStarted: boolean; } | undefined {
     try {
         const parsed = JSON.parse(fs.readFileSync(completionSentinelPath(cid), 'utf8'));
 
         return {
             failed: Array.isArray(parsed.failed) ? parsed.failed : [],
-            failures: typeof parsed.failures === 'number' ? parsed.failures : 0
+            failures: typeof parsed.failures === 'number' ? parsed.failures : 0,
+            sessionStarted: parsed.sessionStarted !== false
         };
     } catch {
         // No sentinel, or it is unreadable — the worker did not finish its spec file.
@@ -455,6 +462,8 @@ export const config: WebdriverIO.MultiremoteConfig = {
      * @returns {Promise<void>}
      */
     async before(cid, _, files) {
+        sessionStarted = true;
+
         // Register custom matchers here (not at matchers.ts module load): @wdio/runner replaces
         // globalThis.expect via _setGlobal AFTER mocha has already loaded the spec files, so any
         // expect.extend at module load runs against an expect that's about to be discarded.
@@ -570,7 +579,8 @@ export const config: WebdriverIO.MultiremoteConfig = {
             try {
                 fs.writeFileSync(completionSentinelPath(cid), JSON.stringify({
                     failed: failedTestTitles,
-                    failures: typeof result === 'number' ? result : 1
+                    failures: typeof result === 'number' ? result : 1,
+                    sessionStarted
                 }));
             } catch {
                 // best effort — without it, a teardown crash is reported as a runner crash
@@ -840,7 +850,9 @@ export const config: WebdriverIO.MultiremoteConfig = {
      * 2. Session DELETE timeout BEFORE tests completed: JUnit reporter never flushes,
      *    leaving a zero-byte XML. Synthesise a failure entry.
      * 3. Session INIT timeout: JUnit reporter writes a non-empty XML but with empty name/classname,
-     *    and the allure reporter never fires (no beforeTest hook ran). Synthesise a failure entry.
+     *    and the allure reporter never fires (no beforeTest hook ran). Synthesise an error entry
+     *    that says no test ran. The worker still writes its completion sentinel in this case
+     *    (@wdio/runner calls the `after` hook), marked with `sessionStarted: false`.
      */
     onWorkerEnd(cid, exitCode, workerSpecs) {
         if (exitCode === 0) {
@@ -878,8 +890,9 @@ export const config: WebdriverIO.MultiremoteConfig = {
         // so the log file name is derived the same way @wdio/local-runner derives it (only the
         // final extension is stripped).
         const completion = readWorkerCompletion(cid);
+        const noSession = completion?.sessionStarted === false;
 
-        if (completion) {
+        if (completion && !noSession) {
             const failureCount = Math.max(completion.failures, completion.failed.length);
             const clean = failureCount === 0;
             const workerError = readWorkerError(workerSpecs?.[0], cid);
@@ -934,19 +947,26 @@ export const config: WebdriverIO.MultiremoteConfig = {
             return;
         }
 
+        // Without browser sessions no test ran, so say that instead of "crashed": the usual cause is
+        // a selenium grid with no free node for one of the browsers, not the spec or the runner.
+        const crashName = noSession ? 'Browser sessions could not be created' : 'Test runner crashed';
+        const crashMessage = noSession
+            ? `No test of the spec file ran: the browser sessions could not be created (worker exit ${exitCode}). `
+                + 'A session request that is not answered in time, for example by a grid with no free node, ends like this.'
+            : message;
         const b = junitReportBuilder.newBuilder();
 
         b.testSuite().name(specName).testCase()
-            .name('Test runner crashed')
+            .name(crashName)
             .className(specName)
-            .error(message);
+            .error(crashMessage);
         b.writeTo(xmlPath);
 
         const allureResult = {
             uuid: randomUUID(),
-            name: 'Test runner crashed',
+            name: crashName,
             status: 'broken',
-            statusDetails: { message },
+            statusDetails: { message: crashMessage },
             stage: 'finished',
             steps: [],
             attachments: [],
@@ -960,7 +980,8 @@ export const config: WebdriverIO.MultiremoteConfig = {
         const allurePath = path.join(TEST_RESULTS_DIR, 'allure-results', `${allureResult.uuid}-result.json`);
 
         fs.writeFileSync(allurePath, JSON.stringify(allureResult));
-        console.log(`[onWorkerEnd] Wrote error XML and allure result for crashed worker ${cid} (spec: ${specName})`);
+        console.log(`[onWorkerEnd] Worker ${cid} (${specName}): ${crashName} — wrote error XML and allure result. `
+            + crashMessage);
     },
 
     /**
