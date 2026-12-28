@@ -1117,7 +1117,7 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
     /**
      * Executes commands. The available commands are:
      * {@code displayName} - Sets the display name of the local participant to
-     * the value passed in the arguments array.
+     * the given value.
      * {@code toggleAudio} - Mutes / unmutes audio. No arguments.
      * {@code toggleVideo} - Mutes / unmutes video. No arguments.
      * {@code toggleFilmStrip} - Hides / shows the filmstrip. No arguments.
@@ -1127,8 +1127,8 @@ export default class JitsiMeetExternalAPI extends EventEmitter {
      * {@code toggleShareScreen} - Starts / stops screen sharing. No arguments.
      *
      * @param {Object} commandList - The object with commands to be executed.
-     * The keys of the object are the commands that will be executed and the
-     * values are the arguments for the command.
+     * The keys of the object are the commands that will be executed and each
+     * value is the single argument of its command.
      * @returns {void}
      */
     executeCommands(commandList) {
