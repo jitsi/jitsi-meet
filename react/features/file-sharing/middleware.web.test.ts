@@ -464,14 +464,21 @@ describe('file uploads', () => {
     const conference = {
         getFileSharing: vi.fn(),
         getMeetingUniqueId: () => 'room-a',
+        getName: vi.fn(),
         getShortTermCredentials: vi.fn()
     };
     const files = [ new File([ 'a' ], 'a.txt'), new File([ 'b' ], 'b.txt') ];
     let credentials: PromiseWithResolvers<string>;
+    let room: string;
+    let testCount = 0;
 
     beforeEach(() => {
         vi.clearAllMocks();
         currentConference.mockReturnValue(conference);
+
+        // The middleware remembers the aborted uploads of a room, so each test has its own.
+        room = `room-${++testCount}`;
+        conference.getName.mockReturnValue(room);
         conference.getFileSharing.mockReturnValue(fileSharing);
         credentials = Promise.withResolvers<string>();
         conference.getShortTermCredentials.mockReturnValue(credentials.promise);
@@ -535,7 +542,7 @@ describe('file uploads', () => {
 
     describe.each([
         [ 'leaving', undefined ],
-        [ 'switching rooms', { ...conference, getFileSharing: () => fileSharing } ]
+        [ 'switching rooms', { ...conference, getFileSharing: () => fileSharing, getName: () => 'other-room' } ]
     ])('that finish after %s', (_, nextConference) => {
         it.each([
             [ 'a successful response', 'onload', 200 ],
@@ -576,6 +583,124 @@ describe('file uploads', () => {
             expect(APP.API.notifyFileUploaded).not.toHaveBeenCalled();
             expect(showErrorNotification).not.toHaveBeenCalled();
             expect(showSuccessNotification).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('that are still running when the conference changes', () => {
+        type Store = ReturnType<typeof createStoreForFiles>['store'];
+
+        const requests: XMLHttpRequest[] = [];
+        const filesOf = (store: Store) => store.getState()['features/file-sharing'].files;
+        const failedFor = (fileName: string) => expect.objectContaining({
+            titleArguments: { fileName },
+            titleKey: 'fileSharing.uploadFileFailedTitle'
+        });
+        const sendEvent = (xhr: XMLHttpRequest, event: string) => {
+            if (event === 'progress') {
+                xhr.upload.dispatchEvent(
+                    new ProgressEvent('progress', { lengthComputable: true, loaded: 1, total: 2 }));
+            } else {
+                xhr.dispatchEvent(new Event(event));
+            }
+        };
+
+        /**
+         * Changes the current conference, and lets the state listeners know.
+         *
+         * @param {Object} store - The redux store.
+         * @param {string|undefined} name - The room of the new conference, if any.
+         * @returns {void}
+         */
+        const moveTo = (store: Store, name?: string) => {
+            currentConference.mockReturnValue(name && { ...conference, getName: () => name });
+            store.dispatch({ type: '@@CONFERENCE_CHANGED' });
+        };
+
+        /**
+         * Starts to upload files, and keeps the requests pending.
+         *
+         * @param {File[]} toUpload - The files.
+         * @returns {Promise<Object>} The store and the recorded actions.
+         */
+        const startUploads = async (toUpload: File[]) => {
+            const { seen, store } = createStoreForFiles({});
+
+            store.dispatch(uploadFiles(toUpload));
+            credentials.resolve('token');
+            await credentials.promise;
+            expect(requests).toHaveLength(toUpload.length);
+
+            return { seen, store };
+        };
+
+        beforeEach(() => {
+            requests.length = 0;
+            vi.spyOn(XMLHttpRequest.prototype, 'abort').mockImplementation(() => undefined);
+            vi.mocked(XMLHttpRequest.prototype.send).mockImplementation(function(this: XMLHttpRequest) {
+                requests.push(this);
+            });
+        });
+
+        it.each([
+            [ 'leaving', undefined ],
+            [ 'switching rooms', 'other-room' ]
+        ])('aborts the request and removes the file once after %s', async (_, nextRoom) => {
+            const { seen, store } = await startUploads([ files[0] ]);
+            const [ fileId ] = filesOf(store).keys();
+
+            moveTo(store, nextRoom);
+            seen.length = 0;
+            sendEvent(requests[0], 'progress');
+
+            expect(XMLHttpRequest.prototype.abort).toHaveBeenCalledTimes(1);
+            expect(filesOf(store).has(fileId)).toBe(false);
+
+            // Whatever the request still fires does not repeat the cleanup.
+            [ 'progress', 'load', 'error' ].forEach(event => sendEvent(requests[0], event));
+
+            expect(seen).toEqual([ { fileId, type: _FILE_REMOVED } ]);
+            expect(XMLHttpRequest.prototype.abort).toHaveBeenCalledTimes(1);
+            expect(showErrorNotification).not.toHaveBeenCalled();
+        });
+
+        it('are reported once, when the user is back in the original room', async () => {
+            const { store } = await startUploads(files);
+
+            moveTo(store);
+            requests.forEach(xhr => sendEvent(xhr, 'progress'));
+            moveTo(store, 'other-room');
+
+            expect(filesOf(store).size).toBe(0);
+            expect(showErrorNotification).not.toHaveBeenCalled();
+
+            moveTo(store, room);
+
+            expect(vi.mocked(showErrorNotification).mock.calls.map(([ props ]) => props))
+                .toEqual([ failedFor('a.txt'), failedFor('b.txt') ]);
+
+            moveTo(store);
+            moveTo(store, room);
+
+            expect(showErrorNotification).toHaveBeenCalledTimes(2);
+        });
+
+        it.each([ 'progress', 'load', 'error' ])(
+        'are reported when the first event (%s) comes after the user is back in the original room', async event => {
+            const { store } = await startUploads([ files[0] ]);
+
+            moveTo(store);
+            moveTo(store, room);
+            expect(showErrorNotification).not.toHaveBeenCalled();
+
+            Object.defineProperty(requests[0], 'status', { value: event === 'load' ? 200 : 0 });
+            sendEvent(requests[0], event);
+
+            expect(XMLHttpRequest.prototype.abort).toHaveBeenCalledTimes(1);
+            expect(filesOf(store).size).toBe(0);
+            expect(addFile).not.toHaveBeenCalled();
+            expect(showSuccessNotification).not.toHaveBeenCalled();
+            expect(vi.mocked(showErrorNotification).mock.calls.map(([ props ]) => props))
+                .toEqual([ failedFor('a.txt') ]);
         });
     });
 });

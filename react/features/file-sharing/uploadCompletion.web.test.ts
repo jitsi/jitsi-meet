@@ -32,9 +32,10 @@ vi.mock('../chat/functions', () => ({ isChatTabVisible: () => false }));
 vi.mock('./functions.any', () => ({ getFileExtension: () => 'txt' }));
 vi.mock('./logger', () => ({ default: { error: vi.fn(), warn: vi.fn() } }));
 
-const makeConference = (addFile = vi.fn()) => ({
+const makeConference = (addFile = vi.fn(), name = 'room') => ({
     getFileSharing: () => ({ addFile, getIdentityType: () => 'identity' }),
     getMeetingUniqueId: () => 'session',
+    getName: () => name,
     getShortTermCredentials: () => Promise.resolve('token')
 });
 
@@ -116,7 +117,7 @@ describe('file upload completion', () => {
         const { addFile, complete, files, messages, store, titles } = await startUpload();
         const newRoomAddFile = vi.fn();
 
-        getCurrentConference.mockReturnValue(makeConference(newRoomAddFile));
+        getCurrentConference.mockReturnValue(makeConference(newRoomAddFile, 'other-room'));
         store.dispatch({ type: CONFERENCE_WILL_JOIN });
         complete();
 
