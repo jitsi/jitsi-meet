@@ -238,11 +238,12 @@ MiddlewareRegistry.register(store => next => action => {
                 throw new Error('No presigned URL found in the response.');
             }
 
+            return downloadFile(presignedUrl, fileName);
+        })
+        .then(() => {
             store.dispatch(showNotification({
                 titleKey: 'fileSharing.downloadStarted'
             }, NOTIFICATION_TIMEOUT_TYPE.SHORT));
-
-            return downloadFile(presignedUrl, fileName);
         })
         .catch((error: any) => {
             logger.warn('Could not download file:', error);
