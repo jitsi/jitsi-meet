@@ -10,7 +10,12 @@ import DisabledReasonTooltip from '../../base/tooltip/components/DisabledReasonT
 import Switch from '../../base/ui/components/web/Switch';
 import { toggleE2EE } from '../actions';
 import { MAX_MODE } from '../constants';
-import { E2EEBlockingService, doesEveryoneSupportE2EE, getE2EEBlockingService } from '../functions';
+import {
+    E2EEBlockingService,
+    canToggleE2EE,
+    doesEveryoneSupportE2EE,
+    getE2EEBlockingService
+} from '../functions';
 
 interface IProps {
 
@@ -190,7 +195,7 @@ function mapStateToProps(state: IReduxState) {
         _blockedReason: blockedReason,
         _descriptionResource: descriptionResource,
         _e2eeLabels: e2ee.labels,
-        _enabled: e2eeEnabled || (maxMode === MAX_MODE.DISABLED && !blockingService),
+        _enabled: canToggleE2EE(state, !e2eeEnabled),
         _toggled: e2eeEnabled,
         _everyoneSupportE2EE: Boolean(doesEveryoneSupportE2EE(state))
     };

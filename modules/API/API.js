@@ -93,7 +93,7 @@ import {
 import { appendSuffix } from '../../react/features/display-name/functions';
 import { isEnabled as isDropboxEnabled } from '../../react/features/dropbox/functions';
 import { setMediaEncryptionKey, toggleE2EE } from '../../react/features/e2ee/actions';
-import { getE2EEBlockingService } from '../../react/features/e2ee/functions';
+import { canToggleE2EE, getE2EEBlockingService } from '../../react/features/e2ee/functions';
 import {
     addStageParticipant,
     resizeFilmStrip,
@@ -781,13 +781,18 @@ function initCommands() {
             APP.store.dispatch(overwriteParticipantsNames(participantList));
         },
         'toggle-e2ee': enabled => {
-            const blockingService = enabled && getE2EEBlockingService(APP.store.getState());
+            const state = APP.store.getState();
 
-            if (blockingService) {
-                logger.warn(`Not turning on end-to-end encryption while ${blockingService} is in use`);
+            if (!canToggleE2EE(state, enabled)) {
+                const blockingService = enabled && getE2EEBlockingService(state);
+                const inUse = blockingService ? ` (${blockingService} is in use)` : '';
+
+                logger.warn(`Not turning end-to-end encryption ${enabled ? 'on' : 'off'}: `
+                    + `it takes a moderator and a meeting where it is available${inUse}`);
 
                 return;
             }
+
             APP.store.dispatch(toggleE2EE(enabled));
         },
         'set-media-encryption-key': keyInfo => {
