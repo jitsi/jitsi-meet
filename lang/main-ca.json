@@ -161,9 +161,12 @@
         "addMeetingURL": "Afegeix un enllaç de reunió",
         "confirmAddLink": "Voleu afegir un enllaç al Jitsi en aquest esdeveniment?",
         "error": {
+            "addMeetingURLFailed": "No s'ha pogut afegir un enllaç de reunió a aquest esdeveniment. Comproveu els permisos del calendari i torneu-ho a provar.",
             "appConfiguration": "La integració de l'agenda no està configurada correctament.",
+            "eventNotFound": "Aquest esdeveniment de calendari ja no existeix.",
             "generic": "S'ha produït un error. Comproveu la configuració de l'agenda o intenteu d'actualitzar-la.",
-            "notSignedIn": "S'ha produït un error en l'autenticació per a visualitzar els esdeveniments de l'agenda. Reviseu la configuració de l'agenda i intenteu iniciar la sessió més endavant."
+            "notSignedIn": "S'ha produït un error en l'autenticació per a visualitzar els esdeveniments de l'agenda. Reviseu la configuració de l'agenda i intenteu iniciar la sessió més endavant.",
+            "popupBlocked": "S'ha blocat la finestra emergent d'inici de sessió de Microsoft. Permeteu finestres emergents per a aquest lloc i torneu-ho a provar."
         },
         "join": "Entra",
         "joinTooltip": "Entra a la reunió",
