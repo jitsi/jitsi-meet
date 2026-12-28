@@ -95,7 +95,8 @@ describe('Polls Reducer Unit Tests', () => {
 
             const state1 = reducer(createState(), {
                 type: RECEIVE_POLL,
-                poll: poll1
+                poll: poll1,
+                unread: true
             });
 
             expect(state1).toEqual({
@@ -105,7 +106,8 @@ describe('Polls Reducer Unit Tests', () => {
 
             const state2 = reducer(state1, {
                 type: RECEIVE_POLL,
-                poll: poll2
+                poll: poll2,
+                unread: true
             });
 
             expect(state2).toEqual({
@@ -115,6 +117,18 @@ describe('Polls Reducer Unit Tests', () => {
                 },
                 unreadPollsCount: 2
             });
+        });
+
+        it('adds a poll that is not unread without changing unreadPollsCount', () => {
+            const poll = createPoll({ pollId: 'poll-1' });
+            const state = reducer(createState({ unreadPollsCount: 2 }), {
+                type: RECEIVE_POLL,
+                poll,
+                unread: false
+            });
+
+            expect(state.polls['poll-1']).toEqual(poll);
+            expect(state.unreadPollsCount).toBe(2);
         });
 
         it('saves a poll without incrementing unreadPollsCount', () => {

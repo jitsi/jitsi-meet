@@ -163,10 +163,22 @@ describe('polls actions', () => {
         it.each([ true, false ])('returns RECEIVE_POLL with notify=%s', notify => {
             const poll = createPoll();
 
-            expect(receivePoll(poll, notify)).toEqual({
+            expect(receivePoll(poll, notify, true)).toEqual({
                 type: RECEIVE_POLL,
                 poll,
-                notify
+                notify,
+                unread: true
+            });
+        });
+
+        it('returns RECEIVE_POLL with unread=false for a poll seen on arrival', () => {
+            const poll = createPoll();
+
+            expect(receivePoll(poll, true, false)).toEqual({
+                type: RECEIVE_POLL,
+                poll,
+                notify: true,
+                unread: false
             });
         });
     });
