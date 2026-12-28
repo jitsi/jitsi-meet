@@ -10,15 +10,14 @@ import ContextMenu from '../../../base/ui/components/web/ContextMenu';
 import ContextMenuItemGroup from '../../../base/ui/components/web/ContextMenuItemGroup';
 import { setGifMenuVisibility } from '../../../gifs/actions';
 import { isGifsMenuOpen } from '../../../gifs/functions.web';
-import ReactionEmoji from '../../../reactions/components/web/ReactionEmoji';
 import ReactionsMenu from '../../../reactions/components/web/ReactionsMenu';
+import ReactionsQueue from '../../../reactions/components/web/ReactionsQueue';
 import {
     GIFS_MENU_HEIGHT_IN_OVERFLOW_MENU,
     RAISE_HAND_ROW_HEIGHT,
     REACTIONS_MENU_HEIGHT_DRAWER,
     REACTIONS_MENU_HEIGHT_IN_OVERFLOW_MENU
 } from '../../../reactions/constants';
-import { getReactionsQueue } from '../../../reactions/functions.any';
 import { IReactionsMenuParent } from '../../../reactions/types';
 import { DRAWER_MAX_HEIGHT } from '../../constants';
 import { showOverflowDrawer } from '../../functions.web';
@@ -117,7 +116,6 @@ const OverflowMenuButton = ({
     showReactionsMenu
 }: IProps) => {
     const overflowDrawer = useSelector(showOverflowDrawer);
-    const reactionsQueue = useSelector(getReactionsQueue);
     const isGiphyVisible = useSelector(isGifsMenuOpen);
     const dispatch = useDispatch();
 
@@ -227,11 +225,7 @@ const OverflowMenuButton = ({
                             </>
                         </Drawer>
                         {showReactionsMenu && <div className = 'reactions-animations-overflow-container'>
-                            {reactionsQueue.map(({ reaction, uid }, index) => (<ReactionEmoji
-                                index = { index }
-                                key = { uid }
-                                reaction = { reaction }
-                                uid = { uid } />))}
+                            <ReactionsQueue />
                         </div>}
                     </JitsiPortal>
                 </>
@@ -255,11 +249,7 @@ const OverflowMenuButton = ({
                     onKeyDown = { onEscClick } />
             </Popover>
             {showReactionsMenu && <div className = 'reactions-animations-container'>
-                {reactionsQueue.map(({ reaction, uid }, index) => (<ReactionEmoji
-                    index = { index }
-                    key = { uid }
-                    reaction = { reaction }
-                    uid = { uid } />))}
+                <ReactionsQueue />
             </div>}
         </div>
     );

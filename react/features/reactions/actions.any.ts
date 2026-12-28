@@ -33,10 +33,23 @@ export function setReactionQueue(queue: Array<IReactionEmojiProps>): IReactionsA
  * @returns {Function}
  */
 export function removeReaction(uid: string): any {
-    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const queue = getState()['features/reactions'].queue;
+    return removeReactions([ uid ]);
+}
 
-        dispatch(setReactionQueue(queue.filter((reaction: IReactionEmojiProps) => reaction.uid !== uid)));
+/**
+ * Removes reactions from the queue with a single update. Does nothing if none of them is queued anymore.
+ *
+ * @param {Array} uids - Ids of the reactions to be removed.
+ * @returns {Function}
+ */
+export function removeReactions(uids: string[]): any {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const { queue } = getState()['features/reactions'];
+        const remaining = queue.filter(({ uid }) => !uids.includes(uid));
+
+        if (remaining.length !== queue.length) {
+            dispatch(setReactionQueue(remaining));
+        }
     };
 }
 

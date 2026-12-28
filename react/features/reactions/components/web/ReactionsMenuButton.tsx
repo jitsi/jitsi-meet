@@ -9,14 +9,12 @@ import { IconArrowUp, IconFaceSmile } from '../../../base/icons/svg';
 import AbstractButton, { type IProps as AbstractButtonProps } from '../../../base/toolbox/components/AbstractButton';
 import ToolboxButtonWithPopup from '../../../base/toolbox/components/web/ToolboxButtonWithPopup';
 import { toggleReactionsMenuVisibility } from '../../actions.web';
-import { IReactionEmojiProps } from '../../constants';
-import { getReactionsQueue } from '../../functions.any';
 import { getReactionsMenuVisibility, isReactionsButtonEnabled } from '../../functions.web';
 import { IReactionsMenuParent } from '../../types';
 
 import RaiseHandButton from './RaiseHandButton';
-import ReactionEmoji from './ReactionEmoji';
 import ReactionsMenu from './ReactionsMenu';
+import ReactionsQueue from './ReactionsQueue';
 
 interface IProps extends WithTranslation {
 
@@ -57,11 +55,6 @@ interface IProps extends WithTranslation {
     notifyMode?: string;
 
     /**
-     * The array of reactions to be displayed.
-     */
-    reactionsQueue: Array<IReactionEmojiProps>;
-
-    /**
      * Whether or not to show the raise hand button.
      */
     showRaiseHand?: boolean;
@@ -94,7 +87,6 @@ function ReactionsMenuButton({
     isOpen,
     isNarrow,
     notifyMode,
-    reactionsQueue,
     showRaiseHand,
     t
 }: IProps) {
@@ -157,11 +149,7 @@ function ReactionsMenuButton({
     return (
         <div className = 'reactions-menu-popup-container'>
             { content }
-            {reactionsQueue.map(({ reaction, uid }, index) => (<ReactionEmoji
-                index = { index }
-                key = { uid }
-                reaction = { reaction }
-                uid = { uid } />))}
+            <ReactionsQueue />
         </div>
     );
 
@@ -180,8 +168,7 @@ function mapStateToProps(state: IReduxState) {
         _reactionsButtonEnabled: isReactionsButtonEnabled(state),
         _isMobile: isMobileBrowser(),
         isOpen: getReactionsMenuVisibility(state),
-        isNarrow: isNarrowLayout,
-        reactionsQueue: getReactionsQueue(state)
+        isNarrow: isNarrowLayout
     };
 }
 
