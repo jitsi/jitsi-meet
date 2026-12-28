@@ -1,13 +1,15 @@
 import React, { Component } from 'react';
 
 import AlwaysOnTopView from './AlwaysOnTopView';
+import {
+    TOOLBAR_TIMEOUT,
+    blurToolbarControl,
+    focusToolbarControl,
+    getTabFocusDirection,
+    getToolbarControlFromTarget
+} from './toolbarFocus';
 
 const { api } = window.alwaysOnTop;
-
-/**
- * The timeout in ms for hiding the toolbar.
- */
-const TOOLBAR_TIMEOUT = 4000;
 
 /**
  * The type of the React {@code Component} state of {@link AlwaysOnTop}.
@@ -29,7 +31,10 @@ interface IState {
  * @augments Component
  */
 export default class AlwaysOnTop extends Component<any, IState> {
+    _hideToolbarTimeout?: number;
     _hovered: boolean;
+    _lastFocusedControl: HTMLElement | null;
+    _toolbarRef: React.RefObject<HTMLDivElement>;
 
     /**
      * Initializes a new {@code AlwaysOnTop} instance.
@@ -50,15 +55,22 @@ export default class AlwaysOnTop extends Component<any, IState> {
             visible: true
         };
 
+        this._hovered = false;
+        this._lastFocusedControl = null;
+        this._toolbarRef = React.createRef();
+
         // Bind event handlers so they are only bound once per instance.
         this._avatarChangedListener = this._avatarChangedListener.bind(this);
         this._displayNameChangedListener
             = this._displayNameChangedListener.bind(this);
         this._videoChangedListener
             = this._videoChangedListener.bind(this);
+        this._keyDown = this._keyDown.bind(this);
         this._mouseMove = this._mouseMove.bind(this);
         this._onMouseOut = this._onMouseOut.bind(this);
         this._onMouseOver = this._onMouseOver.bind(this);
+        this._onToolbarBlur = this._onToolbarBlur.bind(this);
+        this._onToolbarFocus = this._onToolbarFocus.bind(this);
     }
 
     /**
@@ -97,12 +109,14 @@ export default class AlwaysOnTop extends Component<any, IState> {
      * @returns {void}
      */
     _hideToolbarAfterTimeout() {
-        setTimeout(
+        window.clearTimeout(this._hideToolbarTimeout);
+        this._hideToolbarTimeout = window.setTimeout(
             () => {
                 if (this._hovered) {
                     this._hideToolbarAfterTimeout();
                 } else {
                     this.setState({ visible: false });
+                    blurToolbarControl(this._toolbarRef.current);
                 }
             },
             TOOLBAR_TIMEOUT);
@@ -130,12 +144,32 @@ export default class AlwaysOnTop extends Component<any, IState> {
     }
 
     /**
+     * Handles keydown events to reveal and focus the toolbar on Tab navigation.
+     *
+     * @param {KeyboardEvent} event - The keydown event.
+     * @returns {void}
+     */
+    _keyDown(event: KeyboardEvent) {
+        const tabDirection = getTabFocusDirection(event, this.state.visible);
+
+        if (tabDirection) {
+            event.preventDefault();
+            this.setState({ visible: true });
+            focusToolbarControl(this._toolbarRef.current, tabDirection, this._lastFocusedControl);
+            this._hideToolbarAfterTimeout();
+        } else if (this.state.visible) {
+            this._hideToolbarAfterTimeout();
+        }
+    }
+
+    /**
      * Handles mouse move events.
      *
      * @returns {void}
      */
     _mouseMove() {
         this.state.visible || this.setState({ visible: true });
+        this._hideToolbarAfterTimeout();
     }
 
     /**
@@ -157,6 +191,31 @@ export default class AlwaysOnTop extends Component<any, IState> {
     }
 
     /**
+     * Toolbar blur handler.
+     *
+     * @param {React.FocusEvent<HTMLDivElement>} event - The blur event.
+     * @returns {void}
+     */
+    _onToolbarBlur(event: React.FocusEvent<HTMLDivElement>) {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+            this._hideToolbarAfterTimeout();
+        }
+    }
+
+    /**
+     * Toolbar focus handler.
+     *
+     * @param {React.FocusEvent<HTMLDivElement>} event - The focus event.
+     * @returns {void}
+     */
+    _onToolbarFocus(event: React.FocusEvent<HTMLDivElement>) {
+        this._lastFocusedControl = getToolbarControlFromTarget(this._toolbarRef.current, event.target)
+            ?? this._lastFocusedControl;
+        this.state.visible || this.setState({ visible: true });
+        this._hideToolbarAfterTimeout();
+    }
+
+    /**
      * Sets mouse move listener and initial toolbar timeout.
      *
      * @inheritdoc
@@ -171,6 +230,7 @@ export default class AlwaysOnTop extends Component<any, IState> {
 
         this._videoChangedListener();
 
+        window.addEventListener('keydown', this._keyDown);
         window.addEventListener('mousemove', this._mouseMove);
 
         this._hideToolbarAfterTimeout();
@@ -215,7 +275,9 @@ export default class AlwaysOnTop extends Component<any, IState> {
             'videoConferenceJoined',
             this._videoChangedListener);
 
+        window.removeEventListener('keydown', this._keyDown);
         window.removeEventListener('mousemove', this._mouseMove);
+        window.clearTimeout(this._hideToolbarTimeout);
     }
 
     /**
@@ -243,6 +305,9 @@ export default class AlwaysOnTop extends Component<any, IState> {
                 isVideoDisplayed = { isVideoDisplayed }
                 onMouseOut = { this._onMouseOut }
                 onMouseOver = { this._onMouseOver }
+                onToolbarBlur = { this._onToolbarBlur }
+                onToolbarFocus = { this._onToolbarFocus }
+                toolbarRef = { this._toolbarRef }
                 toolbarVisible = { visible } />
         );
     }

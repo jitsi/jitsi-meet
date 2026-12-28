@@ -17,6 +17,16 @@ interface IProps {
     className: string;
 
     /**
+     * Callback invoked when focus leaves the toolbar.
+     */
+    onBlur: (e: React.FocusEvent<HTMLDivElement>) => void;
+
+    /**
+     * Callback invoked when a control inside the toolbar receives focus.
+     */
+    onFocus: (e: React.FocusEvent<HTMLDivElement>) => void;
+
+    /**
      * Callback invoked when no longer moused over the toolbar.
      */
     onMouseOut: (e?: React.MouseEvent) => void;
@@ -25,6 +35,11 @@ interface IProps {
      * Callback invoked when the mouse has moved over the toolbar.
      */
     onMouseOver: (e?: React.MouseEvent) => void;
+
+    /**
+     * Ref attached to the toolbar root element.
+     */
+    toolbarRef: React.RefObject<HTMLDivElement>;
 }
 
 /**
@@ -119,15 +134,21 @@ export default class Toolbar extends Component<Props, IState> {
     override render() {
         const {
             className = '',
+            onBlur,
+            onFocus,
             onMouseOut,
-            onMouseOver
+            onMouseOver,
+            toolbarRef
         } = this.props;
 
         return (
             <div
                 className = { `toolbox-content-items always-on-top-toolbox ${className}` }
+                onBlur = { onBlur }
+                onFocus = { onFocus }
                 onMouseOut = { onMouseOut }
-                onMouseOver = { onMouseOver }>
+                onMouseOver = { onMouseOver }
+                ref = { toolbarRef }>
                 { this.state.showAudioButton && <AudioMuteButton /> }
                 { this.state.showVideoButton && <VideoMuteButton /> }
                 <HangupButton customClass = 'hangup-button' />

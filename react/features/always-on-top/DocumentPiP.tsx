@@ -4,16 +4,18 @@ import MediaCastReceiver from '../base/media-cast/MediaCastReceiver';
 import type { MediaCastSignal, MediaCastSignalHandler } from '../base/media-cast/types.web';
 
 import AlwaysOnTopView from './AlwaysOnTopView';
+import {
+    TOOLBAR_TIMEOUT,
+    blurToolbarControl,
+    focusToolbarControl,
+    getTabFocusDirection,
+    getToolbarControlFromTarget
+} from './toolbarFocus';
 
 /**
  * External API instance exposed to the dedicated Document PiP window.
  */
 const { api } = window.alwaysOnTop;
-
-/**
- * Delay in milliseconds before hiding the PiP toolbar after pointer activity stops.
- */
-const TOOLBAR_TIMEOUT = 4000;
 
 /**
  * Layout applied to the React-owned video element without cropping shared content.
@@ -148,8 +150,13 @@ export default function DocumentPiP() {
     const [ track, setTrack ] = useState<MediaStreamTrack | null>(null);
     const [ trackMuted, setTrackMuted ] = useState(true);
     const hoveredRef = useRef(false);
+    const lastFocusedControlRef = useRef<HTMLElement | null>(null);
+    const toolbarRef = useRef<HTMLDivElement>(null);
     const toolbarTimerRef = useRef<number | undefined>(undefined);
+    const toolbarVisibleRef = useRef(toolbarVisible);
     const videoRef = useRef<HTMLVideoElement>(null);
+
+    toolbarVisibleRef.current = toolbarVisible;
 
     const updateParticipant = useCallback(() => {
         const userID = api._getOnStageParticipant();
@@ -170,6 +177,7 @@ export default function DocumentPiP() {
                 toolbarTimerRef.current = window.setTimeout(hideWhenIdle, TOOLBAR_TIMEOUT);
             } else {
                 setToolbarVisible(false);
+                blurToolbarControl(toolbarRef.current);
             }
         };
 
@@ -182,6 +190,17 @@ export default function DocumentPiP() {
     const onMouseOver = useCallback(() => {
         hoveredRef.current = true;
     }, []);
+    const onToolbarBlur = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+            scheduleToolbarHide();
+        }
+    }, [ scheduleToolbarHide ]);
+    const onToolbarFocus = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+        lastFocusedControlRef.current = getToolbarControlFromTarget(toolbarRef.current, event.target)
+            ?? lastFocusedControlRef.current;
+        setToolbarVisible(true);
+        scheduleToolbarHide();
+    }, [ scheduleToolbarHide ]);
 
     useEffect(() => {
         let active = true;
@@ -291,15 +310,29 @@ export default function DocumentPiP() {
     }, [ updateParticipant ]);
 
     useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            const tabDirection = getTabFocusDirection(event, toolbarVisibleRef.current);
+
+            if (tabDirection) {
+                event.preventDefault();
+                setToolbarVisible(true);
+                focusToolbarControl(toolbarRef.current, tabDirection, lastFocusedControlRef.current);
+                scheduleToolbarHide();
+            } else if (toolbarVisibleRef.current) {
+                scheduleToolbarHide();
+            }
+        };
         const onMouseMove = () => {
             setToolbarVisible(true);
             scheduleToolbarHide();
         };
 
+        window.addEventListener('keydown', onKeyDown);
         window.addEventListener('mousemove', onMouseMove);
         scheduleToolbarHide();
 
         return () => {
+            window.removeEventListener('keydown', onKeyDown);
             window.removeEventListener('mousemove', onMouseMove);
             window.clearTimeout(toolbarTimerRef.current);
         };
@@ -316,6 +349,9 @@ export default function DocumentPiP() {
             isVideoDisplayed = { isVideoDisplayed }
             onMouseOut = { onMouseOut }
             onMouseOver = { onMouseOver }
+            onToolbarBlur = { onToolbarBlur }
+            onToolbarFocus = { onToolbarFocus }
+            toolbarRef = { toolbarRef }
             toolbarVisible = { toolbarVisible }>
             <video
                 autoPlay = { true }
