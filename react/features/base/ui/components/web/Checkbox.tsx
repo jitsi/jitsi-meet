@@ -133,6 +133,7 @@ const useStyles = makeStyles()(theme => {
                 left: '3px',
                 top: '3px',
                 opacity: 0,
+                pointerEvents: 'none',
                 transition: '.2s'
             },
 

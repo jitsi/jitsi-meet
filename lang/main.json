@@ -1307,11 +1307,14 @@
         "results": {
             "changeVote": "Change vote",
             "closed": "Voting has ended",
+            "details": "Details",
             "empty": "There are no polls in the meeting yet.",
             "endPoll": "End poll",
             "hideDetailedResults": "Hide details",
             "showDetailedResults": "Show details",
-            "vote": "Vote"
+            "value": "Votes: {{ votes }}, {{ percent }} percent",
+            "vote": "Vote",
+            "voters": "Voters for {{ answer }}"
         }
     },
     "poweredby": "powered by",
