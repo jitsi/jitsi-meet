@@ -349,6 +349,9 @@ export function openDialInPage() {
     };
 }
 
+let audioReplaceRequestId = 0;
+let videoReplaceRequestId = 0;
+
 /**
  * Creates a new audio track based on a device id and replaces the current one.
  *
@@ -357,14 +360,22 @@ export function openDialInPage() {
  */
 export function replaceAudioTrackById(deviceId: string) {
     return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const requestId = ++audioReplaceRequestId;
+
         try {
-            const tracks = getState()['features/base/tracks'];
             const newTrack = await createLocalTrack('audio', deviceId);
-            const oldTrack = getLocalAudioTrack(tracks)?.jitsiTrack;
             const micDeviceId = newTrack.getDeviceId();
 
             // The app takes its mute state from the new track, so mute it first to keep the user's choice.
             isAudioMuted(getState()) && await newTrack.mute();
+
+            if (requestId !== audioReplaceRequestId) {
+                await newTrack.dispose();
+
+                return;
+            }
+
+            const oldTrack = getLocalAudioTrack(getState()['features/base/tracks'])?.jitsiTrack;
 
             logger.info(`Switching audio input device to ${micDeviceId}`);
             dispatch(replaceLocalTrack(oldTrack, newTrack)).then(() => {
@@ -373,7 +384,9 @@ export function replaceAudioTrackById(deviceId: string) {
                 }));
             });
         } catch (err) {
-            dispatch(setDeviceStatusWarning('prejoin.audioTrackError'));
+            if (requestId === audioReplaceRequestId) {
+                dispatch(setDeviceStatusWarning('prejoin.audioTrackError'));
+            }
             logger.log('Error replacing audio track', err);
         }
     };
@@ -387,19 +400,27 @@ export function replaceAudioTrackById(deviceId: string) {
  */
 export function replaceVideoTrackById(deviceId: string) {
     return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const requestId = ++videoReplaceRequestId;
+
         try {
-            const tracks = getState()['features/base/tracks'];
             const [ newTrack ] = await createLocalTracksF(
                 { cameraDeviceId: deviceId,
                     devices: [ 'video' ] },
                 { dispatch,
                     getState }
             );
-            const oldTrack = getLocalVideoTrack(tracks)?.jitsiTrack;
             const cameraDeviceId = newTrack.getDeviceId();
 
             // The app takes its mute state from the new track, so mute it first to keep the user's choice.
             isVideoMutedByUser(getState()) && await newTrack.mute();
+
+            if (requestId !== videoReplaceRequestId) {
+                await newTrack.dispose();
+
+                return;
+            }
+
+            const oldTrack = getLocalVideoTrack(getState()['features/base/tracks'])?.jitsiTrack;
 
             logger.info(`Switching camera to ${cameraDeviceId}`);
             dispatch(replaceLocalTrack(oldTrack, newTrack)).then(() => {
@@ -408,7 +429,9 @@ export function replaceVideoTrackById(deviceId: string) {
                 }));
             });
         } catch (err) {
-            dispatch(setDeviceStatusWarning('prejoin.videoTrackError'));
+            if (requestId === videoReplaceRequestId) {
+                dispatch(setDeviceStatusWarning('prejoin.videoTrackError'));
+            }
             logger.log('Error replacing video track', err);
         }
     };
