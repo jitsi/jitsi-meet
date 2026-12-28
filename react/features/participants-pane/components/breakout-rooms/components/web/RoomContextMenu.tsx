@@ -22,7 +22,8 @@ import BreakoutRoomNamePrompt from './BreakoutRoomNamePrompt';
 interface IProps {
 
     /**
-     * Room reference.
+     * The room the menu was opened with. The menu is positioned and shown by it, so that it stays as it is, also
+     * once dismissed, when the room changes.
      */
     entity?: IRoom;
 
@@ -45,14 +46,20 @@ interface IProps {
      * Callback for making a selection in the menu.
      */
     onSelect: (e?: React.MouseEvent | boolean) => void;
+
+    /**
+     * The room as it is now, which the menu shows and acts on.
+     */
+    room?: IRoom;
 }
 
 export const RoomContextMenu = ({
-    entity: room,
+    entity,
     offsetTarget,
     onEnter,
     onLeave,
-    onSelect
+    onSelect,
+    room
 }: IProps) => {
     const dispatch = useDispatch();
     const { t } = useTranslation();
@@ -101,6 +108,8 @@ export const RoomContextMenu = ({
             accessibilityLabel: isRoomEmpty ? t('breakoutRooms.actions.remove') : t('breakoutRooms.actions.close'),
             icon: IconCloseLarge,
             id: isRoomEmpty ? `remove-room-${room?.id}` : `close-room-${room?.id}`,
+            // Remove turns into Close when someone joins. The item stays the same element, so it keeps the focus.
+            itemKey: 'remove-or-close',
             onClick: isRoomEmpty ? onRemoveBreakoutRoom : onCloseBreakoutRoom,
             text: isRoomEmpty ? t('breakoutRooms.actions.remove') : t('breakoutRooms.actions.close')
         } : null
@@ -112,7 +121,7 @@ export const RoomContextMenu = ({
         <ContextMenu
             accessibilityLabel = { room?.name || t('breakoutRooms.mainRoom') }
             activateFocusTrap = { true }
-            entity = { room }
+            entity = { room && entity }
             isDrawerOpen = { Boolean(room) }
             offsetTarget = { offsetTarget }
             onClick = { lowerMenu }

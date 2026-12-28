@@ -9,7 +9,13 @@ interface IProps {
     /**
      * List of actions in this group.
      */
-    actions?: Array<ItemProps>;
+    actions?: Array<ItemProps & {
+
+        /**
+         * Keeps an item the same element while its text changes. The text is used otherwise.
+         */
+        itemKey?: string;
+    }>;
 
     /**
      * The children of the component.
@@ -56,9 +62,9 @@ const ContextMenuItemGroup = ({
             className = { styles.contextMenuItemGroup }
             { ...rest }>
             {children}
-            {actions?.map(actionProps => (
+            {actions?.map(({ itemKey, ...actionProps }) => (
                 <ContextMenuItem
-                    key = { actionProps.text }
+                    key = { itemKey ?? actionProps.text }
                     { ...actionProps } />
             ))}
         </div>

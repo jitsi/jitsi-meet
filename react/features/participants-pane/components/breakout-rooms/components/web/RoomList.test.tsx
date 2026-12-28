@@ -41,7 +41,11 @@ interface ITestState {
  * The isHighlighted each room was last rendered with, by room id.
  */
 const rendered = vi.hoisted(() => {
-    return { rooms: {} as { [id: string]: boolean | undefined; } };
+    return {
+        menuEntity: undefined as unknown,
+        menuRoom: undefined as unknown,
+        rooms: {} as { [id: string]: boolean | undefined; }
+    };
 });
 
 /**
@@ -51,7 +55,8 @@ const rendered = vi.hoisted(() => {
 const contextMenu = vi.hoisted(() => {
     return {
         lowerMenu: vi.fn(),
-        raiseContext: {} as { entity?: { id: string; }; }
+        raiseContext: {} as { entity?: { id: string; }; },
+        toggleMenu: vi.fn()
     };
 });
 
@@ -81,10 +86,11 @@ vi.mock('../../../../../base/participants/functions', () => ({
 }));
 vi.mock('../../../../../base/ui/hooks/useContextMenu.web', () => {
     const noop = () => undefined;
-    const toggleMenu = () => noop;
+
+    contextMenu.toggleMenu.mockImplementation(() => noop);
 
     return {
-        default: () => [ contextMenu.lowerMenu, noop, toggleMenu, noop, noop, contextMenu.raiseContext ]
+        default: () => [ contextMenu.lowerMenu, noop, contextMenu.toggleMenu, noop, noop, contextMenu.raiseContext ]
     };
 });
 vi.mock('./AutoAssignButton', () => ({ AutoAssignButton: () => null }));
@@ -99,7 +105,12 @@ vi.mock('./CollapsibleRoom', () => ({ CollapsibleRoom: (
 vi.mock('./JoinQuickActionButton', () => ({ default: ({ room }: { room: { id: string; }; }) => `join ${room.id}` }));
 vi.mock('./LeaveButton', () => ({ LeaveButton: () => null }));
 vi.mock('./RoomActionEllipsis', () => ({ default: () => null }));
-vi.mock('./RoomContextMenu', () => ({ RoomContextMenu: () => null }));
+vi.mock('./RoomContextMenu', () => ({ RoomContextMenu: ({ entity, room }: { entity?: unknown; room?: unknown; }) => {
+    rendered.menuEntity = entity;
+    rendered.menuRoom = room;
+
+    return null;
+} }));
 vi.mock('./RoomParticipantContextMenu', () => ({ RoomParticipantContextMenu: () => null }));
 
 /**
@@ -217,11 +228,42 @@ function renderRoomList() {
     };
 }
 
+/**
+ * Replaces the participants of room1 in the store, the way the store replaces a room when someone joins or leaves it.
+ *
+ * @param {Object} store - The test store.
+ * @param {Object} participants - The new participants of room1.
+ * @returns {void}
+ */
+function setRoom1Participants(store: ReturnType<typeof renderRoomList>['store'], participants: Object) {
+    const { rooms } = store.getState()['features/breakout-rooms'];
+
+    flushSync(() => {
+        store.dispatch({
+            type: UPDATE_STATE,
+            state: {
+                'features/breakout-rooms': {
+                    rooms: {
+                        ...rooms,
+                        room1: {
+                            ...rooms.room1,
+                            participants
+                        }
+                    }
+                }
+            }
+        });
+    });
+}
+
 afterEach(() => {
     root?.unmount();
     root = undefined;
     contextMenu.lowerMenu.mockClear();
     contextMenu.raiseContext = {};
+    contextMenu.toggleMenu.mockClear();
+    rendered.menuEntity = undefined;
+    rendered.menuRoom = undefined;
     rendered.rooms = {};
 });
 
@@ -313,5 +355,101 @@ describe('RoomList', () => {
 
         expect(rendered.rooms).toEqual({ room1: false,
             room2: true });
+    });
+    it('shows the room menu with the room as it is now once someone joins it', () => {
+        // The menu was opened while room1 was empty, so it holds that copy of the room.
+        contextMenu.raiseContext = { entity: { ...INITIAL_STATE['features/breakout-rooms'].rooms.room1 } };
+
+        const { store } = renderRoomList();
+
+        expect(rendered.menuRoom).toBe(store.getState()['features/breakout-rooms'].rooms.room1);
+
+        setRoom1Participants(store, { 'room1@breakout.example.com/p1': { displayName: 'P1' } });
+
+        expect(rendered.menuRoom).toBe(store.getState()['features/breakout-rooms'].rooms.room1);
+        expect(rendered.menuRoom).toEqual(expect.objectContaining({
+            participants: { 'room1@breakout.example.com/p1': { displayName: 'P1' } }
+        }));
+    });
+
+    it('shows the room menu with the room as it is now once the last participant leaves', () => {
+        const occupied = {
+            ...INITIAL_STATE['features/breakout-rooms'].rooms.room1,
+            participants: { 'room1@breakout.example.com/p1': { displayName: 'P1' } }
+        };
+
+        contextMenu.raiseContext = { entity: occupied };
+
+        const { store } = renderRoomList();
+
+        setRoom1Participants(store, { 'room1@breakout.example.com/p1': { displayName: 'P1' } });
+        setRoom1Participants(store, {});
+
+        expect(rendered.menuRoom).toEqual(expect.objectContaining({
+            id: 'room1',
+            participants: {}
+        }));
+    });
+
+    it('shows the new name of the room in its open menu', () => {
+        contextMenu.raiseContext = { entity: { ...INITIAL_STATE['features/breakout-rooms'].rooms.room1 } };
+
+        const { store } = renderRoomList();
+        const { rooms } = store.getState()['features/breakout-rooms'];
+
+        flushSync(() => {
+            store.dispatch({
+                type: UPDATE_STATE,
+                state: {
+                    'features/breakout-rooms': {
+                        rooms: {
+                            ...rooms,
+                            room1: {
+                                ...rooms.room1,
+                                name: 'Design'
+                            }
+                        }
+                    }
+                }
+            });
+        });
+
+        expect(rendered.menuRoom).toEqual(expect.objectContaining({ name: 'Design' }));
+    });
+
+    it('keeps the object the menu was opened with for showing it while the room changes', () => {
+        const openedWith = { ...INITIAL_STATE['features/breakout-rooms'].rooms.room1 };
+
+        contextMenu.raiseContext = { entity: openedWith };
+
+        const { store } = renderRoomList();
+
+        setRoom1Participants(store, { 'room1@breakout.example.com/p1': { displayName: 'P1' } });
+
+        expect(rendered.menuEntity).toBe(openedWith);
+    });
+
+    it('shows no room in the menu once its room is gone', () => {
+        contextMenu.raiseContext = { entity: { id: 'vanished' } };
+
+        renderRoomList();
+
+        expect(rendered.menuRoom).toBeUndefined();
+    });
+
+    it('passes the object the menu was opened with to toggleMenu, not a newer copy of its room', () => {
+        const openedWith = { ...INITIAL_STATE['features/breakout-rooms'].rooms.room1 };
+
+        contextMenu.raiseContext = { entity: openedWith };
+
+        const { store } = renderRoomList();
+        const { rooms } = store.getState()['features/breakout-rooms'];
+
+        const toggled = contextMenu.toggleMenu.mock.calls.map(([ room ]) => room);
+
+        // The same objects, not only equal ones, because the hook compares them by reference.
+        expect(toggled).toContain(openedWith);
+        expect(toggled).toContain(rooms.room2);
+        expect(toggled).not.toContain(rooms.room1);
     });
 });
