@@ -265,14 +265,17 @@ export function setChatSearchMatchIndex(index: number) {
  * Initiates the sending of a private message to the supplied participant.
  *
  * @param {IParticipant} participant - The participant to set the recipient to.
+ * @param {boolean} recipientLeft - Whether the recipient is cleared because they left the meeting.
  * @returns {{
  *     participant: IParticipant,
+ *     recipientLeft: ?boolean,
  *     type: SET_PRIVATE_MESSAGE_RECIPIENT
  * }}
  */
-export function setPrivateMessageRecipient(participant?: Object) {
+export function setPrivateMessageRecipient(participant?: Object, recipientLeft?: boolean) {
     return {
         participant,
+        recipientLeft,
         type: SET_PRIVATE_MESSAGE_RECIPIENT
     };
 }

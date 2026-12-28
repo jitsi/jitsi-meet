@@ -268,7 +268,8 @@ vi.mock('./actions', async () => {
 });
 
 vi.mock('./components', () => ({
-    ChatPrivacyDialog: 'ChatPrivacyDialog'
+    ChatPrivacyDialog: 'ChatPrivacyDialog',
+    ChatRecipientLeftDialog: 'ChatRecipientLeftDialog'
 }));
 
 vi.mock('./logger', () => ({
@@ -871,6 +872,7 @@ describe('chat/middleware', () => {
 
             expect(passedToNext).toContainEqual({
                 participant: undefined,
+                recipientLeft: true,
                 type: SET_PRIVATE_MESSAGE_RECIPIENT
             });
             expect(passedToNext.some(a => a.type === NOTIFY_PRIVATE_RECIPIENTS_CHANGED)).toBe(true);
@@ -1000,6 +1002,63 @@ describe('chat/middleware', () => {
                 undefined,
                 expect.any(String)
             );
+        });
+
+        describe('once the recipient of the private messages has left', () => {
+            const createStoreFor = (chat: Partial<IReduxState['features/chat']>) => {
+                const { conference } = createMockConference();
+
+                return {
+                    conference,
+                    ...createTestStore({
+                        'features/base/conference': { conference } as unknown as IReduxState['features/base/conference'],
+                        'features/chat': {
+                            messages: [],
+                            privateMessageRecipientLeft: true,
+                            ...chat
+                        } as unknown as IReduxState['features/chat']
+                    })
+                };
+            };
+
+            it('asks before the message goes to the group', () => {
+                const { conference, passedToNext, store } = createStoreFor({});
+
+                store.dispatch({ ignorePrivacy: false, message: 'For Bob only', type: SEND_MESSAGE });
+
+                expect(mocks.openDialog).toHaveBeenCalledTimes(1);
+                expect(mocks.openDialog).toHaveBeenCalledWith(
+                    'ChatRecipientLeftDialog', 'ChatRecipientLeftDialog', { message: 'For Bob only' });
+                expect(conference.sendTextMessage).not.toHaveBeenCalled();
+                expect(notifySendingChatMessage).not.toHaveBeenCalled();
+
+                // The next message is not asked about.
+                expect(passedToNext).toContainEqual({
+                    participant: undefined,
+                    type: SET_PRIVATE_MESSAGE_RECIPIENT
+                });
+            });
+
+            it('sends the message to the group after the user confirmed it', () => {
+                const { conference, store } = createStoreFor({});
+
+                store.dispatch({ ignorePrivacy: true, message: 'For everyone', type: SEND_MESSAGE });
+
+                expect(mocks.openDialog).not.toHaveBeenCalled();
+                expect(conference.sendTextMessage).toHaveBeenCalledWith(
+                    'For everyone', undefined, undefined, expect.any(String));
+            });
+
+            it('does not ask when the message goes to another recipient', () => {
+                const { conference, store } = createStoreFor({
+                    privateMessageRecipient: { id: 'p-3', name: 'Carol' } as IParticipant
+                });
+
+                store.dispatch({ ignorePrivacy: false, message: 'For Carol', type: SEND_MESSAGE });
+
+                expect(mocks.openDialog).not.toHaveBeenCalled();
+                expect(conference.sendPrivateTextMessage).toHaveBeenCalledTimes(1);
+            });
         });
 
         it('sends lobby and private messages and persists local private entries', () => {
