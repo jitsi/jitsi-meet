@@ -24,6 +24,8 @@
 -- Presence/message filtering:
 --   Stanzas from the lobby component are filtered so lobby participants can only
 --   see and message moderators, not each other.
+--   The only JSON message a lobby participant can send to a moderator is a chat
+--   message (LOBBY_CHAT_MESSAGE). Only moderators start or end a lobby chat.
 --
 -- Notifications:
 --   Broadcasts JSON groupchat messages (type "lobby-notify") to the main room
@@ -81,6 +83,8 @@ local MUC_NS = 'http://jabber.org/protocol/muc';
 local MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
 local DISCO_INFO_NS = 'http://jabber.org/protocol/disco#info';
 local DISPLAY_NAME_REQUIRED_FEATURE = 'http://jitsi.org/protocol/lobbyrooms#displayname_required';
+local JITMEET_NS = 'http://jitsi.org/jitmeet';
+local LOBBY_CHAT_MESSAGE_TYPE = 'LOBBY_CHAT_MESSAGE';
 local LOBBY_IDENTITY_TYPE = 'lobbyrooms';
 local NOTIFY_JSON_MESSAGE_TYPE = 'lobby-notify';
 local NOTIFY_LOBBY_ENABLED = 'LOBBY-ENABLED';
@@ -135,7 +139,7 @@ function broadcast_json_msg(room, from, json_msg)
 
         room:broadcast_message(
             st.message({ type = 'groupchat', from = occupant.nick })
-              :tag('json-message', {xmlns='http://jitsi.org/jitmeet'})
+              :tag('json-message', { xmlns = JITMEET_NS })
               :text(json_msg_str):up());
     end
 end
@@ -169,6 +173,54 @@ function notify_lobby_access(room_jid, actor, jid, display_name, granted)
     end
 
     broadcast_json_msg(room, actor, notify_json);
+end
+
+-- Checks a message from a lobby participant to a moderator. The only JSON message allowed is a chat message, the
+-- rest of the lobby messages are for moderators to send. A message without JSON, such as a retraction, is not changed.
+-- @param stanza - The message
+-- @return the message to deliver, or nil to drop it
+local function filter_lobby_participant_message(stanza)
+    local json_message;
+
+    for _, tag in ipairs(stanza.tags) do
+        if tag.name == 'json-message' then
+            if json_message then
+                module:log('warn', 'Dropping a message with several json-message elements from %s', stanza.attr.from);
+                return nil;
+            end
+            json_message = tag;
+        end
+    end
+
+    if not json_message then
+        return stanza;
+    end
+
+    local data = json.decode(json_message:get_text() or '');
+
+    if type(data) ~= 'table' or data.type ~= LOBBY_CHAT_MESSAGE_TYPE or type(data.message) ~= 'string' then
+        module:log('warn', 'Dropping a message that is not a lobby chat message from %s', stanza.attr.from);
+        return nil;
+    end
+
+    -- Send only the fields that are checked here. The client decodes HTML entities before it parses the JSON, so
+    -- escape '&' to have the client read the same message that is checked here.
+    local payload = json.encode({
+        type = LOBBY_CHAT_MESSAGE_TYPE,
+        message = data.message,
+        messageId = type(data.messageId) == 'string' and data.messageId or nil
+    }):gsub('&', '\\u0026');
+
+    -- The stanza can be shared with the other recipients, so change a copy.
+    local result = st.clone(stanza);
+
+    result:maptags(function(tag)
+        if tag.name ~= 'json-message' then
+            return tag;
+        end
+    end);
+
+    return result:tag('json-message', { xmlns = JITMEET_NS }):text(payload):up();
 end
 
 function filter_stanza(stanza)
@@ -251,9 +303,14 @@ function filter_stanza(stanza)
 
             local is_from_moderator = lobby_room:get_affiliation(from_real_jid) == 'owner';
 
-            if is_to_moderator or is_from_moderator then
+            if is_from_moderator then
                 return stanza;
             end
+
+            if is_to_moderator then
+                return filter_lobby_participant_message(stanza);
+            end
+
             return nil;
         end
 
