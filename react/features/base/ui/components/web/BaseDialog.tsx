@@ -200,7 +200,10 @@ const BaseDialog = ({
         if (e.key === 'Escape' && !disableEscape) {
             onClose?.();
         }
-        if (e.key === 'Enter' && !disableEnter) {
+
+        // The key which opened the dialog may still be held down. Its repeated events must not submit the dialog before
+        // the user has seen it.
+        if (e.key === 'Enter' && !e.repeat && !disableEnter) {
             submit?.();
         }
     }, [ disableEnter, disableEscape, onClose, submit ]);
