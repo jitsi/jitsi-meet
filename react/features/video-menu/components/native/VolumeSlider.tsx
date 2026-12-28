@@ -20,6 +20,7 @@ import BaseTheme from '../../../base/ui/components/BaseTheme.native';
 import { getOwnValue } from '../../../base/util/helpers';
 import { setVolume } from '../../../participants-pane/actions.native';
 import { NATIVE_VOLUME_SLIDER_SCALE } from '../../constants';
+import { sliderPositionToVolume, volumeToSliderPosition } from '../../functions.native';
 
 import styles from './styles';
 
@@ -86,7 +87,9 @@ class VolumeSlider extends PureComponent<IProps, IState> {
         super(props);
 
         this.state = {
-            volumeLevel: props._volume || Math.ceil(NATIVE_VOLUME_SLIDER_SCALE / 2)
+            volumeLevel: props._volume === undefined
+                ? Math.ceil(NATIVE_VOLUME_SLIDER_SCALE / 2)
+                : volumeToSliderPosition(props._volume)
         };
 
         this._originalVolumeChange = this._onVolumeChange;
@@ -140,13 +143,7 @@ class VolumeSlider extends PureComponent<IProps, IState> {
         const { _track, dispatch, participantID } = this.props;
         const audioTrack = _track?.jitsiTrack.track;
 
-        let newVolumeLevel;
-
-        if (volumeLevel <= 10) {
-            newVolumeLevel = volumeLevel / 10;
-        } else {
-            newVolumeLevel = volumeLevel - 9;
-        }
+        const newVolumeLevel = sliderPositionToVolume(volumeLevel);
 
         audioTrack?._setVolume(newVolumeLevel);
 
