@@ -17,6 +17,7 @@ import {
     formatTimestamp,
     getFileExtension,
     getFileIcon,
+    isFileDrag,
     isFileSharingEnabled,
     isFileUploadingEnabled,
     processFiles
@@ -373,6 +374,41 @@ describe('File Sharing Functions Unit Tests', () => {
             });
 
             expect(isFileUploadingEnabled(state)).toBe(false);
+        });
+    });
+    describe('isFileDrag', () => {
+        const dragOf = (types: string[]) => {
+            return { types };
+        };
+
+        it('is true for a drag of files', () => {
+            expect(isFileDrag(dragOf([ 'Files' ]))).toBe(true);
+        });
+
+        it('is true for a drag of files that carries text too, like an image dragged from a page', () => {
+            expect(isFileDrag(dragOf([ 'text/html', 'Files' ]))).toBe(true);
+        });
+
+        it('is false for a drag of plain text', () => {
+            expect(isFileDrag(dragOf([ 'text/plain' ]))).toBe(false);
+        });
+
+        it('is false for a drag of a link', () => {
+            expect(isFileDrag(dragOf([ 'text/uri-list', 'text/plain' ]))).toBe(false);
+        });
+
+        it('is false when the event has no data', () => {
+            expect(isFileDrag(undefined)).toBe(false);
+            expect(isFileDrag(null)).toBe(false);
+        });
+
+        it('reads types given as a list rather than an array', () => {
+            const types = {
+                0: 'Files',
+                length: 1
+            };
+
+            expect(isFileDrag({ types })).toBe(true);
         });
     });
 });

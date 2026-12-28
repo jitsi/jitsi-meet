@@ -12,6 +12,7 @@ import Button from '../../../base/ui/components/web/Button';
 import { BUTTON_TYPES } from '../../../base/ui/constants.web';
 import { downloadFile, removeFile } from '../../actions';
 import {
+    isFileDrag,
     isFileUploadingEnabled,
     processFiles
 } from '../../functions.any';
@@ -120,18 +121,30 @@ const FileSharing = () => {
     const isUploadEnabled = useSelector(isFileUploadingEnabled);
 
     const handleDragEnter = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
         setIsDragging(true);
     }, []);
 
     const handleDragLeave = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
         setIsDragging(false);
     }, []);
 
     const handleDragOver = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
     }, []);
@@ -145,6 +158,10 @@ const FileSharing = () => {
     }, [ processFiles ]);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
+        if (!isFileDrag(e.dataTransfer)) {
+            return;
+        }
+
         e.preventDefault();
         e.stopPropagation();
         setIsDragging(false);
