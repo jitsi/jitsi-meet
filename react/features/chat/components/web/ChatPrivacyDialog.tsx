@@ -16,9 +16,13 @@ class ChatPrivacyDialog extends AbstractChatPrivacyDialog {
      * @returns {ReactElement}
      */
     override render() {
+        // Closing the dialog counts as cancel, which sends the message to the group.
         return (
             <Dialog
                 cancel = {{ translationKey: 'dialog.sendPrivateMessageCancel' }}
+                disableBackdropClose = { true }
+                disableEscape = { true }
+                hideCloseButton = { true }
                 ok = {{ translationKey: 'dialog.sendPrivateMessageOk' }}
                 onCancel = { this._onSendGroupMessage }
                 onSubmit = { this._onSendPrivateMessage }
