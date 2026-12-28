@@ -76,7 +76,7 @@ const CountryPicker = (props: IProps) => {
 
     const onChange = ({ target: { value: newValue } }: React.ChangeEvent<HTMLInputElement>) => {
         if (PREFIX_REG.test(newValue)) {
-            const textWithDialCode = newValue.replace(PREFIX_REG, '');
+            const textWithDialCode = newValue.replace(PREFIX_REG, '').trimStart();
 
             if (textWithDialCode.length >= 4) {
                 const country = getCountryFromDialCodeText(textWithDialCode);
