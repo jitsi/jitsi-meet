@@ -21,8 +21,7 @@ vi.mock('../../../base/participants/functions', () => {
         getParticipantByIdOrUndefined: () => ({ id: 'remote' }),
         getParticipantDisplayName: () => 'Remote',
         hasRaisedHand: () => false,
-        isParticipantModerator: () => false,
-        isVoiceAgentParticipant: () => false
+        isParticipantModerator: () => false
     };
 });
 vi.mock('../../../base/tracks/functions.web', () => {
@@ -31,11 +30,6 @@ vi.mock('../../../base/tracks/functions.web', () => {
         getTrackByMediaTypeAndParticipant: (tracks: object[]) => tracks[0],
         isParticipantAudioMuted: () => false,
         isParticipantVideoMuted: () => false
-    };
-});
-vi.mock('../../../video-menu/functions.web', () => {
-    return {
-        hasVoiceAgentMenuItems: () => false
     };
 });
 vi.mock('../../functions', () => {

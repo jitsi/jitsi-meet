@@ -9,6 +9,7 @@ import LobbyParticipantList from './LobbyParticipantList';
 import MeetingParticipantList from './MeetingParticipantList';
 import ParticipantsPaneFooter from './ParticipantsPaneFooter';
 import VisitorsList from './VisitorsList';
+import VoiceAgentList from './VoiceAgentList';
 import styles from './styles';
 
 
@@ -18,6 +19,7 @@ const ParticipantsPane = () => {
         = useCallback((e: undefined, i: number) => i.toString(), []);
     const renderListHeaderComponent = () => (
         <>
+            <VoiceAgentList />
             <VisitorsList />
             <LobbyParticipantList />
             <MeetingParticipantList />

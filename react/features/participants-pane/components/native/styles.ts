@@ -259,5 +259,10 @@ export default {
         ...BaseTheme.typography.heading6,
         color: BaseTheme.palette.warning02,
         marginLeft: BaseTheme.spacing[2]
+    },
+
+    voiceAgentStatus: {
+        color: BaseTheme.palette.text02,
+        paddingLeft: BaseTheme.spacing[3]
     }
 };

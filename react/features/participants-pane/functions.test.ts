@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 
-import { participantMatchesSearch } from './functions';
+import { IReduxState } from '../app/types';
+
+import { getSortedParticipantIds, participantMatchesSearch } from './functions';
 
 vi.hoisted(() => {
     vi.stubGlobal('config', {});
@@ -74,6 +76,50 @@ vi.mock('../base/lib-jitsi-meet', () => {
         JitsiTrackStreamingStatus: {},
         browser: {}
     };
+});
+
+describe('getSortedParticipantIds', () => {
+    /**
+     * Creates the state of a meeting with two other people and an agent.
+     *
+     * @param {string} [dominantSpeaker] - The id of the dominant speaker.
+     * @returns {IReduxState}
+     */
+    function createState(dominantSpeaker?: string) {
+        const agent = {
+            fakeParticipant: 'Agent',
+            id: 'agent-1'
+        };
+
+        return {
+            'features/base/participants': {
+                dominantSpeaker,
+                fakeParticipants: new Map([ [ 'agent-1', agent ] ]),
+                local: { id: 'local' },
+                raisedHandsQueue: [],
+                remote: new Map<string, object>([
+                    [ 'agent-1', agent ],
+                    [ 'alice', { id: 'alice' } ],
+                    [ 'bob', { id: 'bob' } ]
+                ])
+            },
+            'features/filmstrip': {
+                remoteParticipants: [ 'agent-1', 'alice', 'bob' ]
+            }
+        } as unknown as IReduxState;
+    }
+
+    it('leaves voice agents out', () => {
+        expect(getSortedParticipantIds(createState())).toEqual([ 'local', 'alice', 'bob' ]);
+    });
+
+    it('leaves a voice agent out while it is the dominant speaker', () => {
+        expect(getSortedParticipantIds(createState('agent-1'))).toEqual([ 'local', 'alice', 'bob' ]);
+    });
+
+    it('still puts a person who is the dominant speaker first', () => {
+        expect(getSortedParticipantIds(createState('bob'))).toEqual([ 'bob', 'local', 'alice' ]);
+    });
 });
 
 describe('participantMatchesSearch', () => {

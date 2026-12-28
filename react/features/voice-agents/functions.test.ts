@@ -7,6 +7,8 @@ import {
     getConsentedAgentSourceNames,
     getNextVoiceAgentConsentRequest,
     getVoiceAgentAwaitingConsent,
+    getVoiceAgentList,
+    getVoiceAgentStatus,
     isSafeAgentId,
     isVoiceAgentBlockedByE2EE,
     isVoiceAgentConsentRequired,
@@ -50,6 +52,7 @@ vi.mock('../visitors/functions', () => ({
 }));
 
 interface IAgent {
+    displayName?: string;
     sourceName?: string;
     state?: VoiceAgentState;
 }
@@ -347,6 +350,70 @@ describe('Voice Agents Functions Unit Tests', () => {
             });
 
             expect(getConsentedAgentSourceNames(state)).toEqual([ 'agent-1-a0' ]);
+        });
+    });
+
+    describe('getVoiceAgentList', () => {
+        it('should sort by name, whatever the order in the metadata', () => {
+            expect(getVoiceAgentList({
+                'agent-1': { displayName: 'Notes' },
+                'agent-2': { displayName: 'Gretchen' }
+            })).toEqual([
+                { id: 'agent-2', name: 'Gretchen' },
+                { id: 'agent-1', name: 'Notes' }
+            ]);
+        });
+
+        it('should keep the order of agents with the same name', () => {
+            const ids = (agents: Record<string, { displayName: string; }>) =>
+                getVoiceAgentList(agents).map(({ id }) => id);
+            const first = { displayName: 'Assistant' };
+            const second = { displayName: 'Assistant' };
+
+            expect(ids({
+                'agent-1': first,
+                'agent-2': second
+            })).toEqual([ 'agent-1', 'agent-2' ]);
+            expect(ids({
+                'agent-2': second,
+                'agent-1': first // eslint-disable-line sort-keys
+            })).toEqual([ 'agent-1', 'agent-2' ]);
+        });
+
+        it('should fall back to the id of an agent without a name', () => {
+            expect(getVoiceAgentList({ 'agent-1': {} })).toEqual([ { id: 'agent-1', name: 'agent-1' } ]);
+        });
+    });
+
+    describe('getVoiceAgentStatus', () => {
+        const allowed = {
+            agents: { 'agent-1': {} },
+            consent: { 'agent-1': true }
+        };
+
+        it('should follow whether an allowed agent speaks', () => {
+            expect(getVoiceAgentStatus(makeState(allowed), 'agent-1')).toBe('idle');
+            expect(getVoiceAgentStatus(makeState(allowed), 'agent-1', true)).toBe('speaking');
+        });
+
+        it('should be not allowed when the agent was declined or not decided about', () => {
+            const declined = makeState({
+                ...allowed,
+                consent: { 'agent-1': false }
+            });
+            const undecided = makeState({
+                ...allowed,
+                consent: {}
+            });
+
+            expect(getVoiceAgentStatus(declined, 'agent-1')).toBe('notAllowed');
+            expect(getVoiceAgentStatus(undecided, 'agent-1')).toBe('notAllowed');
+        });
+
+        it('should be unavailable under E2EE, also for an allowed agent', () => {
+            isE2EEOnInMeetingMock.mockReturnValue(true);
+
+            expect(getVoiceAgentStatus(makeState(allowed), 'agent-1', true)).toBe('unavailable');
         });
     });
 

@@ -34,6 +34,11 @@ export interface IVoiceAgentConsentMute {
 }
 
 /**
+ * What an agent is doing, or what keeps it from being heard, as the local participant sees it.
+ */
+export type VoiceAgentStatus = 'idle' | 'notAllowed' | 'speaking' | 'unavailable';
+
+/**
  * The known voice agents, keyed by agent id.
  */
 export interface IVoiceAgents {

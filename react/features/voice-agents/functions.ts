@@ -4,7 +4,7 @@ import { isAnyDialogOpen } from '../base/dialog/functions';
 import { isE2EEOnInMeeting } from '../e2ee/functions';
 import { iAmVisitor } from '../visitors/functions';
 
-import { IVoiceAgent, IVoiceAgents } from './types';
+import { IVoiceAgent, IVoiceAgents, VoiceAgentStatus } from './types';
 
 /**
  * Keys that must never be used as object keys, since assigning them can pollute the prototype chain.
@@ -119,6 +119,43 @@ export function getAllowedAgentIds(state: IReduxState): string[] {
     const { agents, consent } = state['features/voice-agents'];
 
     return Object.keys(agents).filter(agentId => consent[agentId] === true);
+}
+
+/**
+ * The agents to list, sorted by name and then by id so that they keep their place: the order in the room metadata can
+ * change.
+ *
+ * @param {IVoiceAgents} agents - The known agents.
+ * @returns {Array<Object>}
+ */
+export function getVoiceAgentList(agents: IVoiceAgents): Array<{ id: string; name: string; }> {
+    return Object.entries(agents)
+        .map(([ id, { displayName } ]) => {
+            return {
+                id,
+                name: displayName ?? id
+            };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+/**
+ * The status to show for an agent.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {string} agentId - The agent id.
+ * @param {boolean} [isSpeaking] - Whether the agent is speaking. The caller knows: audio levels are not in redux.
+ * @returns {VoiceAgentStatus}
+ */
+export function getVoiceAgentStatus(state: IReduxState, agentId: string, isSpeaking = false): VoiceAgentStatus {
+    if (isVoiceAgentBlockedByE2EE(state)) {
+        return 'unavailable';
+    }
+    if (!getAllowedAgentIds(state).includes(agentId)) {
+        return 'notAllowed';
+    }
+
+    return isSpeaking ? 'speaking' : 'idle';
 }
 
 /**
