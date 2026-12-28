@@ -144,8 +144,8 @@ describe('Lobby Reducer Unit Tests', () => {
             });
 
             expect(state.knockingParticipants).toEqual([
-                { id: 'k2', name: 'Bob' },
-                { id: 'k1', name: 'Alice Updated', email: 'a@example.com' }
+                { id: 'k1', name: 'Alice Updated', email: 'a@example.com' },
+                { id: 'k2', name: 'Bob' }
             ]);
 
             state = reducer(state, {
@@ -156,6 +156,38 @@ describe('Lobby Reducer Unit Tests', () => {
             expect(state.knockingParticipants).toEqual([
                 { id: 'k1', name: 'Alice Updated', email: 'a@example.com' }
             ]);
+        });
+
+        it('keeps the order when the email and the avatar of a waiting participant arrive', () => {
+            const send = (state: ILobbyState | undefined, participant: object) => reducer(state, {
+                type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED,
+                participant
+            });
+
+            let state = send(undefined, { id: 'k1', name: 'Alice' });
+
+            state = send(state, { id: 'k2', name: 'Bob' });
+            state = send(state, { id: 'k3', name: 'Carol' });
+            state = send(state, { id: 'k2', email: 'b@example.com' });
+            state = send(state, { id: 'k1', isUsingCORS: false, loadableAvatarUrl: 'https://example.com/a.png' });
+
+            expect(state.knockingParticipants).toEqual([
+                { id: 'k1', name: 'Alice', isUsingCORS: false, loadableAvatarUrl: 'https://example.com/a.png' },
+                { id: 'k2', name: 'Bob', email: 'b@example.com' },
+                { id: 'k3', name: 'Carol' }
+            ]);
+        });
+
+        it('puts a participant that left and knocks again at the end', () => {
+            let state = [ 'k1', 'k2' ].reduce<ILobbyState | undefined>((s, id) => reducer(s, {
+                type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED,
+                participant: { id }
+            }), undefined);
+
+            state = reducer(state, { type: KNOCKING_PARTICIPANT_LEFT, id: 'k1' });
+            state = reducer(state, { type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED, participant: { id: 'k1' } });
+
+            expect(state.knockingParticipants).toEqual([ { id: 'k2' }, { id: 'k1' } ]);
         });
 
         it('sets and clears chattingWithModerator on knocking participants', () => {
