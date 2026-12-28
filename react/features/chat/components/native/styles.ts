@@ -424,6 +424,24 @@ export default {
         flex: 1
     },
 
+    newMessagesButton: {
+        alignItems: 'center',
+        alignSelf: 'center',
+        backgroundColor: BaseTheme.palette.action02,
+        borderRadius: BaseTheme.shape.borderRadius,
+        bottom: BaseTheme.spacing[2],
+        flexDirection: 'row',
+        paddingHorizontal: BaseTheme.spacing[3],
+        paddingVertical: BaseTheme.spacing[2],
+        position: 'absolute'
+    },
+
+    newMessagesButtonText: {
+        ...BaseTheme.typography.bodyShortRegular,
+        color: BaseTheme.palette.text04,
+        marginLeft: BaseTheme.spacing[1]
+    },
+
     // Floats over the bottom of the message list, above the input bar.
     copiedHint: {
         alignSelf: 'center',
