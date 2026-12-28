@@ -682,40 +682,45 @@ end
 -- the external call failed after the last retry
 function http_get_with_retry(url, retry, auth_token)
     local content, code, cache_for;
-    local timeout_occurred;
+    local current_attempt = 0;
+    local finished = false;
     local wait, done = async.waiter();
     local request_headers = http_headers or {}
     if auth_token ~= nil then
         request_headers['Authorization'] = 'Bearer ' .. auth_token
     end
 
-    local function cb(content_, code_, response_, request_)
-        if timeout_occurred == nil then
-            code = code_;
-            if code == 200 or code == 204 then
-                -- module:log("debug", "External call was successful, content %s", content_);
-                content = content_;
-
-                -- if there is cache-control header, let's return the max-age value
-                if response_ and response_.headers and response_.headers['cache-control'] then
-                    local vals = {};
-                    for k, v in response_.headers['cache-control']:gmatch('(%w+)=(%w+)') do
-                      vals[k] = v;
-                    end
-                    -- max-age=123 will be parsed by the regex ^ to age=123
-                    cache_for = vals.age;
-                end
-            else
-                module:log("warn", "Error on GET request: Code %s, Content %s",
-                    code_, content_);
-            end
-            done();
-        else
-            module:log("warn", "External call reply delivered after timeout from: %s", url);
-        end
-    end
-
     local function call_http()
+        current_attempt = current_attempt + 1;
+        local attempt = current_attempt;
+
+        local function cb(content_, code_, response_, request_)
+            if not finished and attempt == current_attempt then
+                finished = true;
+                code = code_;
+                if code == 200 or code == 204 then
+                    -- module:log("debug", "External call was successful, content %s", content_);
+                    content = content_;
+
+                    -- if there is cache-control header, let's return the max-age value
+                    if response_ and response_.headers and response_.headers['cache-control'] then
+                        local vals = {};
+                        for k, v in response_.headers['cache-control']:gmatch('(%w+)=(%w+)') do
+                          vals[k] = v;
+                        end
+                        -- max-age=123 will be parsed by the regex ^ to age=123
+                        cache_for = vals.age;
+                    end
+                else
+                    module:log("warn", "Error on GET request: Code %s, Content %s",
+                        code_, content_);
+                end
+                done();
+            else
+                module:log("warn", "External call reply delivered after timeout from: %s", url);
+            end
+        end
+
         return http.request(url, {
             headers = request_headers,
             method = "GET"
@@ -727,8 +732,7 @@ function http_get_with_retry(url, retry, auth_token)
     local function cancel()
         -- TODO: This check is racey. Not likely to be a problem, but we should
         --       still stick a mutex on content / code at some point.
-        if code == nil then
-            timeout_occurred = true;
+        if not finished then
             module:log("warn", "Timeout %s seconds making the external call to: %s", http_timeout, url);
             -- no longer present in prosody 0.11, so check before calling
             if http.destroy_request ~= nil then
@@ -736,9 +740,11 @@ function http_get_with_retry(url, retry, auth_token)
             end
             if retry == nil then
                 module:log("debug", "External call failed and retry policy is not set");
+                finished = true;
                 done();
             elseif retry ~= nil and retry < 1 then
                 module:log("debug", "External call failed after retry")
+                finished = true;
                 done();
             else
                 module:log("debug", "External call failed, retry nr %s", retry)
