@@ -553,11 +553,15 @@ class Filmstrip extends PureComponent <IProps, IState> {
      * @inheritdoc
      */
     override componentDidMount() {
-        this.props.dispatch(registerShortcut({
-            character: 'F',
-            helpDescription: 'keyboardShortcuts.toggleFilmstrip',
-            handler: this._onShortcutToggleFilmstrip
-        }));
+        // The stage and screen share filmstrips come and go while the main one is displayed, so only the main one owns the
+        // shortcut. Otherwise the shortcut would be gone once any of the others is unmounted.
+        if (this.props.filmstripType === FILMSTRIP_TYPE.MAIN) {
+            this.props.dispatch(registerShortcut({
+                character: 'F',
+                helpDescription: 'keyboardShortcuts.toggleFilmstrip',
+                handler: this._onShortcutToggleFilmstrip
+            }));
+        }
 
         document.addEventListener('pointerup', this._onDragPointerUp);
 
@@ -571,7 +575,9 @@ class Filmstrip extends PureComponent <IProps, IState> {
      * @inheritdoc
      */
     override componentWillUnmount() {
-        this.props.dispatch(unregisterShortcut('F'));
+        if (this.props.filmstripType === FILMSTRIP_TYPE.MAIN) {
+            this.props.dispatch(unregisterShortcut('F'));
+        }
 
         document.removeEventListener('pointerup', this._onDragPointerUp);
 
