@@ -29,7 +29,7 @@ function getPersistedCtrlAltReactionShortcutsPreference() {
 }
 
 /**
- * Dispatches a Ctrl+Alt+T key event and returns the reactions it adds to the buffer.
+ * Presses and releases Ctrl+Alt+T and returns the reactions it adds to the buffer.
  */
 function sendCtrlAltT() {
     return ctx.p1.execute(() => {
@@ -40,12 +40,12 @@ function sendCtrlAltT() {
         const buffer = APP.store.getState()['features/reactions'].buffer;
         const originalLength = buffer.length;
 
-        window.dispatchEvent(new KeyboardEvent('keyup', {
+        [ 'keydown', 'keyup' ].forEach(type => window.dispatchEvent(new KeyboardEvent(type, {
             altKey: true,
             code: 'KeyT',
             ctrlKey: true,
             key: 't'
-        }));
+        })));
 
         return APP.store.getState()['features/reactions'].buffer.slice(originalLength);
     });
