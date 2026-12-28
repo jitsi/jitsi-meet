@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { WithTranslation } from 'react-i18next';
 import { ColorValue, GestureResponderEvent, Text, TouchableHighlight, ViewStyle } from 'react-native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 import { createReactionMenuEvent } from '../../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../../analytics/functions';
@@ -9,6 +9,7 @@ import { translate } from '../../../base/i18n/functions';
 import { StyleType } from '../../../base/styles/functions.native';
 import { addReactionToBuffer } from '../../actions.any';
 import { REACTIONS } from '../../constants';
+import { getReactions, isKnownReaction } from '../../functions.any';
 
 interface IReactionStyles {
 
@@ -96,7 +97,15 @@ function ReactionButton({
         }
     }, [ reaction ]);
 
-    const label = accessibilityLabel ?? (reaction ? t(`toolbar.accessibilityLabel.${reaction}`) : undefined);
+    const reactions = useSelector(getReactions);
+    const config = reaction ? reactions[reaction] : undefined;
+
+    // Custom reactions carry their own label, built-in ones are translated.
+    const label = accessibilityLabel ?? (reaction && config
+        ? config.label ?? (isKnownReaction(REACTIONS, reaction)
+            ? t(`toolbar.accessibilityLabel.${reaction}`)
+            : config.emoji)
+        : undefined);
 
     return (
         <TouchableHighlight
@@ -105,7 +114,7 @@ function ReactionButton({
             onPress = { onClick || _onClick }
             style = { [ styles.style, children && styles?.gifButton ] as ViewStyle[] }
             underlayColor = { styles.underlayColor }>
-            {children ?? <Text style = { styles.emoji }>{REACTIONS[reaction ?? ''].emoji}</Text>}
+            {children ?? <Text style = { styles.emoji }>{config?.emoji}</Text>}
         </TouchableHighlight>
     );
 }

@@ -16,10 +16,12 @@ import { addReactionToBuffer } from '../../actions.any';
 import { toggleReactionsMenuVisibility } from '../../actions.web';
 import {
     GIFS_MENU_HEIGHT_IN_OVERFLOW_MENU,
-    RAISE_HAND_ROW_HEIGHT, REACTIONS,
+    IReactions,
+    RAISE_HAND_ROW_HEIGHT,
     REACTIONS_MENU_HEIGHT_DRAWER,
     REACTIONS_MENU_HEIGHT_IN_OVERFLOW_MENU
 } from '../../constants';
+import { getReactions, getReactionsMenu } from '../../functions.any';
 import { IReactionsMenuParent } from '../../types';
 
 import ReactionButton from './ReactionButton';
@@ -50,6 +52,16 @@ interface IProps {
      * Whether or not the local participant's hand is raised.
      */
     _raisedHand: boolean;
+
+    /**
+     * Every reaction that can be displayed, by key.
+     */
+    _reactions: IReactions;
+
+    /**
+     * The keys of the reactions offered in the menu, in order.
+     */
+    _reactionsMenu: string[];
 
     /**
      * The Redux Dispatch function.
@@ -123,7 +135,7 @@ const useStyles = makeStyles<IProps>()((theme, props: IProps) => {
     };
 });
 
-const _getReactionButtons = (dispatch: IStore['dispatch'], t: Function) => {
+const _getReactionButtons = (dispatch: IStore['dispatch'], t: Function, reactions: IReactions, menu: string[]) => {
     let modifierKey = 'Alt';
 
     if (window.navigator?.platform) {
@@ -132,7 +144,9 @@ const _getReactionButtons = (dispatch: IStore['dispatch'], t: Function) => {
         }
     }
 
-    return Object.keys(REACTIONS).map(key => {
+    return menu.map(key => {
+        const { emoji, label, shortcutChar } = reactions[key];
+
         /**
          * Sends reaction message.
          *
@@ -143,14 +157,17 @@ const _getReactionButtons = (dispatch: IStore['dispatch'], t: Function) => {
             sendAnalytics(createReactionMenuEvent(key));
         }
 
+        // Custom reactions carry their own label and have no shortcut.
+        const name = label ?? (shortcutChar ? t(`toolbar.${key}`) : emoji);
+
         return (<ReactionButton
-            accessibilityLabel = { t(`toolbar.accessibilityLabel.${key}`) }
-            icon = { REACTIONS[key].emoji }
+            accessibilityLabel = { shortcutChar ? t(`toolbar.accessibilityLabel.${key}`) : name }
+            icon = { emoji }
             key = { key }
             // eslint-disable-next-line react/jsx-no-bind
             onClick = { doSendReaction }
             toggled = { false }
-            tooltip = { `${t(`toolbar.${key}`)} (${modifierKey} + ${REACTIONS[key].shortcutChar})` } />);
+            tooltip = { shortcutChar ? `${name} (${modifierKey} + ${shortcutChar})` : name } />);
     });
 };
 
@@ -160,6 +177,8 @@ const ReactionsMenu = (props: IProps) => {
         _isGifEnabled,
         _isGifMenuVisible,
         _raisedHand,
+        _reactions,
+        _reactionsMenu,
         dispatch,
         parent,
         showRaisedHand = false
@@ -189,7 +208,7 @@ const ReactionsMenu = (props: IProps) => {
         dispatch(toggleReactionsMenuVisibility());
     }, [ _raisedHand ]);
 
-    const buttons = _getReactionButtons(dispatch, t);
+    const buttons = _getReactionButtons(dispatch, t, _reactions, _reactionsMenu);
 
     if (_isGifEnabled) {
         buttons.push(<GifsMenuButton parent = { parent } />);
@@ -239,7 +258,9 @@ function mapStateToProps(state: IReduxState) {
         _localParticipantID: localParticipant?.id,
         _isGifEnabled: isGifEnabled(state),
         _isGifMenuVisible: isGifsMenuOpen(state),
-        _raisedHand: hasRaisedHand(localParticipant)
+        _raisedHand: hasRaisedHand(localParticipant),
+        _reactions: getReactions(state),
+        _reactionsMenu: getReactionsMenu(state)
     };
 }
 

@@ -1,11 +1,16 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
 
-import { IStore } from '../../../app/types';
+import { IReduxState, IStore } from '../../../app/types';
 import { removeReaction } from '../../actions.any';
-import { REACTIONS } from '../../constants';
+import { getReactions, isKnownReaction } from '../../functions.any';
 
 interface IProps {
+
+    /**
+     * The emoji of the reaction, undefined for an unknown reaction.
+     */
+    _emoji?: string;
 
     /**
      * Index of the reaction in the queue.
@@ -72,10 +77,10 @@ class ReactionEmoji extends Component<IProps, IState> {
      * @inheritdoc
      */
     override render() {
-        const { reaction, uid } = this.props;
+        const { _emoji, uid } = this.props;
         const { index } = this.state;
 
-        if (!(reaction in REACTIONS)) {
+        if (!_emoji) {
             return null;
         }
 
@@ -83,11 +88,26 @@ class ReactionEmoji extends Component<IProps, IState> {
             <div
                 className = { `reaction-emoji reaction-${index}` }
                 id = { uid }>
-                { REACTIONS[reaction].emoji }
+                { _emoji }
             </div>
         );
     }
 }
+
+/**
+ * Maps the reaction to its emoji.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {Object} ownProps - The component's own props.
+ * @returns {Object}
+ */
+const mapStateToProps = (state: IReduxState, ownProps: { reaction: string; }) => {
+    const reactions = getReactions(state);
+
+    return {
+        _emoji: isKnownReaction(reactions, ownProps.reaction) ? reactions[ownProps.reaction].emoji : undefined
+    };
+};
 
 const mapDispatchToProps = (dispatch: IStore['dispatch']) => {
     return {
@@ -95,4 +115,4 @@ const mapDispatchToProps = (dispatch: IStore['dispatch']) => {
     };
 };
 
-export default connect(undefined, mapDispatchToProps)(ReactionEmoji);
+export default connect(mapStateToProps, mapDispatchToProps)(ReactionEmoji);

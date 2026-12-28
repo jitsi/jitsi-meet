@@ -13,6 +13,7 @@ import {
     isLocalParticipantModerator
 } from '../base/participants/functions';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
+import StateListenerRegistry from '../base/redux/StateListenerRegistry';
 import { SETTINGS_UPDATED } from '../base/settings/actionTypes';
 import { updateSettings } from '../base/settings/actions';
 import { playSound, registerSound, unregisterSound } from '../base/sounds/actions';
@@ -38,21 +39,67 @@ import {
 import {
     ENDPOINT_REACTION_NAME,
     IMuteCommandAttributes,
+    IReactions,
     MAX_REACTIONS_QUEUE_SIZE,
     MUTE_REACTIONS_COMMAND,
     RAISE_HAND_SOUND_ID,
-    REACTIONS,
     REACTION_SOUND,
     SOUNDS_THRESHOLDS
 } from './constants';
 import {
     getReactionMessageFromBuffer,
+    getReactions,
     getReactionsSoundsThresholds,
     getReactionsWithId,
     sendReactionsWebhook
 } from './functions.any';
 import logger from './logger';
 import { RAISE_HAND_SOUND_FILE } from './sounds';
+
+/**
+ * Returns the sounds of the reactions, one per threshold.
+ *
+ * @param {IReactions} reactions - The reactions.
+ * @returns {Map<string, string>} The sound file of every sound ID.
+ */
+function getReactionSounds(reactions: IReactions): Map<string, string> {
+    const sounds = new Map<string, string>();
+
+    Object.values(reactions).forEach(({ soundFiles, soundId }) => {
+        if (soundId && soundFiles) {
+            SOUNDS_THRESHOLDS.forEach((threshold, i) => sounds.set(`${soundId}${threshold}`, soundFiles[i]));
+        }
+    });
+
+    return sounds;
+}
+
+/**
+ * Updates the registered reaction sounds when the configured reactions change after the app mounted.
+ * The first selection is skipped: APP_WILL_MOUNT registers the sounds of the reactions of that time.
+ * Only the sounds that are gone, new or have another file are touched: registering a sound again
+ * drops its loaded audio element, which an unchanged file does not load again.
+ */
+StateListenerRegistry.register(
+    /* selector */ getReactions,
+    /* listener */ (reactions: IReactions, { dispatch }: IStore, prevReactions?: IReactions) => {
+        if (!prevReactions) {
+            return;
+        }
+
+        const prevSounds = getReactionSounds(prevReactions);
+        const sounds = getReactionSounds(reactions);
+
+        batch(() => {
+            for (const soundId of prevSounds.keys()) {
+                !sounds.has(soundId) && dispatch(unregisterSound(soundId));
+            }
+            for (const [ soundId, file ] of sounds) {
+                prevSounds.get(soundId) !== file && dispatch(registerSound(soundId, file));
+            }
+        });
+    }
+);
 
 /**
  * Middleware which intercepts Reactions actions to handle changes to the
@@ -67,27 +114,18 @@ MiddlewareRegistry.register((store: IStore) => (next: Function) => (action: AnyA
     switch (action.type) {
     case APP_WILL_MOUNT:
         batch(() => {
-            Object.keys(REACTIONS).forEach(key => {
-                for (let i = 0; i < SOUNDS_THRESHOLDS.length; i++) {
-                    dispatch(registerSound(
-                        `${REACTIONS[key].soundId}${SOUNDS_THRESHOLDS[i]}`,
-                        REACTIONS[key].soundFiles[i]
-                    )
-                    );
-                }
+            for (const [ soundId, file ] of getReactionSounds(getReactions(getState()))) {
+                dispatch(registerSound(soundId, file));
             }
-            );
             dispatch(registerSound(RAISE_HAND_SOUND_ID, RAISE_HAND_SOUND_FILE));
         });
         break;
 
     case APP_WILL_UNMOUNT:
         batch(() => {
-            Object.keys(REACTIONS).forEach(key => {
-                for (let i = 0; i < SOUNDS_THRESHOLDS.length; i++) {
-                    dispatch(unregisterSound(`${REACTIONS[key].soundId}${SOUNDS_THRESHOLDS[i]}`));
-                }
-            });
+            for (const soundId of getReactionSounds(getReactions(getState())).keys()) {
+                dispatch(unregisterSound(soundId));
+            }
             dispatch(unregisterSound(RAISE_HAND_SOUND_ID));
         });
         break;
@@ -123,7 +161,7 @@ MiddlewareRegistry.register((store: IStore) => (next: Function) => (action: AnyA
             if (participantCount > 1) {
                 dispatch(sendReactions());
             }
-            dispatch(addReactionsToChat(getReactionMessageFromBuffer(buffer)));
+            dispatch(addReactionsToChat(getReactionMessageFromBuffer(buffer, getReactions(state))));
             dispatch(pushReactions(buffer));
         });
 
@@ -138,6 +176,7 @@ MiddlewareRegistry.register((store: IStore) => (next: Function) => (action: AnyA
         const { soundsReactions } = state['features/base/settings'];
         const disabledSounds = getDisabledSounds(state);
         const reactions = action.reactions;
+        const knownReactions = getReactions(state);
 
         batch(() => {
             if (!notificationDisplayed && soundsReactions && !disabledSounds.includes(REACTION_SOUND)
@@ -147,12 +186,15 @@ MiddlewareRegistry.register((store: IStore) => (next: Function) => (action: AnyA
             if (soundsReactions) {
                 const reactionSoundsThresholds = getReactionsSoundsThresholds(reactions);
 
-                reactionSoundsThresholds.forEach(reaction =>
-                    dispatch(playSound(`${REACTIONS[reaction.reaction].soundId}${reaction.threshold}`))
-                );
+                // Custom reactions have no sound.
+                reactionSoundsThresholds.forEach(({ reaction, threshold }) => {
+                    const soundId = knownReactions[reaction]?.soundId;
+
+                    soundId && dispatch(playSound(`${soundId}${threshold}`));
+                });
             }
             dispatch(setReactionQueue(
-                [ ...queue, ...getReactionsWithId(reactions) ].slice(-MAX_REACTIONS_QUEUE_SIZE)
+                [ ...queue, ...getReactionsWithId(reactions, knownReactions) ].slice(-MAX_REACTIONS_QUEUE_SIZE)
             ));
         });
         break;

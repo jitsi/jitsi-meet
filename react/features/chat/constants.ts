@@ -1,18 +1,21 @@
+import { IQuickReaction } from './types';
+
 /**
  * Maximum number of characters allowed.
  */
 export const CHAR_LIMIT = 500;
 
 /**
- * The quick reactions offered on a chat message, on web and native.
+ * The default quick reactions offered on a chat message, on web and native. `reactions.chat` in the
+ * config replaces them.
  */
-export const QUICK_REACTIONS = [
-    { name: 'thumbsUp', emoji: '👍', labelKey: 'toolbar.accessibilityLabel.like' },
-    { name: 'redHeart', emoji: '❤️', labelKey: 'chat.reactions.redHeart' },
-    { name: 'faceWithTearsOfJoy', emoji: '😂', labelKey: 'chat.reactions.faceWithTearsOfJoy' },
-    { name: 'faceWithOpenMouth', emoji: '😮', labelKey: 'toolbar.accessibilityLabel.surprised' },
-    { name: 'fire', emoji: '🔥', labelKey: 'chat.reactions.fire' }
-] as const;
+export const QUICK_REACTIONS: ReadonlyArray<IQuickReaction> = [
+    { emoji: '👍', labelKey: 'toolbar.accessibilityLabel.like' },
+    { emoji: '❤️', labelKey: 'chat.reactions.redHeart' },
+    { emoji: '😂', labelKey: 'chat.reactions.faceWithTearsOfJoy' },
+    { emoji: '😮', labelKey: 'toolbar.accessibilityLabel.surprised' },
+    { emoji: '🔥', labelKey: 'chat.reactions.fire' }
+];
 
 /**
  * The initial size of the chat.
