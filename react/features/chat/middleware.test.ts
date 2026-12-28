@@ -1618,6 +1618,19 @@ describe('chat/middleware', () => {
             });
         });
 
+        it('keeps the chosen privateMessageRecipient on MESSAGE_RECEIVED when group chat is restricted', () => {
+            const { listeners, passedToNext } = setupConferenceListeners({
+                groupChatWithPermissions: true,
+                privateChatWithPermissions: false,
+                privateMessageRecipient: { id: 'p-3', name: 'Carol' } as IParticipant
+            });
+
+            listeners.get('conference.messageReceived')?.('p-2', 'Group msg', undefined, 'Bob', false, 'msg-grp', 'token');
+
+            expect(notifyReceivedChatMessage).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'msg-grp' }));
+            expect(passedToNext).not.toContainEqual(expect.objectContaining({ type: SET_PRIVATE_MESSAGE_RECIPIENT }));
+        });
+
         it('handles GIF message in tile mode without adding a chat message', () => {
             mocks.isGifEnabled.mockReturnValue(true);
             mocks.isGifMessage.mockReturnValue(true);

@@ -651,8 +651,11 @@ function _addChatMsgListener(conference: IJitsiConference, store: IStore) {
             // Group chat is restricted for this participant, so steer the reply
             // into a private message. Not when private messages are restricted
             // too: that would move them into a chat they cannot send in either.
+            // Keep a recipient that is already set, the participant may be writing
+            // to them and the message would go to the sender of this one instead.
             if (isSendGroupChatDisabled(store.getState())
                 && !isSendPrivateChatDisabled(store.getState())
+                && !store.getState()['features/chat'].privateMessageRecipient
                 && participantId) {
                 const participant = getParticipantById(store, participantId);
 
