@@ -197,6 +197,7 @@ const DisplayName = ({
     if (allowEditing && isEditing) {
         return (
             <input
+                aria-label = { t('settingsView.displayName') }
                 autoFocus = { true }
                 className = { classes.editDisplayName }
                 id = 'editDisplayName'
