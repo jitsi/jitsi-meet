@@ -23,7 +23,6 @@ export default class DialInSummaryApp extends BaseApp<any> {
     override async componentDidMount() {
         await super.componentDidMount();
 
-        // @ts-ignore
         const params = new URLSearchParams(window.location.search);
         const room = params.get('room') || '';
         const { href } = window.location;
