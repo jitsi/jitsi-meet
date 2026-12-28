@@ -1,12 +1,15 @@
 import i18next from 'i18next';
 
 import { SET_KNOCKING_STATE } from '../../lobby/actionTypes';
+import { hideNotification, showWarningNotification } from '../../notifications/actions';
+import { DATA_CHANNEL_CLOSED_NOTIFICATION_ID, NOTIFICATION_TIMEOUT_TYPE } from '../../notifications/constants';
 import {
     setPrejoinPageVisibility,
     setSkipPrejoinOnReload
 } from '../../prejoin/actions.web';
 import { isPrejoinPageVisible } from '../../prejoin/functions';
 import { iAmVisitor } from '../../visitors/functions';
+import { getSsrcRewritingFeatureFlag } from '../config/functions';
 import { CONNECTION_DISCONNECTED, CONNECTION_ESTABLISHED } from '../connection/actionTypes';
 import { hangup } from '../connection/actions.web';
 import { JitsiConferenceErrors, JitsiConnectionErrors, browser } from '../lib-jitsi-meet';
@@ -22,14 +25,31 @@ import {
     CONFERENCE_JOINED,
     CONFERENCE_JOIN_IN_PROGRESS,
     CONFERENCE_LEFT,
+    CONFERENCE_WILL_LEAVE,
+    DATA_CHANNEL_CLOSED,
+    DATA_CHANNEL_OPENED,
     KICKED_OUT
 } from './actionTypes';
 import { TRIGGER_READY_TO_CLOSE_REASONS } from './constants';
-import { processDestroyConferenceEvent } from './functions';
+import { getCurrentConference, processDestroyConferenceEvent } from './functions';
 import logger from './logger';
 import './middleware.any';
 
+const DATA_CHANNEL_CLOSED_INITIAL_DELAY_MS = 15000;
+const DATA_CHANNEL_CLOSED_RECONNECT_DELAY_MS = 60000;
+
 let screenLock: WakeLockSentinel | undefined;
+let dataChannelClosedTimeout: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Cancels the pending data channel closed notification, if any.
+ *
+ * @returns {void}
+ */
+function clearDataChannelClosedTimeout() {
+    clearTimeout(dataChannelClosedTimeout);
+    dataChannelClosedTimeout = undefined;
+}
 
 /**
  * Releases the screen lock.
@@ -118,6 +138,47 @@ MiddlewareRegistry.register(store => next => action => {
     const { enableForcedReload } = getState()['features/base/config'];
 
     switch (action.type) {
+    case DATA_CHANNEL_CLOSED: {
+        if (dataChannelClosedTimeout) {
+            break;
+        }
+
+        const { dataChannelOpen } = getState()['features/base/conference'];
+        const delay = typeof dataChannelOpen === 'undefined'
+            ? DATA_CHANNEL_CLOSED_INITIAL_DELAY_MS : DATA_CHANNEL_CLOSED_RECONNECT_DELAY_MS;
+
+        dataChannelClosedTimeout = setTimeout(() => {
+            dataChannelClosedTimeout = undefined;
+
+            const state = getState();
+            const conference = getCurrentConference(state);
+
+            if (state['features/base/conference'].dataChannelOpen
+                || !conference?.getMediaSessions().some(session => !session.isP2P)) {
+                return;
+            }
+
+            const ssrcRewriting = getSsrcRewritingFeatureFlag(state);
+
+            dispatch(showWarningNotification({
+                descriptionKey: ssrcRewriting
+                    ? 'notify.dataChannelClosedDescriptionWithAudio' : 'notify.dataChannelClosedDescription',
+                titleKey: ssrcRewriting ? 'notify.dataChannelClosedWithAudio' : 'notify.dataChannelClosed',
+                uid: DATA_CHANNEL_CLOSED_NOTIFICATION_ID
+            }, NOTIFICATION_TIMEOUT_TYPE.STICKY));
+        }, delay);
+
+        break;
+    }
+    case DATA_CHANNEL_OPENED:
+        clearDataChannelClosedTimeout();
+        dispatch(hideNotification(DATA_CHANNEL_CLOSED_NOTIFICATION_ID));
+
+        break;
+    case CONFERENCE_WILL_LEAVE:
+        clearDataChannelClosedTimeout();
+
+        break;
     case CONFERENCE_JOIN_IN_PROGRESS: {
         dispatch(setPrejoinPageVisibility(false));
         document.addEventListener('visibilitychange', onVisibilityChange);
@@ -147,6 +208,8 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
     case CONFERENCE_FAILED: {
+        clearDataChannelClosedTimeout();
+
         const errorName = action.error?.name;
 
         if (enableForcedReload
@@ -180,6 +243,7 @@ MiddlewareRegistry.register(store => next => action => {
     }
     case CONFERENCE_LEFT:
     case KICKED_OUT:
+        clearDataChannelClosedTimeout();
         releaseScreenLock();
         document.removeEventListener('visibilitychange', onVisibilityChange);
         window.removeEventListener('pagehide', onPageHide);
