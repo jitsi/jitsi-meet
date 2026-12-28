@@ -62,6 +62,7 @@ import {
     sendMeetingHighlight
 } from './functions';
 
+vi.mock('../base/conference/functions', () => ({}));
 vi.mock('../base/config/functions', () => ({
     getMeetingRegion: vi.fn(() => 'us-east'),
     getRecordingSharingUrl: vi.fn(() => 'https://rec.example.com')
