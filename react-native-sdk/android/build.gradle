@@ -126,6 +126,7 @@ repositories {
 dependencies {
   // noinspection GradleDynamicVersion
   implementation "com.facebook.react:react-native:+"
+  implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.0.0'
   implementation 'com.dropbox.core:dropbox-core-sdk:4.0.1'
   implementation 'com.jakewharton.timber:timber:4.7.1'
   // From node_modules

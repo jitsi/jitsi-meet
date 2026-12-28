@@ -83,6 +83,12 @@ class PictureInPictureModule extends ReactContextBaseJavaModule {
                 isAudioMuted = Boolean.parseBoolean(intent.getStringExtra("muted"));
             } else {
                 isInConference = type == BroadcastEvent.Type.CONFERENCE_JOINED;
+
+                String joinedMuted = intent.getStringExtra("isAudioMuted");
+
+                if (isInConference && joinedMuted != null) {
+                    isAudioMuted = Boolean.parseBoolean(joinedMuted);
+                }
             }
 
             Activity activity = getCurrentActivity();
