@@ -12,6 +12,7 @@ import { IVirtualBackground } from './reducer';
 
 /** Minimal shape of a JitsiLocalTrack needed for effect management. */
 interface IJitsiTrack {
+    _streamEffect?: { virtualBackground?: IVirtualBackground; };
     disposed?: boolean;
     setEffect: (effect?: Object) => Promise<void>;
 }
@@ -38,6 +39,21 @@ function queueEffectChange(track: object, change: () => Promise<void>): Promise<
     pendingEffectChanges.set(track, run.catch(() => undefined));
 
     return run;
+}
+
+/**
+ * Checks whether a track already draws the given background.
+ *
+ * @param {IJitsiTrack} track - The track.
+ * @param {IVirtualBackground} background - The background.
+ * @returns {boolean}
+ */
+function isBackgroundRunning(track: IJitsiTrack, background: IVirtualBackground): boolean {
+    const running = track._streamEffect?.virtualBackground;
+
+    return Boolean(running)
+        && ([ 'backgroundType', 'blurValue', 'selectedThumbnail', 'virtualSource' ] as const)
+            .every(key => running?.[key] === background[key]);
 }
 
 /**
@@ -146,6 +162,12 @@ export function toggleBackgroundEffect(options: IVirtualBackground, jitsiTrack: 
 
             try {
                 if (options.backgroundEffectEnabled) {
+                    // The settings dialog applies its background on every OK, and a new effect freezes the video
+                    // while it starts.
+                    if (isBackgroundRunning(track, virtualBackground)) {
+                        return;
+                    }
+
                     effect = await createVirtualBackgroundEffect(virtualBackground);
 
                     // E.g. the settings dialog was closed while the effect for its preview was loading.
