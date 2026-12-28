@@ -1,6 +1,6 @@
 /* eslint-disable react/jsx-no-bind */
 
-import React from 'react';
+import React, { useCallback } from 'react';
 import { useDispatch } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
 
@@ -9,6 +9,7 @@ import { IconCloseLarge } from '../../../base/icons/svg';
 import Button from '../../../base/ui/components/web/Button';
 import Checkbox from '../../../base/ui/components/web/Checkbox';
 import { BUTTON_TYPES } from '../../../base/ui/constants.web';
+import { onActivationKey } from '../../../base/ui/functions.web';
 import { editPoll, removePoll } from '../../actions';
 import { isSubmitAnswerDisabled } from '../../functions';
 import AbstractPollAnswer, { AbstractProps } from '../AbstractPollAnswer';
@@ -87,6 +88,9 @@ const PollAnswer = ({
     const dispatch = useDispatch();
 
     const { classes } = useStyles();
+    const onRemovePoll = useCallback(() => {
+        dispatch(removePoll(poll));
+    }, [ dispatch, poll ]);
 
     return (
         <div
@@ -96,7 +100,8 @@ const PollAnswer = ({
                 pollSaved && <Icon
                     ariaLabel = { t('polls.closeButton') }
                     className = { classes.closeBtn }
-                    onClick = { () => dispatch(removePoll(poll)) }
+                    onClick = { onRemovePoll }
+                    onKeyDown = { onActivationKey(onRemovePoll) }
                     role = 'button'
                     src = { IconCloseLarge }
                     tabIndex = { 0 } />
