@@ -36,13 +36,11 @@ const _updateLastN = debounce(({ dispatch, getState }: IStore) => {
     const { appState } = state['features/mobile/background'] || {};
     const { enabled: filmStripEnabled } = state['features/filmstrip'];
     const config = state['features/base/config'];
+    const { lastN, preferredLastN } = state['features/base/lastn'];
     const { carMode } = state['features/video-layout'];
 
-    // Select the (initial) lastN value based on the following preference order.
-    // 1. The last-n value from 'startLastN' if it is specified in config.js
-    // 2. The last-n value from 'channelLastN' if specified in config.js.
-    // 3. -1 as the default value.
-    let lastNSelected = config.startLastN ?? (config.channelLastN ?? -1);
+    // Use the configured limit until the user selects a quality. The modes below override it temporarily.
+    let lastNSelected = preferredLastN ?? config.startLastN ?? config.channelLastN ?? -1;
 
     // Because this is shared, on web appState is always undefined,
     // meaning that it is never active
@@ -65,8 +63,6 @@ const _updateLastN = debounce(({ dispatch, getState }: IStore) => {
     } else if (!filmStripEnabled) {
         lastNSelected = 1;
     }
-
-    const { lastN } = state['features/base/lastn'];
 
     if (lastN !== lastNSelected) {
         dispatch(setLastN(lastNSelected));
