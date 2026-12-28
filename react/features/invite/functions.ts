@@ -11,7 +11,6 @@ import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { JitsiRecordingConstants } from '../base/lib-jitsi-meet';
 import { getLocalParticipant } from '../base/participants/functions';
 import { toState } from '../base/redux/functions';
-import { doGetJSON } from '../base/util/httpUtils';
 import { parseURLParams } from '../base/util/parseURLParams';
 import {
     StatusCode,
@@ -26,9 +25,16 @@ import { getDialInConferenceID, getDialInNumbers } from './_utils';
 import {
     DIAL_IN_INFO_PAGE_PATH_NAME,
     INVITE_TYPES,
-    SIP_ADDRESS_REGEX,
     UPGRADE_OPTIONS_TEXT
 } from './constants';
+import {
+    checkDialNumber,
+    checkOutboundDestination,
+    getDigitsOnly,
+    isASipAddress,
+    isMaybeAPhoneNumber
+} from './dialNumber';
+export { checkDialNumber, checkOutboundDestination, getDigitsOnly };
 import logger from './logger';
 import { IInvitee } from './types';
 
@@ -39,72 +45,6 @@ export const sharingFeatures = {
     dialIn: 'dial-in',
     embed: 'embed'
 };
-
-/**
- * Sends an ajax request to check if the phone number can be called.
- *
- * @param {string} dialNumber - The dial number to check for validity.
- * @param {string} dialOutAuthUrl - The endpoint to use for checking validity.
- * @param {string} region - The region we are connected to.
- * @returns {Promise} - The promise created by the request.
- */
-export function checkDialNumber(
-        dialNumber: string,
-        dialOutAuthUrl: string,
-        region: string
-): Promise<{ allow?: boolean; country?: string; phone?: string; }> {
-    const fullUrl = `${dialOutAuthUrl}?phone=${dialNumber}&region=${region}`;
-
-    return new Promise((resolve, reject) =>
-        fetch(fullUrl)
-            .then(res => {
-                if (res.ok) {
-                    resolve(res.json());
-                } else {
-                    reject(new Error('Request not successful!'));
-                }
-            })
-            .catch(reject));
-}
-
-/**
- * Sends an ajax request to check if the outbound call is permitted.
- *
- * @param {string} dialOutRegionUrl - The config endpoint.
- * @param {string} jwt - The jwt token.
- * @param {string} appId - The customer id.
- * @param {string} phoneNumber - The destination phone number.
- * @returns {Promise} - The promise created by the request.
- */
-export function checkOutboundDestination(
-        dialOutRegionUrl: string,
-        jwt: string,
-        appId: string,
-        phoneNumber: string
-): Promise<any> {
-    return doGetJSON(dialOutRegionUrl, true, {
-        body: JSON.stringify({
-            appId,
-            phoneNumber
-        }),
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${jwt}`,
-            'Content-Type': 'application/json'
-        }
-    });
-}
-
-/**
- * Removes all non-numeric characters from a string.
- *
- * @param {string} text - The string from which to remove all characters except
- * numbers.
- * @returns {string} A string with only numbers.
- */
-export function getDigitsOnly(text = ''): string {
-    return text.replace(/\D/g, '');
-}
 
 /**
  * Type of the options to use when sending a search query.
@@ -531,49 +471,6 @@ export function isSipInviteEnabled(state: IReduxState): boolean {
     const { sipInviteUrl } = state['features/base/config'];
 
     return isJwtFeatureEnabled(state, MEET_FEATURES.SIP_OUTBOUND_CALL, false) && Boolean(sipInviteUrl);
-}
-
-/**
- * Checks whether a string looks like it could be for a phone number.
- *
- * @param {string} text - The text to check whether or not it could be a phone
- * number.
- * @private
- * @returns {boolean} True if the string looks like it could be a phone number.
- */
-function isMaybeAPhoneNumber(text: string): boolean {
-    if (!isPhoneNumberRegex().test(text)) {
-        return false;
-    }
-
-    const digits = getDigitsOnly(text);
-
-    return Boolean(digits.length);
-}
-
-/**
- * Checks whether a string matches a sip address format.
- *
- * @param {string} text - The text to check.
- * @returns {boolean} True if provided text matches a sip address format.
- */
-function isASipAddress(text: string): boolean {
-    return SIP_ADDRESS_REGEX.test(text);
-}
-
-/**
- * RegExp to use to determine if some text might be a phone number.
- *
- * @returns {RegExp}
- */
-function isPhoneNumberRegex(): RegExp {
-    let regexString = '^[0-9+()-\\s]*$';
-
-    if (typeof interfaceConfig !== 'undefined') {
-        regexString = interfaceConfig.PHONE_NUMBER_REGEX || regexString;
-    }
-
-    return new RegExp(regexString);
 }
 
 /**
