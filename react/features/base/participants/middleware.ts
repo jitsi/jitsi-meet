@@ -961,12 +961,15 @@ function _raiseHandUpdated({ dispatch, getState }: IStore, conference: IJitsiCon
         }
     } else {
         let notificationTitle;
-        const { raisedHandsQueue } = state['features/base/participants'];
 
-        if (raisedHandsQueue.length > 1) {
+        // Not from the state above, which was read before this participant was added to the queue.
+        const otherRaisedHands = getRaiseHandsQueue(getState()).length - 1;
+
+        if (otherRaisedHands > 0) {
             notificationTitle = i18n.t('notify.raisedHands', {
+                count: otherRaisedHands,
                 participantName,
-                raisedHands: raisedHandsQueue.length - 1
+                raisedHands: otherRaisedHands
             });
         } else {
             notificationTitle = participantName;
