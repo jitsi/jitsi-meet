@@ -237,8 +237,7 @@ class ChatInput extends Component<IProps, IState> {
                         id = 'chat-input-messagebox'
                         maxRows = { 5 }
                         onChange = { this._onMessageChange }
-                        onKeyDown = { this._onCancelEditKeyDown }
-                        onKeyPress = { this._onDetectSubmit }
+                        onKeyDown = { this._onDetectSubmit }
                         placeholder = { this.props.t('chat.messagebox') }
                         ref = { this._textArea }
                         textarea = { true }
@@ -321,6 +320,8 @@ class ChatInput extends Component<IProps, IState> {
      * @returns {void}
      */
     _onDetectSubmit(event: any) {
+        this._onCancelEditKeyDown(event);
+
         // Composition events used to add accents to characters
         // despite their absence from standard US keyboards,
         // to build up logograms of many Asian languages
