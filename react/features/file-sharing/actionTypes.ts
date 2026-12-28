@@ -44,7 +44,7 @@ export const _CLEAR_FILES = '_CLEAR_FILES';
  * {
  *    type: _FILE_LIST_RECEIVED,
  *    files: Record<string, IFileMetadata>,
- *    newRemoteFilesCount: number
+ *    newRemoteFileIds: Array<string>
  * }
  */
 export const _FILE_LIST_RECEIVED = '_FILE_LIST_RECEIVED';
