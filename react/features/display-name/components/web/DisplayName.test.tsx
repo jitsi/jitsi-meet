@@ -46,6 +46,19 @@ describe('DisplayName', () => {
         return event;
     }
 
+    /**
+     * Updates the name through React's input event handler.
+     *
+     * @param {string} value - The new display name.
+     * @returns {void}
+     */
+    function enterName(value: string) {
+        flushSync(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    }
+
     beforeEach(() => {
         container = document.createElement('div');
         document.body.appendChild(container);
@@ -62,16 +75,23 @@ describe('DisplayName', () => {
 
         flushSync(() => container.querySelector('button')?.click());
         input = container.querySelector('input') as HTMLInputElement;
-        flushSync(() => {
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'Bob');
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-        });
+        enterName('Bob');
     });
 
     afterEach(() => {
         flushSync(() => root.unmount());
         container.remove();
         vi.clearAllMocks();
+    });
+
+    it('keeps the display name label when the input is cleared', () => {
+        expect(input.value).toBe('Bob');
+        expect(input.getAttribute('aria-label')).toBe('settingsView.displayName');
+
+        enterName('');
+
+        expect(input.value).toBe('');
+        expect(input.getAttribute('aria-label')).toBe('settingsView.displayName');
     });
 
     it.each([ { isComposing: true }, { keyCode: 229 } ])('leaves Enter and Escape to the IME with %o', init => {
