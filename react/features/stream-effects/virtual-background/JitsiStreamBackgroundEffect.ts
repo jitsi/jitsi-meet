@@ -83,6 +83,7 @@ export default class JitsiStreamBackgroundEffect {
     _segmentationMaskCtx: CanvasRenderingContext2D | null;
     _segmentationPixelCount: number;
     _stream: any;
+    _tick: Promise<void> = Promise.resolve();
     _virtualImage: HTMLImageElement;
     _virtualVideo: HTMLVideoElement;
 
@@ -350,23 +351,30 @@ export default class JitsiStreamBackgroundEffect {
      * @returns {void}
      */
     _startTimerLoop(onTick: () => void | Promise<void>): void {
-        this._maskFrameTimerWorker = new Worker(timerWorkerScript, { name: 'VirtualBackground timer' });
-        this._maskFrameTimerWorker.onmessage = (response: MessageEvent) => {
+        const worker = new Worker(timerWorkerScript, { name: 'VirtualBackground timer' });
+        const runTick = async (previousTick: Promise<void>) => {
+            // The previous run can still have a frame in flight, and the processor handles one frame at a time.
+            await previousTick.catch(() => undefined);
+
+            // The loop can be stopped, and started again with another worker, while a tick awaits.
+            if (this._maskFrameTimerWorker === worker) {
+                await onTick();
+                worker.postMessage({ id: SET_TIMEOUT, timeMs: 1000 / 30 });
+            }
+        };
+
+        this._maskFrameTimerWorker = worker;
+        worker.onmessage = (response: MessageEvent) => {
             if (response.data.id === TIMEOUT_TICK) {
-                Promise.resolve(onTick()).then(() => {
-                    this._maskFrameTimerWorker?.postMessage({
-                        id: SET_TIMEOUT,
-                        timeMs: 1000 / 30
-                    });
-                });
+                this._tick = runTick(this._tick);
             }
         };
 
         if (this._inputVideoElement.readyState >= 2) {
-            this._maskFrameTimerWorker.postMessage({ id: SET_TIMEOUT, timeMs: 1000 / 30 });
+            worker.postMessage({ id: SET_TIMEOUT, timeMs: 1000 / 30 });
         } else {
             this._inputVideoElement.onloadeddata = () => {
-                this._maskFrameTimerWorker?.postMessage({ id: SET_TIMEOUT, timeMs: 1000 / 30 });
+                worker.postMessage({ id: SET_TIMEOUT, timeMs: 1000 / 30 });
             };
         }
     }

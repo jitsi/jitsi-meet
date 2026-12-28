@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackendType, DeviceTier } from './DeviceTierDetector';
 import JitsiStreamBackgroundEffect from './JitsiStreamBackgroundEffect';
+import { TIMEOUT_TICK } from './workers/TimerWorker';
 
 const mocks = vi.hoisted(() => {
     return {
@@ -32,6 +33,8 @@ vi.mock('./pipeline/InsertableStreamsPipeline', () => {
 
 class MockWorker extends EventTarget {
     static instances: MockWorker[] = [];
+
+    onmessage?: (event: { data: { id: number; }; }) => void;
 
     postMessage = vi.fn(() => {
         this.dispatchEvent(new MessageEvent('message', {
@@ -111,5 +114,49 @@ describe('JitsiStreamBackgroundEffect', () => {
         effect.dispose();
 
         expect(MockWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs a single timer loop when it is restarted while a frame is still processed', async () => {
+        const effect = await createEffect();
+        const frames = [ Promise.withResolvers<null>(), Promise.withResolvers<null>() ];
+        const processFrame = vi.fn();
+        const camera = Object.assign(new MediaStream(), {
+            getVideoTracks: () => [ { getSettings: () => ({ frameRate: 30, height: 720, width: 1280 }) } as any ]
+        });
+        const start = () => {
+            effect.startEffect(camera);
+            effect._inputVideoElement.onloadeddata?.({} as Event);
+
+            return MockWorker.instances[MockWorker.instances.length - 1];
+        };
+
+        frames.forEach(({ promise }) => processFrame.mockReturnValueOnce(promise));
+
+        // Without insertable streams the frames are processed on a timer.
+        effect._pipeline = null;
+        effect._processor = { init: () => Promise.resolve(), processFrame } as any;
+        effect._outputCanvasElement.captureStream = vi.fn();
+
+        start().onmessage?.({ data: { id: TIMEOUT_TICK } });
+        await vi.waitFor(() => expect(processFrame).toHaveBeenCalledTimes(1));
+
+        // The camera is turned off and on again.
+        effect.stopEffect();
+        const timer = start();
+
+        timer.onmessage?.({ data: { id: TIMEOUT_TICK } });
+        await new Promise(resolve => setTimeout(resolve));
+
+        // The processor handles one frame at a time.
+        expect(processFrame).toHaveBeenCalledTimes(1);
+
+        frames[0].resolve(null);
+        await vi.waitFor(() => expect(processFrame).toHaveBeenCalledTimes(2));
+
+        // Only the start has scheduled a tick, not the frame of the previous run.
+        expect(timer.postMessage).toHaveBeenCalledTimes(1);
+
+        frames[1].resolve(null);
+        await vi.waitFor(() => expect(timer.postMessage).toHaveBeenCalledTimes(2));
     });
 });
