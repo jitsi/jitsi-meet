@@ -114,7 +114,7 @@ const CountryPicker = (props: IProps) => {
         onDropdownClose();
     };
 
-    const onKeyPress = (e: React.KeyboardEvent) => {
+    const onKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter') {
             e.preventDefault();
             props.onSubmit?.();
@@ -143,7 +143,7 @@ const CountryPicker = (props: IProps) => {
                     aria-label = { t('prejoin.callMeAtNumber') }
                     className = { classes.input }
                     onChange = { onChange }
-                    onKeyPress = { onKeyPress }
+                    onKeyDown = { onKeyDown }
                     ref = { inputRef }
                     value = { props.dialOutNumber } />
             </div>
