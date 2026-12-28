@@ -32,19 +32,24 @@ type ParticipantsReducer = (state: ParticipantsState | undefined, action: Action
 
 const mocks = vi.hoisted(() => {
     return {
+        getCurrentConference: vi.fn(),
         joinLeaveNotificationsDisabled: vi.fn(() => false),
         participantsReducer: undefined as ParticipantsReducer | undefined,
         registeredMiddleware: undefined as NotificationsMiddleware | undefined,
         showParticipantJoinedNotification: vi.fn((displayName: string) => ({
             displayName,
             type: 'MOCK_SHOW_PARTICIPANT_JOINED_NOTIFICATION'
+        })),
+        showParticipantLeftNotification: vi.fn((displayName: string) => ({
+            displayName,
+            type: 'MOCK_SHOW_PARTICIPANT_LEFT_NOTIFICATION'
         }))
     };
 });
 
 vi.mock('../analytics/functions', () => ({}));
 vi.mock('../base/conference/functions', () => ({
-    getCurrentConference: vi.fn()
+    getCurrentConference: mocks.getCurrentConference
 }));
 vi.mock('../base/i18n/i18next', () => ({
     default: {
@@ -86,14 +91,14 @@ vi.mock('./actions', () => ({
     hideNotification: vi.fn(),
     showNotification: vi.fn(),
     showParticipantJoinedNotification: mocks.showParticipantJoinedNotification,
-    showParticipantLeftNotification: vi.fn()
+    showParticipantLeftNotification: mocks.showParticipantLeftNotification
 }));
 vi.mock('./functions', () => ({
     areThereNotifications: vi.fn(() => false),
     joinLeaveNotificationsDisabled: mocks.joinLeaveNotificationsDisabled
 }));
 
-import { PARTICIPANT_JOINED } from '../base/participants/actionTypes';
+import { PARTICIPANT_JOINED, PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import '../base/participants/reducer';
 import './middleware';
 
@@ -196,5 +201,52 @@ describe('notifications middleware PARTICIPANT_JOINED', () => {
         });
 
         expect(mocks.showParticipantJoinedNotification).not.toHaveBeenCalled();
+    });
+});
+
+describe('notifications middleware PARTICIPANT_LEFT', () => {
+    const conference = {};
+    let dispatch: TestStore['dispatch'];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.joinLeaveNotificationsDisabled.mockReturnValue(false);
+        mocks.getCurrentConference.mockReturnValue(conference);
+
+        dispatch = createStore().dispatch;
+        dispatch({
+            participant: {
+                conference,
+                id: 'remote-1',
+                local: false,
+                name: 'Alice'
+            },
+            type: PARTICIPANT_JOINED
+        });
+    });
+
+    const removeAlice = () => dispatch({
+        participant: {
+            conference,
+            id: 'remote-1'
+        },
+        type: PARTICIPANT_LEFT
+    });
+
+    it('shows a notification when a remote participant leaves the current conference', () => {
+        removeAlice();
+
+        expect(mocks.showParticipantLeftNotification).toHaveBeenCalledTimes(1);
+        expect(mocks.showParticipantLeftNotification).toHaveBeenCalledWith('Alice');
+    });
+
+    it.each([
+        [ 'left the conference', undefined ],
+        [ 'moved to another conference', {} ]
+    ])('does not show a notification when the local participant %s', (_description, currentConference) => {
+        mocks.getCurrentConference.mockReturnValue(currentConference);
+        removeAlice();
+
+        expect(mocks.showParticipantLeftNotification).not.toHaveBeenCalled();
     });
 });

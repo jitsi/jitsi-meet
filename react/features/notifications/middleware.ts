@@ -137,8 +137,11 @@ MiddlewareRegistry.register(store => next => action => {
             );
 
             // Do not display notifications for the virtual screenshare tiles, nor for agent tiles (see above).
+            // When the local participant leaves the conference, e.g. to go to a breakout room, all others are removed
+            // too, but they did not leave.
             if (participant
                 && !participant.local
+                && participant.conference === getCurrentConference(state)
                 && !isScreenShareParticipant(participant)
                 && !isWhiteboardParticipant(participant)
                 && !isVoiceAgentParticipant(participant)
