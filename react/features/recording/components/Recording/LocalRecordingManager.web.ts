@@ -191,6 +191,10 @@ const LocalRecordingManager: ILocalRecordingManager = {
      * */
     stopLocalRecording() {
         this.recorder?.stop();
+
+        // The stop event comes later, and until then turning off the camera would ask to stop the recording again.
+        this.selfRecording.on = false;
+        this.selfRecording.withVideo = false;
     },
 
     /**
