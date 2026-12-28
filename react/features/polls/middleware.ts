@@ -110,6 +110,19 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 });
 
 /**
+ * Finds the vote of a participant in the answers of a poll.
+ *
+ * @param {Array<IAnswerData>} answers - The answers of the poll, with their voters.
+ * @param {string|undefined} participantId - The id of the participant.
+ * @returns {Array<boolean>|null} Whether each answer was chosen, or null if the participant has not voted.
+ */
+function _getVote(answers: Array<IAnswerData>, participantId?: string): Array<boolean> | null {
+    const vote = answers.map(({ voters }) => Boolean(voters?.some(voter => voter?.id === participantId)));
+
+    return vote.includes(true) ? vote : null;
+}
+
+/**
  * Handles receiving of new or history polls to load.
  *
  * @param {Object} data - The json data carried by the polls message.
@@ -123,15 +136,20 @@ function _handleReceivedPollsData(data: any, dispatch: IStore['dispatch'], getSt
         return;
     }
 
-    const { pollId, answers, senderId, question, history, closed, singleAnswer } = data;
+    const { pollId, senderId, question, history, closed, singleAnswer } = data;
+    const answers = _sanitizeAnswers(data.answers);
+
+    // The polls are cleared when the room changes. On the way back, e.g. from a breakout room, the server sends them
+    // again with the vote the local participant has already given.
+    const lastVote = history ? _getVote(answers, getCurrentConference(getState())?.myUserId()) : null;
     const poll = {
         changingVote: false,
         closed: closed === true,
         senderId,
-        showResults: false,
-        lastVote: null,
+        showResults: lastVote !== null,
+        lastVote,
         question,
-        answers: _sanitizeAnswers(answers),
+        answers,
         singleAnswer: singleAnswer === true,
         saved: false,
         editing: false,
