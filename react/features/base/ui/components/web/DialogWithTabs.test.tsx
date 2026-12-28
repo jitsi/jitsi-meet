@@ -48,13 +48,15 @@ interface ITabProps {
  * @param {ITabProps} props - The props of the tab.
  * @returns {JSX.Element}
  */
-function TestTab({ onTabStateChange, tabId, value }: ITabProps) {
+function TestTab(props: ITabProps) {
+    const { onTabStateChange, tabId, value } = props;
+
     return (
         <button
             className = 'test-tab'
 
             // eslint-disable-next-line react/jsx-no-bind
-            onClick = { () => onTabStateChange(tabId, { value: `${value} edited` }) }
+            onClick = { () => onTabStateChange(tabId, { ...props, value: `${value} edited` }) }
             type = 'button'>
             { value }
         </button>
@@ -176,6 +178,60 @@ describe('DialogWithTabs', () => {
         expect(audio.submit).toHaveBeenCalledWith({ value: 'audio' });
         expect(profile.submit).toHaveBeenCalledWith({ value: 'profile' });
         expect(moderator.submit).not.toHaveBeenCalled();
+    });
+
+    it('submits the current values of a tab which the user did not change', () => {
+        const moderator = createTab('moderator');
+
+        render([ moderator, createTab('profile') ]);
+
+        // For example another moderator changes a setting while the dialog is open.
+        const updated = { ...moderator, props: { value: 'changed remotely' } };
+
+        render([ updated, createTab('profile') ]);
+        click('.test-tab');
+        click('#modal-dialog-ok-button');
+
+        expect(moderator.submit).toHaveBeenCalledWith({ value: 'changed remotely' });
+    });
+
+    it('keeps only the values which the user changed when the props of the tab change', () => {
+        const moderator = createTab('moderator');
+
+        moderator.props = { other: false, value: 'moderator' };
+        render([ moderator ], 'moderator');
+        click('.test-tab');
+
+        render([ { ...moderator, props: { other: true, value: 'changed remotely' } } ], 'moderator');
+        expect(shownTab()).toBe('moderator edited');
+
+        click('#modal-dialog-ok-button');
+
+        expect(moderator.submit).toHaveBeenCalledWith({ other: true, value: 'moderator edited' });
+    });
+
+    it('keeps a value which the user changed and then changed back', () => {
+        const moderator = createTab('moderator');
+
+        moderator.component = ({ onTabStateChange, tabId, value }: ITabProps) => (
+            <button
+                className = 'test-tab'
+
+                // eslint-disable-next-line react/jsx-no-bind
+                onClick = { () => onTabStateChange(tabId, { value: value === 'on' ? 'off' : 'on' }) }
+                type = 'button'>
+                { value }
+            </button>
+        );
+        moderator.props = { value: 'on' };
+        render([ moderator ], 'moderator');
+        click('.test-tab');
+        click('.test-tab');
+
+        render([ { ...moderator, props: { value: 'off' } } ], 'moderator');
+        click('#modal-dialog-ok-button');
+
+        expect(moderator.submit).toHaveBeenCalledWith({ value: 'on' });
     });
 
     it('shows the first tab when the selected tab is removed', () => {
