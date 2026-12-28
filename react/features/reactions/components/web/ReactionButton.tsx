@@ -139,7 +139,7 @@ class ReactionButton extends Component<IProps, IState> {
             return;
         }
 
-        if (event.key === 'Enter') {
+        if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
             event.preventDefault();
             event.stopPropagation();
             this.props.onClick();
