@@ -73,7 +73,7 @@ export function participantIsKnockingOrUpdated(participant: IKnockingParticipant
 }
 
 /**
- * Handles a knocking participant and dismisses the notification.
+ * Handles a knocking participant. The notification is updated or dismissed once the participant leaves the lobby.
  *
  * @param {string} id - The id of the knocking participant.
  * @param {boolean} approved - True if the participant is approved, false otherwise.
@@ -82,7 +82,6 @@ export function participantIsKnockingOrUpdated(participant: IKnockingParticipant
 export function answerKnockingParticipant(id: string, approved: boolean) {
     return (dispatch: IStore['dispatch']) => {
         dispatch(setKnockingParticipantApproval(id, approved));
-        dispatch(hideNotification(LOBBY_NOTIFICATION_ID));
     };
 }
 

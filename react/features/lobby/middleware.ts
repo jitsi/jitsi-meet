@@ -102,11 +102,16 @@ MiddlewareRegistry.register(store => next => action => {
         break;
     }
     case KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED: {
+        const isNew = !getKnockingParticipants(store.getState()).some(({ id }) => id === action.participant.id);
+
         // We need the full update result to be in the store already
         const result = next(action);
 
         _findLoadableAvatarForKnockingParticipant(store, action.participant);
-        _handleLobbyNotification(store);
+
+        // On web the open participants pane already lists who is waiting.
+        _handleLobbyNotification(
+            store, isNew && (navigator.product === 'ReactNative' || !getParticipantsPaneOpen(store.getState())));
 
         return result;
     }
@@ -174,23 +179,12 @@ StateListenerRegistry.register(
                         dispatch(playSound(KNOCKING_PARTICIPANT_SOUND_ID));
                     }
 
-                    const isParticipantsPaneVisible = getParticipantsPaneOpen(getState());
-
                     if (typeof APP !== 'undefined') {
                         APP.API.notifyKnockingParticipant({
                             id,
                             name
                         });
                     }
-
-                    if (isParticipantsPaneVisible || navigator.product === 'ReactNative') {
-                        return;
-                    }
-
-                    _handleLobbyNotification({
-                        dispatch,
-                        getState
-                    });
                 });
             });
 
@@ -230,15 +224,21 @@ StateListenerRegistry.register(
  * Function to handle the lobby notification.
  *
  * @param {Object} store - The Redux store.
+ * @param {boolean} show - Whether to show the notification if it isn't on the screen. Otherwise only a pending one is
+ * updated, so one that the moderator already dismissed doesn't come back.
  * @returns {void}
  */
-function _handleLobbyNotification(store: IStore) {
+function _handleLobbyNotification(store: IStore, show = false) {
     const { dispatch, getState } = store;
     const knockingParticipants = getKnockingParticipants(getState());
 
     if (knockingParticipants.length === 0) {
         dispatch(hideNotification(LOBBY_NOTIFICATION_ID));
 
+        return;
+    }
+
+    if (!show && !getState()['features/notifications'].notifications.some(n => n.uid === LOBBY_NOTIFICATION_ID)) {
         return;
     }
 
