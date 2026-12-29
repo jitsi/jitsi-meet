@@ -48,7 +48,7 @@ interface IProps extends WithTranslation {
      * A callback to be invoked when an authenticated user changes, so
      * then we can get (or clear) the YouTube stream key.
      */
-    onUserChanged: Function;
+    onUserChanged: (response: Object | undefined, interactive: boolean) => void;
 }
 
 /**
@@ -175,7 +175,7 @@ class GoogleSigninForm extends Component<IProps> {
      */
     _onSignIn() {
         googleApi.signIn().then((response: any) => {
-            this._setApiState(GOOGLE_API_STATES.SIGNED_IN, response);
+            this._setApiState(GOOGLE_API_STATES.SIGNED_IN, response, true);
         }, this._logGoogleError);
     }
 
@@ -197,10 +197,11 @@ class GoogleSigninForm extends Component<IProps> {
      * @private
      * @param {number} apiState - The state of the API.
      * @param {?Object} googleResponse - The response from the API.
+     * @param {boolean} interactive - Whether the user pressed the sign-in button.
      * @returns {void}
      */
-    _setApiState(apiState: number, googleResponse?: Object) {
-        this.props.onUserChanged(googleResponse);
+    _setApiState(apiState: number, googleResponse?: Object, interactive = false) {
+        this.props.onUserChanged(googleResponse, interactive);
         this.props.dispatch(setGoogleAPIState(apiState, googleResponse));
     }
 }

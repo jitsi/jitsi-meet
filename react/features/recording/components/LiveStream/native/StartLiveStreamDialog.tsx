@@ -13,6 +13,7 @@ import HeaderNavigationButton
 import { goBack }
     from '../../../../mobile/navigation/components/conference/ConferenceNavigationContainerRef';
 import { setLiveStreamKey } from '../../../actions';
+import logger from '../../../logger';
 import AbstractStartLiveStreamDialog, { IProps, IState, _mapStateToProps } from '../AbstractStartLiveStreamDialog';
 
 import GoogleSigninForm from './GoogleSigninForm';
@@ -133,9 +134,10 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
      *
      * @private
      * @param {?Object} response - The retrieved signin response.
+     * @param {boolean} interactive - Whether the user pressed the sign-in button.
      * @returns {Promise<void>}
      */
-    async _onUserChanged(response?: Object | null) {
+    async _onUserChanged(response: Object | null | undefined, interactive: boolean) {
         const requestId = ++this._broadcastRequestId;
         const isCurrentRequest = () => this._isMounted && requestId === this._broadcastRequestId;
         const resetState = {
@@ -173,12 +175,17 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
             if (!broadcasts) {
                 throw new Error('Missing YouTube broadcasts');
             }
-        } catch {
-            if (isCurrentRequest()) {
-                const { t } = this.props;
+        } catch (error) {
+            logger.error('Failed to load YouTube broadcasts', error);
 
+            if (isCurrentRequest()) {
                 this._setStateIfMounted(resetState);
-                Alert.alert(t('liveStreaming.unavailableTitle'), t(errorKey));
+
+                if (interactive) {
+                    const { t } = this.props;
+
+                    Alert.alert(t('liveStreaming.unavailableTitle'), t(errorKey));
+                }
             }
 
             return;
