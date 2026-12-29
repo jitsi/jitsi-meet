@@ -235,15 +235,18 @@ describe('ChatHeader title', () => {
         expect(heading?.id).toBe(CHAT_HEADER_ID);
     });
 
-    it('keeps the id the message log is labelled by while the search is open', () => {
+    it('keeps a single level-one heading labelling the message log while search is open', () => {
         flushSync(() => {
             (container.querySelector('[aria-label="chat.search.open"]') as HTMLButtonElement).click();
         });
 
+        const headings = container.querySelectorAll('[role="heading"]');
         const label = container.querySelectorAll(`#${CHAT_HEADER_ID}`);
 
-        expect(container.querySelector('[role="heading"]')).toBeNull();
+        expect(headings).toHaveLength(1);
+        expect(headings[0].getAttribute('aria-level')).toBe('1');
         expect(label).toHaveLength(1);
+        expect(label[0]).toBe(headings[0]);
         expect(label[0].textContent).toBe('chat.tabs.chat');
         expect(label[0].className).toBe('sr-only');
     });
