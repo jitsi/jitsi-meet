@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
@@ -25,6 +25,7 @@ import {
 } from '../../functions.web';
 import { useKeyboardShortcuts, useToolboxButtons } from '../../hooks.web';
 import { IToolboxButton } from '../../types';
+import useToolboxDrag from '../../useToolboxDrag.web';
 import HangupButton from '../HangupButton';
 
 import { EndConferenceButton } from './EndConferenceButton';
@@ -78,6 +79,7 @@ export default function Toolbox({
     const { t } = useTranslation();
     const dispatch = useDispatch();
     const _toolboxRef = useRef<HTMLDivElement>(null);
+    const _wrapperRef = useRef<HTMLDivElement>(null);
 
     const conference = useSelector((state: IReduxState) => state['features/base/conference'].conference);
     const isNarrowLayout = useSelector((state: IReduxState) => state['features/base/responsive-ui'].isNarrowLayout);
@@ -115,6 +117,26 @@ export default function Toolbox({
     const allButtons = useToolboxButtons(customToolbarButtons);
     const isMobile = isMobileBrowser();
     const endConferenceSupported = Boolean(conference?.isEndConferenceSupported() && isModerator);
+    const toolboxMovable = useSelector((state: IReduxState) =>
+        state['features/base/config'].toolbarConfig?.movable !== false);
+    const {
+        isDragging: toolboxIsDragging,
+        onDoubleClick: onToolboxDoubleClick,
+        onKeyDown: onToolboxKeyDown,
+        onPointerDown: onToolboxPointerDown,
+        position: toolboxPosition
+    } = useToolboxDrag({ containerRef: _wrapperRef, enabled: toolboxMovable, visible: toolbarVisible });
+    const toolboxMoved = toolboxPosition.x !== 0 || toolboxPosition.y !== 0;
+
+    // The toolbox shifts up when it overlaps the bottom indicators of the tiles. Once it has been moved the shift is
+    // frozen, so that a layout change can't make the toolbar jump while it's being dragged or while it stays moved.
+    const [ shiftedUp, setShiftedUp ] = useState(shiftUp);
+
+    useEffect(() => {
+        if (!toolboxMoved) {
+            setShiftedUp(shiftUp);
+        }
+    }, [ shiftUp, toolboxMoved ]);
 
     useKeyboardShortcuts(toolbarButtonsToUse);
 
@@ -193,8 +215,8 @@ export default function Toolbox({
      * @returns {void}
      */
     const onMouseOut = useCallback(() => {
-        !overflowMenuVisible && dispatch(setToolbarHovered(false));
-    }, [ dispatch, overflowMenuVisible ]);
+        !toolboxIsDragging && !overflowMenuVisible && dispatch(setToolbarHovered(false));
+    }, [ dispatch, overflowMenuVisible, toolboxIsDragging ]);
 
     /**
      * Dispatches an action signaling the toolbar is being hovered.
@@ -265,14 +287,22 @@ export default function Toolbox({
 
     return (
         <div
-            className = { cx(rootClassNames, shiftUp && 'shift-up') }
+            className = { cx(rootClassNames, shiftedUp && 'shift-up') }
             id = 'new-toolbox'
             style = { toolbarBackgroundColor ? { backgroundColor: toolbarBackgroundColor } : undefined }>
             <div className = { containerClassName }>
+                {/*
+                  * The toolbar is hidden by moving it out of the viewport, so the offset is dropped while it is
+                  * hidden, otherwise a moved toolbar would stay visible and interactive.
+                  */}
                 <div
                     className = 'toolbox-content-wrapper'
                     onBlur = { handleBlur }
                     onFocus = { handleFocus }
+                    ref = { _wrapperRef }
+                    style = { toolboxMovable && toolbarVisible ? {
+                        transform: `translate(${toolboxPosition.x}px, ${toolboxPosition.y}px)`
+                    } : undefined }
                     { ...(isMobile ? {} : {
                         onMouseOut,
                         onMouseOver
@@ -281,6 +311,18 @@ export default function Toolbox({
                     <div
                         className = 'toolbox-content-items'
                         ref = { _toolboxRef }>
+                        {toolboxMovable && (
+                            <div
+                                aria-label = { t('toolbar.accessibilityLabel.moveToolbar') }
+                                className = { cx('toolbox-drag-handle', toolboxIsDragging && 'dragging') }
+                                onDoubleClick = { onToolboxDoubleClick }
+                                onKeyDown = { onToolboxKeyDown }
+                                onPointerDown = { onToolboxPointerDown }
+                                role = 'button'
+                                tabIndex = { 0 }
+                                title = { t('toolbar.accessibilityLabel.moveToolbar') } />
+                        )}
+
                         {mainMenuButtons.map(({ Content, key, ...rest }) => Content !== Separator && (
                             <Content
                                 { ...rest }

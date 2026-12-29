@@ -91,6 +91,48 @@
     }
 }
 
+/**
+ * Drag handle used to move the toolbar around the screen.
+ */
+.toolbox-content-items > .toolbox-drag-handle {
+    align-self: center;
+    background-image: radial-gradient(circle, currentColor 1.5px, transparent 1.5px);
+    background-size: 6px 6px;
+    border-radius: 3px;
+    color: var(--toolbar-icon-color, #fff);
+    cursor: grab;
+    flex: 0 0 auto;
+    height: 18px;
+    margin: 0 6px 0 2px;
+    opacity: .6;
+    position: relative;
+    touch-action: none;
+    width: 12px;
+
+    &::before {
+        content: '';
+        inset: -6px -4px;
+        position: absolute;
+    }
+
+    &:hover,
+    &.dragging,
+    &:active {
+        color: var(--toolbar-icon-hover-color, #fff);
+        opacity: 1;
+    }
+
+    &.dragging,
+    &:active {
+        cursor: grabbing;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--toolbar-icon-color, #fff);
+        outline-offset: 2px;
+    }
+}
+
 .toolbox-content-wrapper::after {
     content: '';
     background: var(--toolbox-background-color, $newToolbarBackgroundColor);
