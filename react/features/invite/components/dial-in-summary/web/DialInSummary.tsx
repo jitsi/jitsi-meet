@@ -227,8 +227,7 @@ class DialInSummary extends Component<IProps, State> {
         let url = this.props.url || {};
 
         if (typeof url === 'string' || url instanceof String) {
-            // @ts-ignore
-            url = new URL(url);
+            url = new URL(url.toString());
         }
 
         return getDialInConferenceID(dialInConfCodeUrl, room, mucURL, url)
