@@ -251,8 +251,10 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                     className = { classes.searchContainer }
                     onKeyDown = { onSearchKeyDown }>
                     <span
+                        aria-level = { 1 }
                         className = 'sr-only'
-                        id = { CHAT_HEADER_ID }>
+                        id = { CHAT_HEADER_ID }
+                        role = 'heading'>
                         { t(title) }
                     </span>
                     <div className = { classes.inputWrapper }>
