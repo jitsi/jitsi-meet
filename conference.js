@@ -734,6 +734,14 @@ export default {
             return;
         }
 
+        // The toolbar button is disabled while unmuting is blocked (e.g. until the participant answers a consent
+        // dialog), do not let the shortcuts and the API unmute either.
+        if (!mute && state['features/base/media'].audio.unmuteBlocked) {
+            logger.warn('Unmuting audio is blocked');
+
+            return;
+        }
+
         await APP.store.dispatch(setAudioMuted(mute, true));
     },
 
