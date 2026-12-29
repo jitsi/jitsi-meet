@@ -602,12 +602,12 @@ class Popover extends Component<IProps, IState> {
                     onKeyDown = { this._onEscKey }
                     { ...(isFocusLockEnabled && {
                         role,
-                        tabIndex: -1
-                    }) }
-                    { ...(isFocusLockEnabled && isDialogRole && {
-                        'aria-modal': true,
+                        tabIndex: -1,
                         'aria-label': !headingId && headingLabel ? headingLabel : undefined,
                         'aria-labelledby': headingId ? headingId : undefined
+                    }) }
+                    { ...(isFocusLockEnabled && isDialogRole && {
+                        'aria-modal': true
                     }) }>
                     { content }
                 </div>

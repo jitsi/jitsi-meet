@@ -1,3 +1,4 @@
+import React from 'react';
 import { connect } from 'react-redux';
 
 import { translate } from '../../../base/i18n/functions';
@@ -48,10 +49,11 @@ class OverflowToggleButton extends AbstractButton<IProps> {
      *
      * @override
      * @protected
-     * @returns {boolean}
+     * @param {React.KeyboardEvent} [e] - The keyboard event.
+     * @returns {void}
      */
-    override _onKeyDown() {
-        this.props.onKeyDown();
+    override _onKeyDown(e?: React.KeyboardEvent) {
+        this.props.onKeyDown(e);
     }
 }
 
