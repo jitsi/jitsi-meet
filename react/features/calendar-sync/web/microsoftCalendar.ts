@@ -526,9 +526,15 @@ function refreshAuthToken() {
         iframe.setAttribute('style', 'display: none');
         iframe.setAttribute('src', refreshAuthUrl);
 
-        const signInPromise = new Promise(resolve => {
+        const signInPromise = new Promise((resolve, reject) => {
             iframe.onload = () => {
-                resolve(iframe.contentWindow?.location.hash);
+                try {
+                    resolve(iframe.contentWindow?.location.hash);
+                } catch (error) {
+                    // The location can't be read when the iframe didn't come back to our origin, for example because
+                    // the Microsoft page failed to load.
+                    reject(error);
+                }
             };
         });
 

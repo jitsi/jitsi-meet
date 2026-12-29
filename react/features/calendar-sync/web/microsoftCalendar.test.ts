@@ -122,6 +122,43 @@ describe('Microsoft calendar sign in', () => {
     });
 });
 
+describe('Microsoft calendar token renewal', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reports signed out and drops the expired token when the renewal page cannot be read', async () => {
+        const getState = () => ({
+            'features/base/config': { microsoftApiApplicationClientID: 'test-client-id' },
+            'features/calendar-sync': { msAuthState: { accessToken: 'expired-token', tokenExpires: '1' } }
+        } as unknown as IReduxState);
+        const dispatch = vi.fn((action: any) => typeof action === 'function' ? action(dispatch, getState) : action);
+
+        // A page that failed to load, or that refuses to be framed, is cross-origin for us.
+        vi.spyOn(document.body, 'appendChild').mockImplementation(node => {
+            const iframe = node as HTMLIFrameElement;
+
+            Object.defineProperty(iframe, 'contentWindow', {
+                value: {
+                    get location() {
+                        throw new DOMException('Blocked a frame from accessing a cross-origin frame.', 'SecurityError');
+                    }
+                }
+            });
+            queueMicrotask(() => {
+                try {
+                    iframe.onload?.(new Event('load'));
+                } catch {
+                    // The browser only logs an error thrown by an event handler.
+                }
+            });
+
+            return node;
+        });
+
+        await expect(microsoftCalendarApi._isSignedIn()(dispatch, getState)).resolves.toBe(false);
+        expect(setCalendarAPIAuthState).toHaveBeenCalledExactlyOnceWith(undefined);
+    }, 1000);
+});
+
 describe('Microsoft calendar event update', () => {
     const INVITE = 'Join the meeting:<br>https://meet.example/room';
     let requests: { body?: string; method?: string; path: string; }[];
