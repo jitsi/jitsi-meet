@@ -153,6 +153,12 @@ class GoogleApi {
                     && ids.push(broadcast.contentDetails.boundStreamId);
             }
 
+            if (!ids.length) {
+                resolve([]);
+
+                return;
+            }
+
             this._fetchGoogleEndpoint(
                 accessToken,
                 `${API_URL_BROADCAST_STREAMS}${ids.join(',')}`)
