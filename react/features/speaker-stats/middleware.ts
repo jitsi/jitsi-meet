@@ -36,11 +36,12 @@ import {
 MiddlewareRegistry.register(({ dispatch, getState }: IStore) => (next: Function) => (action: AnyAction) => {
     switch (action.type) {
     case INIT_SEARCH: {
-        const state = getState();
-        const stats = filterBySearchCriteria(state);
+        // The new criteria has to be in the store before filtering by it.
+        const result = next(action);
 
-        dispatch(updateStats(stats));
-        break;
+        dispatch(updateStats(filterBySearchCriteria(getState())));
+
+        return result;
     }
 
     case INIT_UPDATE_STATS:
