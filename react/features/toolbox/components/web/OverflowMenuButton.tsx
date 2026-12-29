@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
@@ -120,6 +120,23 @@ const OverflowMenuButton = ({
     const reactionsQueue = useSelector(getReactionsQueue);
     const isGiphyVisible = useSelector(isGifsMenuOpen);
     const dispatch = useDispatch();
+    const triggerContainerRef = useRef<HTMLDivElement>(null);
+
+    const focusTrigger = useCallback(() => {
+        requestAnimationFrame(() => {
+            const trigger = triggerContainerRef.current?.querySelector<HTMLElement>('[role="button"]');
+
+            trigger?.focus({ preventScroll: true });
+        });
+    }, []);
+
+    const focusFirstMenuItem = useCallback(() => {
+        const firstItem = document.querySelector<HTMLElement>(
+            '#overflow-context-menu [role="menuitem"]:not([aria-disabled="true"])'
+        );
+
+        firstItem?.focus();
+    }, []);
 
     const onCloseDialog = useCallback(() => {
         onVisibilityChange(false);
@@ -132,13 +149,21 @@ const OverflowMenuButton = ({
         onVisibilityChange(true);
     }, [ onVisibilityChange ]);
 
-    const onEscClick = useCallback((event: React.KeyboardEvent) => {
-        if (event.key === 'Escape' && isOpen) {
+    const onMenuKeyDown = useCallback((event?: React.KeyboardEvent) => {
+        onToolboxEscKey(event);
+        if (event?.key === 'Escape') {
+            focusTrigger();
+        }
+    }, [ focusTrigger, onToolboxEscKey ]);
+
+    const onEscClick = useCallback((event?: React.KeyboardEvent) => {
+        if (event?.key === 'Escape' && isOpen) {
             event.preventDefault();
             event.stopPropagation();
             onCloseDialog();
+            focusTrigger();
         }
-    }, [ onCloseDialog ]);
+    }, [ focusTrigger, isOpen, onCloseDialog ]);
 
     const toggleDialogVisibility = useCallback(() => {
         sendAnalytics(createToolbarEvent('overflow'));
@@ -187,12 +212,13 @@ const OverflowMenuButton = ({
 
     const overflowMenu = groupsJSX && (
         <ContextMenu
-            accessibilityLabel = { t(toolbarAccLabel) }
+            accessibilityLabel = { overflowDrawer ? t(toolbarAccLabel) : undefined }
             className = { classes.contextMenu }
             hidden = { false }
             id = 'overflow-context-menu'
             inDrawer = { overflowDrawer }
-            onKeyDown = { onToolboxEscKey }>
+            onKeyDown = { onMenuKeyDown }
+            role = { overflowDrawer ? 'menu' : undefined }>
             <div className = { classes.content }>
                 { groupsJSX }
             </div>
@@ -208,7 +234,9 @@ const OverflowMenuButton = ({
 
     if (overflowDrawer) {
         return (
-            <div className = 'toolbox-button-wth-dialog context-menu'>
+            <div
+                className = 'toolbox-button-wth-dialog context-menu'
+                ref = { triggerContainerRef }>
                 <>
                     <OverflowToggleButton
                         handleClick = { toggleDialogVisibility }
@@ -240,13 +268,17 @@ const OverflowMenuButton = ({
     }
 
     return (
-        <div className = 'toolbox-button-wth-dialog context-menu'>
+        <div
+            className = 'toolbox-button-wth-dialog context-menu'
+            ref = { triggerContainerRef }>
             <Popover
                 content = { overflowMenu }
-                headingId = 'overflow-context-menu'
+                headingLabel = { t(toolbarAccLabel) }
+                onFocusLockActivation = { focusFirstMenuItem }
                 onPopoverClose = { onCloseDialog }
                 onPopoverOpen = { onOpenDialog }
                 position = 'top'
+                role = 'menu'
                 trigger = 'click'
                 visible = { isOpen }>
                 <OverflowToggleButton

@@ -105,4 +105,27 @@ describe('Popover focus lock', () => {
         act(() => onPortalVisible?.());
         expect(focusLockEnabled).toBe(true);
     });
+
+    it('applies aria-label without aria-modal when rendered with role="menu" and headingLabel', () => {
+        act(() => root.render(
+            <Popover
+                content = { <div role = 'menuitem'>item</div> }
+                headingLabel = 'More actions menu'
+                onPopoverClose = { vi.fn() }
+                position = 'top'
+                role = 'menu'
+                trigger = 'click'
+                visible = { true }>
+                <button type = 'button'>trigger</button>
+            </Popover>
+        ));
+
+        act(() => onPortalVisible?.());
+
+        const popoverContent = document.querySelector('.popover-content') as HTMLElement;
+
+        expect(popoverContent.getAttribute('role')).toBe('menu');
+        expect(popoverContent.getAttribute('aria-label')).toBe('More actions menu');
+        expect(popoverContent.getAttribute('aria-modal')).toBeNull();
+    });
 });

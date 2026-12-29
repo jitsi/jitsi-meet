@@ -373,14 +373,38 @@ const ContextMenu = ({
         }
     }, [ containerRef ]);
 
+    const onContainerKeyDown = useCallback((event: KeyboardEvent) => {
+        onKeyDown?.(event);
+
+        if (event.defaultPrevented) {
+            return;
+        }
+
+        const target = event.target as HTMLElement | null;
+        const isEditableTarget = Boolean(target?.closest('input, textarea, [contenteditable="true"]'));
+
+        if (isEditableTarget && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+            return;
+        }
+
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || !onKeyDown) {
+            handleKeyDown(event);
+        }
+    }, [ handleKeyDown, onKeyDown ]);
+
     const removeFocus = useCallback(() => {
         (onClickOutside ?? onDrawerClose)?.();
     }, [ onClickOutside, onDrawerClose ]);
 
     if (_overflowDrawer && inDrawer) {
         return (<div
+            aria-label = { accessibilityLabel }
             className = { styles.drawer }
-            onClick = { onDrawerClose }>
+            id = { id }
+            onClick = { onDrawerClose }
+            onKeyDown = { onContainerKeyDown }
+            ref = { containerRef }
+            role = { role }>
             {children}
         </div>);
     }
@@ -418,7 +442,7 @@ const ContextMenu = ({
                 ) }
                 id = { id }
                 onClick = { onClick }
-                onKeyDown = { onKeyDown ?? handleKeyDown }
+                onKeyDown = { onContainerKeyDown }
                 onMouseEnter = { onMouseEnter }
                 onMouseLeave = { onMouseLeave }
                 ref = { containerRef }

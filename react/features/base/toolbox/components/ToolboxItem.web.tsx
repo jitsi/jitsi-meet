@@ -118,6 +118,7 @@ export default class ToolboxItem extends AbstractToolboxItem<IProps> {
                         onClick = { onClick }
                         onKeyDown = { onKeyDown }
                         onKeyPress = { this._onKeyPress }
+                        role = 'menuitem'
                         text = { this.label } />
                 </DisabledReasonTooltip>
             );
