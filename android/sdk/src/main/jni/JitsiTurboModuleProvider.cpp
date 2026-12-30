@@ -10,6 +10,7 @@
 //   - autolinking_ModuleProvider (every autolinked RN lib, list emitted by
 //     the RN gradle plugin into autolinking.cpp at build time)
 
+#include <DefaultComponentsRegistry.h>
 #include <DefaultTurboModuleManagerDelegate.h>
 #include <FBReactNativeSpec.h>
 #include <SdkSpec.h>
@@ -17,6 +18,7 @@
 #include <ReactCommon/JavaTurboModule.h>
 #include <ReactCommon/TurboModule.h>
 #include <fbjni/fbjni.h>
+#include <react/renderer/componentregistry/ComponentDescriptorProviderRegistry.h>
 
 namespace {
 
@@ -29,6 +31,11 @@ std::shared_ptr<facebook::react::TurboModule> jitsiJavaModuleProvider(
   return nullptr;
 }
 
+void jitsiRegisterComponents(
+    std::shared_ptr<const facebook::react::ComponentDescriptorProviderRegistry> registry) {
+  facebook::react::autolinking_registerProviders(registry);
+}
+
 }  // namespace
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
@@ -36,4 +43,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
     facebook::react::DefaultTurboModuleManagerDelegate::javaModuleProvider =
         &jitsiJavaModuleProvider;
   });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_jitsi_meet_sdk_JitsiInitializer_registerComponents(JNIEnv* /*env*/, jclass /*clazz*/) {
+  facebook::react::DefaultComponentsRegistry::registerComponentDescriptorsFromEntryPoint =
+      &jitsiRegisterComponents;
 }

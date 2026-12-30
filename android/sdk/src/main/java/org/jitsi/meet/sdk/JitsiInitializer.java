@@ -22,6 +22,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.startup.Initializer;
 
+import com.facebook.react.common.build.ReactBuildConfig;
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint;
 import com.facebook.react.soloader.OpenSourceMergedSoMapping;
 import com.facebook.soloader.SoLoader;
@@ -33,6 +34,8 @@ import java.util.Collections;
 import java.util.List;
 
 public class JitsiInitializer implements Initializer<Boolean> {
+
+    private static native void registerComponents();
 
     @NonNull
     @Override
@@ -49,6 +52,12 @@ public class JitsiInitializer implements Initializer<Boolean> {
         // to this SDK's TurboModules (see JitsiTurboModuleProvider.cpp). Must run
         // before RN starts.
         SoLoader.loadLibrary("jitsisdkmodules");
+
+        if (BuildConfig.DEBUG == ReactBuildConfig.DEBUG) {
+            registerComponents();
+        } else {
+            Log.w(this.getClass().getCanonicalName(), "Fabric components not registered: SDK and React Native build modes differ");
+        }
 
         DefaultNewArchitectureEntryPoint.load();
 
