@@ -1,3 +1,5 @@
+import Platform from '../base/react/Platform';
+
 import { NativeToolbarButton, ToolbarButton } from './types';
 
 /**
@@ -60,8 +62,23 @@ export const THRESHOLDS = [
     }
 ];
 
+export const NATIVE_BUTTON_SIZE = 48;
+export const NATIVE_BUTTON_MARGIN = Platform.OS === 'android' ? 3 : 6;
+export const NATIVE_TOOLBAR_PADDING = 8;
+
 /**
- * Thresholds for displaying native toolbox buttons.
+ * Minimum width in dp for a row of full-sized native toolbar buttons.
+ *
+ * @param {number} count - Number of buttons in the row.
+ * @param {number} margin - Horizontal margin on each side of a button.
+ * @returns {number}
+ */
+export function getNativeToolbarWidth(count: number, margin = NATIVE_BUTTON_MARGIN) {
+    return 2 * NATIVE_TOOLBAR_PADDING + count * (NATIVE_BUTTON_SIZE + 2 * margin);
+}
+
+/**
+ * Native thresholds are exclusive, so subtract one to include an exact fit.
  */
 export const NATIVE_THRESHOLDS = [
     {
@@ -73,15 +90,15 @@ export const NATIVE_THRESHOLDS = [
         order: [ 'microphone', 'camera', 'chat', 'raisehand', 'tileview', 'overflowmenu', 'hangup' ]
     },
     {
-        width: 440,
+        width: Platform.OS === 'android' ? getNativeToolbarWidth(6) - 1 : 440,
         order: [ 'microphone', 'camera', 'chat', 'raisehand', 'overflowmenu', 'hangup' ]
     },
     {
-        width: 380,
+        width: Platform.OS === 'android' ? getNativeToolbarWidth(5) - 1 : 380,
         order: [ 'microphone', 'camera', 'chat', 'overflowmenu', 'hangup' ]
     },
     {
-        width: 320,
+        width: Platform.OS === 'android' ? 0 : 320,
         order: [ 'microphone', 'camera', 'overflowmenu', 'hangup' ]
     }
 ];

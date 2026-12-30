@@ -1,8 +1,7 @@
 import ColorSchemeRegistry from '../../../base/color-scheme/ColorSchemeRegistry';
 import { schemeColor } from '../../../base/color-scheme/functions';
 import BaseTheme from '../../../base/ui/components/BaseTheme.native';
-
-const BUTTON_SIZE = 48;
+import { NATIVE_BUTTON_MARGIN, NATIVE_BUTTON_SIZE, NATIVE_TOOLBAR_PADDING } from '../../constants';
 
 // Toolbox, toolbar:
 
@@ -14,11 +13,11 @@ const toolbarButton = {
     borderWidth: 0,
     flex: 0,
     flexDirection: 'row',
-    height: BUTTON_SIZE,
+    height: NATIVE_BUTTON_SIZE,
     justifyContent: 'center',
-    marginHorizontal: 6,
+    marginHorizontal: NATIVE_BUTTON_MARGIN,
     marginVertical: 6,
-    width: BUTTON_SIZE
+    width: NATIVE_BUTTON_SIZE
 };
 
 /**
@@ -101,7 +100,7 @@ const styles = {
         maxWidth: 580,
         marginHorizontal: 'auto',
         marginVertical: BaseTheme.spacing[0],
-        paddingHorizontal: BaseTheme.spacing[2],
+        paddingHorizontal: NATIVE_TOOLBAR_PADDING,
         width: '100%'
     },
 
