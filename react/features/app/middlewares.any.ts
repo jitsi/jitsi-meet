@@ -10,7 +10,6 @@ import '../base/lastn/middleware';
 import '../base/lib-jitsi-meet/middleware';
 import '../base/logging/middleware';
 import '../base/media/middleware';
-import '../base/net-info/middleware';
 import '../base/participants/middleware';
 import '../base/responsive-ui/middleware';
 import '../base/redux/middleware';

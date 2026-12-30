@@ -9,6 +9,7 @@ import BottomSheetContainer from '../../base/dialog/components/native/BottomShee
 import DialogContainer from '../../base/dialog/components/native/DialogContainer';
 import { updateFlags } from '../../base/flags/actions';
 import { CALL_INTEGRATION_ENABLED } from '../../base/flags/constants';
+import NetworkInfoMonitor from '../../base/net-info/NetworkInfoMonitor.native';
 import { clientResized, setSafeAreaInsets } from '../../base/responsive-ui/actions';
 import DimensionsDetector from '../../base/responsive-ui/components/DimensionsDetector.native';
 import { updateSettings } from '../../base/settings/actions';
@@ -104,6 +105,15 @@ export class App extends AbstractApp<IProps> {
                 { super.render() }
             </JitsiThemePaperProvider>
         );
+    }
+
+    /**
+     * Adds the network monitor inside the Redux provider.
+     *
+     * @returns {ReactElement}
+     */
+    override _createExtraElement() {
+        return <NetworkInfoMonitor />;
     }
 
     /**

@@ -4,6 +4,7 @@ import '../base/config/middleware';
 import '../base/connection/middleware';
 import '../base/devices/middleware';
 import '../base/media/middleware';
+import '../base/net-info/middleware.web';
 import '../deep-linking/middleware.web';
 import '../device-permissions/middleware.web';
 import '../dynamic-branding/middleware';

@@ -1,7 +1,7 @@
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../app/actionTypes';
 import MiddlewareRegistry from '../redux/MiddlewareRegistry';
 
-import NetworkInfoService from './NetworkInfoService';
+import NetworkInfoService from './NetworkInfoService.web';
 import { _storeNetworkInfoCleanup, setNetworkInfo } from './actions';
 import { STORE_NAME } from './constants';
 import { ONLINE_STATE_CHANGED_EVENT } from './events';
