@@ -126,8 +126,8 @@ class ReactionMenuDialog extends PureComponent<IProps> {
  */
 function _mapStateToProps(state: IReduxState) {
     return {
-        _isOpen: isDialogOpen(state, ReactionMenu_), // @ts-ignore
-        _styles: ColorSchemeRegistry.get(state, 'Toolbox').reactionDialog,
+        _isOpen: isDialogOpen(state, ReactionMenu_),
+        _styles: (ColorSchemeRegistry.get(state, 'Toolbox') as any).reactionDialog,
         _width: state['features/base/responsive-ui'].clientWidth,
         _height: state['features/base/responsive-ui'].clientHeight,
         _participantCount: getParticipantCount(state)
