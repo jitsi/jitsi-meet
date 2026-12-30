@@ -47,6 +47,21 @@ describe('Android toolbar', () => {
         expect(overflow).toContain('raisehand');
     });
 
+    it.each([ 280, 320, 339 ])('uses the missing More slot for Raise hand at %i dp on Framatalk', width => {
+        const { main, overflow } = getButtons(width, NATIVE_TOOLBAR_BUTTONS.filter(key => key !== 'overflowmenu'));
+
+        expect(main).toEqual(width === 280
+            ? [ 'microphone', 'camera', 'raisehand', 'hangup' ]
+            : [ 'microphone', 'camera', 'chat', 'raisehand', 'hangup' ]);
+        expect(overflow).not.toContain('raisehand');
+    });
+
+    it('respects the toolbar configuration when both More and Raise hand are omitted', () => {
+        const { main } = getButtons(320, [ 'microphone', 'camera', 'chat', 'desktop', 'hangup' ]);
+
+        expect(main).toEqual([ 'microphone', 'camera', 'chat', 'desktop', 'hangup' ]);
+    });
+
     it('keeps the last overflow item in the menu when a seventh button would exceed the width', () => {
         const { main, overflow } = getButtons(360, NATIVE_TOOLBAR_BUTTONS.filter(key => key !== 'desktop'));
 

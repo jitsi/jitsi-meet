@@ -81,8 +81,15 @@ export function getVisibleNativeButtons(
     }
 
     const availableWidth = Platform.OS === 'android' ? Math.floor(clientWidth) : clientWidth;
-    const { order } = mainToolbarButtonsThresholds.find(({ width }) => availableWidth > width)
+    const { order: configuredOrder } = mainToolbarButtonsThresholds.find(({ width }) => availableWidth > width)
     || mainToolbarButtonsThresholds[mainToolbarButtonsThresholds.length - 1];
+
+    // A deployment can enable Raise hand but omit the only way to reach it on narrow screens.
+    const useMoreSlot = Platform.OS === 'android' && !filteredButtons.includes('overflowmenu')
+        && filteredButtons.includes('raisehand') && !configuredOrder.includes('raisehand');
+    const order = useMoreSlot
+        ? configuredOrder.map(key => key === 'overflowmenu' ? 'raisehand' : key)
+        : configuredOrder;
 
     const mainToolbarButtonKeysOrder = [
         ...order.filter(key => filteredButtons.includes(key)),
