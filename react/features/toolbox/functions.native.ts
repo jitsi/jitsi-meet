@@ -91,6 +91,12 @@ export function getVisibleNativeButtons(
         ? configuredOrder.map(key => key === 'overflowmenu' ? 'raisehand' : key)
         : configuredOrder;
 
+    // Keep screen sharing accessible alongside Raise hand when the extra button fits without margins.
+    if (useMoreSlot && order.length === 5 && configuredOrder.includes('overflowmenu') && filteredButtons.includes('desktop')
+            && !order.includes('desktop') && availableWidth >= getNativeToolbarWidth(order.length + 1, 0)) {
+        order.splice(order.indexOf('raisehand'), 0, 'desktop');
+    }
+
     const mainToolbarButtonKeysOrder = [
         ...order.filter(key => filteredButtons.includes(key)),
         ...MAIN_TOOLBAR_BUTTONS_PRIORITY.filter(key => !order.includes(key) && filteredButtons.includes(key)),
@@ -130,7 +136,11 @@ export function getVisibleNativeButtons(
             return 0; // other buttons are sorted by priority
         });
 
+    const compact = Platform.OS === 'android' && availableWidth < getNativeToolbarWidth(mainMenuButtons.length)
+        && availableWidth >= getNativeToolbarWidth(mainMenuButtons.length, 0);
+
     return {
+        compact,
         mainMenuButtons,
         overflowMenuButtons
     };

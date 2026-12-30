@@ -68,7 +68,7 @@ function Toolbox(props: IProps) {
         return null;
     }
 
-    const { mainMenuButtons } = getVisibleNativeButtons({
+    const { compact, mainMenuButtons } = getVisibleNativeButtons({
         allButtons,
         clientWidth,
         iAmVisitor: _iAmVisitor,
@@ -98,15 +98,21 @@ function Toolbox(props: IProps) {
         return (
             <>
                 {
-                    mainMenuButtons?.map(({ Content, key, text, ...rest }: IToolboxNativeButton) => (
-                        <Content
-                            { ...rest }
-                            /* eslint-disable react/jsx-no-bind */
-                            handleClick = { () => dispatch(customButtonPressed(key, text)) }
-                            isToolboxButton = { true }
-                            key = { key }
-                            styles = { key === 'hangup' ? hangupButtonStyles : buttonStylesBorderless } />
-                    ))
+                    mainMenuButtons.map(({ Content, key, text, ...rest }: IToolboxNativeButton) => {
+                        const buttonStyles = key === 'hangup' ? hangupButtonStyles : buttonStylesBorderless;
+
+                        return (
+                            <Content
+                                { ...rest }
+                                /* eslint-disable react/jsx-no-bind */
+                                handleClick = { () => dispatch(customButtonPressed(key, text)) }
+                                isToolboxButton = { true }
+                                key = { key }
+                                styles = { compact
+                                    ? { ...buttonStyles, style: { ...buttonStyles.style, marginHorizontal: 0 } }
+                                    : buttonStyles } />
+                        );
+                    })
                 }
             </>
         );

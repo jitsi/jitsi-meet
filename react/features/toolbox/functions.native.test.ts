@@ -18,7 +18,7 @@ const allButtons = Object.fromEntries(NATIVE_TOOLBAR_BUTTONS.map(key => [ key, {
 } ]));
 
 function getButtons(clientWidth: number, toolbarButtons = NATIVE_TOOLBAR_BUTTONS) {
-    const { mainMenuButtons, overflowMenuButtons } = getVisibleNativeButtons({
+    const { compact, mainMenuButtons, overflowMenuButtons } = getVisibleNativeButtons({
         allButtons,
         clientWidth,
         iAmVisitor: false,
@@ -27,6 +27,7 @@ function getButtons(clientWidth: number, toolbarButtons = NATIVE_TOOLBAR_BUTTONS
     });
 
     return {
+        compact,
         main: mainMenuButtons.map(button => button.key),
         overflow: overflowMenuButtons.map(button => button.key)
     };
@@ -47,13 +48,22 @@ describe('Android toolbar', () => {
         expect(overflow).toContain('raisehand');
     });
 
-    it.each([ 280, 320, 339 ])('uses the missing More slot for Raise hand at %i dp on Framatalk', width => {
+    it.each([ 280, 303 ])('uses the missing More slot for Raise hand at %i dp on Framatalk', width => {
         const { main, overflow } = getButtons(width, NATIVE_TOOLBAR_BUTTONS.filter(key => key !== 'overflowmenu'));
 
         expect(main).toEqual(width === 280
             ? [ 'microphone', 'camera', 'raisehand', 'hangup' ]
             : [ 'microphone', 'camera', 'chat', 'raisehand', 'hangup' ]);
         expect(overflow).not.toContain('raisehand');
+    });
+
+    it.each([ 304, 320, 339 ])('fits screen sharing and Raise hand at %i dp on Framatalk', width => {
+        const { compact, main, overflow } = getButtons(width,
+            NATIVE_TOOLBAR_BUTTONS.filter(key => key !== 'overflowmenu'));
+
+        expect(compact).toBe(true);
+        expect(main).toEqual([ 'microphone', 'camera', 'chat', 'desktop', 'raisehand', 'hangup' ]);
+        expect(overflow).toEqual([ 'tileview' ]);
     });
 
     it('respects the toolbar configuration when both More and Raise hand are omitted', () => {

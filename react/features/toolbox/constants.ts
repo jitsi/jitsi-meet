@@ -70,10 +70,11 @@ export const NATIVE_TOOLBAR_PADDING = 8;
  * Minimum width in dp for a row of full-sized native toolbar buttons.
  *
  * @param {number} count - Number of buttons in the row.
+ * @param {number} margin - Horizontal margin on each side of a button.
  * @returns {number}
  */
-export function getNativeToolbarWidth(count: number) {
-    return 2 * NATIVE_TOOLBAR_PADDING + count * (NATIVE_BUTTON_SIZE + 2 * NATIVE_BUTTON_MARGIN);
+export function getNativeToolbarWidth(count: number, margin = NATIVE_BUTTON_MARGIN) {
+    return 2 * NATIVE_TOOLBAR_PADDING + count * (NATIVE_BUTTON_SIZE + 2 * margin);
 }
 
 /**
