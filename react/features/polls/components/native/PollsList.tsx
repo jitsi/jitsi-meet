@@ -58,8 +58,7 @@ const PollsList = ({ setCreateMode }: IPollListProps) => {
     return (
         <FlatList
             ListEmptyComponent = { renderEmptyComponent }
-            // @ts-ignore
-            contentContainerStyle = { noPolls && pollsStyles.emptyListContentContainer as ViewStyle }
+            contentContainerStyle = { noPolls ? pollsStyles.emptyListContentContainer as ViewStyle : undefined }
             data = { listPolls }
             extraData = { listPolls }
             // eslint-disable-next-line react/jsx-no-bind
