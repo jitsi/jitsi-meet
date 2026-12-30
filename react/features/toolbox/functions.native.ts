@@ -6,10 +6,11 @@ import { getFeatureFlag } from '../base/flags/functions';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { getParticipantCountWithFake } from '../base/participants/functions';
+import Platform from '../base/react/Platform';
 import { toState } from '../base/redux/functions';
 import { isLocalVideoTrackDesktop } from '../base/tracks/functions.native';
 
-import { MAIN_TOOLBAR_BUTTONS_PRIORITY, VISITORS_MODE_BUTTONS } from './constants';
+import { MAIN_TOOLBAR_BUTTONS_PRIORITY, VISITORS_MODE_BUTTONS, getNativeToolbarWidth } from './constants';
 import { isButtonEnabled } from './functions.any';
 import { IGetVisibleNativeButtonsParams, IToolboxNativeButton } from './types';
 
@@ -79,7 +80,8 @@ export function getVisibleNativeButtons(
         filteredButtons = VISITORS_MODE_BUTTONS.filter(button => filteredButtons.indexOf(button) > -1);
     }
 
-    const { order } = mainToolbarButtonsThresholds.find(({ width }) => clientWidth > width)
+    const availableWidth = Platform.OS === 'android' ? Math.floor(clientWidth) : clientWidth;
+    const { order } = mainToolbarButtonsThresholds.find(({ width }) => availableWidth > width)
     || mainToolbarButtonsThresholds[mainToolbarButtonsThresholds.length - 1];
 
     const mainToolbarButtonKeysOrder = [
@@ -97,9 +99,9 @@ export function getVisibleNativeButtons(
         return acc;
     }, [] as IToolboxNativeButton[]);
 
-    // if we have 1 button in the overflow menu it is better to directly display it in the main toolbar by replacing
-    // the "More" menu button with it.
-    if (overflowMenuButtons.length === 1) {
+    // Promoting the last overflow item adds a button to the row.
+    if (overflowMenuButtons.length === 1
+            && (Platform.OS !== 'android' || clientWidth >= getNativeToolbarWidth(mainButtonsKeys.length + 1))) {
         const button = overflowMenuButtons.shift()?.key;
 
         button && mainButtonsKeys.push(button);
