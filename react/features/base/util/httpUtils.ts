@@ -20,7 +20,7 @@ const RETRY_TIMEOUT = 3000;
  * through the Promise.
  */
 export function doGetJSON(url: string, retry?: boolean, options?: Object) {
-    const fetchPromise = fetch(url, options)
+    const fetchPromise = () => fetch(url, options)
         .then(response => {
             const jsonify = response.json();
 
@@ -33,17 +33,17 @@ export function doGetJSON(url: string, retry?: boolean, options?: Object) {
         });
 
     if (retry) {
-        return timeoutPromise(fetchPromise, RETRY_TIMEOUT)
+        return timeoutPromise(fetchPromise(), RETRY_TIMEOUT)
             .catch(response => {
                 if (response.status >= 400 && response.status < 500) {
                     return Promise.reject(response);
                 }
 
-                return timeoutPromise(fetchPromise, RETRY_TIMEOUT);
+                return timeoutPromise(fetchPromise(), RETRY_TIMEOUT);
             });
     }
 
-    return fetchPromise;
+    return fetchPromise();
 }
 
 /**
