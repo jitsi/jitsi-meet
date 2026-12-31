@@ -150,7 +150,7 @@ export function setColorAlpha(color: string, opacity: number) {
         if (color.startsWith('rgb')) {
             [ r, g, b ] = color.split('(')[1].split(')')[0].split(',').map(c => c.trim());
         } else if (color.startsWith('#')) {
-            if (color.length === 4) {
+            if (color.length === 4 || color.length === 5) {
                 [ r, g, b ] = parseShorthandColor(color);
             } else {
                 r = parseInt(color.substring(1, 3), 16);
