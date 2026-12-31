@@ -25,6 +25,7 @@ import {
     NOTIFICATION_TIMEOUT_TYPE,
     NOTIFICATION_TYPE
 } from '../notifications/constants';
+import { INotificationProps } from '../notifications/types';
 import { getParticipantsPaneOpen } from '../participants-pane/functions';
 import { PREJOIN_JOINING_IN_PROGRESS } from '../prejoin/actionTypes';
 import { isPrejoinEnabledInConfig, isPrejoinPageVisible, shouldAutoKnock } from '../prejoin/functions';
@@ -194,6 +195,7 @@ const createState = (overrides: {
     'features/base/config'?: Partial<IReduxState['features/base/config']>;
     'features/base/settings'?: Partial<IReduxState['features/base/settings']>;
     'features/lobby'?: Partial<ILobbyState>;
+    'features/notifications'?: Pick<IReduxState['features/notifications'], 'notifications'>;
 } = {}): IReduxState => ({
     'features/base/conference': {
         ...overrides['features/base/conference']
@@ -208,8 +210,37 @@ const createState = (overrides: {
     'features/lobby': {
         ...lobbyReducer(undefined, { type: 'INIT' }),
         ...overrides['features/lobby']
+    },
+    'features/notifications': {
+        notifications: [],
+        ...overrides['features/notifications']
     }
 }) as unknown as IReduxState;
+
+const createNotification = (props: INotificationProps) => ({
+    component: 'Notification',
+    props,
+    timeout: 0,
+    uid: LOBBY_NOTIFICATION_ID
+}) as IReduxState['features/notifications']['notifications'][number];
+
+/**
+ * Keeps track of the notifications on the screen.
+ *
+ * @param {Object} state - The notifications state.
+ * @param {AnyAction} action - The action to reduce.
+ * @returns {Object}
+ */
+const notificationsReducer = (state: IReduxState['features/notifications'], action: AnyAction) => {
+    switch (action.type) {
+    case 'SHOW_NOTIFICATION':
+        return { ...state, notifications: [ createNotification(action.props) ] };
+    case 'HIDE_NOTIFICATION':
+        return { ...state, notifications: [] };
+    }
+
+    return state;
+};
 
 const createTestStore = (
         initialOverrides: Parameters<typeof createState>[0] = {},
@@ -233,7 +264,8 @@ const createTestStore = (
             return {
                 ...state,
                 'features/chat': chatReducer(state['features/chat'], action),
-                'features/lobby': lobbyReducer(state['features/lobby'], action)
+                'features/lobby': lobbyReducer(state['features/lobby'], action),
+                'features/notifications': notificationsReducer(state['features/notifications'], action)
             };
         },
         initialState,
@@ -572,13 +604,56 @@ describe('Lobby Middleware Unit Tests', () => {
             expect(mocks.hideNotification).toHaveBeenCalledWith(LOBBY_NOTIFICATION_ID);
             expect(mocks.openParticipantsPane).toHaveBeenCalledTimes(1);
 
+            // Viewing the lobby closed the notification, so it doesn't come back for the one who still waits.
             store.dispatch({ id: 'k1', type: KNOCKING_PARTICIPANT_LEFT });
-            expect(mocks.showNotification).toHaveBeenCalledTimes(2);
+            expect(mocks.showNotification).toHaveBeenCalledTimes(1);
 
             mocks.hideNotification.mockClear();
             store.dispatch({ id: 'k2', type: KNOCKING_PARTICIPANT_LEFT });
             expect(passedToNext).toContainEqual({ id: 'k2', type: KNOCKING_PARTICIPANT_LEFT });
             expect(mocks.hideNotification).toHaveBeenLastCalledWith(LOBBY_NOTIFICATION_ID);
+        });
+
+        describe('with two participants waiting', () => {
+            const alice = { id: 'k1', name: 'Alice' };
+            const carol = { id: 'k2', name: 'Carol' };
+            const waiting = { 'features/lobby': { knockingParticipants: [ alice, carol ] } };
+            const pending = {
+                ...waiting,
+                'features/notifications': { notifications: [ createNotification({}) ] }
+            };
+
+            it.each([
+                [ 'leaves', { id: alice.id, type: KNOCKING_PARTICIPANT_LEFT }, 'Carol' ],
+                [
+                    'is updated',
+                    { participant: { ...alice, name: 'Alicia' }, type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED },
+                    'notify.waitingParticipants:2'
+                ]
+            ])('updates a pending notification but does not reopen a dismissed one when one %s', (_name, action, title) => {
+                createTestStore(waiting).store.dispatch(action);
+                expect(mocks.showNotification).not.toHaveBeenCalled();
+
+                createTestStore(pending).store.dispatch(action);
+                expect(mocks.showNotification).toHaveBeenCalledExactlyOnceWith(
+                    expect.objectContaining({ title }), NOTIFICATION_TIMEOUT_TYPE.STICKY);
+            });
+
+            it.each([
+                [ 'web', false, 1 ],
+                [ 'web', true, 0 ],
+                [ 'ReactNative', true, 1 ]
+            ])('handles a new participant on %s with the participants pane open: %s', (product, paneOpen, shown) => {
+                vi.stubGlobal('navigator', { product });
+                vi.mocked(getParticipantsPaneOpen).mockReturnValue(paneOpen);
+
+                createTestStore(waiting).store.dispatch({
+                    participant: { id: 'k3', name: 'Dave' },
+                    type: KNOCKING_PARTICIPANT_ARRIVED_OR_UPDATED
+                });
+
+                expect(mocks.showNotification).toHaveBeenCalledTimes(shown);
+            });
         });
     });
 
@@ -754,7 +829,7 @@ describe('Lobby Middleware Unit Tests', () => {
             expect(mocks.participantIsKnockingOrUpdated).toHaveBeenCalledWith({ id: 'k1', name: 'Alice' });
             expect(mocks.playSound).toHaveBeenCalledWith(KNOCKING_PARTICIPANT_SOUND_ID);
             expect(notifyKnockingParticipant).toHaveBeenCalledWith({ id: 'k1', name: 'Alice' });
-            expect(mocks.showNotification).toHaveBeenCalledTimes(2);
+            expect(mocks.showNotification).toHaveBeenCalledTimes(1);
             expect(mocks.showNotification).toHaveBeenCalledWith(
                 expect.objectContaining({ title: 'Alice' }),
                 NOTIFICATION_TIMEOUT_TYPE.STICKY
@@ -769,7 +844,7 @@ describe('Lobby Middleware Unit Tests', () => {
 
             listeners.get(JitsiConferenceEvents.LOBBY_USER_JOINED)?.('k2', 'Bob');
             expect(mocks.playSound).not.toHaveBeenCalled();
-            expect(mocks.showNotification).toHaveBeenCalledTimes(1);
+            expect(mocks.showNotification).not.toHaveBeenCalled();
 
             listeners.get(JitsiConferenceEvents.LOBBY_USER_UPDATED)?.('k1', { name: 'Alice Updated' });
             expect(mocks.participantIsKnockingOrUpdated).toHaveBeenCalledWith({
