@@ -206,6 +206,27 @@ describe('Speaker Stats Functions Unit Tests', () => {
             expect(p2.hidden).toBe(false);
         });
 
+        it.each([
+            [ 'jose', [ 'José Álvarez', 'Jose' ] ],
+            [ 'José', [ 'José Álvarez', 'Jose' ] ],
+            [ 'ÁLV', [ 'José Álvarez' ] ],
+            [ 'anna ', [ 'Anna' ] ],
+            [ ' anna', [ 'Anna' ] ],
+            [ '   ', [ 'José Álvarez', 'Jose', 'Anna' ] ],
+            [ 'maria', [] ]
+        ])('ignores accents and surrounding spaces when searching for "%s"', (criteria, expected) => {
+            const stats: ISpeakerStats = {
+                p1: createSpeaker({ id: 'p1', displayName: 'José Álvarez' }),
+                p2: createSpeaker({ id: 'p2', displayName: 'Jose' }),
+                p3: createSpeaker({ id: 'p3', displayName: 'Anna' })
+            };
+
+            const filtered = filterBySearchCriteria(makeState({ criteria }), stats);
+            const visible = Object.values(filtered).filter(speaker => !speaker.hidden);
+
+            expect(visible.map(speaker => speaker.getDisplayName())).toEqual(expected);
+        });
+
         it('leaves the hidden flag of every speaker untouched when criteria is null', () => {
             const stats: ISpeakerStats = {
                 p1: createSpeaker({ id: 'p1', displayName: 'Alice', hidden: true }),
