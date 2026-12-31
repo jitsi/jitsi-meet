@@ -13,6 +13,10 @@ import { REACTIONS } from '../../constants';
 import RaiseHandButton from './RaiseHandButton';
 import ReactionButton from './ReactionButton';
 
+const gifIconStyle = {
+    height: 22
+};
+
 /**
  * The type of the React {@code Component} props of {@link ReactionMenu}.
  */
@@ -65,9 +69,9 @@ function ReactionMenu({
                             accessibilityLabel = { gifLabel }
                             onClick = { openGifMenu }
                             styles = { _styles.reactionButton }>
-                            <Image // @ts-ignore
-                                height = { 22 }
-                                source = { require('../../../../../images/GIPHY_icon.png') } />
+                            <Image
+                                source = { require('../../../../../images/GIPHY_icon.png') }
+                                style = { gifIconStyle } />
                         </ReactionButton>
                     )
                 }
