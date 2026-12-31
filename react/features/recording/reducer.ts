@@ -1,3 +1,4 @@
+import { SET_ROOM } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -122,6 +123,17 @@ ReducerRegistry.register<IRecordingState>(STORE_NAME,
                 ...state,
                 pendingConsent: action.pendingConsent
             };
+
+        case SET_ROOM:
+            // Another meeting (breakout rooms don't set the room): an unanswered request doesn't carry over. Forget that
+            // it was made too, so that it is made again if the user returns to the recorded meeting.
+            return state.pendingConsent
+                ? {
+                    ...state,
+                    consentRequested: new Set(),
+                    pendingConsent: undefined
+                }
+                : state;
 
         case RECORDING_SESSION_UPDATED:
             return {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IReduxState } from '../app/types';
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
-import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import { CONFERENCE_JOIN_IN_PROGRESS, SET_ROOM } from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
 import { openDialog } from '../base/dialog/actions';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
@@ -536,6 +536,28 @@ describe('Recording Middleware Unit Tests', () => {
 
             expect(openDialog).toHaveBeenCalledExactlyOnceWith(
                 'RecordingConsentDialog', 'RecordingConsentDialog', pendingConsent);
+        });
+
+        it('allows unmuting again when the user goes to another room without answering', () => {
+            const { store } = createTestStore({
+                'features/recording': {
+                    pendingConsent: { audioWasMuted: false, videoWasMuted: false }
+                } as unknown as IReduxState['features/recording']
+            });
+
+            store.dispatch({ type: SET_ROOM });
+
+            expect(setAudioUnmutePermissions).toHaveBeenCalledExactlyOnceWith(false, true);
+            expect(setVideoUnmutePermissions).toHaveBeenCalledExactlyOnceWith(false, true);
+        });
+
+        it('leaves the unmute permissions alone on a room change without an unanswered request', () => {
+            const { store } = createTestStore();
+
+            store.dispatch({ type: SET_ROOM });
+
+            expect(setAudioUnmutePermissions).not.toHaveBeenCalled();
+            expect(setVideoUnmutePermissions).not.toHaveBeenCalled();
         });
     });
 

@@ -4,7 +4,7 @@ import { createRecordingEvent } from '../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../analytics/functions';
 import { IStore } from '../app/types';
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
-import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import { CONFERENCE_JOIN_IN_PROGRESS, SET_ROOM } from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
 import { openDialog } from '../base/dialog/actions';
 import { MEET_FEATURES } from '../base/jwt/constants';
@@ -431,6 +431,13 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     if (action.type === RECORDING_SESSION_UPDATED) {
         oldSessionData
             = getSessionById(getState(), action.sessionData.id);
+    }
+
+    // The user leaves without answering the consent request, which is forgotten in the reducer. Undo its block too, or
+    // they could not unmute in the next meeting.
+    if (action.type === SET_ROOM && getState()['features/recording'].pendingConsent) {
+        dispatch(setAudioUnmutePermissions(false, true));
+        dispatch(setVideoUnmutePermissions(false, true));
     }
 
     const result = next(action);

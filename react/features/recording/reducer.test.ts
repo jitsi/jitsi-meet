@@ -2,6 +2,7 @@ import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { SET_ROOM } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -102,6 +103,25 @@ describe('Recording Reducer Unit Tests', () => {
 
             expect(pendingState.pendingConsent).toEqual(pendingConsent);
             expect(reducer(pendingState, { type: SET_PENDING_CONSENT }).pendingConsent).toBeUndefined();
+        });
+    });
+
+    describe('SET_ROOM', () => {
+        it('forgets an unanswered consent request, so that it is asked again if the user returns', () => {
+            const state = createState({
+                consentRequested: new Set([ 's1' ]),
+                pendingConsent: { audioWasMuted: false, videoWasMuted: true }
+            });
+            const nextState = reducer(state, { type: SET_ROOM });
+
+            expect(nextState.pendingConsent).toBeUndefined();
+            expect(nextState.consentRequested).toEqual(new Set());
+        });
+
+        it('keeps the sessions the user has already answered for', () => {
+            const state = createState({ consentRequested: new Set([ 's1' ]) });
+
+            expect(reducer(state, { type: SET_ROOM })).toBe(state);
         });
     });
 
