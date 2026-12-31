@@ -163,6 +163,13 @@
         "error": {
             "addMeetingURLFailed": "Could not add a meeting link to this event. Check your calendar permissions and try again.",
             "appConfiguration": "Calendar integration is not properly configured.",
+            "calDavAddress": "Enter the full CalDAV address. It must start with https:// and must not contain a username or password.",
+            "calDavAuth": "Sign-in was refused. Check the username, and use an app password if your server offers one.",
+            "calDavNoCalendar": "No calendar was found at this address. Check that it is the full CalDAV address.",
+            "calDavOtherOrigin": "This server keeps its calendars at another address, which is not supported.",
+            "calDavRedirect": "The server redirects this address. Enter the final CalDAV address.",
+            "calDavUnreachable": "Could not reach the server. Check the address. The server may also not allow this site, so ask its administrator.",
+            "calDavUnreadable": "Some events could not be read. The server may not support listing repeating events.",
             "eventNotFound": "This calendar event no longer exists.",
             "generic": "An error has occurred. Please check your calendar settings or try refreshing the calendar.",
             "notSignedIn": "An error occurred while authenticating to see calendar events. Please check your calendar settings and try logging in again.",
@@ -1534,6 +1541,15 @@
         "buttonLabel": "Settings",
         "calendar": {
             "about": "The {{appName}} calendar integration is used to securely access your calendar so it can read upcoming events.",
+            "calDav": {
+                "address": "CalDAV address",
+                "addressHint": "For example https://cloud.example.com/remote.php/dav/ for Nextcloud",
+                "connect": "Connect",
+                "connecting": "Connecting...",
+                "password": "Password or app password",
+                "title": "Connect a CalDAV calendar",
+                "username": "Username"
+            },
             "disconnect": "Disconnect",
             "microsoftSignIn": "Sign in with Microsoft",
             "signedIn": "Currently accessing calendar events for {{email}}. Click the Disconnect button below to stop accessing calendar events.",

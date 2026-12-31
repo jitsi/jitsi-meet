@@ -14,7 +14,7 @@ import { onActivationKey } from '../../base/ui/functions.web';
 import { openSettingsDialog } from '../../settings/actions.web';
 import { SETTINGS_TABS } from '../../settings/constants';
 import { refreshCalendar, signIn } from '../actions.web';
-import { ERRORS } from '../constants';
+import { CALDAV_ERROR_KEYS, CALENDAR_TYPE, ERRORS } from '../constants';
 import { MicrosoftPopupBlockedError } from '../web/microsoftCalendar';
 
 import CalendarListContent from './CalendarListContent.web';
@@ -128,7 +128,7 @@ class CalendarList extends AbstractPage<IProps> {
             t
         } = this.props;
 
-        let errorMessageKey = 'calendarSync.error.generic';
+        let errorMessageKey = CALDAV_ERROR_KEYS[_calendarError.error ?? ''] ?? 'calendarSync.error.generic';
         let showRefreshButton = true;
         let showSettingsButton = true;
         let showSignInButton = false;
@@ -143,7 +143,9 @@ class CalendarList extends AbstractPage<IProps> {
             // The selected calendar is kept, so this only needs a new sign in.
             if (_integrationType) {
                 errorMessageKey = 'calendarSync.signInAgainMessage';
-                showSignInButton = true;
+
+                // CalDAV needs the password, which is entered in the settings.
+                showSignInButton = _integrationType !== CALENDAR_TYPE.CALDAV;
             } else {
                 errorMessageKey = 'calendarSync.error.notSignedIn';
             }
@@ -315,12 +317,16 @@ function _mapStateToProps(state: IReduxState) {
     const {
         error,
         events,
+        integrationReady,
         integrationType,
         isLoadingEvents
     } = state['features/calendar-sync'];
 
+    // The CalDAV password does not survive a page load, and nothing is fetched until the user signs in again.
+    const isPasswordMissing = integrationType === CALENDAR_TYPE.CALDAV && !integrationReady;
+
     return {
-        _calendarError: error,
+        _calendarError: error ?? (isPasswordMissing ? { error: ERRORS.AUTH_FAILED } : undefined),
         _hasLoadedEvents: Boolean(events) || !isLoadingEvents,
         _integrationType: integrationType
     };

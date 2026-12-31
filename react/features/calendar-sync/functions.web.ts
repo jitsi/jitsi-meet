@@ -15,6 +15,7 @@ import {
 } from './constants';
 import { _updateCalendarEntries } from './functions.web';
 import logger from './logger';
+import { calDavCalendarApi } from './web/calDavCalendar';
 import { googleCalendarApi } from './web/googleCalendar';
 import { microsoftCalendarApi } from './web/microsoftCalendar';
 
@@ -30,12 +31,14 @@ const pendingRefreshes = new WeakMap<IStore, symbol>();
  */
 export function isCalendarEnabled(stateful: IStateful) {
     const {
+        calDav,
         enableCalendarIntegration,
         googleApiApplicationClientID,
         microsoftApiApplicationClientID
     } = toState(stateful)['features/base/config'] || {};
 
-    return Boolean(enableCalendarIntegration && (googleApiApplicationClientID || microsoftApiApplicationClientID));
+    return Boolean(enableCalendarIntegration
+        && (googleApiApplicationClientID || microsoftApiApplicationClientID || calDav?.enabled));
 }
 
 /**
@@ -98,11 +101,12 @@ export async function _fetchCalendarEntries(
             return;
         }
 
-        const events = await dispatch(integration.getCalendarEntries(FETCH_START_DAYS, FETCH_END_DAYS));
+        const result = await dispatch(integration.getCalendarEntries(FETCH_START_DAYS, FETCH_END_DAYS));
 
         if (isCurrent()) {
-            _updateCalendarEntries.call(store, events);
-            dispatch(setCalendarError());
+            // CalDAV also returns an error if some events are missing. It is displayed only if the list is empty.
+            _updateCalendarEntries.call(store, result?.events ?? result);
+            dispatch(setCalendarError(result?.error));
         }
     } catch (error: any) {
         if (isCurrent()) {
@@ -127,6 +131,8 @@ export async function _fetchCalendarEntries(
  */
 export function _getCalendarIntegration(calendarType: string) {
     switch (calendarType) {
+    case CALENDAR_TYPE.CALDAV:
+        return calDavCalendarApi;
     case CALENDAR_TYPE.GOOGLE:
         return googleCalendarApi;
     case CALENDAR_TYPE.MICROSOFT:
