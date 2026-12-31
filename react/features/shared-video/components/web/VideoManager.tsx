@@ -143,7 +143,7 @@ class VideoManager extends AbstractVideoManager {
      * @returns {void}
      */
     getPlayerOptions() {
-        const { _isOwner, follower, videoId } = this.props;
+        const { _isOwner, audible, follower, videoId } = this.props;
 
         let options: any = {
             // A follower starts itself from the meeting's shared state
@@ -152,9 +152,10 @@ class VideoManager extends AbstractVideoManager {
             src: videoId,
             controls: _isOwner,
 
-            // A follower plays no audio; starting it muted also keeps the
-            // browser from blocking the autoplay.
-            muted: follower,
+            // A follower, or a player that is currently hidden, plays no
+            // audio; starting it muted also keeps the browser from blocking
+            // the autoplay.
+            muted: Boolean(follower) || audible === false,
             // Forwarded rather than dropped: the event's target carries the
             // MediaError and the resolved source, which is the only diagnostic
             // behind the message a follower shows on a second screen.

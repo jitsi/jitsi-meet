@@ -195,16 +195,26 @@ class YoutubeVideoManager extends AbstractVideoManager {
 
         this.play();
 
-        // sometimes youtube can get muted state from previous videos played in the browser
-        // and as we are disabling controls we want to unmute it
-        if (this.isMuted()) {
+        if (this.props.audible === false) {
+            // The player may become ready after it was already hidden, e.g.
+            // the user pinned someone else while YouTube was still loading.
+            if (!this.isMuted()) {
+                this.mute();
+            }
+        } else if (this.isMuted()) {
+            // sometimes youtube can get muted state from previous videos played in the browser
+            // and as we are disabling controls we want to unmute it
             this.unMute();
         }
+
+        // The player did not exist on mount, so apply hide/mute sync now.
+        this.processUpdatedProps();
     };
 
     getPlayerOptions = () => {
-        const { _isOwner, follower, videoId } = this.props;
+        const { _isOwner, audible, follower, videoId } = this.props;
         const showControls = _isOwner ? 1 : 0;
+        const startMuted = Boolean(follower) || audible === false;
 
         const options = {
             id: 'sharedVideoPlayer',
@@ -218,9 +228,10 @@ class YoutubeVideoManager extends AbstractVideoManager {
                     'controls': showControls,
                     'rel': 0,
 
-                    // A follower plays no audio; starting it muted also keeps
-                    // the browser from blocking its (scripted) playback.
-                    ...follower ? { 'mute': 1 } : {}
+                    // A follower, or a player that starts hidden, plays no
+                    // audio; starting muted also keeps the browser from
+                    // blocking its (scripted) playback.
+                    ...startMuted ? { 'mute': 1 } : {}
                 }
             },
             onError: (e: any) => this.onError(e),

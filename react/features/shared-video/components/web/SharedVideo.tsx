@@ -8,6 +8,7 @@ import { FakeParticipant } from '../../../base/participants/types';
 import { getVerticalViewMaxWidth } from '../../../filmstrip/functions.web';
 import { getLargeVideoParticipant } from '../../../large-video/functions';
 import { getToolboxHeight } from '../../../toolbox/functions.web';
+import { shouldDisplayTileView } from '../../../video-layout/functions.web';
 import { isSharedVideoEnabled, isVideoPlaying } from '../../functions';
 
 import VideoManager from './VideoManager';
@@ -54,6 +55,12 @@ interface IProps {
      * Whether the shared video should be shown on stage.
      */
     onStage: boolean;
+
+    /**
+     * Whether tile view is currently displayed. Tile view hides the shared
+     * video player even if it is still the large-video participant.
+     */
+    tileView: boolean;
 
     /**
      * The shared video url.
@@ -110,17 +117,30 @@ class SharedVideo extends Component<IProps> {
      * @returns {Component}
      */
     getManager() {
-        const { videoUrl } = this.props;
+        const { onStage, tileView, videoUrl } = this.props;
 
         if (!videoUrl) {
             return null;
         }
 
+        // Keep the player mounted so playback stays in sync, but silence it
+        // while it is hidden: pinning another participant or switching to
+        // tile view only sets display:none, which does not stop audio.
+        const audible = onStage && !tileView;
+
         if (videoUrl.match(/http/)) {
-            return <VideoManager videoId = { videoUrl } />;
+            return (
+                <VideoManager
+                    audible = { audible }
+                    videoId = { videoUrl } />
+            );
         }
 
-        return <YoutubeVideoManager videoId = { videoUrl } />;
+        return (
+            <YoutubeVideoManager
+                audible = { audible }
+                videoId = { videoUrl } />
+        );
     }
 
     /**
@@ -178,6 +198,7 @@ function _mapStateToProps(state: IReduxState) {
         isResizing: isResizing || isChatResizing,
         isVideoShared,
         onStage,
+        tileView: shouldDisplayTileView(state),
         videoUrl
     };
 }
