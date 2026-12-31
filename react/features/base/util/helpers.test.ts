@@ -47,6 +47,15 @@ describe('helpers', () => {
             expect(setColorAlpha('#f00', 0.8)).toBe('rgba(255, 0, 0, 0.8)');
         });
 
+        it('replaces the alpha channel of shorthand hex colors', () => {
+            expect(setColorAlpha('#1a2f', 0.5)).toBe('rgba(17, 170, 34, 0.5)');
+            expect(setColorAlpha('#0F08', 0)).toBe('rgba(0, 255, 0, 0)');
+        });
+
+        it('replaces the alpha channel of eight-digit hex colors', () => {
+            expect(setColorAlpha('#11aa2280', 0.5)).toBe('rgba(17, 170, 34, 0.5)');
+        });
+
         it('adds alpha to rgb color', () => {
             expect(setColorAlpha('rgb(0, 255, 0)', 0.1)).toBe('rgba(0, 255, 0, 0.1)');
         });
