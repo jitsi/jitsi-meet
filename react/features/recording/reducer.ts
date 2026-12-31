@@ -1,3 +1,4 @@
+import { SET_ROOM } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -6,6 +7,7 @@ import {
     RECORDING_SESSION_UPDATED,
     SET_LOCAL_RECORDING_RUNNING,
     SET_MEETING_HIGHLIGHT_BUTTON_STATE,
+    SET_PENDING_CONSENT,
     SET_PENDING_RECORDING_NOTIFICATION_UID,
     SET_SELECTED_RECORDING_SERVICE,
     SET_START_RECORDING_INTENT,
@@ -62,6 +64,12 @@ export interface IRecordingState {
     consentRequested: Set<any>;
     disableHighlightMeetingMoment: boolean;
     localRecordingRunning?: boolean;
+
+    /**
+     * The props of the consent dialog the user has not answered yet. They stay muted, without a way to unmute, until
+     * they do.
+     */
+    pendingConsent?: IRecordingConsentDialogProps;
     pendingNotificationUids: {
         [key: string]: string | undefined;
     };
@@ -109,6 +117,23 @@ ReducerRegistry.register<IRecordingState>(STORE_NAME,
                     action.sessionId
                 ])
             };
+
+        case SET_PENDING_CONSENT:
+            return {
+                ...state,
+                pendingConsent: action.pendingConsent
+            };
+
+        case SET_ROOM:
+            // Another meeting (breakout rooms don't set the room): an unanswered request doesn't carry over. Forget that
+            // it was made too, so that it is made again if the user returns to the recorded meeting.
+            return state.pendingConsent
+                ? {
+                    ...state,
+                    consentRequested: new Set(),
+                    pendingConsent: undefined
+                }
+                : state;
 
         case RECORDING_SESSION_UPDATED:
             return {

@@ -4,7 +4,7 @@ import { createRecordingEvent } from '../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../analytics/functions';
 import { IStore } from '../app/types';
 import { APP_WILL_MOUNT, APP_WILL_UNMOUNT } from '../base/app/actionTypes';
-import { CONFERENCE_JOIN_IN_PROGRESS } from '../base/conference/actionTypes';
+import { CONFERENCE_JOIN_IN_PROGRESS, SET_ROOM } from '../base/conference/actionTypes';
 import { getCurrentConference } from '../base/conference/functions';
 import { openDialog } from '../base/dialog/actions';
 import { MEET_FEATURES } from '../base/jwt/constants';
@@ -47,6 +47,7 @@ import {
     hidePendingRecordingNotification,
     markConsentRequested,
     setLocalRecordingRunning,
+    setPendingConsent,
     setStartRecordingIntent,
     setStopRecordingIntent,
     showPendingRecordingNotification,
@@ -72,6 +73,7 @@ import {
 } from './constants';
 import {
     getActiveSession,
+    getConsentToAskAgain,
     getResourceId,
     getSessionById,
     registerRecordingAudioFiles,
@@ -321,6 +323,17 @@ StateListenerRegistry.register(
 );
 
 /**
+ * Asks for the recording consent again when its dialog was closed without an answer, as the user can't unmute until
+ * they give one.
+ */
+StateListenerRegistry.register(
+    /* selector */ state => getConsentToAskAgain(state),
+    /* listener */ (pendingConsent, { dispatch }) => {
+        pendingConsent && dispatch(openDialog('RecordingConsentDialog', RecordingConsentDialog, pendingConsent));
+    }
+);
+
+/**
  * Listen for metadata changes to coordinate start/stop sound on the remote side.
  * Detects false↔true transitions for {@code isRecordingRequested} and
  * {@code isTranscribingEnabled} and seeds the corresponding intent for remote
@@ -418,6 +431,13 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     if (action.type === RECORDING_SESSION_UPDATED) {
         oldSessionData
             = getSessionById(getState(), action.sessionData.id);
+    }
+
+    // The user leaves without answering the consent request, which is forgotten in the reducer. Undo its block too, or
+    // they could not unmute in the next meeting.
+    if (action.type === SET_ROOM && getState()['features/recording'].pendingConsent) {
+        dispatch(setAudioUnmutePermissions(false, true));
+        dispatch(setVideoUnmutePermissions(false, true));
     }
 
     const result = next(action);
@@ -781,8 +801,12 @@ function _showExplicitConsentDialog(recorderSession: any, dispatch: IStore['disp
     // Capture the current mute state BEFORE forcing mute for consent
     // This preserves the user's intentional mute choices from prejoin or initial settings
     const state = getState();
-    const audioWasMuted = state['features/base/media'].audio.muted;
-    const videoWasMuted = state['features/base/media'].video.muted;
+
+    // Another session may need consent while the first request is still unanswered: the user was already muted by it.
+    const consentProps = state['features/recording'].pendingConsent ?? {
+        audioWasMuted: state['features/base/media'].audio.muted,
+        videoWasMuted: Boolean(state['features/base/media'].video.muted)
+    };
 
     batch(() => {
         dispatch(markConsentRequested(recorderSession.getID()));
@@ -790,9 +814,7 @@ function _showExplicitConsentDialog(recorderSession: any, dispatch: IStore['disp
         dispatch(setVideoUnmutePermissions(true, true));
         dispatch(setAudioMuted(true));
         dispatch(setVideoMuted(true));
-        dispatch(openDialog('RecordingConsentDialog', RecordingConsentDialog, {
-            audioWasMuted,
-            videoWasMuted
-        }));
+        dispatch(openDialog('RecordingConsentDialog', RecordingConsentDialog, consentProps));
+        dispatch(setPendingConsent(consentProps));
     });
 }

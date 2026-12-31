@@ -8,6 +8,7 @@ import ConfirmDialog from '../../../../base/dialog/components/native/ConfirmDial
 import { setAudioMuted, setAudioUnmutePermissions, setVideoMuted, setVideoUnmutePermissions } from '../../../../base/media/actions';
 import { VIDEO_MUTISM_AUTHORITY } from '../../../../base/media/constants';
 import Link from '../../../../base/react/components/native/Link';
+import { setPendingConsent } from '../../../actions.any';
 import { IRecordingConsentDialogProps } from '../../../reducer';
 import styles from '../styles.native';
 
@@ -24,6 +25,7 @@ export default function RecordingConsentDialog({ audioWasMuted = false, videoWas
     const { consentLearnMoreLink } = recordings ?? {};
 
     const consent = useCallback(() => {
+        dispatch(setPendingConsent());
         dispatch(setAudioUnmutePermissions(false, true));
         dispatch(setVideoUnmutePermissions(false, true));
 
@@ -31,6 +33,7 @@ export default function RecordingConsentDialog({ audioWasMuted = false, videoWas
     }, []);
 
     const consentAndUnmute = useCallback(() => {
+        dispatch(setPendingConsent());
         dispatch(setAudioUnmutePermissions(false, true));
         dispatch(setVideoUnmutePermissions(false, true));
 

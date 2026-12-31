@@ -19,6 +19,16 @@ export const CLEAR_RECORDING_SESSIONS = 'CLEAR_RECORDING_SESSIONS';
 export const MARK_CONSENT_REQUESTED = 'MARK_CONSENT_REQUESTED';
 
 /**
+ * The type of Redux action which stores the recording consent request the user has not answered yet, or clears it.
+ *
+ * {
+ *     type: SET_PENDING_CONSENT,
+ *     pendingConsent?: IRecordingConsentDialogProps
+ * }
+ */
+export const SET_PENDING_CONSENT = 'SET_PENDING_CONSENT';
+
+/**
  * The type of Redux action which updates the current known state of a recording
  * session.
  *

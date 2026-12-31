@@ -43,6 +43,9 @@ export default function RecordingConsentDialog() {
                 translationKey: 'dialog.UnderstandAndUnmute'
             }}
             cancel = {{ hidden: true }}
+
+            // Granting the consent hides the dialog. Hidden before that, it would be taken for unanswered.
+            disableAutoHideOnSubmit = { true }
             disableBackdropClose = { true }
             disableEscape = { true }
             hideCloseButton = { true }

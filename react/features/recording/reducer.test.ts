@@ -2,6 +2,7 @@ import { Reducer } from 'redux';
 import { describe, expect, it } from 'vitest';
 
 import { IReduxState } from '../app/types';
+import { SET_ROOM } from '../base/conference/actionTypes';
 import ReducerRegistry from '../base/redux/ReducerRegistry';
 
 import {
@@ -10,6 +11,7 @@ import {
     RECORDING_SESSION_UPDATED,
     SET_LOCAL_RECORDING_RUNNING,
     SET_MEETING_HIGHLIGHT_BUTTON_STATE,
+    SET_PENDING_CONSENT,
     SET_PENDING_RECORDING_NOTIFICATION_UID,
     SET_SELECTED_RECORDING_SERVICE,
     SET_START_RECORDING_INTENT,
@@ -91,6 +93,35 @@ describe('Recording Reducer Unit Tests', () => {
 
             expect(nextState.consentRequested).toEqual(new Set([ 's1', 's2' ]));
             expect(state.consentRequested).toEqual(new Set([ 's1' ]));
+        });
+    });
+
+    describe('SET_PENDING_CONSENT', () => {
+        it('stores the unanswered consent request and clears it', () => {
+            const pendingConsent = { audioWasMuted: false, videoWasMuted: true };
+            const pendingState = reducer(createState(), { pendingConsent, type: SET_PENDING_CONSENT });
+
+            expect(pendingState.pendingConsent).toEqual(pendingConsent);
+            expect(reducer(pendingState, { type: SET_PENDING_CONSENT }).pendingConsent).toBeUndefined();
+        });
+    });
+
+    describe('SET_ROOM', () => {
+        it('forgets an unanswered consent request, so that it is asked again if the user returns', () => {
+            const state = createState({
+                consentRequested: new Set([ 's1' ]),
+                pendingConsent: { audioWasMuted: false, videoWasMuted: true }
+            });
+            const nextState = reducer(state, { type: SET_ROOM });
+
+            expect(nextState.pendingConsent).toBeUndefined();
+            expect(nextState.consentRequested).toEqual(new Set());
+        });
+
+        it('keeps the sessions the user has already answered for', () => {
+            const state = createState({ consentRequested: new Set([ 's1' ]) });
+
+            expect(reducer(state, { type: SET_ROOM })).toBe(state);
         });
     });
 
