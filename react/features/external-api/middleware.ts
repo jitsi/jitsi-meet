@@ -43,7 +43,7 @@ import './subscriber';
 let pageUnloadEventType: 'beforeunload' | 'pagehide' | undefined;
 
 function onPageUnload() {
-    APP.API.notifyConferenceLeft(APP.conference.roomName);
+    APP.API.notifyPageUnload(APP.conference.roomName);
     APP.API.dispose();
     getJitsiMeetTransport().dispose();
 }
