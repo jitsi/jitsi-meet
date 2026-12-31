@@ -61,6 +61,11 @@ const PREFERRED_MEDIA_TYPE = 'video/webm;codecs=vp8,opus';
 
 const VIDEO_BIT_RATE = 2500000; // 2.5Mbps in bits
 
+/**
+ * How often to check whether the camera has another media track, in milliseconds.
+ */
+const CAMERA_CHECK_INTERVAL = 200;
+
 
 const LocalRecordingManager: ILocalRecordingManager = {
     recorder: undefined,
@@ -246,7 +251,7 @@ const LocalRecordingManager: ILocalRecordingManager = {
                 this.initializeAudioMixer();
                 this.stream = new MediaStream([
                     ...this.audioDestination?.stream.getAudioTracks() || [],
-                    ...videoTrack ? [ videoTrack.clone() ] : []
+                    ...videoTrack ? [ createCameraTrack(getState) ] : []
                 ]);
             } else {
                 if (supportsCaptureHandle) {
@@ -462,6 +467,67 @@ function cleanupMediaResources(manager: ILocalRecordingManager, gdmStream?: Medi
     manager.stream = undefined;
     manager.selfRecording.on = false;
     manager.selfRecording.withVideo = false;
+}
+
+/**
+ * Creates a video track which always shows the camera in use. A recorder can't change its tracks, so the frames of the
+ * camera are copied to this one until it is stopped.
+ *
+ * @param {Function} getState - The redux function to get the state.
+ * @returns {MediaStreamTrack}
+ */
+function createCameraTrack(getState: IStore['getState']): MediaStreamTrack {
+    const cameraTrack = new window.MediaStreamTrackGenerator({ kind: 'video' });
+    const writer = cameraTrack.writable.getWriter();
+    let reader: ReadableStreamDefaultReader<VideoFrame> | undefined;
+    let source: MediaStreamTrack | undefined;
+
+    const copyFrames = async (from: ReadableStreamDefaultReader<VideoFrame>) => {
+        for (;;) {
+            const { done, value: frame } = await from.read();
+
+            if (done) {
+                return;
+            }
+
+            try {
+                await writer.write(frame);
+            } finally {
+                frame.close();
+            }
+        }
+    };
+
+    const update = () => {
+        const track: MediaStreamTrack | undefined
+            = getLocalTrack(getTrackState(getState()), MEDIA_TYPE.VIDEO)?.jitsiTrack?.track;
+
+        if (!track || track === source || track.readyState !== 'live') {
+            return;
+        }
+
+        reader?.cancel().catch(() => undefined);
+        source = track;
+        reader = new window.MediaStreamTrackProcessor({ track }).readable.getReader();
+        copyFrames(reader).catch(error => {
+            // Stopping the recording closes the writer.
+            cameraTrack.readyState === 'live' && logger.error('Failed to record the camera', error);
+        });
+    };
+
+    update();
+
+    // The media track also changes without any action, e.g. when a background effect is set on the jitsi track.
+    const timer = setInterval(() => {
+        if (cameraTrack.readyState === 'live') {
+            update();
+        } else {
+            clearInterval(timer);
+            reader?.cancel().catch(() => undefined);
+        }
+    }, CAMERA_CHECK_INTERVAL);
+
+    return cameraTrack;
 }
 
 /**

@@ -246,6 +246,64 @@ class FakeMediaRecorder {
     }
 }
 
+/**
+ * A generated video track, knowing the frames which were written to it.
+ */
+class FakeTrackGenerator extends FakeTrack {
+    frames: string[] = [];
+    writable = {
+        getWriter: () => {
+            return {
+                write: (frame: { label: string; }) => {
+                    if (this.readyState === 'ended') {
+                        return Promise.reject(new Error('The stream is closed'));
+                    }
+                    this.frames.push(frame.label);
+
+                    return Promise.resolve();
+                }
+            };
+        }
+    };
+
+    constructor({ kind }: { kind: string; }) {
+        super(kind);
+    }
+}
+
+/**
+ * Reads a frame with the label of the track every 100 ms while the track is live.
+ */
+class FakeTrackProcessor {
+    static reading = new Set<FakeTrack>();
+
+    readable: object;
+
+    constructor({ track }: { track: FakeTrack; }) {
+        let cancelled = false;
+
+        this.readable = {
+            getReader: () => {
+                FakeTrackProcessor.reading.add(track);
+
+                return {
+                    cancel: () => {
+                        cancelled = true;
+                        FakeTrackProcessor.reading.delete(track);
+
+                        return Promise.resolve();
+                    },
+                    read: () => new Promise(resolve => {
+                        setTimeout(() => resolve(cancelled || track.readyState === 'ended'
+                            ? { done: true }
+                            : { done: false, value: { close: vi.fn(), label: track.label } }), 100);
+                    })
+                };
+            }
+        };
+    }
+}
+
 interface IFakeWritableStream {
     abort: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
@@ -362,7 +420,10 @@ describe('LocalRecordingManager', () => {
             new FakeTrack('audio', 'tab')
         ])));
 
+        FakeTrackProcessor.reading.clear();
         vi.stubGlobal('window', {
+            MediaStreamTrackGenerator: FakeTrackGenerator,
+            MediaStreamTrackProcessor: FakeTrackProcessor,
             showSaveFilePicker
         });
         vi.stubGlobal('navigator', {
@@ -738,6 +799,67 @@ describe('LocalRecordingManager', () => {
 
         update(createLocalTrack(camera), createLocalTrack(microphone));
         expect(getAudible()).toEqual([ 'microphone' ]);
+    });
+
+    describe('camera of an only self recording', () => {
+        let tracks: object[];
+
+        const startWithCamera = async () => {
+            tracks = [ createLocalTrack(camera) ];
+            await LocalRecordingManager.startLocalRecording({
+                dispatch,
+                getState: () => createState(tracks)
+            } as unknown as IStore, true);
+
+            return LocalRecordingManager.stream?.getVideoTracks()[0] as unknown as FakeTrackGenerator;
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('follows a switch to another camera and releases the old one', async () => {
+            const video = await startWithCamera();
+
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(new Set(video.frames)).toEqual(new Set([ 'camera' ]));
+
+            tracks = [ createLocalTrack(new FakeTrack('video', 'other camera')) ];
+            camera.stop();
+            await vi.advanceTimersByTimeAsync(1000);
+            video.frames = [];
+            await vi.advanceTimersByTimeAsync(1000);
+
+            expect(new Set(video.frames)).toEqual(new Set([ 'other camera' ]));
+            expect([ ...FakeTrackProcessor.reading ].map(track => track.label)).toEqual([ 'other camera' ]);
+        });
+
+        it('follows a new media track of the same camera while the old one is still live', async () => {
+            const video = await startWithCamera();
+
+            // A background effect replaces the media track of the jitsi track without an action.
+            (tracks[0] as ReturnType<typeof createLocalTrack>).jitsiTrack.track = new FakeTrack('video', 'blurred camera');
+            await vi.advanceTimersByTimeAsync(1000);
+            video.frames = [];
+            await vi.advanceTimersByTimeAsync(1000);
+
+            expect(new Set(video.frames)).toEqual(new Set([ 'blurred camera' ]));
+        });
+
+        it('stops reading the camera when the recording stops', async () => {
+            await startWithCamera();
+            await vi.advanceTimersByTimeAsync(1000);
+            LocalRecordingManager.stopLocalRecording();
+            await vi.advanceTimersByTimeAsync(1000);
+
+            expect(FakeTrackProcessor.reading.size).toBe(0);
+            expect(vi.getTimerCount()).toBe(0);
+            expect(camera.readyState).toBe('live');
+        });
     });
 
     it('does not start an only self recording without a local track', async () => {
