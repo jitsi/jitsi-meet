@@ -1508,6 +1508,7 @@ function sanitizeMouseEvent(event) {
 class API {
     _breakoutRoom = false;
     _enabled;
+    _hasLeft = false;
     _visitor = false;
 
     /**
@@ -2112,6 +2113,7 @@ class API {
     notifyConferenceJoined(roomName, id, props) {
         // Conference state can already be cleared when the leave event is sent.
         this._breakoutRoom = props.breakoutRoom;
+        this._hasLeft = false;
         this._visitor = props.visitor;
 
         this._sendEvent({
@@ -2130,6 +2132,8 @@ class API {
      * @returns {void}
      */
     notifyConferenceLeft(roomName, willRejoin = false) {
+        this._hasLeft = !willRejoin;
+
         this._sendEvent({
             name: 'video-conference-left',
             roomName,
@@ -2137,6 +2141,19 @@ class API {
             visitor: this._visitor,
             willRejoin
         });
+    }
+
+    /**
+     * Notify external application (if API is enabled) that the page is being unloaded, which ends the conference.
+     * Hanging up has already sent the event before the page navigates away, so it is not sent again.
+     *
+     * @param {string} roomName - The room name.
+     * @returns {void}
+     */
+    notifyPageUnload(roomName) {
+        if (!this._hasLeft) {
+            this.notifyConferenceLeft(roomName);
+        }
     }
 
     /**

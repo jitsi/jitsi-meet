@@ -2,13 +2,16 @@ import { combineReducers, createStore } from 'redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CONFERENCE_WILL_LEAVE } from '../base/conference/actionTypes';
+import { SET_CONFIG } from '../base/config/actionTypes';
 import { PARTICIPANT_JOINED, PARTICIPANT_LEFT } from '../base/participants/actionTypes';
 import MiddlewareRegistry from '../base/redux/MiddlewareRegistry';
 
 import './middleware';
 
-vi.mock('../../../modules/transport', () => ({}));
-vi.mock('../base/config/functions.any', () => ({}));
+vi.mock('../../../modules/transport', () => ({
+    getJitsiMeetTransport: () => ({ dispose: vi.fn() })
+}));
+vi.mock('../base/config/functions.any', () => ({ getPageUnloadEventName: () => 'beforeunload' }));
 vi.mock('../base/lib-jitsi-meet', () => ({}));
 vi.mock('../base/util/helpers', () => ({}));
 vi.mock('../display-name/functions', () => ({ appendSuffix: (name: string) => name }));
@@ -28,6 +31,7 @@ interface IParticipant {
 }
 
 const notifyConferenceLeft = vi.fn();
+const notifyPageUnload = vi.fn();
 const notifyUserLeft = vi.fn();
 const conference = {};
 
@@ -89,7 +93,9 @@ describe('external-api middleware', () => {
         vi.stubGlobal('APP', {
             conference: { roomName: 'room' },
             API: {
+                dispose: vi.fn(),
                 notifyConferenceLeft,
+                notifyPageUnload,
                 notifyUserJoined: vi.fn(),
                 notifyUserLeft
             }
@@ -131,6 +137,21 @@ describe('external-api middleware', () => {
         store.dispatch(left({ conference, id: 'alice-v1' }));
 
         expect(notifyUserLeft).not.toHaveBeenCalled();
+    });
+
+    it('lets the API decide whether to report leaving when the page is unloaded', () => {
+        const addEventListener = vi.fn();
+
+        vi.stubGlobal('window', { addEventListener });
+        createTestStore().dispatch({ type: SET_CONFIG });
+
+        const [ eventName, onPageUnload ] = addEventListener.mock.calls[0];
+
+        expect(eventName).toBe('beforeunload');
+        onPageUnload();
+
+        expect(notifyPageUnload.mock.calls).toEqual([ [ 'room' ] ]);
+        expect(notifyConferenceLeft).not.toHaveBeenCalled();
     });
 
     describe('CONFERENCE_WILL_LEAVE', () => {
