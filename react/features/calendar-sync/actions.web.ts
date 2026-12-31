@@ -9,6 +9,7 @@ import { GOOGLE_POPUP_CLOSED } from '../google-api/constants';
 
 import {
     CLEAR_CALENDAR_INTEGRATION,
+    SET_CALDAV_ACCOUNT,
     SET_CALENDAR_AUTH_STATE,
     SET_CALENDAR_ERROR,
     SET_CALENDAR_INTEGRATION,
@@ -18,6 +19,7 @@ import {
 import { refreshCalendar, setCalendarEvents } from './actions.web';
 import { _getCalendarIntegration, isCalendarEnabled } from './functions.web';
 import logger from './logger';
+import { ICalDavCredentials, signOut } from './web/calDavCalendar';
 
 export * from './actions.any';
 
@@ -86,13 +88,13 @@ export function bootstrapCalendarIntegration() {
  * Resets the state of calendar integration so stored events and selected
  * calendar type are cleared.
  *
- * @returns {{
- *     type: CLEAR_CALENDAR_INTEGRATION
- * }}
+ * @returns {Function}
  */
 export function clearCalendarIntegration() {
-    return {
-        type: CLEAR_CALENDAR_INTEGRATION
+    return (dispatch: IStore['dispatch']) => {
+        // The CalDAV password is not in redux.
+        signOut();
+        dispatch({ type: CLEAR_CALENDAR_INTEGRATION });
     };
 }
 
@@ -109,6 +111,22 @@ export function clearCalendarIntegration() {
 export function openUpdateCalendarEventDialog(
         eventId: string, calendarId: string) {
     return updateCalendarEvent(eventId, calendarId);
+}
+
+/**
+ * Stores the CalDAV account, so the user only has to enter the password again.
+ *
+ * @param {Object} calDav - The server address and the username.
+ * @returns {{
+ *     type: SET_CALDAV_ACCOUNT,
+ *     calDav: Object
+ * }}
+ */
+export function setCalDavAccount(calDav: Omit<ICalDavCredentials, 'password'>) {
+    return {
+        type: SET_CALDAV_ACCOUNT,
+        calDav
+    };
 }
 
 /**
@@ -201,9 +219,11 @@ export function setIntegrationReady(integrationType: string) {
  *
  * @param {string} calendarType - The calendar integration which should be
  * signed into.
+ * @param {ICalDavCredentials} credentials - The account, only for CalDAV. The
+ * other integrations ask for it themselves.
  * @returns {Function}
  */
-export function signIn(calendarType: string) {
+export function signIn(calendarType: string, credentials?: ICalDavCredentials) {
     return (dispatch: IStore['dispatch']) => {
         const integration = _getCalendarIntegration(calendarType);
 
@@ -212,7 +232,7 @@ export function signIn(calendarType: string) {
         }
 
         return dispatch(integration.load())
-            .then(() => dispatch(integration.signIn()))
+            .then(() => dispatch(integration.signIn(credentials)))
             .then(() => dispatch(setIntegrationReady(calendarType)))
             .then(() => dispatch(updateProfile(calendarType)))
             .then(() => dispatch(refreshCalendar()))

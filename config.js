@@ -906,9 +906,23 @@ var config = {
     // maintenance at 01:00 AM GMT,
     // noticeMessage: '',
 
-    // Enables calendar integration, depends on googleApiApplicationClientID
-    // and microsoftApiApplicationClientID
+    // Enables calendar integration for each of googleApiApplicationClientID,
+    // microsoftApiApplicationClientID and calDav that is configured.
     // enableCalendarIntegration: false,
+
+    // CalDAV calendars (web only, read-only), for example from Nextcloud. Users enter their username and password in
+    // the settings, and their browser connects to the CalDAV server directly. Unless it has the same origin as this
+    // site, the server has to:
+    // - answer OPTIONS requests without credentials with a 2xx status
+    // - send Access-Control-Allow-Origin with the origin of this site on every response, including errors
+    // - send Access-Control-Allow-Methods: PROPFIND, REPORT
+    // - send Access-Control-Allow-Headers: Authorization, Content-Type, Depth (a wildcard does not cover Authorization)
+    // calDav: {
+    //     // Requires enableCalendarIntegration.
+    //     enabled: false,
+    //     // The address the form starts with. Use the full path, redirects such as /.well-known/caldav do not work.
+    //     serverUrl: 'https://cloud.example.com/remote.php/dav/',
+    // },
 
     // Whether to notify when the conference is terminated because it was destroyed.
     // notifyOnConferenceDestruction: true,

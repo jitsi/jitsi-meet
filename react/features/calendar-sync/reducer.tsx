@@ -4,6 +4,7 @@ import { set } from '../base/redux/functions';
 
 import {
     CLEAR_CALENDAR_INTEGRATION,
+    SET_CALDAV_ACCOUNT,
     SET_CALENDAR_AUTHORIZATION,
     SET_CALENDAR_AUTH_STATE,
     SET_CALENDAR_ERROR,
@@ -29,6 +30,7 @@ const DEFAULT_STATE: ICalendarSyncState = {
 
 export interface ICalendarSyncState {
     authorization?: string;
+    calDav?: { serverUrl: string; username: string; };
     error?: { error: string; };
     events: Array<{
         calendarId: string;
@@ -58,9 +60,10 @@ const STORE_NAME = 'features/calendar-sync';
 /**
  * NOTE: Never persist the authorization value as it's needed to remain a
  * runtime value to see if we need to re-request the calendar permission from
- * the user.
+ * the user. The CalDAV password is never in the state.
  */
 PersistenceRegistry.register(STORE_NAME, {
+    calDav: true,
     integrationType: true,
     msAuthState: true
 }, DEFAULT_STATE);
@@ -69,6 +72,9 @@ ReducerRegistry.register<ICalendarSyncState>(STORE_NAME, (state = DEFAULT_STATE,
     switch (action.type) {
     case CLEAR_CALENDAR_INTEGRATION:
         return DEFAULT_STATE;
+
+    case SET_CALDAV_ACCOUNT:
+        return set(state, 'calDav', action.calDav);
 
     case SET_CALENDAR_AUTH_STATE: {
         if (!action.msAuthState) {

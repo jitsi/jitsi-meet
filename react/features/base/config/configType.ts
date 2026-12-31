@@ -268,6 +268,10 @@ export interface IConfig {
         key: ButtonsWithNotifyClick;
         preventExecution: boolean;
     }>;
+    calDav?: {
+        enabled?: boolean;
+        serverUrl?: string;
+    };
     callDisplayName?: string;
     callFlowsEnabled?: boolean;
     callHandle?: string;

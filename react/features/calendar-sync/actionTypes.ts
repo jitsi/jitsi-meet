@@ -20,6 +20,16 @@ export const CLEAR_CALENDAR_INTEGRATION = 'CLEAR_CALENDAR_INTEGRATION';
 export const REFRESH_CALENDAR = 'REFRESH_CALENDAR';
 
 /**
+ * Action to store the CalDAV account, without the password.
+ *
+ * {
+ *     type: SET_CALDAV_ACCOUNT,
+ *     calDav: Object
+ * }
+ */
+export const SET_CALDAV_ACCOUNT = 'SET_CALDAV_ACCOUNT';
+
+/**
  * Action to signal that calendar access has already been requested since the
  * app started, so no new request should be done unless the user explicitly
  * tries to refresh the calendar view.

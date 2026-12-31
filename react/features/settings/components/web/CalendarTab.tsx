@@ -9,6 +9,7 @@ import { translate } from '../../../base/i18n/functions';
 import Button from '../../../base/ui/components/web/Button';
 import Spinner from '../../../base/ui/components/web/Spinner';
 import { bootstrapCalendarIntegration, clearCalendarIntegration, signIn } from '../../../calendar-sync/actions';
+import CalDavForm from '../../../calendar-sync/components/CalDavForm.web';
 import MicrosoftSignInButton from '../../../calendar-sync/components/MicrosoftSignInButton';
 import { CALENDAR_TYPE } from '../../../calendar-sync/constants';
 import { isCalendarEnabled } from '../../../calendar-sync/functions';
@@ -25,6 +26,11 @@ interface IProps extends WithTranslation {
      * The name given to this Jitsi Application.
      */
     _appName: string;
+
+    /**
+     * Whether or not to display a form to connect a CalDAV calendar.
+     */
+    _enableCalDavIntegration: boolean;
 
     /**
      * Whether or not to display a button to sign in to Google.
@@ -234,6 +240,7 @@ class CalendarTab extends Component<IProps, IState> {
     _renderSignInState() {
         const {
             _appName,
+            _enableCalDavIntegration,
             _enableGoogleIntegration,
             _enableMicrosoftIntegration,
             _hasIntegrationSelected,
@@ -261,6 +268,10 @@ class CalendarTab extends Component<IProps, IState> {
                             onClick = { this._onClickMicrosoft }
                             text = { t('settings.calendar.microsoftSignIn') } />
                     </div> }
+                { _enableCalDavIntegration
+
+                    // Disconnecting also has to clear what is entered in the form.
+                    && <CalDavForm key = { String(_hasIntegrationSelected) } /> }
                 { _hasIntegrationSelected
                     && <Button
                         className = { classes.button }
@@ -304,6 +315,7 @@ class CalendarTab extends Component<IProps, IState> {
  * @private
  * @returns {{
  *     _appName: string,
+ *     _enableCalDavIntegration: boolean,
  *     _enableGoogleIntegration: boolean,
  *     _enableMicrosoftIntegration: boolean,
  *     _hasIntegrationSelected: boolean,
@@ -314,6 +326,7 @@ class CalendarTab extends Component<IProps, IState> {
 function _mapStateToProps(state: IReduxState) {
     const calendarState = state['features/calendar-sync'] || {};
     const {
+        calDav,
         googleApiApplicationClientID,
         microsoftApiApplicationClientID
     } = state['features/base/config'];
@@ -321,6 +334,7 @@ function _mapStateToProps(state: IReduxState) {
 
     return {
         _appName: interfaceConfig.APP_NAME,
+        _enableCalDavIntegration: Boolean(calendarEnabled && calDav?.enabled),
         _enableGoogleIntegration: Boolean(
             calendarEnabled && googleApiApplicationClientID),
         _enableMicrosoftIntegration: Boolean(
