@@ -11,6 +11,7 @@ import LoadingIndicator from '../../../base/react/components/web/LoadingIndicato
 import Button from '../../../base/ui/components/web/Button';
 import Input from '../../../base/ui/components/web/Input';
 import { BUTTON_TYPES } from '../../../base/ui/constants.any';
+import { isComposingKeyEvent } from '../../../base/ui/functions.web';
 import ChatInput from '../../../chat/components/web/ChatInput';
 import MessageContainer from '../../../chat/components/web/MessageContainer';
 import { hasDisplayName } from '../../../prejoin/utils';
@@ -43,6 +44,8 @@ class LobbyScreen extends AbstractLobbyScreen<IProps> {
         // Bind authentication methods
         this._onLogin = this._onLogin.bind(this);
         this._onHangup = this._onHangup.bind(this);
+        this._onNameKeyDown = this._onNameKeyDown.bind(this);
+        this._onPasswordKeyDown = this._onPasswordKeyDown.bind(this);
     }
 
     /**
@@ -173,6 +176,7 @@ class LobbyScreen extends AbstractLobbyScreen<IProps> {
                     error = { showError }
                     id = 'lobby-name-field'
                     onChange = { this._onChangeDisplayName }
+                    onKeyDown = { this._onNameKeyDown }
                     placeholder = { t('lobby.nameField') }
                     testId = 'lobby.nameField'
                     value = { displayName } />
@@ -198,6 +202,7 @@ class LobbyScreen extends AbstractLobbyScreen<IProps> {
                     className = { `lobby-prejoin-input ${_passwordJoinFailed ? 'error' : ''}` }
                     id = 'lobby-password-input'
                     onChange = { this._onChangePassword }
+                    onKeyDown = { this._onPasswordKeyDown }
                     placeholder = { t('lobby.enterPasswordButton') }
                     testId = 'lobby.password'
                     type = 'password'
@@ -294,6 +299,32 @@ class LobbyScreen extends AbstractLobbyScreen<IProps> {
     _scrollMessageContainerToBottom(withAnimation: boolean) {
         if (this._messageContainerRef.current) {
             this._messageContainerRef.current.scrollToElement(withAnimation, null);
+        }
+    }
+
+    /**
+     * Asks to join when Enter is pressed in the name field, like the button does.
+     *
+     * @param {React.KeyboardEvent} e - The key event.
+     * @private
+     * @returns {void}
+     */
+    _onNameKeyDown(e: React.KeyboardEvent) {
+        if (e.key === 'Enter' && !e.repeat && !isComposingKeyEvent(e) && hasDisplayName(this.state.displayName)) {
+            this._onAskToJoin();
+        }
+    }
+
+    /**
+     * Joins with the password when Enter is pressed in the password field, like the button does.
+     *
+     * @param {React.KeyboardEvent} e - The key event.
+     * @private
+     * @returns {void}
+     */
+    _onPasswordKeyDown(e: React.KeyboardEvent) {
+        if (e.key === 'Enter' && !e.repeat && !isComposingKeyEvent(e) && this.state.password) {
+            this._onJoinWithPassword();
         }
     }
 
