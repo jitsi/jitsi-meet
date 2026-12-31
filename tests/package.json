@@ -27,7 +27,7 @@
         "@wdio/mocha-framework": "9.27.0",
         "allure-commandline": "2.32.0",
         "dotenv": "17.2.3",
-        "glob": "12.0.0",
+        "glob": "15.0.14",
         "jsonwebtoken": "9.0.2",
         "junit-report-builder": "5.1.1",
         "lodash-es": "4.18.1",
