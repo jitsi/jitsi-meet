@@ -210,9 +210,11 @@ const ParticipantsPane = () => {
 
     return (
         <div
+            aria-label = { t('participantsPane.title') }
             className = { classes.participantsPane }
             id = 'participants-pane'
             ref = { paneRef }
+            role = 'region'
             tabIndex = { -1 }>
 
             <div className = { classes.header }>
