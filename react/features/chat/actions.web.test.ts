@@ -2,14 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IStore } from '../app/types';
 
-import { OPEN_CHAT, SET_FOCUSED_TAB } from './actionTypes';
-import { openChatTab } from './actions.web';
+import { OPEN_CHAT, SEND_MESSAGE, SET_FOCUSED_TAB, SET_PRIVATE_MESSAGE_RECIPIENT } from './actionTypes';
+import { openChatTab, sendMessageTo } from './actions.web';
 import { ChatTabs } from './constants';
 import { getFocusedTab, isChatTabEnabled } from './functions';
 
 vi.mock('../../../modules/UI/videolayout/VideoLayout', () => ({ default: {} }));
 vi.mock('./actions.any', () => ({
-    setFocusedTab: (tabId: ChatTabs) => ({ type: SET_FOCUSED_TAB, tabId })
+    sendMessage: (message: string, ignorePrivacy: boolean) => ({ type: SEND_MESSAGE, ignorePrivacy, message }),
+    setFocusedTab: (tabId: ChatTabs) => ({ type: SET_FOCUSED_TAB, tabId }),
+    setPrivateMessageRecipient: (participant?: object) => ({ type: SET_PRIVATE_MESSAGE_RECIPIENT, participant })
 }));
 vi.mock('./functions', () => ({
     getFocusedTab: vi.fn(),
@@ -60,5 +62,27 @@ describe('openChatTab', () => {
         run(false, ChatTabs.POLLS);
 
         expect(dispatch).not.toHaveBeenCalled();
+    });
+});
+
+describe('sendMessageTo', () => {
+    const bob = { id: 'bob' };
+    const carol = { id: 'carol' };
+
+    it.each([
+        { name: 'to everyone during a private chat', chosen: bob, to: undefined, ignorePrivacy: true },
+        { name: 'to another participant during a private chat', chosen: bob, to: carol, ignorePrivacy: true },
+        { name: 'to a participant while everyone is chosen', chosen: undefined, to: carol, ignorePrivacy: false }
+    ])('sends $name and keeps the recipient the user has chosen', ({ chosen, ignorePrivacy, to }) => {
+        const dispatch = vi.fn();
+        const state = { 'features/chat': { privateMessageRecipient: chosen } };
+
+        sendMessageTo('hello', to)(dispatch, () => state as ReturnType<IStore['getState']>);
+
+        expect(dispatch.mock.calls).toEqual([
+            [ { type: SET_PRIVATE_MESSAGE_RECIPIENT, participant: to } ],
+            [ { type: SEND_MESSAGE, ignorePrivacy, message: 'hello' } ],
+            [ { type: SET_PRIVATE_MESSAGE_RECIPIENT, participant: chosen } ]
+        ]);
     });
 });

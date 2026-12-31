@@ -8,7 +8,7 @@ import {
     SET_CHAT_WIDTH,
     SET_USER_CHAT_WIDTH
 } from './actionTypes';
-import { closeChat, setFocusedTab } from './actions.any';
+import { closeChat, sendMessage, setFocusedTab, setPrivateMessageRecipient } from './actions.any';
 import { ChatTabs } from './constants';
 import { getDefaultFocusedTab, getFocusedTab, isChatTabEnabled } from './functions';
 import logger from './logger';
@@ -32,6 +32,28 @@ export function openChat(participant?: Object, _disablePolls?: boolean) {
             participant,
             type: OPEN_CHAT
         });
+    };
+}
+
+/**
+ * Sends a message for the external API, without changing the recipient that the user has chosen in the chat. Otherwise
+ * what they are typing to one participant would go to someone else.
+ *
+ * @param {string} message - The chat message to send out.
+ * @param {Object} participant - The recipient of a private message, or undefined to send the message to everyone.
+ * @param {boolean} ignorePrivacy - True if the privacy notification should be ignored.
+ * @returns {Function}
+ */
+export function sendMessageTo(message: string, participant?: Object, ignorePrivacy = false) {
+    return (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
+        const { privateMessageRecipient } = getState()['features/chat'];
+
+        dispatch(setPrivateMessageRecipient(participant));
+
+        // The privacy notification is for users who forgot to choose a recipient. It sends the message to the current
+        // recipient once it is answered, so it can't be used while the user has a private chat open.
+        dispatch(sendMessage(message, ignorePrivacy || Boolean(privateMessageRecipient)));
+        dispatch(setPrivateMessageRecipient(privateMessageRecipient));
     };
 }
 
