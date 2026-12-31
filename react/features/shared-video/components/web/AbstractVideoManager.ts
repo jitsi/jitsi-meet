@@ -103,6 +103,14 @@ export interface IProps {
     _videoUrl?: string;
 
     /**
+     * Whether this player should currently produce sound. False when the
+     * shared video is hidden (pinned away or tile view): playback continues
+     * so the player stays in sync, but it is muted locally and that mute is
+     * not broadcast to the meeting. Defaults to true.
+     */
+    audible?: boolean;
+
+    /**
      * Whether this player is a passive follower (e.g. on a second-screen
      * window): it follows the shared playback state but never acts as the
      * controlling player, even when the local participant owns the shared
@@ -128,7 +136,7 @@ export interface IProps {
  * The props a manager takes from its host, as opposed to the ones it maps from
  * the redux state below.
  */
-type IOwnProps = Pick<IProps, 'follower' | 'onFollowerError' | 'videoId'>;
+type IOwnProps = Pick<IProps, 'audible' | 'follower' | 'onFollowerError' | 'videoId'>;
 
 /**
  * Manager of shared video.
@@ -179,7 +187,7 @@ class AbstractVideoManager extends PureComponent<IProps> {
             sendAnalytics(createEvent('started'));
         }
 
-        this.processUpdatedProps();
+        this.processUpdatedProps(prevProps);
     }
 
     /**
@@ -201,12 +209,15 @@ class AbstractVideoManager extends PureComponent<IProps> {
     /**
      * Processes new properties.
      *
+     * @param {Object} prevProps - The previous props, if this is an update.
      * @returns {void}
      */
-    processUpdatedProps() {
-        const { _status, _time, _isOwner, _muted, follower } = this.props;
+    processUpdatedProps(prevProps?: IProps) {
+        const { _status, _time, _isOwner, _muted } = this.props;
 
         if (_isOwner) {
+            this.syncOwnerLocalSilence(prevProps);
+
             return;
         }
 
@@ -226,15 +237,51 @@ class AbstractVideoManager extends PureComponent<IProps> {
             }
         }
 
-        if (follower) {
-            // A follower plays no audio (the audio stays with the main
-            // window's player), so it is kept muted instead of following the
+        if (this.shouldSilenceLocally()) {
+            // A follower, or a player hidden by pin/tile view, plays no audio
+            // for this local user. Keep it muted instead of following the
             // shared muted state.
             if (!this.isMuted()) {
                 this.mute();
             }
         } else if (this.isMuted() !== _muted) {
             if (_muted) {
+                this.mute();
+            } else {
+                this.unMute();
+            }
+        }
+    }
+
+    /**
+     * Returns true when this player must not produce sound for the local user.
+     *
+     * @returns {boolean}
+     */
+    shouldSilenceLocally() {
+        return Boolean(this.props.follower) || this.props.audible === false;
+    }
+
+    /**
+     * Keeps the owner player locally muted while it is hidden, then restores
+     * the owner's mute state when it is shown again. The owner is otherwise
+     * not driven by processUpdatedProps, and this local mute must not become
+     * the meeting's shared muted state.
+     *
+     * @param {Object} prevProps - The previous props, if this is an update.
+     * @returns {void}
+     */
+    syncOwnerLocalSilence(prevProps?: IProps) {
+        if (this.shouldSilenceLocally()) {
+            if (!this.isMuted()) {
+                this.mute();
+            }
+
+            return;
+        }
+
+        if (prevProps?.audible === false) {
+            if (this.props._muted) {
                 this.mute();
             } else {
                 this.unMute();
@@ -335,7 +382,7 @@ class AbstractVideoManager extends PureComponent<IProps> {
      * @returns {void}
      */
     onVolumeChange() {
-        if (this.props.follower) {
+        if (this.shouldSilenceLocally()) {
             return;
         }
 
@@ -396,7 +443,10 @@ class AbstractVideoManager extends PureComponent<IProps> {
             status,
             time: this.getTime(),
             ownerId: _ownerId,
-            muted: this.isMuted()
+
+            // A local mute while the player is hidden is not a meeting-wide
+            // mute. Keep broadcasting the last shared muted flag instead.
+            muted: this.shouldSilenceLocally() ? Boolean(this.props._muted) : this.isMuted()
         });
     }
 
