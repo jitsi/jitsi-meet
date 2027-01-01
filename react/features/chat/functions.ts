@@ -16,7 +16,7 @@ import {
     isPrivateChatEnabled
 } from '../base/participants/functions';
 import { IParticipant } from '../base/participants/types';
-import { escapeRegexp } from '../base/util/helpers';
+import { escapeRegexp, normalizeSearchText } from '../base/util/helpers';
 import { arePollsDisabled } from '../conference/functions.any';
 import { getCustomPanelWidth } from '../custom-panel/functions';
 import { isFileSharingEnabled } from '../file-sharing/functions.any';
@@ -327,12 +327,13 @@ export function getHighlightSegments(text: string, query: string): Array<{ match
     }
 
     const regexp = new RegExp(`(${escapeSearchRegExp(trimmedQuery)})`, 'gi');
+    const normalizedQuery = normalizeSearchText(trimmedQuery);
 
     return text
         .split(regexp)
         .filter(part => part.length > 0)
         .map(part => ({
-            match: part.toLowerCase() === trimmedQuery.toLowerCase(),
+            match: normalizeSearchText(part) === normalizedQuery,
             text: part
         }));
 }
@@ -646,11 +647,13 @@ export const getChatSearchMatches = createSelector(
     _getMessages,
     getChatSearchQuery,
     (messages, searchQuery): IMessage[] => {
-        const query = searchQuery?.trim().toLowerCase();
+        const query = searchQuery?.trim();
 
         if (!query) {
             return NO_SEARCH_MATCHES;
         }
+
+        const normalizedQuery = normalizeSearchText(query);
 
         // The reducer already clears the text of deleted and moderated messages; skip them
         // here as well as a safeguard, so a removed message never shows up in the results.
@@ -659,7 +662,7 @@ export const getChatSearchMatches = createSelector(
             && !message.isDeleted
             && !message.isModerated
             && !isFileMessage(message)
-            && getMessageText(message).toLowerCase().includes(query));
+            && normalizeSearchText(getMessageText(message)).includes(normalizedQuery));
     }
 );
 

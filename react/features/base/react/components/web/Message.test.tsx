@@ -43,6 +43,10 @@ describe('Message', () => {
         expect(html).toContain('<mark>Hello</mark> world, <mark>HELLO</mark> again');
     });
 
+    it('highlights a search prefix ending in Greek sigma without changing the message', () => {
+        expect(renderMessage('ΚΩΣΤΑΣ', 'ΚΩΣ')).toContain('<mark>ΚΩΣ</mark>ΤΑΣ');
+    });
+
     it('uses original message offsets when lowercasing expands a character', () => {
         expect(renderMessage('İpek: plan and PLAN', 'plan')).toContain('İpek: <mark>plan</mark> and <mark>PLAN</mark>');
         expect(renderMessage('İpek', 'i')).toContain('<mark>İ</mark>pek');

@@ -53,6 +53,17 @@ export function escapeRegexp(s: string) {
 }
 
 /**
+ * Normalizes text for case-insensitive substring searches.
+ *
+ * @param {string} text - The message or query.
+ * @returns {string}
+ */
+export function normalizeSearchText(text: string): string {
+    // A capital sigma can become ς at the end of a query but σ inside the matching word.
+    return text.toLowerCase().replace(/ς/g, 'σ');
+}
+
+/**
  * Returns the base URL of the app.
  *
  * @param {Object} w - Window object to use instead of the built in one.

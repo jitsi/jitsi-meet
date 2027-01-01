@@ -562,6 +562,15 @@ describe('Chat Functions Unit Tests', () => {
             ]);
         });
 
+        it('highlights both forms of Greek sigma', () => {
+            expect(getHighlightSegments('κόσμος', 'Σ')).toEqual([
+                { match: false, text: 'κό' },
+                { match: true, text: 'σ' },
+                { match: false, text: 'μο' },
+                { match: true, text: 'ς' }
+            ]);
+        });
+
         it('ignores leading and trailing whitespace in the query', () => {
             expect(getHighlightSegments('Say hello', 'hello ')).toEqual([
                 { match: false, text: 'Say ' },
@@ -916,6 +925,13 @@ describe('Chat Functions Unit Tests', () => {
 
             expect(r1).toEqual([]);
             expect(r1).toBe(r2);
+        });
+
+        it('finds a prefix ending in Greek sigma inside a word', () => {
+            const message = createMessage({ message: 'ΚΩΣΤΑΣ' });
+            const state = createState({ 'features/chat': { messages: [ message ], searchQuery: 'ΚΩΣ' } });
+
+            expect(getChatSearchMatches(state)).toEqual([ message ]);
         });
 
         it('filters non-searchable messages and memoizes results across identical inputs', () => {
