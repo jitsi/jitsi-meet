@@ -7,11 +7,12 @@ import { createStore } from 'redux';
 import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { toggleChat } from '../../actions.web';
-import { ChatTabs } from '../../constants';
+import { CHAT_HEADER_ID, ChatTabs } from '../../constants';
 
 import Chat from './Chat';
 
 const t = (key: string) => key;
+let enabledTabs: ChatTabs[];
 
 vi.mock('tss-react/mui', () => ({
     makeStyles: () => () => () => ({
@@ -27,11 +28,18 @@ vi.mock('../../../base/participants/functions', () => ({
     getRemoteParticipants: () => undefined,
     isPrivateChatEnabledSelf: () => false
 }));
-vi.mock('../../../conference/functions.any', () => ({ arePollsDisabled: () => true }));
+vi.mock('../../../base/icons/components/Icon', () => ({ default: () => null }));
+vi.mock('../../../conference/functions.any', () => ({
+    arePollsDisabled: () => !enabledTabs.includes(ChatTabs.POLLS)
+}));
 vi.mock('../../../file-sharing/components/web/FileSharing', () => ({ default: () => null }));
-vi.mock('../../../file-sharing/functions.any', () => ({ isFileSharingEnabled: () => false }));
+vi.mock('../../../file-sharing/functions.any', () => ({
+    isFileSharingEnabled: () => enabledTabs.includes(ChatTabs.FILE_SHARING)
+}));
 vi.mock('../../../polls/components/web/PollsPane', () => ({ default: () => null }));
-vi.mock('../../../subtitles/functions.any', () => ({ isCCTabEnabled: () => false }));
+vi.mock('../../../subtitles/functions.any', () => ({
+    isCCTabEnabled: () => enabledTabs.includes(ChatTabs.CLOSED_CAPTIONS)
+}));
 vi.mock('../../actions.web', () => ({
     setChatIsResizing: vi.fn(),
     setUserChatWidth: vi.fn(),
@@ -39,10 +47,10 @@ vi.mock('../../actions.web', () => ({
 }));
 vi.mock('../../functions', () => ({
     getChatMaxSize: () => 500,
-    getFocusedTab: () => ChatTabs.CHAT,
-    isChatDisabled: () => false
+    getFocusedTab: () => enabledTabs[0],
+    isChatDisabled: () => !enabledTabs.includes(ChatTabs.CHAT)
 }));
-vi.mock('./ChatHeader', () => ({ default: () => null }));
+vi.mock('./ChatHeader', () => ({ default: () => <span id = { CHAT_HEADER_ID }>Chat</span> }));
 vi.mock('./ChatInput', () => ({ default: () => <textarea /> }));
 vi.mock('./ClosedCaptionsTab', () => ({ default: () => null }));
 vi.mock('./DisplayNameForm', () => ({ default: () => null }));
@@ -72,7 +80,14 @@ describe('Chat', () => {
         return event;
     }
 
-    beforeEach(() => {
+    /**
+     * Renders the panel with the specified enabled features.
+     *
+     * @param {ChatTabs[]} tabs - The available tabs.
+     * @returns {void}
+     */
+    function renderChat(tabs = [ ChatTabs.CHAT ]) {
+        enabledTabs = tabs;
         const store = createStore(() => ({
             'features/base/config': {},
             'features/base/responsive-ui': {},
@@ -80,10 +95,6 @@ describe('Chat', () => {
             'features/polls': {}
         }));
 
-        onParentKeyDown = vi.fn();
-        container = document.createElement('div');
-        document.body.appendChild(container);
-        root = createRoot(container);
         flushSync(() => root.render(
             <Provider store = { store }>
                 <div onKeyDown = { onParentKeyDown }>
@@ -91,12 +102,53 @@ describe('Chat', () => {
                 </div>
             </Provider>
         ));
+    }
+
+    beforeEach(() => {
+        onParentKeyDown = vi.fn();
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        renderChat();
     });
 
     afterEach(() => {
         flushSync(() => root.unmount());
         container.remove();
         vi.clearAllMocks();
+    });
+
+    it.each(Object.values(ChatTabs))('renders a named region instead of tabs with only %s', tab => {
+        renderChat([ tab ]);
+
+        expect(container.querySelector('[role="tablist"]')).toBeNull();
+        expect(container.querySelector('[role="tabpanel"]')).toBeNull();
+
+        const panel = container.querySelector(`#${tab}-panel`);
+
+        expect(panel?.getAttribute('role')).toBe('region');
+        expect(panel?.getAttribute('aria-labelledby')).toBe(CHAT_HEADER_ID);
+        expect(container.querySelector(`#${CHAT_HEADER_ID}`)).not.toBeNull();
+        expect(panel?.getAttribute('tabindex')).toBe('0');
+    });
+
+    it('preserves linked tabs and tabpanels when multiple features are enabled', () => {
+        const tabs = Object.values(ChatTabs);
+
+        renderChat(tabs);
+
+        expect(container.querySelectorAll('[role="tablist"]')).toHaveLength(1);
+        expect(container.querySelectorAll('[role="tab"]')).toHaveLength(tabs.length);
+        expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(tabs.length);
+
+        for (const tab of tabs) {
+            const button = container.querySelector(`#${tab}`);
+            const panel = container.querySelector(`#${tab}-panel`);
+
+            expect(button?.getAttribute('aria-controls')).toBe(`${tab}-panel`);
+            expect(panel?.getAttribute('aria-labelledby')).toBe(tab);
+            expect(panel?.getAttribute('tabindex')).toBe('0');
+        }
     });
 
     it.each([ { isComposing: true }, { keyCode: 229 } ])('leaves Escape to the IME with %o', init => {

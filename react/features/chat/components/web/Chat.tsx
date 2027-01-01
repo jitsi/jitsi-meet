@@ -30,6 +30,7 @@ import {
     CHAT_DRAG_HANDLE_HEIGHT,
     CHAT_DRAG_HANDLE_OFFSET,
     CHAT_DRAG_HANDLE_WIDTH,
+    CHAT_HEADER_ID,
     CHAT_SIZE,
     CHAT_TOUCH_HANDLE_SIZE,
     ChatTabs,
@@ -281,6 +282,8 @@ const Chat = ({
     // Detect touch capability and screen size for resize functionality
     const isTouch = isTouchDevice();
     const resizeEnabled = shouldEnableResize();
+    const hasMultipleTabs = [ !_isChatDisabled, _isPollsEnabled, _isCCTabEnabled, _isFileSharingTabEnabled ]
+        .filter(Boolean).length > 1;
     const { classes, cx } = useStyles({ _isResizing, width: _width, isTouch, resizeEnabled });
     const [ editingMessage, setEditingMessage ] = useState<IMessage | undefined>();
     const maxChatWidth = useSelector(getChatMaxSize);
@@ -426,7 +429,7 @@ const Chat = ({
             <>
                 {renderTabs()}
                 {!_isChatDisabled && (<div
-                    aria-labelledby = { ChatTabs.CHAT }
+                    aria-labelledby = { hasMultipleTabs ? ChatTabs.CHAT : CHAT_HEADER_ID }
                     className = { cx(
                         classes.chatPanel,
                         !_isPollsEnabled
@@ -436,7 +439,7 @@ const Chat = ({
                         _focusedTab !== ChatTabs.CHAT && 'hide'
                     ) }
                     id = { `${ChatTabs.CHAT}-panel` }
-                    role = 'tabpanel'
+                    role = { hasMultipleTabs ? 'tabpanel' : 'region' }
                     tabIndex = { 0 }>
                     <MessageContainer
                         editingMessage = { editingMessage }
@@ -461,10 +464,10 @@ const Chat = ({
                 { _isPollsEnabled && (
                     <>
                         <div
-                            aria-labelledby = { ChatTabs.POLLS }
+                            aria-labelledby = { hasMultipleTabs ? ChatTabs.POLLS : CHAT_HEADER_ID }
                             className = { cx(classes.pollsPanel, _focusedTab !== ChatTabs.POLLS && 'hide') }
                             id = { `${ChatTabs.POLLS}-panel` }
-                            role = 'tabpanel'
+                            role = { hasMultipleTabs ? 'tabpanel' : 'region' }
                             tabIndex = { 0 }>
                             <PollsPane />
                         </div>
@@ -472,18 +475,18 @@ const Chat = ({
                     </>
                 )}
                 { _isCCTabEnabled && <div
-                    aria-labelledby = { ChatTabs.CLOSED_CAPTIONS }
+                    aria-labelledby = { hasMultipleTabs ? ChatTabs.CLOSED_CAPTIONS : CHAT_HEADER_ID }
                     className = { cx(classes.chatPanel, _focusedTab !== ChatTabs.CLOSED_CAPTIONS && 'hide') }
                     id = { `${ChatTabs.CLOSED_CAPTIONS}-panel` }
-                    role = 'tabpanel'
+                    role = { hasMultipleTabs ? 'tabpanel' : 'region' }
                     tabIndex = { 0 }>
                     <ClosedCaptionsTab />
                 </div> }
                 { _isFileSharingTabEnabled && <div
-                    aria-labelledby = { ChatTabs.FILE_SHARING }
+                    aria-labelledby = { hasMultipleTabs ? ChatTabs.FILE_SHARING : CHAT_HEADER_ID }
                     className = { cx(classes.chatPanel, _focusedTab !== ChatTabs.FILE_SHARING && 'hide') }
                     id = { `${ChatTabs.FILE_SHARING}-panel` }
-                    role = 'tabpanel'
+                    role = { hasMultipleTabs ? 'tabpanel' : 'region' }
                     tabIndex = { 0 }>
                     <FileSharing />
                 </div> }
@@ -502,11 +505,11 @@ const Chat = ({
         // The only way focused tab will be undefined is when no tab is enabled. Therefore this function won't be
         // executed because Chat component won't render anything. This should never happen but adding the check
         // here to make TS happy (when passing the _focusedTab in the selected prop for Tabs).
-        if (!_focusedTab) {
+        if (!_focusedTab || !hasMultipleTabs) {
             return null;
         }
 
-        let tabs = [];
+        const tabs = [];
 
         // Only add chat tab if chat is not disabled.
         if (!_isChatDisabled) {
@@ -552,10 +555,6 @@ const Chat = ({
                 icon: IconShareDoc,
                 title: t('chat.tabs.fileSharing')
             });
-        }
-
-        if (tabs.length === 1) {
-            tabs = [];
         }
 
         return (
