@@ -122,7 +122,7 @@ class YoutubeVideoManager extends AbstractVideoManager<IState> {
      * @returns {void}
      */
     _onChangeState(event: string) {
-        if (event === 'paused') {
+        if (event === 'paused' || event === 'ended') {
             this.setState({
                 paused: true
             }, () => {
