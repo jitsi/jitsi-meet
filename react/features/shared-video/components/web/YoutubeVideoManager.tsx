@@ -51,7 +51,9 @@ class YoutubeVideoManager extends AbstractVideoManager {
             status = PLAYBACK_STATUSES.PLAYING;
         }
 
-        if (playerState === YouTube.PlayerState.PAUSED) {
+        // YouTube reports ENDED rather than PAUSED when playback finishes.
+        if (playerState === YouTube.PlayerState.PAUSED
+                || playerState === YouTube.PlayerState.ENDED) {
             status = PLAYBACK_STATUSES.PAUSED;
         }
 
@@ -159,7 +161,8 @@ class YoutubeVideoManager extends AbstractVideoManager {
     onPlayerStateChange = (event: any) => {
         if (event.data === YouTube.PlayerState.PLAYING) {
             this.onPlay();
-        } else if (event.data === YouTube.PlayerState.PAUSED) {
+        } else if (event.data === YouTube.PlayerState.PAUSED
+                || event.data === YouTube.PlayerState.ENDED) {
             this.onPause();
         }
     };
