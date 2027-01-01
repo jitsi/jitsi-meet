@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { joinWithPassword, startKnocking } from '../../actions';
 import { IProps } from '../AbstractLobbyScreen';
 
 import LobbyScreen from './LobbyScreen';
@@ -28,9 +29,6 @@ vi.mock('../../../base/premeeting/components/web/PreMeetingScreen', () => {
     return { default: ({ children }: { children: React.ReactNode; }) => <div>{ children }</div> };
 });
 vi.mock('../../../base/react/components/web/LoadingIndicator', () => {
-    return { default: () => <span /> };
-});
-vi.mock('../../../base/ui/components/web/Input', () => {
     return { default: () => <span /> };
 });
 vi.mock('../../../chat/components/web/ChatInput', () => {
@@ -64,7 +62,7 @@ vi.mock('../../../base/participants/functions', () => {
     return { getLocalParticipant: vi.fn() };
 });
 vi.mock('../../../base/react/functions', () => {
-    return { getFieldValue: vi.fn() };
+    return { getFieldValue: (value: string) => value };
 });
 vi.mock('../../../base/settings/actions', () => {
     return { updateSettings: vi.fn() };
@@ -149,6 +147,7 @@ beforeEach(() => {
 afterEach(() => {
     flushSync(() => root.unmount());
     container.remove();
+    vi.clearAllMocks();
 });
 
 describe('LobbyScreen display name', () => {
@@ -164,6 +163,90 @@ describe('LobbyScreen display name', () => {
 
         expect(knock.disabled).toBe(disabled);
         expect(Boolean(error)).toBe(disabled);
+    });
+});
+
+describe('LobbyScreen Enter key', () => {
+    /**
+     * Presses a key in a field.
+     *
+     * @param {string} testId - The test id of the field.
+     * @param {KeyboardEventInit} init - The event properties.
+     * @returns {void}
+     */
+    function pressIn(testId: string, init: KeyboardEventInit) {
+        const field = container.querySelector(`[data-testid="${testId}"]`)!;
+
+        flushSync(() => field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })));
+    }
+
+    /**
+     * Opens the password form and types a password.
+     *
+     * @param {string} password - The password to type.
+     * @returns {void}
+     */
+    function typePassword(password: string) {
+        renderLobby({ _knocking: false, _renderPassword: true });
+        flushSync(() =>
+            container.querySelector<HTMLElement>('[data-testid="lobby.enterPasswordButton"]')!.click());
+
+        const field = container.querySelector<HTMLInputElement>('[data-testid="lobby.password"]')!;
+
+        // React tracks the value property of the element, so set it with the native setter.
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, password);
+        flushSync(() => field.dispatchEvent(new Event('input', { bubbles: true })));
+    }
+
+    const ignoredKeys = [
+        { key: 'a' },
+        { key: 'Enter', repeat: true },
+        { key: 'Enter', isComposing: true },
+        { key: 'Enter', keyCode: 229 }
+    ];
+
+    it('asks to join from the name field', () => {
+        renderLobby({ _knocking: false, _participantName: 'Ada' });
+        pressIn('lobby.nameField', { key: 'Enter' });
+
+        expect(startKnocking).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([ '', '   ' ])('does not ask to join with the name "%s"', name => {
+        renderLobby({ _knocking: false, _participantName: name });
+        pressIn('lobby.nameField', { key: 'Enter' });
+
+        expect(startKnocking).not.toHaveBeenCalled();
+    });
+
+    it.each(ignoredKeys)('does not ask to join on %o', init => {
+        renderLobby({ _knocking: false, _participantName: 'Ada' });
+        pressIn('lobby.nameField', init);
+
+        expect(startKnocking).not.toHaveBeenCalled();
+    });
+
+    it('joins with the typed password from the password field', () => {
+        typePassword('secret');
+        pressIn('lobby.password', { key: 'Enter' });
+
+        expect(joinWithPassword).toHaveBeenCalledTimes(1);
+        expect(joinWithPassword).toHaveBeenCalledWith('secret');
+        expect(startKnocking).not.toHaveBeenCalled();
+    });
+
+    it('does not join without a password', () => {
+        typePassword('');
+        pressIn('lobby.password', { key: 'Enter' });
+
+        expect(joinWithPassword).not.toHaveBeenCalled();
+    });
+
+    it.each(ignoredKeys)('does not join with the password on %o', init => {
+        typePassword('secret');
+        pressIn('lobby.password', init);
+
+        expect(joinWithPassword).not.toHaveBeenCalled();
     });
 });
 
