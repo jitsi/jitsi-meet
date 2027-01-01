@@ -36,6 +36,15 @@ class ShareDesktopButton extends AbstractButton<IProps> {
     override toggledLabel = 'toolbar.stopScreenSharing';
 
     /**
+     * Keeps the toggle button's name stable. The overflow action uses its next action as the name.
+     *
+     * @returns {string}
+     */
+    override _getAccessibilityLabel() {
+        return this.props.contextMenu ? super._getAccessibilityLabel() : 'dialog.shareYourScreen';
+    }
+
+    /**
      * Retrieves tooltip dynamically.
      *
      * @returns {string}
