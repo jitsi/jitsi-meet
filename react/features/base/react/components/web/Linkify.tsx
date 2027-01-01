@@ -1,6 +1,7 @@
 import React, { Component, Fragment, ReactNode } from 'react';
 import ReactLinkify, { Props as ReactLinkifyProps } from 'react-linkify';
 
+import { normalizeSearchText } from '../../../util/helpers';
 import { formatURLText } from '../../functions';
 
 // react-linkify 1.0.0-alpha exposes this matcher through defaultProps, although it is not
@@ -17,8 +18,8 @@ const matchLinks = (ReactLinkify as typeof ReactLinkify & {
  * @returns {ReactNode[]}
  */
 function highlightMatches(token: string, query: string): ReactNode[] {
-    const lowerToken = token.toLowerCase();
-    const lowerQuery = query.toLowerCase();
+    const lowerToken = normalizeSearchText(token);
+    const lowerQuery = normalizeSearchText(query);
 
     if (!lowerQuery || !lowerToken.includes(lowerQuery)) {
         return [ token ];
