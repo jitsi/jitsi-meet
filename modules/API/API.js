@@ -79,7 +79,7 @@ import {
     isBreakoutRoomJoinAllowed
 } from '../../react/features/breakout-rooms/functions';
 import {
-    sendMessage,
+    sendMessageTo,
     setPrivateMessageRecipient,
     toggleChat
 } from '../../react/features/chat/actions';
@@ -739,21 +739,15 @@ function initCommands() {
             APP.conference.changeLocalAvatarUrl(avatarUrl);
         },
         'send-chat-message': (message, to, ignorePrivacy = false) => {
-            if (to) {
-                const participant = getParticipantById(APP.store.getState(), to);
+            const participant = to ? getParticipantById(APP.store.getState(), to) : undefined;
 
-                if (participant) {
-                    APP.store.dispatch(setPrivateMessageRecipient(participant));
-                } else {
-                    logger.error(`Participant with id ${to} not found!`);
+            if (to && !participant) {
+                logger.error(`Participant with id ${to} not found!`);
 
-                    return;
-                }
-            } else {
-                APP.store.dispatch(setPrivateMessageRecipient());
+                return;
             }
 
-            APP.store.dispatch(sendMessage(message, ignorePrivacy));
+            APP.store.dispatch(sendMessageTo(message, participant, ignorePrivacy));
         },
         'send-endpoint-text-message': (to, text) => {
             try {
