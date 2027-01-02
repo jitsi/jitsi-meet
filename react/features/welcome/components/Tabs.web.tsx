@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * The type of the React {@code Component} props of {@link Tabs}.
@@ -28,6 +28,8 @@ interface IProps {
  */
 const Tabs = ({ accessibilityLabel, tabs }: IProps) => {
     const [ current, setCurrent ] = useState(0);
+    const tabListRef = useRef<HTMLDivElement>(null);
+    const selectedTabRef = useRef<HTMLButtonElement>(null);
 
     const onClick = useCallback(index => (event: React.MouseEvent) => {
         event.preventDefault();
@@ -53,12 +55,9 @@ const Tabs = ({ accessibilityLabel, tabs }: IProps) => {
     }, [ tabs ]);
 
     useEffect(() => {
-        // this test is needed to make sure the effect is triggered because of user actually changing tab
-        if (document.activeElement?.getAttribute('role') === 'tab') {
-            // @ts-ignore
-            document.querySelector(`#${`${tabs[current].id}-tab`}`)?.focus();
+        if (tabListRef.current?.contains(document.activeElement)) {
+            selectedTabRef.current?.focus();
         }
-
     }, [ current, tabs ]);
 
     return (
@@ -69,6 +68,7 @@ const Tabs = ({ accessibilityLabel, tabs }: IProps) => {
                         <div
                             aria-label = { accessibilityLabel }
                             className = 'tab-buttons'
+                            ref = { tabListRef }
                             role = 'tablist'>
                             {tabs.map((tab, index) => (
                                 <button
@@ -78,6 +78,7 @@ const Tabs = ({ accessibilityLabel, tabs }: IProps) => {
                                     key = { tab.id }
                                     onClick = { onClick(index) }
                                     onKeyDown = { onKeyDown(index) }
+                                    ref = { current === index ? selectedTabRef : null }
                                     role = 'tab'
                                     tabIndex = { current === index ? undefined : -1 }>
                                     {tab.label}
