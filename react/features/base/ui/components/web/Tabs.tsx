@@ -101,24 +101,25 @@ const Tabs = ({
     const isMobile = isMobileBrowser();
     const onClick = useCallback(id => () => {
         onChange(id);
-    }, []);
+    }, [ onChange ]);
     const onKeyDown = useCallback((index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
-        let newIndex: number | null = null;
-
-        if (event.key === 'ArrowLeft') {
-            event.preventDefault();
-            newIndex = index === 0 ? tabs.length - 1 : index - 1;
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+            return;
         }
 
-        if (event.key === 'ArrowRight') {
-            event.preventDefault();
-            newIndex = index === tabs.length - 1 ? 0 : index + 1;
-        }
+        event.preventDefault();
 
-        if (newIndex !== null) {
-            onChange(tabs[newIndex].id);
+        const step = event.key === 'ArrowLeft' ? -1 : 1;
+
+        for (let offset = 1; offset < tabs.length; offset++) {
+            const candidateIndex = (index + (offset * step) + tabs.length) % tabs.length;
+
+            if (!tabs[candidateIndex].disabled) {
+                onChange(tabs[candidateIndex].id);
+                break;
+            }
         }
-    }, [ tabs ]);
+    }, [ onChange, tabs ]);
 
     useEffect(() => {
         // this test is needed to make sure the effect is triggered because of user actually changing tab
@@ -146,7 +147,8 @@ const Tabs = ({
                         onKeyDown = { onKeyDown(index) }
                         role = 'tab'
                         tabIndex = { selected === tab.id ? undefined : -1 }
-                        title = { tab.title }>
+                        title = { tab.title }
+                        type = 'button'>
                         {
                             tab.icon && <Icon
                                 className = { classes.icon }
@@ -154,7 +156,7 @@ const Tabs = ({
                         }
                         { tab.label }
                         {
-                            tab.countBadge && <span className = { classes.badge }>
+                            Boolean(tab.countBadge) && <span className = { classes.badge }>
                                 { tab.countBadge }
                             </span>
                         }
