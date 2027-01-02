@@ -163,4 +163,64 @@ describe('Input clear button', () => {
 
         expect(onChange).not.toHaveBeenCalled();
     });
+
+    it('does not submit an enclosing form when clearing the input', () => {
+        const onSubmit = vi.fn((e: React.FormEvent<HTMLFormElement>) => e.preventDefault());
+
+        renderInput(
+            <form onSubmit = { onSubmit }>
+                <Input
+                    clearable = { true }
+                    id = 'field'
+                    onChange = { onChange }
+                    value = 'Alice' />
+            </form>
+        );
+
+        const button = container.querySelector('button');
+
+        expect(button?.getAttribute('type')).toBe('button');
+
+        act(() => {
+            button?.click();
+        });
+
+        expect(onChange).toHaveBeenCalledWith('');
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+});
+
+describe('Input onChange', () => {
+    it('calls the latest onChange handler after re-render', () => {
+        const firstOnChange = vi.fn();
+        const secondOnChange = vi.fn();
+
+        renderInput(
+            <Input
+                id = 'field'
+                onChange = { firstOnChange }
+                value = '' />
+        );
+
+        act(() => {
+            root.render(
+                <Input
+                    id = 'field'
+                    onChange = { secondOnChange }
+                    value = '' />
+            );
+        });
+
+        const input = container.querySelector('input');
+        const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+
+        act(() => {
+            valueSetter?.call(input, 'hello');
+            input?.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+
+        expect(firstOnChange).not.toHaveBeenCalled();
+        expect(secondOnChange).toHaveBeenCalledTimes(1);
+        expect(secondOnChange).toHaveBeenCalledWith('hello');
+    });
 });
