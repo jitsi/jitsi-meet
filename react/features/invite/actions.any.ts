@@ -180,17 +180,15 @@ export function invite(
         const sipEndpoints
             = invitesLeftToSend.filter(({ type }) => type === INVITE_TYPES.SIP);
 
-        if (conference && sipEndpoints.length) {
+        if (conference && sipEndpoints.length && locationURL && sipInviteUrl) {
             const sipInvitePromise = inviteSipEndpoints(
                 sipEndpoints,
-
-                // @ts-ignore
                 locationURL,
                 sipInviteUrl,
                 jwt,
                 conference.options.name,
-                password,
-                displayName
+                password ?? '',
+                displayName ?? ''
             )
             .then(() => {
                 invitesLeftToSend
