@@ -93,7 +93,7 @@ class CalleeInfo extends Component<IProps> {
      */
     _style(...classNames: Array<string | undefined>) {
         let className = '';
-        let style: Object = {};
+        let style: Record<string, any> = {};
 
         for (const aClassName of classNames) {
             if (aClassName) {
@@ -102,8 +102,8 @@ class CalleeInfo extends Component<IProps> {
                     // React Native will accept an Array as the value of the
                     // style prop. However, I do not know about React.
                     style = {
-                        ...style, // @ts-ignore
-                        ...styles[aClassName]
+                        ...style,
+                        ...(styles as Record<string, any>)[aClassName]
                     };
                 } else {
                     // Otherwise, leave it as className.
