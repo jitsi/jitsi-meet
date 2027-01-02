@@ -74,8 +74,44 @@ vi.mock('./functions', async importOriginal => {
     };
 });
 
-import { UPDATE_DEVICE_LIST } from './actionTypes';
+import { showNotification } from '../../notifications/actions';
+
+import { CHECK_AND_NOTIFY_FOR_NEW_DEVICE, UPDATE_DEVICE_LIST } from './actionTypes';
 import './middleware.web';
+
+describe('base/devices middleware CHECK_AND_NOTIFY_FOR_NEW_DEVICE', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it.each([
+        // The USB ids that the browser adds at the end are removed.
+        [ 'HD Pro Webcam C920 (046d:082d)', 'HD Pro Webcam C920' ],
+        [ 'Microphone (Yeti Stereo Microphone) (046D:0AB7)', 'Microphone (Yeti Stereo Microphone)' ],
+        [ 'Microsoft® LifeCam HD-3000 (045e:0779:31dg:d1231)', 'Microsoft® LifeCam HD-3000' ],
+
+        // Other text in brackets is part of the name.
+        [ 'Speakers (Realtek(R) Audio)', 'Speakers (Realtek(R) Audio)' ],
+        [ 'Headset (Rockerz 413)', 'Headset (Rockerz 413)' ],
+        [ 'Built-in Microphone', 'Built-in Microphone' ]
+    ])('announces "%s" as "%s"', (label, description) => {
+        const newDevice = {
+            deviceId: 'new',
+            groupId: 'new',
+            kind: 'audioinput',
+            label
+        };
+
+        mocks.registeredMiddleware({ dispatch: vi.fn(), getState: vi.fn() })(vi.fn())({
+            newDevices: [ newDevice ],
+            oldDevices: [],
+            type: CHECK_AND_NOTIFY_FOR_NEW_DEVICE
+        });
+
+        expect(showNotification).toHaveBeenCalledTimes(1);
+        expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ description }), undefined);
+    });
+});
 
 describe('base/devices middleware UPDATE_DEVICE_LIST', () => {
     const unlabeledMic = {

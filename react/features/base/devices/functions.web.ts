@@ -249,18 +249,9 @@ export function flattenAvailableDevices(
  * @returns {string} - Formatted string.
  */
 export function formatDeviceLabel(label: string) {
-
-    let formattedLabel = label;
-
-    // Remove braked description at the end as it contains non user friendly strings i.e.
-    // Microsoft® LifeCam HD-3000 (045e:0779:31dg:d1231)
-    const ix = formattedLabel.lastIndexOf('(');
-
-    if (ix !== -1) {
-        formattedLabel = formattedLabel.substr(0, ix);
-    }
-
-    return formattedLabel;
+    // Remove only the ids, i.e. Microsoft® LifeCam HD-3000 (045e:0779:31dg:d1231). Other brackets belong to the name,
+    // i.e. Speakers (Realtek(R) Audio).
+    return label.replace(/\s*\([\da-f]{4}:[\da-f]{4}(:[^()]*)?\)$/i, '');
 }
 
 /**
