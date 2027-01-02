@@ -26,15 +26,21 @@ vi.mock('../../stream-effects/noise-suppression/NoiseSuppressionEffect', () => {
 vi.mock('../../virtual-background/actions', () => ({
     backgroundEffectFailed: vi.fn(track => ({ type: 'BACKGROUND_EFFECT_FAILED', track }))
 }));
-vi.mock('./functions.any', () => ({ getLocalJitsiVideoTrack: mocks.getLocalJitsiVideoTrack }));
+vi.mock('./functions.any', () => ({
+    getConfigAudioSettings: (state: any) => ({
+        channelCount: state['features/base/config']?.audioQuality?.stereo ? 2 : 1
+    }),
+    getLocalJitsiVideoTrack: mocks.getLocalJitsiVideoTrack
+}));
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), error: vi.fn() } }));
 
 const backgroundEffect = { kind: 'background' };
 
-function makeStore({ background = true, noiseSuppression = false } = {}) {
+function makeStore({ background = true, noiseSuppression = false, stereo = false, sharingAudio = false } = {}) {
     const state = {
-        'features/base/config': {},
+        'features/base/config': stereo ? { audioQuality: { stereo: true } } : {},
         'features/noise-suppression': { enabled: noiseSuppression },
+        'features/screen-share': { isSharingAudio: sharingAudio },
         'features/virtual-background': { backgroundEffectEnabled: background }
     };
 
@@ -94,5 +100,35 @@ describe('loadEffects', () => {
         const effects = await loadEffects(makeStore({ noiseSuppression: true }), [ 'audio' ]);
 
         expect(effects.filter(Boolean)).toEqual([ expect.objectContaining({ kind: 'noise-suppression' }) ]);
+    });
+
+    it('does not build noise suppression for a stereo audio track and resets enabled state', async () => {
+        const store = makeStore({ noiseSuppression: true, stereo: true });
+        const effects = await loadEffects(store, [ 'audio' ]);
+
+        expect(effects.filter(Boolean)).toEqual([]);
+        expect(store.dispatch).toHaveBeenCalledWith({
+            type: 'SET_NOISE_SUPPRESSION_ENABLED',
+            enabled: false
+        });
+    });
+
+    it('does not build noise suppression when screen audio is shared and resets enabled state', async () => {
+        const store = makeStore({ noiseSuppression: true, sharingAudio: true });
+        const effects = await loadEffects(store, [ 'audio' ]);
+
+        expect(effects.filter(Boolean)).toEqual([]);
+        expect(store.dispatch).toHaveBeenCalledWith({
+            type: 'SET_NOISE_SUPPRESSION_ENABLED',
+            enabled: false
+        });
+    });
+
+    it('does not build noise suppression for a video-only track', async () => {
+        const store = makeStore({ background: false, noiseSuppression: true });
+        const effects = await loadEffects(store, [ 'video' ]);
+
+        expect(effects.filter(Boolean)).toEqual([]);
+        expect(store.dispatch).not.toHaveBeenCalled();
     });
 });

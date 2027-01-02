@@ -105,5 +105,85 @@ describe('Noise Suppression Functions Unit Tests', () => {
             expect(canEnableNoiseSuppression(makeState(false), dispatch, unknownChannelAudio)).toBe(true);
             expect(dispatch).not.toHaveBeenCalled();
         });
+
+        it('returns false and dispatches warning when no local audio exists and stereo is enabled in config', () => {
+            const dispatch = vi.fn() as unknown as IStore['dispatch'];
+            const state = {
+                'features/base/config': {
+                    audioQuality: {
+                        stereo: true
+                    }
+                },
+                'features/noise-suppression': {
+                    enabled: false
+                }
+            } as unknown as IReduxState;
+
+            expect(canEnableNoiseSuppression(state, dispatch)).toBe(false);
+            expect(mocks.showWarningNotification).toHaveBeenCalledWith({
+                titleKey: 'notify.noiseSuppressionFailedTitle',
+                descriptionKey: 'notify.noiseSuppressionStereoDescription'
+            }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM);
+            expect(dispatch).toHaveBeenCalledTimes(1);
+        });
+
+        it('returns false and dispatches warning when no local audio exists and stereo is selected in settings', () => {
+            const dispatch = vi.fn() as unknown as IStore['dispatch'];
+            const state = {
+                'features/base/config': {},
+                'features/base/settings': {
+                    userSelectedAudioSettings: {
+                        channelCount: 2
+                    }
+                },
+                'features/noise-suppression': {
+                    enabled: false
+                }
+            } as unknown as IReduxState;
+
+            expect(canEnableNoiseSuppression(state, dispatch)).toBe(false);
+            expect(mocks.showWarningNotification).toHaveBeenCalledWith({
+                titleKey: 'notify.noiseSuppressionFailedTitle',
+                descriptionKey: 'notify.noiseSuppressionStereoDescription'
+            }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM);
+            expect(dispatch).toHaveBeenCalledTimes(1);
+        });
+
+        it('returns false and dispatches warning when no local audio exists and screen audio is shared', () => {
+            const dispatch = vi.fn() as unknown as IStore['dispatch'];
+            const state = makeState(false);
+
+            mocks.isScreenAudioShared.mockReturnValueOnce(true);
+
+            expect(canEnableNoiseSuppression(state, dispatch)).toBe(false);
+            expect(mocks.showWarningNotification).toHaveBeenCalledWith({
+                titleKey: 'notify.noiseSuppressionFailedTitle',
+                descriptionKey: 'notify.noiseSuppressionDesktopAudioDescription'
+            }, NOTIFICATION_TIMEOUT_TYPE.MEDIUM);
+            expect(dispatch).toHaveBeenCalledTimes(1);
+        });
+
+        it('returns true when no local audio exists and audio settings are mono', () => {
+            const dispatch = vi.fn() as unknown as IStore['dispatch'];
+            const state = {
+                'features/base/config': {
+                    audioQuality: {
+                        stereo: true
+                    }
+                },
+                'features/base/settings': {
+                    userSelectedAudioSettings: {
+                        channelCount: 1
+                    }
+                },
+                'features/noise-suppression': {
+                    enabled: false
+                }
+            } as unknown as IReduxState;
+
+            expect(canEnableNoiseSuppression(makeState(false), dispatch)).toBe(true);
+            expect(canEnableNoiseSuppression(state, dispatch)).toBe(true);
+            expect(dispatch).not.toHaveBeenCalled();
+        });
     });
 });

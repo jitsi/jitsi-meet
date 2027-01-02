@@ -1,10 +1,11 @@
 import { IStore } from '../../app/types';
+import { SET_NOISE_SUPPRESSION_ENABLED } from '../../noise-suppression/actionTypes';
 import { NoiseSuppressionEffect } from '../../stream-effects/noise-suppression/NoiseSuppressionEffect';
 import { createVirtualBackgroundEffect } from '../../stream-effects/virtual-background';
 import { backgroundEffectFailed } from '../../virtual-background/actions';
 import { MEDIA_TYPE } from '../media/constants';
 
-import { getLocalJitsiVideoTrack } from './functions.any';
+import { getConfigAudioSettings, getLocalJitsiVideoTrack } from './functions.any';
 import logger from './logger';
 
 /**
@@ -51,9 +52,24 @@ export default function loadEffects(store: IStore, devices?: string[]): Promise<
             })
         : Promise.resolve();
 
-    const noiseSuppressionPromise = noiseSuppression?.enabled
-        ? Promise.resolve(new NoiseSuppressionEffect(nsOptions))
-        : Promise.resolve();
+    const needsAudio = !devices || devices.includes(MEDIA_TYPE.AUDIO);
+    let noiseSuppressionPromise: Promise<NoiseSuppressionEffect | undefined> = Promise.resolve(undefined);
+
+    if (noiseSuppression?.enabled && needsAudio) {
+        const channelCount = state['features/settings']?.audioSettings?.channelCount
+            ?? state['features/base/settings']?.userSelectedAudioSettings?.channelCount
+            ?? getConfigAudioSettings(state).channelCount;
+        const isScreenAudioShared = Boolean(state['features/screen-share']?.isSharingAudio);
+
+        if (isScreenAudioShared || (channelCount && channelCount > 1)) {
+            store.dispatch({
+                type: SET_NOISE_SUPPRESSION_ENABLED,
+                enabled: false
+            });
+        } else {
+            noiseSuppressionPromise = Promise.resolve(new NoiseSuppressionEffect(nsOptions));
+        }
+    }
 
     return Promise.all([ backgroundPromise, noiseSuppressionPromise ]).then(effectsArray => {
         const end = window.performance.now();

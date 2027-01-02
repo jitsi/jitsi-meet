@@ -12,6 +12,7 @@ type TestDispatch = (action: TestAction) => unknown;
 type TestThunk = (dispatch: TestDispatch, getState: () => TestState) => unknown;
 
 const mocks = vi.hoisted(() => ({
+    canEnableNoiseSuppression: vi.fn(() => true),
     getLocalJitsiAudioTrack: vi.fn(),
     showErrorNotification: vi.fn(() => ({ type: 'SHOW_ERROR_NOTIFICATION' }))
 }));
@@ -26,7 +27,7 @@ vi.mock('../stream-effects/noise-suppression/NoiseSuppressionEffect', () => ({
     NoiseSuppressionEffect: class {}
 }));
 vi.mock('./functions', () => ({
-    canEnableNoiseSuppression: () => true,
+    canEnableNoiseSuppression: mocks.canEnableNoiseSuppression,
     isNoiseSuppressionEnabled: (state: TestState) => state['features/noise-suppression'].enabled
 }));
 vi.mock('./logger', () => ({ default: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
@@ -34,11 +35,12 @@ vi.mock('./logger', () => ({ default: { error: vi.fn(), info: vi.fn(), warn: vi.
 /**
  * Creates a small thunk-capable store for the noise-suppression actions.
  *
- * @param {Object} track - The local audio track.
+ * @param {Object} [track] - The local audio track.
+ * @param {boolean} [initialEnabled] - Initial noise suppression enabled state.
  * @returns {Object} Store helpers.
  */
-function makeStore(track: object) {
-    let enabled = false;
+function makeStore(track: object | undefined, initialEnabled = false) {
+    let enabled = initialEnabled;
     const getState = (): TestState => ({
         'features/base/config': { noiseSuppression: {} },
         'features/noise-suppression': { enabled }
@@ -117,6 +119,35 @@ describe('noise-suppression actions', () => {
         await secondToggle;
 
         expect(track.setEffect).toHaveBeenCalledTimes(2);
+        expect(store.enabled()).toBe(false);
+    });
+
+    it('checks canEnableNoiseSuppression before enabling when there is no local audio track', async () => {
+        mocks.canEnableNoiseSuppression.mockReturnValueOnce(false);
+        const store = makeStore(undefined);
+
+        await store.dispatch(toggleNoiseSuppression());
+
+        expect(mocks.canEnableNoiseSuppression).toHaveBeenCalledTimes(1);
+        expect(store.enabled()).toBe(false);
+    });
+
+    it('enables noise suppression when there is no local audio track and the check passes', async () => {
+        mocks.canEnableNoiseSuppression.mockReturnValueOnce(true);
+        const store = makeStore(undefined);
+
+        await store.dispatch(toggleNoiseSuppression());
+
+        expect(mocks.canEnableNoiseSuppression).toHaveBeenCalledTimes(1);
+        expect(store.enabled()).toBe(true);
+    });
+
+    it('disables noise suppression without running the enable check when there is no local audio track', async () => {
+        const store = makeStore(undefined, true);
+
+        await store.dispatch(toggleNoiseSuppression());
+
+        expect(mocks.canEnableNoiseSuppression).not.toHaveBeenCalled();
         expect(store.enabled()).toBe(false);
     });
 });

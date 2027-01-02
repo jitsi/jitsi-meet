@@ -108,6 +108,12 @@ function applyNoiseSuppressionEnabled(enabled: boolean): any {
             return;
         }
 
+        if (enabled && !canEnableNoiseSuppression(state, dispatch, localAudio)) {
+            logger.warn('Noise suppression cannot be enabled for the current local audio track');
+
+            return;
+        }
+
         // If there is no local audio, simply set the enabled state. Once an audio track is created
         // the effects list will be applied.
         if (!localAudio) {
@@ -118,12 +124,6 @@ function applyNoiseSuppressionEnabled(enabled: boolean): any {
 
         try {
             if (enabled) {
-                if (!canEnableNoiseSuppression(state, dispatch, localAudio)) {
-                    logger.warn('Noise suppression cannot be enabled for the current local audio track');
-
-                    return;
-                }
-
                 await localAudio.setEffect(new NoiseSuppressionEffect(nsOptions));
                 dispatch(setNoiseSuppressionEnabledState(true));
                 logger.info('Noise suppression enabled.');
