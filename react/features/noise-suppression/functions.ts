@@ -18,11 +18,18 @@ export function isNoiseSuppressionEnabled(state: IReduxState): boolean {
  *
  * @param {*} state - Redux state.
  * @param {*} dispatch - Redux dispatch.
- * @param {*} localAudio - Current local audio track.
+ * @param {*} [localAudio] - Current local audio track, if one exists.
  * @returns {boolean}
  */
-export function canEnableNoiseSuppression(state: IReduxState, dispatch: IStore['dispatch'], localAudio: any): boolean {
-    const { channelCount } = localAudio.track.getSettings();
+export function canEnableNoiseSuppression(
+        state: IReduxState,
+        dispatch: IStore['dispatch'],
+        localAudio?: any): boolean {
+    const channelCount = localAudio
+        ? localAudio.track.getSettings().channelCount
+        : state['features/settings']?.audioSettings?.channelCount
+            ?? state['features/base/settings']?.userSelectedAudioSettings?.channelCount
+            ?? (state['features/base/config']?.audioQuality?.stereo ? 2 : 1);
 
     // Sharing screen audio implies an effect being applied to the local track, because currently we don't support
     // more then one effect at a time the user has to choose between sharing audio or having noise suppression active.
@@ -36,7 +43,7 @@ export function canEnableNoiseSuppression(state: IReduxState, dispatch: IStore['
     }
 
     // Stereo audio tracks aren't currently supported, make sure the current local track is mono
-    if (channelCount > 1) {
+    if (channelCount && channelCount > 1) {
         dispatch(showWarningNotification({
             titleKey: 'notify.noiseSuppressionFailedTitle',
             descriptionKey: 'notify.noiseSuppressionStereoDescription'
