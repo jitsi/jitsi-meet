@@ -7,6 +7,7 @@ import {
     CONFERENCE_JOINED,
     CONFERENCE_WILL_LEAVE,
     ENDPOINT_MESSAGE_RECEIVED,
+    SET_ROOM,
     UPDATE_CONFERENCE_METADATA
 } from '../base/conference/actionTypes';
 import { IConferenceMetadata } from '../base/conference/reducer';
@@ -40,6 +41,7 @@ import { joinConference } from '../prejoin/actions';
 import { VisitorsListWebsocketClient } from './VisitorsListWebsocketClient';
 import {
     CLEAR_VISITOR_PROMOTION_REQUEST,
+    SET_IN_VISITORS_QUEUE,
     SUBSCRIBE_VISITORS_LIST,
     UPDATE_VISITORS_IN_QUEUE_COUNT,
     VISITOR_PROMOTION_REQUEST
@@ -60,6 +62,11 @@ import { JoinMeetingDialog } from './components';
 import { getPromotionRequests, getVisitorsInQueueCount, isVisitorsListEnabled } from './functions';
 import logger from './logger';
 import { WebsocketClient } from './websocket-client';
+
+let deferredJoinTimeout: ReturnType<typeof setTimeout> | undefined;
+let queueAttemptId = 0;
+let liveMessageHandled = false;
+let pageUnloadCleanup: (() => void) | undefined;
 
 MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     switch (action.type) {
@@ -143,8 +150,19 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         break;
     }
     case CONFERENCE_WILL_LEAVE: {
+        _cancelDeferredJoin();
         WebsocketClient.getInstance().disconnect();
         VisitorsListWebsocketClient.getInstance().disconnect();
+        break;
+    }
+    case SET_ROOM: {
+        _cancelDeferredJoinAndDisconnect();
+        break;
+    }
+    case SET_IN_VISITORS_QUEUE: {
+        if (!action.value) {
+            _cancelDeferredJoinAndDisconnect();
+        }
         break;
     }
     case SUBSCRIBE_VISITORS_LIST: {
@@ -171,6 +189,8 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             break;
         }
 
+        _cancelDeferredJoin();
+
         const { hosts, visitors: visitorsConfig } = getState()['features/base/config'];
         const { locationURL } = getState()['features/base/connection'];
 
@@ -178,25 +198,43 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
             break;
         }
 
+        const attemptId = queueAttemptId;
+
         // let's subscribe for visitor waiting queue
         const { room } = getState()['features/base/conference'];
         const pageUnloadEventName = getPageUnloadEventName(getState());
         const conferenceJid = `${room}@${hosts?.muc}`;
         const beforeUnloadHandler = () => {
-            WebsocketClient.getInstance().disconnect();
+            if (attemptId !== queueAttemptId) {
+                return;
+            }
+
+            _cancelDeferredJoinAndDisconnect();
         };
 
         WebsocketClient.getInstance()
             .connect(`wss://${visitorsConfig?.queueService}/visitor/websocket`,
                 `/secured/conference/visitor/topic.${conferenceJid}`,
                 msg => {
+                    if (attemptId !== queueAttemptId) {
+                        return;
+                    }
+
                     if ('status' in msg && msg.status === 'live') {
+                        if (liveMessageHandled) {
+                            return;
+                        }
+
+                        liveMessageHandled = true;
                         logger.info('The conference is now live!');
 
 
                         WebsocketClient.getInstance().disconnect()
                             .then(() => {
-                                window.removeEventListener(pageUnloadEventName, beforeUnloadHandler);
+                                if (attemptId !== queueAttemptId) {
+                                    return;
+                                }
+
                                 let delay = 0;
 
                                 // now let's connect to meeting
@@ -209,10 +247,19 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
                                     delay = 30 * 1000;
                                 }
 
-                                setTimeout(() => {
+                                deferredJoinTimeout = setTimeout(() => {
+                                    if (attemptId !== queueAttemptId) {
+                                        return;
+                                    }
+
+                                    deferredJoinTimeout = undefined;
+                                    pageUnloadCleanup?.();
+                                    pageUnloadCleanup = undefined;
                                     logger.info('Dispatching joinConference on conference live event.');
                                     dispatch(joinConference());
-                                    dispatch(setInVisitorsQueue(false));
+                                    if (attemptId === queueAttemptId) {
+                                        dispatch(setInVisitorsQueue(false));
+                                    }
                                 }, Math.random() * delay);
                             });
                     }
@@ -220,14 +267,18 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 
                 getState()['features/base/jwt'].jwt,
                 () => {
-                    dispatch(setInVisitorsQueue(true));
+                    if (attemptId === queueAttemptId) {
+                        dispatch(setInVisitorsQueue(true));
+                    }
                 });
 
         /**
          * Disconnecting the WebSocket client when the user closes the page.
          */
         window.addEventListener(pageUnloadEventName, beforeUnloadHandler);
-
+        pageUnloadCleanup = () => {
+            window.removeEventListener(pageUnloadEventName, beforeUnloadHandler);
+        };
 
         break;
     }
@@ -301,6 +352,37 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
 
     return next(action);
 });
+
+/**
+ * Cancels any deferred join from the current visitor queue attempt and invalidates its async continuations.
+ *
+ * @returns {void}
+ */
+function _cancelDeferredJoin(): void {
+    queueAttemptId++;
+    liveMessageHandled = false;
+
+    if (deferredJoinTimeout !== undefined) {
+        clearTimeout(deferredJoinTimeout);
+        deferredJoinTimeout = undefined;
+    }
+
+    pageUnloadCleanup?.();
+    pageUnloadCleanup = undefined;
+}
+
+/**
+ * Cancels any deferred join and disconnects the queue websocket if it is still active.
+ *
+ * @returns {void}
+ */
+function _cancelDeferredJoinAndDisconnect(): void {
+    _cancelDeferredJoin();
+
+    if (WebsocketClient.getInstance().isActive()) {
+        WebsocketClient.getInstance().disconnect();
+    }
+}
 
 /**
  * Handles the queue connection and notification for visitors if needed.

@@ -9,6 +9,7 @@ import BaseTheme from '../../../base/ui/components/BaseTheme.native';
 import Button from '../../../base/ui/components/native/Button';
 import { BUTTON_TYPES } from '../../../base/ui/constants.any';
 import lobbyStyles from '../../../lobby/components/native/styles';
+import { setInVisitorsQueue } from '../../actions';
 
 import styles from './styles';
 
@@ -21,8 +22,9 @@ export default function VisitorsQueue() {
     const { t } = useTranslation();
     const dispatch = useDispatch();
     const onHangupClick = useCallback(() => {
+        dispatch(setInVisitorsQueue(false));
         dispatch(hangup());
-    }, []);
+    }, [ dispatch ]);
 
     return (
         <View style = { styles.visitorsQueue as ViewStyle }>

@@ -62,9 +62,14 @@ describe('visitor WebSocket reconnection', () => {
         const closing = Promise.withResolvers<void>();
 
         queue.connect(url, '/queue/old', vi.fn(), undefined);
-        vi.spyOn(clients[0], 'deactivate').mockReturnValue(closing.promise);
+        const deactivate = vi.spyOn(clients[0], 'deactivate').mockReturnValue(closing.promise);
+
+        expect(queue.isActive()).toBe(true);
 
         const disconnected = queue.disconnect();
+
+        expect(queue.isActive()).toBe(false);
+        expect(deactivate).toHaveBeenCalledOnce();
 
         queue.connect(url, '/queue/new', vi.fn(), undefined);
         closing.resolve();

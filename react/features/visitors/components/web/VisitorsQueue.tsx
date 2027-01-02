@@ -6,6 +6,7 @@ import { makeStyles } from 'tss-react/mui';
 import { hangup } from '../../../base/connection/actions.web';
 import Button from '../../../base/ui/components/web/Button';
 import LoadingIndicator from '../../../base/ui/components/web/Spinner';
+import { setInVisitorsQueue } from '../../actions';
 
 const useStyles = makeStyles()(theme => {
     return {
@@ -82,8 +83,9 @@ export default function VisitorsQueue() {
     const dispatch = useDispatch();
 
     const onHangupClick = useCallback(() => {
+        dispatch(setInVisitorsQueue(false));
         dispatch(hangup());
-    }, []);
+    }, [ dispatch ]);
 
     return (<div
         className = { classes.container }
