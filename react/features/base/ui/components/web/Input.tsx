@@ -236,7 +236,7 @@ const Input = React.forwardRef<any, IProps>(({
     const inputAutoCompleteOff = autoComplete === 'off' ? { 'data-1p-ignore': '' } : {};
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-        onChange?.(e.target.value), []);
+        onChange?.(e.target.value), [ onChange ]);
 
     const clearInput = useCallback(() => {
         onChange?.('');
@@ -342,7 +342,8 @@ const Input = React.forwardRef<any, IProps>(({
                 {showClearIcon && <button
                     aria-label = { t('inputAction.deleteInput') }
                     className = { styles.clearButton }
-                    onClick = { clearInput }>
+                    onClick = { clearInput }
+                    type = 'button'>
                     <Icon
                         size = { 20 }
                         src = { IconCloseCircle } />
